@@ -453,7 +453,10 @@ try {
   await page.locator('#card-spam .fs-allow').click();
   await page.waitForSelector('#card-spam .fs-badge', { state: 'detached' });
   await page.locator('#card-clean .fs-manual-mark').click({ force: true });
-  await page.waitForSelector('.fs-reason-menu');
+  await page.waitForSelector('.fs-block-dialog');
+  assert.equal(await page.locator('.fs-block-confirm').isDisabled(), true);
+  await page.locator('.fs-block-cancel').click();
+  await page.waitForSelector('.fs-block-dialog', { state: 'detached' });
   assert.deepEqual(
     // eslint-disable-next-line no-undef
     await page.evaluate(() => window.__cardClicks),

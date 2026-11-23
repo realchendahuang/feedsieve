@@ -3,7 +3,7 @@ import type { Detection } from '@feedsieve/detector';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PendingBadge } from '../detection/page-scan-controller';
 import { bumpStat } from '../stats/local-stats';
-import { createBadges, markedForOtherPost } from './badges';
+import { BADGE_CONFIRM_TIMEOUT_MS, createBadges, markedForOtherPost } from './badges';
 import { createContentState, MARK_ATTRIBUTE } from './page-state';
 
 vi.mock('../stats/local-stats', () => ({ bumpStat: vi.fn(async () => {}) }));
@@ -22,11 +22,12 @@ function detection(overrides: Partial<Detection> = {}): Detection {
 
 function setup() {
   const state = createContentState();
+  const runBlockNow = vi.fn(async () => undefined);
   const badges = createBadges({
     state,
-    runBlockNow: vi.fn(async () => undefined),
+    runBlockNow,
   });
-  return { state, badges };
+  return { state, badges, runBlockNow };
 }
 
 function cell(): HTMLElement {
@@ -125,5 +126,52 @@ describe('markCell：格子被复用后的标注归属', () => {
     // 拿不到当前推文 id（卡片类）时不判断
     expect(markedForOtherPost(target, undefined)).toBe(false);
     expect(markedForOtherPost(target, null)).toBe(false);
+  });
+});
+
+describe('徽章「拉黑」按钮原地二次确认', () => {
+  it('第一次点击进入确认态且不拉黑，超时自动还原；确认态再点一次才触发拉黑', () => {
+    vi.useFakeTimers();
+    try {
+      const { badges, runBlockNow } = setup();
+      const target = cell();
+      const pending: PendingBadge[] = [];
+      badges.markCell(target, detection(), 'advertising', {}, pending, 'spam', 'Bot', '101');
+      badges.flushPendingBadges(pending);
+
+      const blockBtn = target.querySelector<HTMLButtonElement>('.fs-block-now')!;
+      expect(blockBtn.textContent).toBe('拉黑');
+      expect(blockBtn.dataset.fsConfirm).toBeUndefined();
+
+      // 第一次点击：原地变「确认拉黑？」，不执行拉黑
+      blockBtn.click();
+      expect(blockBtn.dataset.fsConfirm).toBe('armed');
+      expect(blockBtn.textContent).toBe('确认拉黑？');
+      expect(runBlockNow).not.toHaveBeenCalled();
+
+      // 超时未再点：自动恢复常态
+      vi.advanceTimersByTime(BADGE_CONFIRM_TIMEOUT_MS);
+      expect(blockBtn.dataset.fsConfirm).toBeUndefined();
+      expect(blockBtn.textContent).toBe('拉黑');
+      expect(runBlockNow).not.toHaveBeenCalled();
+
+      // 再次点击进入确认态，紧接着第二次点击：触发拉黑并先还原常态文案供失败回退使用
+      blockBtn.click();
+      expect(blockBtn.dataset.fsConfirm).toBe('armed');
+      blockBtn.click();
+      expect(blockBtn.dataset.fsConfirm).toBeUndefined();
+      expect(blockBtn.textContent).toBe('拉黑');
+      expect(runBlockNow).toHaveBeenCalledTimes(1);
+      expect(runBlockNow).toHaveBeenCalledWith(
+        'spam_bot',
+        blockBtn,
+        'advertising',
+        {},
+        'single-detection',
+        false,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

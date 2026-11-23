@@ -237,6 +237,7 @@ export default defineContentScript({
     // SPA 路由切换：上一条路由的黄框账本必须作废，否则「一键拉黑本页」会把
     // 首页刷过、已经不在屏幕上的账号一起提交。清空后重扫当前 DOM 重建。
     const resetPageLedger = (): void => {
+      manual.closeDialog();
       if (state.pageMarked.size === 0) return;
       state.pageMarked.clear();
       state.notifyPageMarkedChanged();
@@ -408,6 +409,7 @@ export default defineContentScript({
 
     /** 页面上的标注：黄框、理由徽章、手动标记、流速 / 量级 / 倍数（主页概况行由 profileInsight.stop 清）。 */
     const clearPageDecorations = (): void => {
+      manual.closeDialog();
       for (const cell of document.querySelectorAll(`[${MARK_ATTRIBUTE}]`)) {
         cell.removeAttribute(MARK_ATTRIBUTE);
       }
@@ -417,7 +419,9 @@ export default defineContentScript({
       for (const cell of document.querySelectorAll(`[${HIDDEN_TWEET_CELL_ATTRIBUTE}]`)) {
         cell.removeAttribute(HIDDEN_TWEET_CELL_ATTRIBUTE);
       }
-      for (const element of document.querySelectorAll('.fs-badge, [data-fs-action]')) {
+      for (const element of document.querySelectorAll(
+        '.fs-badge, [data-fs-action], .fs-block-backdrop',
+      )) {
         element.remove();
       }
       insight.clearAll();
@@ -526,6 +530,7 @@ export default defineContentScript({
           void sync.refreshCommunity().catch(() => undefined);
         } else {
           state.detectionEnabled = false;
+          manual.closeDialog();
           sync.resetPageDecorations();
           cancelPendingHides();
           for (const cell of document.querySelectorAll(`[${HIDDEN_TWEET_CELL_ATTRIBUTE}]`)) {

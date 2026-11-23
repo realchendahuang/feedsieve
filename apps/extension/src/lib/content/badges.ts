@@ -19,6 +19,8 @@ import { communityVoteForDetection } from './block-core';
 import type { ManualActions } from './manual-actions';
 import { MARK_ATTRIBUTE, type ContentState } from './page-state';
 
+export const BADGE_CONFIRM_TIMEOUT_MS = 3_000;
+
 /** 标注属性值：`来源|postId`。postId 用来识别虚拟列表复用后残留的旧装饰。 */
 function markValue(source: string, postId?: string | null): string {
   return postId ? `${source}|${postId}` : source;
@@ -156,12 +158,44 @@ export function createBadges(deps: {
     const blockBtn = document.createElement('button');
     blockBtn.className = 'fs-block-now';
     blockBtn.type = 'button';
-    blockBtn.textContent = state.uiLanguage === 'zh' ? '拉黑' : 'Block';
-    blockBtn.title =
-      state.uiLanguage === 'zh' ? '福滤娃 · 拉黑此账号' : 'FeedSieve · Block this account';
+    const zh = state.uiLanguage === 'zh';
+    const idleLabel = zh ? '拉黑' : 'Block';
+    const armedLabel = zh ? '确认拉黑？' : 'Confirm?';
+    const idleTitle = zh ? '福滤娃 · 拉黑此账号' : 'FeedSieve · Block this account';
+    const armedTitle = zh
+      ? `再点一次确认拉黑 @${detection.handle}`
+      : `Click again to block @${detection.handle}`;
+    blockBtn.textContent = idleLabel;
+    blockBtn.title = idleTitle;
+    let armTimer: ReturnType<typeof setTimeout> | undefined;
+    const disarm = (): void => {
+      if (armTimer !== undefined) {
+        clearTimeout(armTimer);
+        armTimer = undefined;
+      }
+      delete blockBtn.dataset.fsConfirm;
+      blockBtn.title = idleTitle;
+      if (!blockBtn.disabled) {
+        blockBtn.textContent = idleLabel;
+      }
+    };
     blockBtn.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
+      if (blockBtn.disabled) return;
+      if (blockBtn.dataset.fsConfirm !== 'armed') {
+        blockBtn.dataset.fsConfirm = 'armed';
+        blockBtn.textContent = armedLabel;
+        blockBtn.title = armedTitle;
+        armTimer = setTimeout(() => {
+          armTimer = undefined;
+          if (!blockBtn.isConnected || blockBtn.disabled) return;
+          disarm();
+        }, BADGE_CONFIRM_TIMEOUT_MS);
+        return;
+      }
+      // 先复原常态文案，避免 runBlockNow 失败回退时还原成「确认拉黑？」
+      disarm();
       // 计票口径与批量路径唯一共享：见 communityVoteForDetection
       const communityVote = communityVoteForDetection(detection.source, detection.ruleId);
       void runBlockNow(

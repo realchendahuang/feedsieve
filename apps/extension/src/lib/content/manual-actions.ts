@@ -14,9 +14,9 @@ import type { BlockEvidence } from '../detection/detection-pipeline';
 import { hideCellsSoon } from '../platform/remove-tweets';
 import { actionIcon, alignActionSlot, createActionSlot, type ActionSlot } from './action-slot';
 import type { BlockCore } from './block-core';
+import { openBlockDialog } from './block-dialog';
 import type { BlockedFold } from './blocked-fold';
 import type { ContentState } from './page-state';
-import { openReasonMenu } from './reason-menu';
 
 /** 动作栏图标按钮的状态：图标随状态切换，失败时短暂显示错误码。 */
 function setManualState(
@@ -62,8 +62,14 @@ export function createManualActions(deps: {
     HTMLButtonElement,
     { handle: string; evidence: BlockEvidence }
   >();
-  /** 同一时间只开一个原因浮层；浮层自己在关闭时清空。 */
-  let closeActiveMenu: (() => void) | null = null;
+  /** 同一时间只开一个确认弹窗；弹窗自己在关闭时清空。 */
+  let closeActiveDialog: (() => void) | null = null;
+
+  function closeDialog(): void {
+    const active = closeActiveDialog;
+    closeActiveDialog = null;
+    active?.();
+  }
 
   // ---------- 标注 UI ----------
 
@@ -78,8 +84,8 @@ export function createManualActions(deps: {
 
     const title =
       state.uiLanguage === 'zh'
-        ? '福滤娃 · 拉黑此账号（先选原因）'
-        : 'FeedSieve · Block this account (choose a reason)';
+        ? '福滤娃 · 拉黑此账号（弹窗确认）'
+        : 'FeedSieve · Block this account (confirm in dialog)';
     // 复制 X 原生动作按钮的结构，宽度和对齐跟着 X 走（见 action-slot.ts）
     const slot = createActionSlot(actionGroup, 'block', title);
     const { button } = slot;
@@ -93,22 +99,27 @@ export function createManualActions(deps: {
       if (button.disabled) return;
       const current = manualEvidence.get(button);
       if (!current) return;
-      // 点同一颗按钮 = 收起；点另一颗 = 换到那颗下面。
-      const wasOpen = button.hasAttribute('data-fs-menu');
-      closeActiveMenu?.();
-      closeActiveMenu = null;
-      if (wasOpen) return;
+      closeDialog();
       button.setAttribute('data-fs-menu', 'open');
-      closeActiveMenu = openReasonMenu(button, {
+      closeActiveDialog = openBlockDialog(button, {
         language: state.uiLanguage,
-        onPick: (reason) => {
-          closeActiveMenu = null;
+        target: {
+          handle: current.handle,
+          displayName: current.evidence.displayName,
+          tweetText: current.evidence.tweetText,
+        },
+        autoContribute: state.autoContribute,
+        onConfirm: (reason) => {
+          closeActiveDialog = null;
           button.removeAttribute('data-fs-menu');
-          // 浮层开着时 X 可能又更新了这条 article 的证据，落盘前再取一次最新值
-          void runManualFromMenu(button, slot, manualEvidence.get(button) ?? current, reason);
+          // 弹窗打开期间 X 可能补充同一账号的证据，或把 article 复用给别的账号：
+          // 只有仍指向同一 handle 才取最新证据，绝不因为 DOM 复用拉错人。
+          const latest = manualEvidence.get(button);
+          const target = latest && latest.handle === current.handle ? latest : current;
+          void runManualFromDialog(button, slot, target, reason);
         },
         onClose: () => {
-          closeActiveMenu = null;
+          closeActiveDialog = null;
           button.removeAttribute('data-fs-menu');
         },
       });
@@ -117,31 +128,37 @@ export function createManualActions(deps: {
     alignActionSlot(slot.root);
   }
 
-  async function runManualFromMenu(
+  async function runManualFromDialog(
     button: HTMLButtonElement,
     slot: ActionSlot,
-    current: { handle: string; evidence: BlockEvidence },
+    target: { handle: string; evidence: BlockEvidence },
     reason: ManualReportReason | null,
   ): Promise<void> {
-    button.disabled = true;
-    setManualState(slot, 'busy');
-    const outcome = await runManualSpamBlock(current.handle, current.evidence, reason).catch(
-      () => ({ ok: false as const, code: 'unknown' }),
-    );
+    const ownsButton = (): boolean => manualEvidence.get(button)?.handle === target.handle;
+    if (ownsButton()) {
+      button.disabled = true;
+      setManualState(slot, 'busy');
+    }
+    const outcome = await runManualSpamBlock(target.handle, target.evidence, reason).catch(() => ({
+      ok: false as const,
+      code: 'unknown',
+    }));
     if (outcome.ok) {
-      setManualState(slot, 'done');
+      if (ownsButton()) setManualState(slot, 'done');
       // 被拉黑者本人主页豁免折叠（与徽章路径 runBlockNow 同口径，见 blocked-fold）
-      if (fold.shouldFoldBlockedTweets(current.handle)) {
-        hideCellsSoon(fold.collectCellsForHandle(current.handle));
+      if (fold.shouldFoldBlockedTweets(target.handle)) {
+        hideCellsSoon(fold.collectCellsForHandle(target.handle));
       }
       return;
     }
+    if (!ownsButton()) return;
     setManualState(
       slot,
       'failed',
       `${state.uiLanguage === 'zh' ? '失败' : 'Failed'} ${outcome.code}`,
     );
     window.setTimeout(() => {
+      if (!ownsButton()) return;
       button.disabled = false;
       setManualState(slot, 'idle');
     }, 3000);
@@ -233,7 +250,7 @@ export function createManualActions(deps: {
     }
   }
 
-  return { attachManualAction, runManualSpamBlock, runBlockNow };
+  return { attachManualAction, runManualSpamBlock, runBlockNow, closeDialog };
 }
 
 export type ManualActions = ReturnType<typeof createManualActions>;

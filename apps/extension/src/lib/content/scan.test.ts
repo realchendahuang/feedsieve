@@ -284,4 +284,28 @@ describe('scanOne：X 重渲染后的装饰自愈', () => {
     expect(recordDetection).toHaveBeenCalledTimes(1);
     expect(bumpStat).toHaveBeenCalledTimes(1);
   });
+
+  it('已关注与个人白名单账号的推文右下角不显示手动拉黑按钮，且加入保护后会摘掉旧按钮', async () => {
+    const ctx = setup();
+    ctx.state.followingCache.add('followed_friend');
+    ctx.state.allowCache.add('allowed_friend');
+
+    const followed = tweet({ handle: 'followed_friend', postId: '401', text: 'hi from friend' });
+    const allowed = tweet({ handle: 'allowed_friend', postId: '402', text: 'hi from allowlist' });
+    const stranger = tweet({ handle: 'stranger_user', postId: '403', text: 'hi from stranger' });
+
+    await scanOnce(ctx.controller, followed.article);
+    await scanOnce(ctx.controller, allowed.article);
+    await scanOnce(ctx.controller, stranger.article);
+
+    expect(followed.article.querySelector('[data-fs-manual-action]')).toBeNull();
+    expect(allowed.article.querySelector('[data-fs-manual-action]')).toBeNull();
+    expect(stranger.article.querySelector('[data-fs-manual-action]')).not.toBeNull();
+
+    // 陌生人随后加入个人白名单并重扫：已挂上去的手动拉黑按钮会被立刻摘掉
+    ctx.state.allowCache.add('stranger_user');
+    ctx.controller.dropSnapshot(stranger.article);
+    await scanOnce(ctx.controller, stranger.article);
+    expect(stranger.article.querySelector('[data-fs-manual-action]')).toBeNull();
+  });
 });

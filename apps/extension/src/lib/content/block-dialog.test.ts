@@ -1,0 +1,133 @@
+// @vitest-environment happy-dom
+import { beforeEach, expect, it, vi } from 'vitest';
+import { MANUAL_REPORT_REASONS } from '../community/manual-reasons';
+import { openBlockDialog } from './block-dialog';
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+});
+
+function anchor(): HTMLButtonElement {
+  const button = document.createElement('button');
+  document.body.appendChild(button);
+  return button;
+}
+
+it('展示目标账号与推文摘录，必须先选原因再点确认才触发拉黑', () => {
+  const onConfirm = vi.fn();
+  const onClose = vi.fn();
+  const close = openBlockDialog(anchor(), {
+    language: 'zh',
+    target: {
+      handle: 'spam_user',
+      displayName: '推广机器人',
+      tweetText: '点击链接领取免费空投，私信加群',
+    },
+    autoContribute: true,
+    onConfirm,
+    onClose,
+  });
+
+  const dialog = document.querySelector<HTMLElement>('.fs-block-dialog')!;
+  expect(dialog).not.toBeNull();
+  expect(dialog.textContent).toContain('确认拉黑 @spam_user');
+  expect(dialog.textContent).toContain('推广机器人');
+  expect(dialog.textContent).toContain('点击链接领取免费空投');
+
+  // 初始未选原因：焦点不在选项/提交按钮上，确认按钮禁用，点选项不会立刻拉黑
+  const options = [...document.querySelectorAll<HTMLButtonElement>('.fs-reason-option')];
+  expect(options).toHaveLength(MANUAL_REPORT_REASONS.length + 1);
+  expect(options.every((opt) => opt.getAttribute('aria-checked') === 'false')).toBe(true);
+  expect(document.activeElement).toBe(dialog);
+
+  const confirmBtn = document.querySelector<HTMLButtonElement>('.fs-block-confirm')!;
+  expect(confirmBtn.disabled).toBe(true);
+  confirmBtn.click();
+  expect(onConfirm).not.toHaveBeenCalled();
+
+  const scamBtn = document.querySelector<HTMLButtonElement>('[data-fs-reason="scam_phishing"]')!;
+  scamBtn.click();
+  expect(scamBtn.getAttribute('aria-checked')).toBe('true');
+  expect(confirmBtn.disabled).toBe(false);
+  expect(confirmBtn.textContent).toBe('拉黑并上报');
+  expect(onConfirm).not.toHaveBeenCalled();
+
+  confirmBtn.click();
+  expect(onConfirm).toHaveBeenCalledWith('scam_phishing');
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(document.querySelector('.fs-block-backdrop')).toBeNull();
+
+  // 已关闭后手动清理不会重复回调
+  close();
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it('选「仅拉黑，不参与社区」时按钮文案为「确认拉黑」并回调 null', () => {
+  const onConfirm = vi.fn();
+  openBlockDialog(anchor(), {
+    language: 'zh',
+    target: { handle: 'annoying_user' },
+    autoContribute: true,
+    onConfirm,
+  });
+
+  const personal = document.querySelector<HTMLButtonElement>('.fs-reason-personal')!;
+  const confirmBtn = document.querySelector<HTMLButtonElement>('.fs-block-confirm')!;
+  personal.click();
+  expect(personal.getAttribute('aria-checked')).toBe('true');
+  expect(confirmBtn.disabled).toBe(false);
+  expect(confirmBtn.textContent).toBe('确认拉黑');
+  expect(onConfirm).not.toHaveBeenCalled();
+
+  confirmBtn.click();
+  expect(onConfirm).toHaveBeenCalledWith(null);
+});
+
+it('隐私模式（autoContribute=false）下选具体分类也不显示「并上报」', () => {
+  const onConfirm = vi.fn();
+  openBlockDialog(anchor(), {
+    language: 'en',
+    target: { handle: 'bot_en' },
+    autoContribute: false,
+    onConfirm,
+  });
+
+  document.querySelector<HTMLButtonElement>('[data-fs-reason="bot_spam"]')!.click();
+  const confirmBtn = document.querySelector<HTMLButtonElement>('.fs-block-confirm')!;
+  expect(confirmBtn.textContent).toBe('Block');
+  confirmBtn.click();
+  expect(onConfirm).toHaveBeenCalledWith('bot_spam');
+});
+
+it('点取消、点遮罩外部、按 Esc 均关闭弹窗且不执行拉黑，并把焦点还给触发按钮', () => {
+  for (const dismiss of ['cancel', 'backdrop', 'escape'] as const) {
+    const trigger = anchor();
+    const onConfirm = vi.fn();
+    const onClose = vi.fn();
+    openBlockDialog(trigger, {
+      language: 'zh',
+      target: { handle: 'safe_user' },
+      autoContribute: true,
+      onConfirm,
+      onClose,
+    });
+
+    // 点弹窗内部不关闭
+    document.querySelector<HTMLElement>('.fs-block-dialog')!.click();
+    expect(document.querySelector('.fs-block-backdrop')).not.toBeNull();
+
+    if (dismiss === 'cancel') {
+      document.querySelector<HTMLButtonElement>('.fs-block-cancel')!.click();
+    } else if (dismiss === 'backdrop') {
+      document.querySelector<HTMLElement>('.fs-block-backdrop')!.click();
+    } else {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    }
+
+    expect(document.querySelector('.fs-block-backdrop')).toBeNull();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(trigger);
+    trigger.remove();
+  }
+});

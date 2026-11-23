@@ -80,6 +80,13 @@ export function createScan(deps: {
   /** 记录因 SW 批量补全详情触发重扫的卡片，避免重复计入本地检测统计。 */
   const pendingEnrichArticles = new WeakMap<Element, string>();
 
+  function removeManualAction(article: Element): void {
+    for (const action of article.querySelectorAll('[data-fs-action="block"]')) {
+      action.remove();
+    }
+    manualActionArticles.delete(article);
+  }
+
   function decorationsLost(article: Element, cell: Element): boolean {
     if (cell.hasAttribute(MARK_ATTRIBUTE) && !cell.querySelector('.fs-badge')) return true;
     return manualActionArticles.has(article) && !article.querySelector('[data-fs-manual-action]');
@@ -131,15 +138,14 @@ export function createScan(deps: {
       ownerCell.removeAttribute(MARK_ATTRIBUTE);
       ownerCell.removeAttribute(HIDDEN_TWEET_CELL_ATTRIBUTE);
       ownerCell.querySelectorAll('.fs-badge').forEach((badge) => badge.remove());
-      // 旧推文的手动拉黑入口归属的是旧作者，等新推文重新决定要不要挂
-      manualActionArticles.delete(element);
+      // 旧推文的手动拉黑入口归属的是旧作者，先摘掉旧节点，等新推文重新决定要不要挂
+      removeManualAction(element);
     }
     // 先于 revision 早退：指标会变而 DOM 不变；文案不变时 decorate 不写 DOM
     insight?.decorate(element, item);
     // 过滤模块关闭：检测、黄框、手动拉黑入口全部不出现；已注入的由 content 在开关变化时清掉
     if (deps.isFilterEnabled?.() === false) {
-      for (const action of article.querySelectorAll('[data-fs-action="block"]')) action.remove();
-      manualActionArticles.delete(element);
+      removeManualAction(article);
       return;
     }
     const bio = state.bioCache.get(handle);
@@ -194,7 +200,7 @@ export function createScan(deps: {
     // 后面 blockedCache 等检查都不得先于它，避免自己拉黑自己这种数据异常
     // 把帖子藏起来）。
     if (state.selfHandle && handle === state.selfHandle) {
-      manualActionArticles.delete(element);
+      removeManualAction(element);
       return;
     }
 
@@ -208,7 +214,7 @@ export function createScan(deps: {
       if (fold.shouldFoldBlockedTweets(handle)) {
         hideCellsSoon([cell], 0);
       }
-      manualActionArticles.delete(element);
+      removeManualAction(element);
       return;
     }
 
@@ -266,13 +272,15 @@ export function createScan(deps: {
     const isProtected = state.allowCache.has(handle) || state.followingCache.has(handle);
     if (isProtected) {
       // SPA 路由切换不会清 pageMarked：保护名单里的账号重现在扫描里时，
-      // 把残留的旧条目就地清掉（DOM 装饰保持原状，无需在这里动它）。
+      // 把残留的旧条目就地清掉；已关注与个人白名单推文右下角不显示手动拉黑按钮。
       if (state.pageMarked.has(handle)) {
         state.pageMarked.delete(handle);
         state.notifyPageMarkedChanged();
       }
+      removeManualAction(element);
+      return;
     }
-    if (isProtected || !state.detectionEnabled || result.presentation === 'ignore') {
+    if (!state.detectionEnabled || result.presentation === 'ignore') {
       attachManualAction(article as HTMLElement, handle, result.evidence);
       // 记下「这条挂过手动拉黑入口」：X 重渲染冲掉按钮后，靠它发现装饰丢失并补挂
       if (article.querySelector('[data-fs-manual-action]')) {
@@ -327,9 +335,9 @@ export function createScan(deps: {
 
     // 标注打在外层时间线格子上（PureTwitter 同款目标层）；找不到才退回 article
     const cell = article.closest(tweetSelectors.timelineCell) ?? article;
-    // 已经走标注的推文不需要手动拉黑入口；清掉记录，避免它的按钮被 X 冲掉后
+    // 已经走标注的推文不需要手动拉黑入口；摘掉旧节点并清掉记录，避免它的按钮被 X 冲掉后
     // 又被当成「装饰丢失」无限重扫
-    manualActionArticles.delete(element);
+    removeManualAction(element);
     markCell(
       cell as HTMLElement,
       result.detection!,
