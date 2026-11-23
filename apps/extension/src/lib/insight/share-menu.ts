@@ -101,6 +101,40 @@ function collectReplies(main: Element): MarkdownTweet[] {
   return replies;
 }
 
+function isVisibleMenu(node: Element): boolean {
+  if (
+    node.getAttribute('aria-hidden') === 'true' ||
+    node.closest('[hidden], [aria-hidden="true"]')
+  ) {
+    return false;
+  }
+  const style = window.getComputedStyle(node);
+  if (style.display === 'none' || style.visibility === 'hidden') return false;
+  // 真实浏览器下 body 有布局尺寸；happy-dom 下所有元素 rect 均为 0×0，仅在真实布局环境校验尺寸。
+  if (document.body.getBoundingClientRect().width > 0) {
+    const rect = node.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return false;
+  }
+  return true;
+}
+
+function findShareDropdown(preExistingVisible: WeakSet<Element>): Element | null {
+  const candidates = [...document.querySelectorAll(menuSelectors.dropdown)].filter(
+    (node) =>
+      !preExistingVisible.has(node) &&
+      !node.querySelector(`[${SHARE_ITEM_ATTRIBUTE}]`) &&
+      Boolean(node.querySelector(menuSelectors.menuItem)) &&
+      isVisibleMenu(node),
+  );
+  if (candidates.length === 0) return null;
+  // 优先匹配 X 自己的弹层容器，避免被页面上第三方扩展的 [role="menu"] 截胡。
+  return (
+    candidates.find((node) =>
+      node.matches('[data-testid="Dropdown"], [data-slot="xds-menu-content"]'),
+    ) ?? candidates[0]!
+  );
+}
+
 function closeShareMenu(): void {
   // 只撤回我们插进去的菜单项，不合成 Escape：X 的 Escape 是全局快捷键，
   // 会顺手关掉用户正开着的其它浮层（图片查看器、发帖框）。
@@ -256,15 +290,17 @@ export function createShareMenu(deps: {
   function waitForMenu(article: Element): void {
     stopWaiting();
     pendingArticle = article;
+    // 快照点击前已存在的可见菜单，排除第三方扩展预挂载或已打开的无关菜单。
+    const preExistingVisible = new WeakSet(
+      [...document.querySelectorAll(menuSelectors.dropdown)].filter(isVisibleMenu),
+    );
     const tryInject = (): boolean => {
       // 菜单出现前模块被关掉：别把自定义项留在半路上
       if (deps.isEnabled?.() === false) {
         stopWaiting();
         return true;
       }
-      const dropdown = [...document.querySelectorAll(menuSelectors.dropdown)].find((node) =>
-        node.querySelector(menuSelectors.menuItem),
-      );
+      const dropdown = findShareDropdown(preExistingVisible);
       if (!dropdown || !pendingArticle) return false;
       inject(dropdown, pendingArticle);
       stopWaiting();
@@ -272,7 +308,12 @@ export function createShareMenu(deps: {
     };
     if (tryInject()) return;
     observer = new MutationObserver(() => void tryInject());
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['style', 'class', 'hidden', 'aria-hidden'],
+    });
     waitTimer = window.setTimeout(stopWaiting, MENU_WAIT_MS);
   }
 

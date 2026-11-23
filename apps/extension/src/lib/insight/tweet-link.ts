@@ -27,12 +27,13 @@ const X_HOSTS: ReadonlySet<string> = new Set([
   'mobile.twitter.com',
 ]);
 
-/** ClearURLs 官方 X/Twitter 追踪参数规则 + 常见跨站点击/UTM 追踪参数。 */
-const X_TRACKING_PARAM_RE = /^(?:s|t|cn|mx|si|ref_url|(?:ref_?)?src|fbclid|gclid|utm_[a-z0-9_]+)$/i;
+/** ClearURLs 官方 X/Twitter 追踪参数规则 + 新版分享 token（a=）与常见跨站点击/UTM 追踪参数。 */
+const X_TRACKING_PARAM_RE =
+  /^(?:a|s|t|cn|mx|si|ref_url|(?:ref_?)?src|fbclid|gclid|utm_[a-z0-9_]+)$/i;
 
 /** 仅允许对推文状态页与 X 长文路径执行预览域名改写，不改写搜索页、主页、列表等路径。 */
 const STATUS_OR_ARTICLE_PATH_RE =
-  /^\/(?:[a-z0-9_]{1,15}|i\/web)\/(status(?:es)?|article)\/\d+(?:\/(?:photo|video)\/\d+)?\/?$/i;
+  /^\/(?:[a-z0-9_]{1,20}|i\/web)\/(status(?:es)?|article)\/\d+(?:\/(?:photo|video)\/\d+)?\/?$/i;
 
 /** ClearURLs 官方例外：重定向接口不剥离 query 参数。 */
 const REDIRECT_PATH_RE = /^\/i\/redirect(?:\/|$)/i;

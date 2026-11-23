@@ -23,9 +23,12 @@ export const LINK_CLEAN_READY_EVENT = 'feedsieve:link-clean-ready';
 export const LINK_CLEAN_BRIDGE_MARKER = '__feedsieveLinkCleanBridge';
 
 const OWN_SHARE_ITEM_ATTR = 'data-fs-share-item';
-const NATIVE_MENU_ITEM_SELECTOR = '[role="menuitem"], [data-slot="xds-menu-item"]';
+const NATIVE_MENU_ITEM_SELECTOR =
+  '[role="menuitem"], [data-slot="xds-menu-item"], [data-testid="sheetDialog"] button, [data-testid="sheetDialog"] [role="button"]';
 const NATIVE_MENU_CONTAINER_SELECTOR =
-  '[role="menu"], [data-testid="Dropdown"], [data-slot="xds-menu-content"]';
+  '[role="menu"], [data-testid="Dropdown"], [data-slot="xds-menu-content"], [data-testid="sheetDialog"], [data-base-ui-portal] [role="dialog"]';
+/** 命中首次 copy/writeText 即刻撤防；未命中时 300ms 后自动撤防，兼容 React 异步过渡与 pointerup 触发。 */
+const ARM_TIMEOUT_MS = 300;
 
 export interface LinkCleanBridgeConfig {
   mode: NativeLinkCleanMode;
@@ -93,7 +96,7 @@ export function parseLinkCleanConfig(detail: unknown): LinkCleanBridgeConfig | n
 }
 
 function isNativeMenuActivation(event: Event): boolean {
-  if (event.type === 'click') {
+  if (event.type === 'click' || event.type === 'pointerup') {
     if ((event as MouseEvent).button !== 0) return false;
   } else if (event.type === 'keydown' || event.type === 'keyup') {
     const key = (event as KeyboardEvent).key;
@@ -101,13 +104,34 @@ function isNativeMenuActivation(event: Event): boolean {
   } else {
     return false;
   }
-  const target = event.target as Partial<Element> | null;
+  const rawTarget = event.target as Partial<Element & Node> | null;
+  const target =
+    rawTarget && typeof rawTarget.closest === 'function'
+      ? rawTarget
+      : (rawTarget?.parentElement ?? null);
   if (!target || typeof target.closest !== 'function') return false;
   const item = target.closest(NATIVE_MENU_ITEM_SELECTOR);
   if (!item) return false;
   if (item.getAttribute('aria-disabled') === 'true') return false;
   if (item.hasAttribute(OWN_SHARE_ITEM_ATTR)) return false;
   return Boolean(item.closest(NATIVE_MENU_CONTAINER_SELECTOR));
+}
+
+function readSelectedCopyText(win: LinkCleanBridgeWindow, doc: Document): string {
+  const selection = win.getSelection?.()?.toString() ?? '';
+  if (selection) return selection;
+  const active = doc.activeElement;
+  if (
+    active &&
+    (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT') &&
+    'value' in active
+  ) {
+    const input = active as HTMLTextAreaElement | HTMLInputElement;
+    const start = input.selectionStart ?? 0;
+    const end = input.selectionEnd ?? input.value.length;
+    return input.value.slice(start, end);
+  }
+  return '';
 }
 
 export function installLinkCleanBridge(options: LinkCleanBridgeOptions): LinkCleanBridge {
@@ -172,7 +196,7 @@ export function installLinkCleanBridge(options: LinkCleanBridgeOptions): LinkCle
       try {
         const ce = copyEvent as ClipboardEvent;
         if (!ce.clipboardData) return;
-        const selected = win.getSelection?.()?.toString() ?? '';
+        const selected = readSelectedCopyText(win, doc);
         if (!selected) return;
         const cleaned = transformCopiedXUrl(selected, armedConfig);
         if (cleaned === selected) return;
@@ -214,7 +238,7 @@ export function installLinkCleanBridge(options: LinkCleanBridgeOptions): LinkCle
     }
 
     disarmCurrent = disarm;
-    timer = win.setTimeout(disarm, 0);
+    timer = win.setTimeout(disarm, ARM_TIMEOUT_MS);
   }
 
   function onMenuEvent(event: Event): void {
@@ -231,11 +255,13 @@ export function installLinkCleanBridge(options: LinkCleanBridgeOptions): LinkCle
     if (shouldListen === activeListeners) return;
     activeListeners = shouldListen;
     if (shouldListen) {
+      doc.addEventListener('pointerup', onMenuEvent, true);
       doc.addEventListener('click', onMenuEvent, true);
       doc.addEventListener('keydown', onMenuEvent, true);
       doc.addEventListener('keyup', onMenuEvent, true);
     } else {
       disarmCurrent();
+      doc.removeEventListener('pointerup', onMenuEvent, true);
       doc.removeEventListener('click', onMenuEvent, true);
       doc.removeEventListener('keydown', onMenuEvent, true);
       doc.removeEventListener('keyup', onMenuEvent, true);

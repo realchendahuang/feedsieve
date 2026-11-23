@@ -60,12 +60,19 @@ describe('buildTweetUrl', () => {
 });
 
 describe('transformCopiedXUrl', () => {
-  it('strip 模式清除推文与灯箱链接的追踪参数', () => {
+  it('strip 模式清除推文与灯箱链接的追踪参数（含新版 a= 分享 token）', () => {
     expect(
       transformCopiedXUrl('https://x.com/alice/status/1850000000000000001?s=20&t=AbCdEf123', {
         mode: 'strip',
       }),
     ).toBe('https://x.com/alice/status/1850000000000000001');
+
+    expect(
+      transformCopiedXUrl(
+        'https://x.com/realchendahuang/status/2124884610110853535?a=keHJmjAjPAMkVzo2Ckc&s=20',
+        { mode: 'strip' },
+      ),
+    ).toBe('https://x.com/realchendahuang/status/2124884610110853535');
 
     expect(
       transformCopiedXUrl('https://x.com/alice/status/123/photo/1?s=46&t=xyz', { mode: 'strip' }),
@@ -82,9 +89,9 @@ describe('transformCopiedXUrl', () => {
   });
 
   it('非推文 X 路径只剥离追踪参数，保留搜索与功能参数，并豁免 /i/redirect', () => {
-    expect(transformCopiedXUrl('https://x.com/alice?s=21&t=token', { mode: 'strip' })).toBe(
-      'https://x.com/alice',
-    );
+    expect(
+      transformCopiedXUrl('https://x.com/alice?a=tok123&s=21&t=token', { mode: 'strip' }),
+    ).toBe('https://x.com/alice');
 
     expect(
       transformCopiedXUrl('https://x.com/search?q=feedsieve&src=typed_query&f=live&s=20', {

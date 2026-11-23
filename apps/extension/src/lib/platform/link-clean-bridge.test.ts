@@ -176,6 +176,45 @@ describe('installLinkCleanBridge', () => {
     expect(bridge.state.cleaned).toBe(1);
   });
 
+  it('兼容新版 xweb 异步/pointerup 触发与窄屏 sheetDialog，并支持 textarea 选区回退', () => {
+    vi.useFakeTimers();
+    bridge = installLinkCleanBridge({ window: fakeWin, document });
+    dispatchConfig({ mode: 'strip', previewHost: 'fixupx.com' });
+
+    // 1. pointerup 触发 + 异步 50ms 后才调用 writeText（如 React 异步过渡）
+    const { item } = renderXdsMenu();
+    item.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }));
+    vi.advanceTimersByTime(50);
+    void clipboardObj.writeText!(
+      'https://x.com/realchendahuang/status/2124884610110853535?a=keHJmjAjPAMkVzo2Ckc&s=20',
+    );
+    expect(originalWriteText).toHaveBeenLastCalledWith(
+      'https://x.com/realchendahuang/status/2124884610110853535',
+    );
+    expect(Object.prototype.hasOwnProperty.call(clipboardObj, 'writeText')).toBe(false);
+
+    // 2. 窄屏 sheetDialog + textarea 临时元素执行 copy
+    const sheet = document.createElement('div');
+    sheet.setAttribute('data-testid', 'sheetDialog');
+    sheet.innerHTML = '<button class="sheet-copy">复制链接</button>';
+    document.body.appendChild(sheet);
+    const ta = document.createElement('textarea');
+    ta.value = 'https://x.com/alice/status/555?a=tok&s=20';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.selectionStart = 0;
+    ta.selectionEnd = ta.value.length;
+
+    const setData = vi.fn();
+    sheet.querySelector<HTMLElement>('.sheet-copy')!.addEventListener('click', () => {
+      const copyEvent = new Event('copy', { cancelable: true }) as ClipboardEvent;
+      Object.defineProperty(copyEvent, 'clipboardData', { value: { setData } });
+      document.dispatchEvent(copyEvent);
+    });
+    sheet.querySelector<HTMLElement>('.sheet-copy')!.click();
+    expect(setData).toHaveBeenCalledWith('text/plain', 'https://x.com/alice/status/555');
+  });
+
   it('模式切回 off 或 detach 后完全停用', () => {
     bridge = installLinkCleanBridge({ window: fakeWin, document });
     dispatchConfig({ mode: 'strip', previewHost: 'fixupx.com' });

@@ -293,6 +293,29 @@ describe('createShareMenu', () => {
     expect(md).toContain('2024-06-10');
     menu.dispose();
   });
+
+  it('忽略页面上第三方扩展预挂载的隐藏 [role="menu"]，等待 X 真正弹出的分享菜单再注入', async () => {
+    const article = renderTweet('alice', '111');
+    // 模拟第三方字幕扩展预先挂在 body 里的隐藏菜单
+    const thirdPartyMenu = document.createElement('div');
+    thirdPartyMenu.setAttribute('role', 'menu');
+    thirdPartyMenu.style.display = 'none';
+    thirdPartyMenu.innerHTML = '<div role="menuitem">字幕选项</div>';
+    document.body.appendChild(thirdPartyMenu);
+
+    const menu = createShareMenu({ getLanguage: () => 'zh' });
+    menu.listen();
+    (article.querySelector('.share') as HTMLElement).click();
+    // 同步阶段绝不误注到隐藏菜单里
+    expect(thirdPartyMenu.querySelector(`[${SHARE_ITEM_ATTRIBUTE}]`)).toBeNull();
+
+    // 随后 X 渲染出真正的 Dropdown
+    const xDropdown = renderMenu();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(thirdPartyMenu.querySelector(`[${SHARE_ITEM_ATTRIBUTE}]`)).toBeNull();
+    expect(xDropdown.querySelectorAll(`[${SHARE_ITEM_ATTRIBUTE}]`)).toHaveLength(2);
+    menu.dispose();
+  });
 });
 
 describe('scrollToPost', () => {
