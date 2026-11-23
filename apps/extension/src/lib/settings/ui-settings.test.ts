@@ -43,11 +43,14 @@ describe('ui-settings', () => {
     expect(normalizeUiSettings(undefined)).toEqual(DEFAULT_UI_SETTINGS);
     expect(normalizeUiSettings({ cleanUi: 'yes' })).toEqual(DEFAULT_UI_SETTINGS);
     // 老版本存的脏值 / 字符串不会把细项打开
-    expect(normalizeUiSettings({ hideTrends: 'true', hideGrok: 1 })).toEqual(DEFAULT_UI_SETTINGS);
-    expect(normalizeUiSettings({ cleanUi: true, hideTrends: true })).toEqual({
+    expect(normalizeUiSettings({ hideTrends: 'true', hideGrok: 1, hideMetrics: 'yes' })).toEqual(
+      DEFAULT_UI_SETTINGS,
+    );
+    expect(normalizeUiSettings({ cleanUi: true, hideTrends: true, hideMetrics: true })).toEqual({
       ...DEFAULT_UI_SETTINGS,
       cleanUi: true,
       hideTrends: true,
+      hideMetrics: true,
     });
   });
 
@@ -78,15 +81,26 @@ describe('ui-settings', () => {
     expect((await getUiSettings()).hidePromoteButton).toBe(true);
   });
 
-  it('保存时写入存储版本号，新版数据读回保留勾选', async () => {
-    await setUiSettings({ cleanUi: true, hideGrok: true });
+  it('保存时写入存储版本号，新版数据读回保留勾选，且 v2 旧记录缺省新键时默认关不重置其它项', async () => {
+    await setUiSettings({ cleanUi: true, hideGrok: true, hideMetrics: true });
     expect(stored[UI_SETTINGS_KEY]).toMatchObject({
       v: UI_SETTINGS_VERSION,
       cleanUi: true,
       hideGrok: true,
+      hideMetrics: true,
       hideTrends: false,
     });
     expect((await getUiSettings()).hideGrok).toBe(true);
+    expect((await getUiSettings()).hideMetrics).toBe(true);
+
+    // 已有 v2 存储不含新增的 hideMetrics 键：保留既有勾选，新键默认关闭
+    stored[UI_SETTINGS_KEY] = { v: UI_SETTINGS_VERSION, cleanUi: true, hideGrok: true };
+    expect(await getUiSettings()).toEqual({
+      ...DEFAULT_UI_SETTINGS,
+      cleanUi: true,
+      hideGrok: true,
+      hideMetrics: false,
+    });
   });
 
   it('订阅只认本键，取消后不再回调', () => {

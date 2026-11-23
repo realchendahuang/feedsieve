@@ -50,6 +50,36 @@ const SCAN_DEBOUNCE_MS = 400;
 const STATUS_ID = /\/status\/(\d+)/;
 /** 新版推文底部回复动作链接里的本帖 id（推广帖无 /status/ 时间戳链接时仍带此链接） */
 const IN_REPLY_TO_ID = /[?&]in_reply_to=(\d+)/;
+/** 推文指标类子链接（浏览量 / 转帖 / 引用 / 点赞 / 书签统计，不含纯时间戳 /status/123） */
+const METRIC_STATUS_LINK_RE =
+  /\/status\/\d+\/(?:analytics|retweets|quotes|likes|bookmarks)(?:[/?#].*)?$/i;
+/** 紧凑计数数字（含千分位与 K/M/B/万/亿 后缀） */
+const COMPACT_METRIC_NUMBER_RE = /^[\d,.]+\s*[KMBkmb万亿]?$/;
+/** 个人主页吸顶帖数与趋势帖数文案 */
+const POST_COUNT_TEXT_RE =
+  /^[\d,.]+\s*[KMBkmb万亿]?\s*(?:帖子|贴文|推文|posts?|tweets?|件のポスト)$/i;
+/** 详情页无链接时的纯文本浏览量（如「10K 查看」「1.2K Views」） */
+const VIEW_COUNT_TEXT_RE = /^[\d,.]+\s*[KMBkmb万亿]?\s*(?:查看|次观看|浏览|views?)$/i;
+/** 投票百分比与纯票数文案 */
+const POLL_PERCENT_RE = /^\d+(?:\.\d+)?%$/;
+const POLL_VOTES_ONLY_RE = /^[\d,.]+\s*[KMBkmb万亿]?\s*(?:票|人投票|votes?)$/i;
+/** 导航角标无障碍未读提示 */
+const UNREAD_LABEL_RE = /未读|unread/i;
+/** 纯中点分隔符（隐藏紧邻的浏览量/票数后顺手收掉，避免留孤立符号） */
+const MIDDOT_SEPARATORS = new Set(['·', '•', '・']);
+/** 导航与账号切换未读角标宿主选择器（兼容 rweb 与 xweb） */
+const NAV_BADGE_HOST_SELECTOR = [
+  'nav a[href^="/notifications"]',
+  'nav a[href="/home"]',
+  'nav a[href="/messages"]',
+  'nav a[href="/i/chat"]',
+  '[data-testid="AppTabBar_Notifications_Link"]',
+  '[data-testid="AppTabBar_Home_Link"]',
+  '[data-testid="AppTabBar_DirectMessage_Link"]',
+  '[data-testid="SideNav_AccountSwitcher_Button"]',
+].join(', ');
+const FOLLOW_METRIC_LINK_SELECTOR =
+  'a[href$="/following"], a[href$="/followers"], a[href$="/verified_followers"], a[href$="/followers_you_follow"]';
 
 const CLEAN_UI_CSS = `
   /* Chirp 不含中文字形，中文回退到系统字体 */
@@ -76,6 +106,87 @@ const CLEAN_UI_CSS = `
   html[data-fs-clean-premium] article:not([data-testid="twitterArticleReadView"]):has([data-engagement-action="like"], [data-engagement-action="unlike"])[data-fs-clean="premium"] {
     opacity: .38 !important;
     transition: opacity .15s ease;
+  }
+  /* ---- 静心模式（隐藏全站数字，兼容旧版 rweb 与 2026-11 新版 xweb）---- */
+  /* 旧版 rweb 动作栏计数：用 visibility:hidden 防点赞时列宽抖动，排除 svg 与自家 [data-fs-action] */
+  html[data-fs-clean-metrics] :is(article, [aria-modal="true"]) [role="group"] :is(
+    [data-testid="reply"],
+    [data-testid$="retweet"],
+    [data-testid$="like"],
+    [data-testid="bookmark"],
+    [data-testid="removeBookmark"]
+  ) :is([data-testid="app-text-transition-container"], span:not(:has(svg))) {
+    visibility: hidden !important;
+  }
+  /* 新版 xweb 动作栏计数：仅藏含 .x-animated-count-visual 的计数容器，避开已点赞红心 span */
+  html[data-fs-clean-metrics] :is(article, [aria-modal="true"]) :is(
+    [data-engagement-action="reply"],
+    [data-engagement-action="retweet"],
+    [data-engagement-action="unretweet"],
+    [data-engagement-action="like"],
+    [data-engagement-action="unlike"],
+    [data-engagement-action="bookmark"],
+    [data-engagement-action="removeBookmark"]
+  ) :is(.x-engagement-pill > span:has(.x-animated-count-visual), .x-animated-count-visual) {
+    display: none !important;
+  }
+  /* 动作栏 / 空互动栏（xweb 省略 role="group"） / 图片灯箱内的浏览量格子，及详情页浏览量前孤立中点 */
+  html[data-fs-clean-metrics] :is(article, [aria-modal="true"]) [role="group"] > div:has(> a[href$="/analytics"]),
+  html[data-fs-clean-metrics] :is(article, [aria-modal="true"]) div:has(> a.x-engagement-button[href$="/analytics"]),
+  html[data-fs-clean-metrics] article [aria-hidden="true"]:not([data-testid="tweetText"] *, .whitespace-pre-wrap *, [data-testid="card.wrapper"] *, blockquote *):has(+ a[href*="/status/"][href$="/analytics"]) {
+    display: none !important;
+  }
+  /* 个人主页与悬停卡关注/粉丝数字：只藏数字，保留文字链接可点击；rweb 补 pre-line 收掉夹缝空格 */
+  html[data-fs-clean-metrics] :is(#layers, [data-testid="primaryColumn"], [data-testid="HoverCard"]) a:is(
+    [href$="/following"],
+    [href$="/followers"],
+    [href$="/verified_followers"],
+    [href$="/followers_you_follow"]
+  ):not(nav *, [role="tablist"] *, article *) > span:first-child:not(:only-child),
+  html[data-fs-clean-metrics] :is(main, [data-base-ui-portal]) a:is(
+    [href$="/following"],
+    [href$="/followers"],
+    [href$="/verified_followers"],
+    [href$="/followers_you_follow"]
+  ):not(nav *, [role="tablist"] *, article *) span.font-bold {
+    display: none !important;
+  }
+  html[data-fs-clean-metrics] :is(#layers, [data-testid="primaryColumn"], [data-testid="HoverCard"]) a:is(
+    [href$="/following"],
+    [href$="/followers"],
+    [href$="/verified_followers"],
+    [href$="/followers_you_follow"]
+  ):not(nav *, [role="tablist"] *, article *) {
+    white-space: pre-line;
+  }
+  /* 导航红点、未读胶囊与聊天抽屉角标（rweb aria-live/aria-label + xweb .bg-btn-brand） */
+  html[data-fs-clean-metrics] header nav > :is(a[href^="/notifications"], a[href="/i/chat"], a[href="/messages"], a[href="/home"]) div[aria-live],
+  html[data-fs-clean-metrics] button[data-testid="SideNav_AccountSwitcher_Button"] > div > div[aria-label],
+  html[data-fs-clean-metrics] [data-testid="HoverCard"] button[data-testid="UserCell"] div[aria-live],
+  html[data-fs-clean-metrics] [data-testid="xchat-drawer-unread-badge"],
+  html[data-fs-clean-metrics] :is(
+    nav a,
+    nav button,
+    button:has(.x-avatar),
+    a[href="/account/switch"],
+    [data-slot="xds-dock"] button,
+    [data-slot="xds-menu-content"]:has(a[href="/account/switch"])
+  ) span.bg-btn-brand:is([aria-label], [aria-hidden="true"]),
+  html[data-fs-clean-metrics] [data-slot="xds-menu-content"]:has(a[href="/account/switch"]) [role="menuitemradio"]:has(.bg-btn-brand) .sr-only {
+    display: none !important;
+  }
+  /* JS 精确扫描打标项（详情页统计与浏览量、孤立分隔符、主页吸顶帖数、投票/趋势计数、角标兜底） */
+  html[data-fs-clean-metrics] [data-fs-clean="metric"],
+  html[data-fs-clean-metrics] [data-fs-clean="metric-dot"] {
+    display: none !important;
+  }
+  /* 联动隐藏福滤娃自家流量/粉丝数字装饰（保留水军黄框 .fs-badge、AI 味 .fs-ai-mark 与 [data-fs-action]） */
+  html[data-fs-clean-metrics] .fs-velocity,
+  html[data-fs-clean-metrics] .fs-multiple,
+  html[data-fs-clean-metrics] .fs-tier,
+  html[data-fs-clean-metrics] .fs-profile-line,
+  html[data-fs-clean-metrics] .fs-hovercard {
+    display: none !important;
   }
 `;
 
@@ -362,10 +473,197 @@ function applyFlags(next: UiSettings): void {
   root.toggleAttribute('data-fs-clean-trends', on && next.hideTrends);
   root.toggleAttribute('data-fs-clean-follow', on && next.hideWhoToFollow);
   root.toggleAttribute('data-fs-clean-premium', on && next.dimPremiumReplies);
+  root.toggleAttribute('data-fs-clean-metrics', on && next.hideMetrics);
 }
 
 function mark(el: Element | null, kind: string): void {
   el?.setAttribute(MARK_ATTR, kind);
+}
+
+function markMiddotBefore(el: Element): void {
+  const directPrev = el.previousElementSibling;
+  if (
+    directPrev &&
+    !directPrev.closest('[data-testid="User-Name"], .x-middot-group') &&
+    MIDDOT_SEPARATORS.has(textOf(directPrev))
+  ) {
+    mark(directPrev, 'metric');
+    return;
+  }
+  const wrapper = el.parentElement;
+  const wrapperPrev = wrapper?.previousElementSibling;
+  if (
+    wrapper &&
+    wrapper.children.length === 1 &&
+    wrapperPrev &&
+    !wrapperPrev.closest('[data-testid="User-Name"], .x-middot-group') &&
+    MIDDOT_SEPARATORS.has(textOf(wrapperPrev))
+  ) {
+    mark(wrapperPrev, 'metric');
+  }
+}
+
+function markMiddotAfter(el: Element): void {
+  const next = el.nextElementSibling;
+  if (next && MIDDOT_SEPARATORS.has(textOf(next))) mark(next, 'metric');
+}
+
+function directSlotInGroup(el: Element, group: Element): Element {
+  let node: Element = el;
+  while (node.parentElement && node.parentElement !== group) node = node.parentElement;
+  return node;
+}
+
+/**
+ * 标记推文与图片灯箱内的详情指标、浏览量槽位（豁免正文与引用卡内用户贴出的链接，保留时间戳）。
+ */
+function markTweetMetrics(): void {
+  for (const container of document.querySelectorAll('article, [aria-modal="true"]')) {
+    const isArticle = container.tagName === 'ARTICLE';
+    for (const link of container.querySelectorAll('a[href*="/status/"]')) {
+      if (isArticle && isEmbeddedOrBodyNode(link, container)) continue;
+      const href = link.getAttribute('href') ?? '';
+      if (!METRIC_STATUS_LINK_RE.test(href)) continue;
+      const group = link.closest(tweetSelectors.actionGroup);
+      if (group) {
+        if (/\/analytics(?:[/?#].*)?$/i.test(href)) {
+          mark(directSlotInGroup(link, group), 'metric');
+        }
+        continue;
+      }
+      mark(link, 'metric');
+      markMiddotBefore(link);
+    }
+
+    if (!isArticle) continue;
+    // 旧版详情页中他人推文的「10K 查看」有时不是 <a> 链接，而是紧跟在时间戳链接后的纯文本槽位
+    for (const time of container.querySelectorAll('a[href*="/status/"] time')) {
+      const timeLink = time.closest('a[href*="/status/"]');
+      if (!timeLink || isEmbeddedOrBodyNode(timeLink, container)) continue;
+      let item: Element = timeLink;
+      while (
+        item.parentElement &&
+        item.parentElement !== container &&
+        item.parentElement.children.length === 1
+      ) {
+        item = item.parentElement;
+      }
+      for (let sib = item.nextElementSibling; sib; sib = sib.nextElementSibling) {
+        if (VIEW_COUNT_TEXT_RE.test(textOf(sib))) {
+          mark(sib, 'metric');
+          markMiddotBefore(sib);
+        }
+      }
+    }
+  }
+}
+
+/**
+ * 个人主页与悬停卡的关注/粉丝数兜底标记：只藏纯数字子节点，保留「正在关注 / 关注者」链接可点击。
+ */
+function markFollowerCounts(): void {
+  for (const link of document.querySelectorAll(FOLLOW_METRIC_LINK_SELECTOR)) {
+    if (link.closest('nav, [role="tablist"], article')) continue;
+    const linkText = textOf(link);
+    if (!linkText) continue;
+    for (const span of link.querySelectorAll('span')) {
+      if (span.childElementCount > 0) continue;
+      const value = textOf(span);
+      if (!value || value === linkText) continue;
+      if (COMPACT_METRIC_NUMBER_RE.test(value)) mark(span, 'metric');
+    }
+  }
+}
+
+/** 个人主页顶部吸顶栏里的发帖总数（如「1,234 帖子」「12.5K posts」），不碰博主名称与返回按钮。 */
+function markProfileHeaderPostCount(): void {
+  const headerRoots = document.querySelectorAll(
+    '[data-testid="primaryColumn"] > div > div:first-of-type, main > div > div:first-of-type, header[data-page-header]',
+  );
+  for (const root of headerRoots) {
+    for (const el of root.querySelectorAll('div, span')) {
+      if (el.childElementCount > 0) continue;
+      if (el.closest('article, nav, [role="tablist"]')) continue;
+      if (POST_COUNT_TEXT_RE.test(textOf(el))) mark(el, 'metric');
+    }
+  }
+}
+
+/** 左侧主导航与账号切换未读红点/计数胶囊兜底标记：严防误伤 <svg> 图标与「通知」等菜单文字。 */
+function markNavNotificationBadges(): void {
+  for (const host of document.querySelectorAll(NAV_BADGE_HOST_SELECTOR)) {
+    for (const el of host.querySelectorAll('[aria-live], [aria-label]')) {
+      if (el.matches('svg') || el.closest('svg') || el.querySelector('svg')) continue;
+      const label = el.getAttribute('aria-label') ?? '';
+      if (el.hasAttribute('aria-live') || UNREAD_LABEL_RE.test(label)) {
+        mark(el, 'metric-dot');
+      }
+    }
+    for (const svg of host.querySelectorAll('svg')) {
+      const parent = svg.parentElement;
+      if (!parent) continue;
+      for (const sib of parent.children) {
+        if (sib === svg || sib.querySelector('svg')) continue;
+        const text = textOf(sib);
+        if (/^\d+\+?$/.test(text)) {
+          mark(sib, 'metric-dot');
+        } else if (
+          text === '' &&
+          (sib.hasAttribute('aria-label') ||
+            sib.getAttribute('role') === 'status' ||
+            sib.classList.contains('bg-btn-brand'))
+        ) {
+          mark(sib, 'metric-dot');
+        }
+      }
+    }
+  }
+}
+
+/** 推文投票百分比/总票数，以及未隐藏趋势时的热度帖数行（保留选项文案、剩余时间与话题名）。 */
+function markPollAndTrendMetrics(hideTrends: boolean): void {
+  for (const poll of document.querySelectorAll(
+    'article [data-testid="cardPoll"], article [role="radiogroup"]',
+  )) {
+    if (poll.closest('aside, [data-testid="sidebarColumn"]')) continue;
+    for (const el of poll.querySelectorAll('span, div')) {
+      if (el.childElementCount > 0) continue;
+      const text = textOf(el);
+      if (POLL_PERCENT_RE.test(text)) {
+        mark(el, 'metric');
+      } else if (POLL_VOTES_ONLY_RE.test(text)) {
+        mark(el, 'metric');
+        markMiddotAfter(el);
+      }
+    }
+    // 新版投票的总票数行可能排在 [role="radiogroup"] 紧邻之后，只看后续兄弟，绝不回扫正文
+    if (poll.matches('[role="radiogroup"]')) {
+      for (let sib = poll.nextElementSibling; sib; sib = sib.nextElementSibling) {
+        if (sib.matches(`${tweetSelectors.actionGroup}, [data-testid="tweetText"]`)) break;
+        for (const el of sib.querySelectorAll('span, div')) {
+          if (el.childElementCount > 0) continue;
+          if (el.closest(`${tweetSelectors.actionGroup}, a[href*="/status/"]`)) continue;
+          if (POLL_VOTES_ONLY_RE.test(textOf(el))) {
+            mark(el, 'metric');
+            markMiddotAfter(el);
+          }
+        }
+      }
+    }
+  }
+
+  if (!hideTrends) {
+    for (const scope of document.querySelectorAll(
+      '[data-testid="trend"], [data-testid="sidebarColumn"], aside',
+    )) {
+      if (scope.closest('article, nav')) continue;
+      for (const span of scope.querySelectorAll('span')) {
+        if (span.childElementCount > 0) continue;
+        if (span.closest('article, nav, form, a[href*="/status/"]')) continue;
+        if (POST_COUNT_TEXT_RE.test(textOf(span))) mark(span, 'metric');
+      }
+    }
+  }
 }
 
 export function createCleanUi() {
@@ -560,6 +858,14 @@ export function createCleanUi() {
         }
       }
     }
+
+    if (settings.hideMetrics) {
+      markTweetMetrics();
+      markFollowerCounts();
+      markProfileHeaderPostCount();
+      markNavNotificationBadges();
+      markPollAndTrendMetrics(settings.hideTrends);
+    }
   }
 
   function schedule(): void {
@@ -611,6 +917,7 @@ export function createCleanUi() {
       'data-fs-clean-trends',
       'data-fs-clean-follow',
       'data-fs-clean-premium',
+      'data-fs-clean-metrics',
     ]) {
       document.documentElement.removeAttribute(flag);
     }

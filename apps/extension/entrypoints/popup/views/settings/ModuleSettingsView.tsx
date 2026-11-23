@@ -472,6 +472,14 @@ export default function ModuleSettingsView({
                 onChange={(enabled) => void updateUi('dimPremiumReplies', enabled)}
               />
             </Row>
+            <Row label={t.cleanMetrics} hint={t.cleanMetricsHint}>
+              <Toggle
+                checked={ui?.hideMetrics ?? false}
+                disabled={!ui?.cleanUi}
+                label={t.cleanMetrics}
+                onChange={(enabled) => void updateUi('hideMetrics', enabled)}
+              />
+            </Row>
             <Row label={t.cleanFont} hint={t.cleanFontHint}>
               <Toggle
                 checked={ui?.systemFont ?? false}

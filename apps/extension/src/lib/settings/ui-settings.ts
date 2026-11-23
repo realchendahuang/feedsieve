@@ -29,6 +29,8 @@ export interface UiSettings {
   dimPremiumReplies: boolean;
   /** 禁用 Chirp 字体，中文改用 PingFang SC 等系统字体 */
   systemFont: boolean;
+  /** 隐藏全站浏览量、互动数、粉丝数、通知红点与福滤娃流速/量级标签（静心模式） */
+  hideMetrics: boolean;
 }
 
 export const DEFAULT_UI_SETTINGS: UiSettings = {
@@ -41,6 +43,7 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   hideGrok: false,
   dimPremiumReplies: false,
   systemFont: false,
+  hideMetrics: false,
 };
 
 export function normalizeUiSettings(raw: unknown): UiSettings {
@@ -55,6 +58,7 @@ export function normalizeUiSettings(raw: unknown): UiSettings {
     hideGrok: value.hideGrok === true,
     dimPremiumReplies: value.dimPremiumReplies === true,
     systemFont: value.systemFont === true,
+    hideMetrics: value.hideMetrics === true,
   };
 }
 

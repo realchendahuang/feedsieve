@@ -268,6 +268,7 @@ describe('个人配置备份与迁移', () => {
         hideGrok: true,
         dimPremiumReplies: false,
         systemFont: true,
+        hideMetrics: true,
       },
       composeSchedule: {
         composeHelper: false,
@@ -330,7 +331,7 @@ describe('个人配置备份与迁移', () => {
 
     const prepared = preparePersonalConfigImport(parsed.document, context(), 'merge');
     expect(prepared.preview.sectionChanges).toEqual([
-      { section: 'uiSettings', changedCount: 5 },
+      { section: 'uiSettings', changedCount: 6 },
       { section: 'modules', changedCount: 3 },
       { section: 'composeSchedule', changedCount: 5 },
       { section: 'searchAssist', changedCount: 9 },
@@ -357,9 +358,25 @@ describe('个人配置备份与迁移', () => {
     expect(v1Prepared.next?.composeSchedule).toBeUndefined();
     expect(v1Prepared.next?.shareSettings).toBeUndefined();
 
+    // 旧版 v2 备份缺少后来新增的 hideMetrics 字段时按默认关闭补齐，不拒收
+    const legacyUiBackup = { ...exported.uiSettings } as Record<string, unknown>;
+    delete legacyUiBackup.hideMetrics;
+    const legacyParsed = parsePersonalConfigDocument(
+      JSON.stringify({ ...exported, uiSettings: legacyUiBackup }),
+    );
+    expect(legacyParsed.ok).toBe(true);
+    if (legacyParsed.ok) {
+      expect(legacyParsed.document.uiSettings?.hideMetrics).toBe(false);
+    }
+
     // 非法可选字段直接拒收
     expect(
       parsePersonalConfigDocument(JSON.stringify({ ...exported, uiSettings: { cleanUi: 'yes' } })),
+    ).toEqual({ ok: false, error: 'invalid_payload' });
+    expect(
+      parsePersonalConfigDocument(
+        JSON.stringify({ ...exported, uiSettings: { hideMetrics: 'yes' } }),
+      ),
     ).toEqual({ ok: false, error: 'invalid_payload' });
     expect(
       parsePersonalConfigDocument(JSON.stringify({ ...exported, modules: { hot: 1 } })),

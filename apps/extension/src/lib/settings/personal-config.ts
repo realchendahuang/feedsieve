@@ -54,6 +54,7 @@ const UI_SETTING_KEYS: ReadonlyArray<keyof UiSettings> = [
   'hideGrok',
   'dimPremiumReplies',
   'systemFont',
+  'hideMetrics',
 ];
 
 const MODULE_SETTING_KEYS: ReadonlyArray<keyof ModuleSettings> = [

@@ -37,6 +37,7 @@ const UI_ALL_ON: UiSettings = {
   hideGrok: true,
   dimPremiumReplies: true,
   systemFont: true,
+  hideMetrics: true,
 };
 
 /** 模拟设置已读完：界面净化全部打开（真实用户逐项勾选后的状态），并返回 storage 变更监听器。 */
@@ -842,6 +843,290 @@ describe('clean-ui 选择器', () => {
       expect(document.getElementById('cards-stack')!.hasAttribute('data-fs-clean')).toBe(false);
       expect(document.getElementById('plain-footer')!.hasAttribute('data-fs-clean')).toBe(false);
       expect(document.getElementById('combobox-wrap')!.hasAttribute('data-fs-clean')).toBe(false);
+    } finally {
+      clean.stop();
+    }
+  });
+
+  it('静心模式：挂根属性、注入双代 CSS 并联动隐藏福滤娃流速/量级，保留筛选徽章与动作按钮，关闭后清干净', async () => {
+    vi.useFakeTimers();
+    const listeners = stubBrowser({ hideMetrics: true });
+    document.body.innerHTML = REDESIGN_TWEET_HTML;
+    const clean = createCleanUi();
+    clean.start();
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(document.documentElement.hasAttribute('data-fs-clean-metrics')).toBe(true);
+      const css = document.getElementById('feedsieve-clean-ui-styles')?.textContent ?? '';
+      const cssRulesOnly = css.replace(/\/\*[\s\S]*?\*\//g, '');
+      // rweb 与 xweb 双代动作栏规则（含避开红心图标、灯箱与空互动栏）
+      expect(cssRulesOnly).toContain('[data-testid="app-text-transition-container"]');
+      expect(cssRulesOnly).toContain('.x-engagement-pill > span:has(.x-animated-count-visual)');
+      expect(cssRulesOnly).toContain('[aria-modal="true"]');
+      expect(cssRulesOnly).toContain('a.x-engagement-button[href$="/analytics"]');
+      // 关注/粉丝数空格修复与 xweb Base UI Portal 悬停卡
+      expect(cssRulesOnly).toContain('white-space: pre-line');
+      expect(cssRulesOnly).toContain('[data-base-ui-portal]');
+      // 导航角标双代规则
+      expect(cssRulesOnly).toContain('[data-testid="xchat-drawer-unread-badge"]');
+      expect(cssRulesOnly).toContain('span.bg-btn-brand:is([aria-label], [aria-hidden="true"])');
+      // 联动隐藏福滤娃流量数字装饰，绝不隐藏水军黄框/理由徽章/AI 标签与自家动作按钮
+      expect(cssRulesOnly).toContain('html[data-fs-clean-metrics] .fs-velocity');
+      expect(cssRulesOnly).toContain('html[data-fs-clean-metrics] .fs-multiple');
+      expect(cssRulesOnly).toContain('html[data-fs-clean-metrics] .fs-tier');
+      expect(cssRulesOnly).toContain('html[data-fs-clean-metrics] .fs-profile-line');
+      expect(cssRulesOnly).toContain('html[data-fs-clean-metrics] .fs-hovercard');
+      expect(cssRulesOnly).not.toContain('.fs-badge');
+      expect(cssRulesOnly).not.toContain('.fs-ai-mark');
+      expect(cssRulesOnly).not.toContain('[data-fs-action]');
+
+      // 仅关掉 hideMetrics：根属性与 metric 标记立即清除，样式总开关仍保留
+      pushSettings(listeners, { hideMetrics: false });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(document.documentElement.hasAttribute('data-fs-clean-metrics')).toBe(false);
+      expect(document.querySelector('[data-fs-clean="metric"]')).toBeNull();
+    } finally {
+      clean.stop();
+    }
+    expect(document.documentElement.hasAttribute('data-fs-clean-metrics')).toBe(false);
+  });
+
+  it('静心模式：隐藏新版与旧版推文浏览量/详情指标及灯箱槽位，保留时间戳、互动按钮与正文/引用卡里的链接', async () => {
+    vi.useFakeTimers();
+    stubBrowser({ hideMetrics: true });
+    window.history.pushState({}, '', '/focal_author/status/1800000000000000777');
+    document.body.innerHTML = `
+      ${REDESIGN_TWEET_HTML}
+      <article id="focal-xweb" class="flex flex-col gap-3">
+        <div class="whitespace-pre-wrap wrap-anywhere">
+          <span>看这条数据 <a id="body-analytics-link" href="/other/status/999/analytics">999 查看</a> 和 <a id="body-likes-link" href="/other/status/999/likes">88 赞</a></span>
+        </div>
+        <div role="link" id="quote-card">
+          <a id="quote-analytics-link" href="/quoted/status/888/analytics">500 查看</a>
+        </div>
+        <div class="meta-row">
+          <a id="focal-time" href="/focal_author/status/1800000000000000777">上午5:25 · 2026年11月15日</a>
+          <span id="focal-dot" aria-hidden="true">·</span>
+          <a id="focal-views" href="/focal_author/status/1800000000000000777/analytics">10K 查看</a>
+        </div>
+        <div class="stats-row">
+          <a id="focal-retweets" href="/focal_author/status/1800000000000000777/retweets">12 转帖</a>
+          <a id="focal-quotes" href="/focal_author/status/1800000000000000777/quotes">3 引用</a>
+          <a id="focal-likes" href="/focal_author/status/1800000000000000777/likes">89 喜欢</a>
+        </div>
+        <div role="group">
+          <div data-engagement-action="like"><button id="focal-like-btn"><span class="x-engagement-pill"><span><svg></svg></span><span><span class="x-animated-count-visual">89</span></span></span></button></div>
+          <div data-fs-action="block"><button id="fs-block-btn"><span class="fs-act-ico"></span></button></div>
+        </div>
+      </article>
+      <article id="focal-rweb" data-testid="tweet">
+        <div data-testid="User-Name"><a href="/legacy_op">Legacy</a></div>
+        <div data-testid="tweetText">旧版详情页正文</div>
+        <div class="permalink-bar">
+          <div><a id="rweb-time" href="/legacy_op/status/1800000000000000666"><time datetime="2026-11-15T00:00:00Z">1小时</time></a></div>
+          <div id="rweb-dot"><span>·</span></div>
+          <div id="rweb-views"><span>12.8K 查看</span></div>
+        </div>
+      </article>
+      <div aria-modal="true" id="media-lightbox">
+        <div role="group">
+          <div id="modal-analytics-slot"><a href="/focal_author/status/1800000000000000777/analytics">10K</a></div>
+        </div>
+      </div>`;
+
+    const clean = createCleanUi();
+    clean.start();
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      // REDESIGN_TWEET_HTML 的浏览量外层槽位被标记，但点赞按钮与福滤娃拉黑按钮不被整体隐藏
+      const redesignAnalyticsSlot = document.querySelector(
+        'a[href="/sample_user/status/1800000000000000001/analytics"]',
+      )!.parentElement!;
+      expect(redesignAnalyticsSlot.getAttribute('data-fs-clean')).toBe('metric');
+      expect(document.getElementById('focal-like-btn')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('fs-block-btn')!.hasAttribute('data-fs-clean')).toBe(false);
+
+      // 详情页主帖：时间戳保留；查看数、前导 ·、转/引/赞统计全部隐藏
+      expect(document.getElementById('focal-time')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('focal-dot')!.getAttribute('data-fs-clean')).toBe('metric');
+      expect(document.getElementById('focal-views')!.getAttribute('data-fs-clean')).toBe('metric');
+      expect(document.getElementById('focal-retweets')!.getAttribute('data-fs-clean')).toBe(
+        'metric',
+      );
+      expect(document.getElementById('focal-quotes')!.getAttribute('data-fs-clean')).toBe('metric');
+      expect(document.getElementById('focal-likes')!.getAttribute('data-fs-clean')).toBe('metric');
+
+      // 旧版无 <a> 的纯文本「12.8K 查看」与前导 · 同样隐藏，时间戳保留
+      expect(document.getElementById('rweb-time')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('rweb-dot')!.getAttribute('data-fs-clean')).toBe('metric');
+      expect(document.getElementById('rweb-views')!.getAttribute('data-fs-clean')).toBe('metric');
+
+      // 正文和引用卡里的用户链接绝不误伤
+      expect(document.getElementById('body-analytics-link')!.hasAttribute('data-fs-clean')).toBe(
+        false,
+      );
+      expect(document.getElementById('body-likes-link')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('quote-analytics-link')!.hasAttribute('data-fs-clean')).toBe(
+        false,
+      );
+
+      // 图片灯箱内的浏览量槽位同样标记
+      expect(document.getElementById('modal-analytics-slot')!.getAttribute('data-fs-clean')).toBe(
+        'metric',
+      );
+    } finally {
+      clean.stop();
+    }
+  });
+
+  it('静心模式：主页与悬停卡只藏关注/粉丝数字保留链接可点击，藏吸顶帖数且不碰粉丝页 tab', async () => {
+    vi.useFakeTimers();
+    stubBrowser({ hideMetrics: true });
+    document.body.innerHTML = `
+      <main>
+        <div>
+          <div id="profile-sticky-header">
+            <h2 id="profile-name">Alice</h2>
+            <div id="profile-post-count">1,234 帖子</div>
+          </div>
+          <div id="profile-stats">
+            <a id="following-link" href="/alice/following"><span id="following-num">321</span><span id="following-label">正在关注</span></a>
+            <a id="followers-link" href="/alice/verified_followers"><span id="followers-num">12.8万</span><span id="followers-label">关注者</span></a>
+            <a id="label-only-link" href="/alice/followers"><span id="label-only-text">关注者</span></a>
+          </div>
+          <div role="tablist">
+            <a id="followers-tab" role="tab" href="/alice/followers"><span id="tab-text">关注者</span></a>
+          </div>
+        </div>
+      </main>
+      <div data-base-ui-portal>
+        <a id="hover-followers" href="/bob/followers"><span id="hover-num" class="font-bold">5.6K</span><span id="hover-label">Followers</span></a>
+      </div>`;
+
+    const clean = createCleanUi();
+    clean.start();
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(document.getElementById('profile-name')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('profile-post-count')!.getAttribute('data-fs-clean')).toBe(
+        'metric',
+      );
+      // 链接与文案保留可点击，仅数字被隐藏
+      expect(document.getElementById('following-link')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('following-num')!.getAttribute('data-fs-clean')).toBe(
+        'metric',
+      );
+      expect(document.getElementById('following-label')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('followers-link')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('followers-num')!.getAttribute('data-fs-clean')).toBe(
+        'metric',
+      );
+      expect(document.getElementById('followers-label')!.hasAttribute('data-fs-clean')).toBe(false);
+      // 无数字的纯文案链接与 tab 不受影响
+      expect(document.getElementById('label-only-text')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('tab-text')!.hasAttribute('data-fs-clean')).toBe(false);
+      // 新版 Base UI Portal 悬停卡里的粉丝数字同样标记
+      expect(document.getElementById('hover-num')!.getAttribute('data-fs-clean')).toBe('metric');
+      expect(document.getElementById('hover-label')!.hasAttribute('data-fs-clean')).toBe(false);
+    } finally {
+      clean.stop();
+    }
+  });
+
+  it('静心模式：导航红点与未读胶囊隐藏，不误伤图标、导航文字和普通空占位节点', async () => {
+    vi.useFakeTimers();
+    stubBrowser({ hideMetrics: true });
+    document.body.innerHTML = `
+      <header>
+        <nav>
+          <a id="nav-notif" href="/notifications" aria-label="3 条未读通知">
+            <div>
+              <div class="icon-wrap">
+                <svg id="notif-svg"></svg>
+                <div id="notif-badge" aria-live="polite" aria-label="3 条未读项目"><span>3</span></div>
+                <div id="empty-spacer"></div>
+              </div>
+              <div id="notif-text-wrap"><span id="notif-text">通知</span></div>
+            </div>
+          </a>
+          <a id="nav-home" href="/home">
+            <div class="icon-wrap">
+              <svg id="home-svg"></svg>
+              <span id="home-dot" class="bg-btn-brand" aria-hidden="true"></span>
+            </div>
+            <span id="home-text">首页</span>
+          </a>
+          <a id="nav-chat" href="/i/chat">
+            <svg id="chat-svg"></svg>
+            <span id="chat-count">20+</span>
+            <span id="chat-text">私信</span>
+          </a>
+        </nav>
+      </header>`;
+
+    const clean = createCleanUi();
+    clean.start();
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(document.getElementById('nav-notif')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('notif-svg')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('notif-text')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('empty-spacer')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('notif-badge')!.getAttribute('data-fs-clean')).toBe(
+        'metric-dot',
+      );
+      expect(document.getElementById('home-svg')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('home-text')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('home-dot')!.getAttribute('data-fs-clean')).toBe('metric-dot');
+      expect(document.getElementById('chat-svg')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('chat-text')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('chat-count')!.getAttribute('data-fs-clean')).toBe(
+        'metric-dot',
+      );
+    } finally {
+      clean.stop();
+    }
+  });
+
+  it('静心模式：隐藏投票百分比/总票数与趋势帖数，不误伤正文里的百分比、投票选项和趋势标题', async () => {
+    vi.useFakeTimers();
+    stubBrowser({ hideMetrics: true, hideTrends: false });
+    document.body.innerHTML = `
+      <article data-testid="tweet">
+        <div class="col">
+          <div data-testid="tweetText"><span id="body-pct">100%</span> 支持这个方案</div>
+          <div role="radiogroup">
+            <div><span id="opt-a">方案 A</span><span id="pct-a">62.5%</span></div>
+            <div><span id="opt-b">方案 B</span><span id="pct-b">37.5%</span></div>
+          </div>
+          <div class="poll-footer">
+            <span id="poll-votes">1,234 票</span><span id="poll-dot">·</span><span id="poll-remain">剩余 5 小时</span>
+          </div>
+        </div>
+      </article>
+      <div data-testid="primaryColumn">
+        <div data-testid="trend">
+          <span id="trend-title">2026</span>
+          <span id="trend-count">29.2K posts</span>
+        </div>
+      </div>`;
+
+    const clean = createCleanUi();
+    clean.start();
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      // 正文里的 100% 不误伤
+      expect(document.getElementById('body-pct')!.hasAttribute('data-fs-clean')).toBe(false);
+      // 投票选项与剩余时间保留；百分比、总票数与紧随中点隐藏
+      expect(document.getElementById('opt-a')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('pct-a')!.getAttribute('data-fs-clean')).toBe('metric');
+      expect(document.getElementById('pct-b')!.getAttribute('data-fs-clean')).toBe('metric');
+      expect(document.getElementById('poll-votes')!.getAttribute('data-fs-clean')).toBe('metric');
+      expect(document.getElementById('poll-dot')!.getAttribute('data-fs-clean')).toBe('metric');
+      expect(document.getElementById('poll-remain')!.hasAttribute('data-fs-clean')).toBe(false);
+      // 趋势话题名（哪怕是纯数字 2026）保留；热度帖数隐藏
+      expect(document.getElementById('trend-title')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('trend-count')!.getAttribute('data-fs-clean')).toBe('metric');
     } finally {
       clean.stop();
     }

@@ -385,7 +385,7 @@ export const UI_COPY = {
       '评论区里的 AI 标签、折叠条，以及回复旁的检测按钮。关闭后 X 页面上不再出现；弹窗「伪人」页仍可手动检测。',
     moduleClean: '界面净化',
     moduleCleanHint:
-      '隐藏「为你推荐」、趋势、推荐关注、付费推广、帖子上的「推广」按钮和 Grok，并把字体换成中文更清楚的系统字体。总开关和下面的细项默认全部关闭，打开总开关后还要按需勾选；只改外观，不动内容。',
+      '隐藏「为你推荐」、趋势、推荐关注、付费推广、帖子上的「推广」按钮、Grok 与全站数字（静心模式），并把字体换成中文更清楚的系统字体。总开关和下面的细项默认全部关闭，打开总开关后还要按需勾选；只改外观，不动内容。',
     cleanForYou: '隐藏「为你推荐」',
     cleanForYouHint: '隐藏首页的「为你推荐」标签页，并停在「正在关注」。',
     cleanTrends: '隐藏趋势',
@@ -401,6 +401,9 @@ export const UI_COPY = {
     cleanPremiumReplies: '淡化纯回复位蓝标',
     cleanPremiumRepliesHint:
       '评论区里蓝标作者、正文很短的回复降低不透明度，减少「只为回复位买蓝 V」的干扰。',
+    cleanMetrics: '隐藏全站数字（静心模式）',
+    cleanMetricsHint:
+      '隐藏 X 的浏览量、点赞/转发/回复数、粉丝数、通知红点，以及福滤娃的流速与量级标签；水军标黄、AI 味检测与拉黑等功能照常保留。',
     cleanFont: '系统字体',
     cleanFontHint: 'X 的 Chirp 字体不含中文字形，开启后中文改用 PingFang SC 等系统字体。',
     moduleCompose: '发帖辅助',
@@ -856,7 +859,7 @@ export const UI_COPY = {
       'AI pills, fold bars, and the check button next to replies on X. Turning this off removes them from the page; the AI tab in the popup still runs manual checks.',
     moduleClean: 'Cleaner UI',
     moduleCleanHint:
-      'Hides For You, trends, who to follow, promoted posts, the Promote button on your own posts and Grok, and switches to a system font that renders Chinese properly. Everything is off by default; turn this on, then pick the items you want below. Appearance only.',
+      'Hides For You, trends, who to follow, promoted posts, the Promote button on your own posts, Grok and all metrics (Calm mode), and switches to a system font that renders Chinese properly. Everything is off by default; turn this on, then pick the items you want below. Appearance only.',
     cleanForYou: 'Hide “For You”',
     cleanForYouHint: 'Hides the For You tab on home and stays on Following.',
     cleanTrends: 'Hide trends',
@@ -872,6 +875,9 @@ export const UI_COPY = {
     cleanPremiumReplies: 'Dim thin verified replies',
     cleanPremiumRepliesHint:
       'Reduces opacity of short replies by verified accounts, so “bought a blue check for the reply slot” accounts stand out less.',
+    cleanMetrics: 'Hide all metrics (Calm mode)',
+    cleanMetricsHint:
+      'Hides view, like, repost, reply and follower counts, notification badges, plus FeedSieve velocity and tier badges. Spam highlights, AI checks and blocking stay active.',
     cleanFont: 'System font',
     cleanFontHint:
       'Chirp has no Chinese glyphs. Use PingFang SC and other system fonts for Chinese text.',
