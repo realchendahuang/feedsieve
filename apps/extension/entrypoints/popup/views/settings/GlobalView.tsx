@@ -8,6 +8,18 @@ import {
 } from '../../../../src/lib/detection/keyword-packs';
 import type { KeywordRuleSettings } from '../../../../src/lib/detection/keyword-rules';
 import { getKeywordRuleSettings } from '../../../../src/lib/detection/keyword-rules';
+import {
+  getShareSettings,
+  setShareSettings,
+  subscribeShareSettings,
+  type ShareSettings,
+} from '../../../../src/lib/insight/share-settings';
+import {
+  NATIVE_LINK_CLEAN_MODES,
+  SHARE_PREVIEW_PROVIDERS,
+  type NativeLinkCleanMode,
+  type SharePreviewProvider,
+} from '../../../../src/lib/insight/tweet-link';
 import { setUiLanguage, UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
 import type { ModuleSettings } from '../../../../src/lib/settings/module-settings';
 import { MODULES, type ModuleDef } from '../../../../src/lib/settings/modules';
@@ -67,11 +79,28 @@ export default function GlobalView({
   const t = UI_COPY[language];
   const [keywordRules, setKeywordRules] = useState<KeywordRuleSettings | null>(null);
   const [catalog, setCatalog] = useState<KeywordPackCatalog>(BUNDLED_KEYWORD_PACK_CATALOG);
+  const [shareSettings, setShareSettingsState] = useState<ShareSettings | null>(null);
+  const [savingShare, setSavingShare] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
-    void getKeywordRuleSettings().then(setKeywordRules);
-    void getKeywordPackCatalog().then(setCatalog);
+    let active = true;
+    void getKeywordRuleSettings().then((value) => {
+      if (active) setKeywordRules(value);
+    });
+    void getKeywordPackCatalog().then((value) => {
+      if (active) setCatalog(value);
+    });
+    void getShareSettings().then((value) => {
+      if (active) setShareSettingsState(value);
+    });
+    const unsubShare = subscribeShareSettings((next) => {
+      if (active) setShareSettingsState(next);
+    });
+    return () => {
+      active = false;
+      unsubShare();
+    };
   }, []);
 
   if (!community) {
@@ -87,6 +116,40 @@ export default function GlobalView({
     notify(null);
     onLanguageChange(next);
     await setUiLanguage(next);
+  }
+
+  async function updateShareNativeClean(mode: NativeLinkCleanMode): Promise<void> {
+    if (!shareSettings || savingShare) return;
+    setSavingShare(true);
+    try {
+      const nextPatch: Partial<ShareSettings> = {
+        ...shareSettings,
+        nativeLinkClean: mode,
+        ...(mode === 'preview' && shareSettings.previewProvider === 'off'
+          ? { previewProvider: 'fixupx' }
+          : {}),
+      };
+      setShareSettingsState(await setShareSettings(nextPatch));
+    } finally {
+      setSavingShare(false);
+    }
+  }
+
+  async function updateSharePreviewProvider(provider: SharePreviewProvider): Promise<void> {
+    if (!shareSettings || savingShare) return;
+    setSavingShare(true);
+    try {
+      const nextPatch: Partial<ShareSettings> = {
+        ...shareSettings,
+        previewProvider: provider,
+        ...(provider === 'off' && shareSettings.nativeLinkClean === 'preview'
+          ? { nativeLinkClean: 'strip' }
+          : {}),
+      };
+      setShareSettingsState(await setShareSettings(nextPatch));
+    } finally {
+      setSavingShare(false);
+    }
   }
 
   async function setLocalOnly(localOnly: boolean): Promise<void> {
@@ -252,6 +315,42 @@ export default function GlobalView({
             label={t.moduleShare}
             onChange={(enabled) => onUpdateModule({ shareMenu: enabled })}
           />
+        </Row>
+        <Row label={t.shareNativeClean} hint={t.shareNativeCleanHint}>
+          <div className="segmented" role="group" aria-label={t.shareNativeClean}>
+            {NATIVE_LINK_CLEAN_MODES.map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                disabled={
+                  modules === null || !modules.shareMenu || shareSettings === null || savingShare
+                }
+                className={shareSettings?.nativeLinkClean === mode ? 'is-selected' : ''}
+                aria-pressed={shareSettings?.nativeLinkClean === mode}
+                onClick={() => void updateShareNativeClean(mode)}
+              >
+                {t.shareNativeModes[mode]}
+              </button>
+            ))}
+          </div>
+        </Row>
+        <Row label={t.sharePreviewLink} hint={t.sharePreviewLinkHint}>
+          <div className="segmented" role="group" aria-label={t.sharePreviewLink}>
+            {SHARE_PREVIEW_PROVIDERS.map((provider) => (
+              <button
+                key={provider}
+                type="button"
+                disabled={
+                  modules === null || !modules.shareMenu || shareSettings === null || savingShare
+                }
+                className={shareSettings?.previewProvider === provider ? 'is-selected' : ''}
+                aria-pressed={shareSettings?.previewProvider === provider}
+                onClick={() => void updateSharePreviewProvider(provider)}
+              >
+                {provider === 'off' ? t.sharePreviewOff : provider}
+              </button>
+            ))}
+          </div>
         </Row>
         <Row label={t.languageSetting}>
           <div className="segmented" role="group" aria-label={t.language}>

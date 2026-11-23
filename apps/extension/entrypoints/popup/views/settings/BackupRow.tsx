@@ -15,6 +15,7 @@ import {
   setInsightBadgesEnabled,
   setProfileLineEnabled,
 } from '../../../../src/lib/insight/insight-settings';
+import { getShareSettings, setShareSettings } from '../../../../src/lib/insight/share-settings';
 import { setUiLanguage, UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
 import {
   getModuleSettings,
@@ -99,7 +100,13 @@ export default function BackupRow({
   async function loadLocalExtras(): Promise<
     Pick<
       PersonalConfigContext,
-      'uiSettings' | 'composeSchedule' | 'modules' | 'searchAssist' | 'insight' | 'aiDisplay'
+      | 'uiSettings'
+      | 'composeSchedule'
+      | 'modules'
+      | 'searchAssist'
+      | 'insight'
+      | 'aiDisplay'
+      | 'shareSettings'
     >
   > {
     const [
@@ -111,6 +118,7 @@ export default function BackupRow({
       badges,
       profileLine,
       aiDisplay,
+      shareSettings,
     ] = await Promise.all([
       getUiSettings(),
       getScheduleSettings(),
@@ -120,6 +128,7 @@ export default function BackupRow({
       getInsightBadgesEnabled(),
       getProfileLineEnabled(),
       getAiSettings(),
+      getShareSettings(),
     ]);
     return {
       uiSettings,
@@ -128,6 +137,7 @@ export default function BackupRow({
       searchAssist: { enabled: saEnabled, prefs: saPrefs },
       insight: { badges, profileLine },
       aiDisplay,
+      shareSettings,
     };
   }
 
@@ -190,7 +200,8 @@ export default function BackupRow({
         doc.modules ||
         doc.searchAssist ||
         doc.insight ||
-        doc.aiDisplay,
+        doc.aiDisplay ||
+        doc.shareSettings,
       );
       const extras = hasExtras ? await loadLocalExtras() : {};
       const context: PersonalConfigContext = {
@@ -242,6 +253,7 @@ export default function BackupRow({
             ])
           : Promise.resolve(),
         next.aiDisplay ? setAiSettings(next.aiDisplay) : Promise.resolve(),
+        next.shareSettings ? setShareSettings(next.shareSettings) : Promise.resolve(),
       ]);
       await setUiLanguage(next.preferences.uiLanguage);
       setKeywordRules(nextKeywordRules);

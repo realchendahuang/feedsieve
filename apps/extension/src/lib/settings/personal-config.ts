@@ -14,6 +14,12 @@ import {
   type CustomKeywordRule,
   type KeywordRuleSettings,
 } from '../detection/keyword-rules';
+import {
+  DEFAULT_SHARE_SETTINGS,
+  normalizeShareSettings,
+  type ShareSettings,
+} from '../insight/share-settings';
+import { isNativeLinkCleanMode, isSharePreviewProvider } from '../insight/tweet-link';
 import type { UiLanguage } from '../platform/i18n';
 import {
   DEFAULT_MODULE_SETTINGS,
@@ -100,7 +106,8 @@ export type PersonalConfigExtraSection =
   | 'modules'
   | 'searchAssist'
   | 'insight'
-  | 'aiDisplay';
+  | 'aiDisplay'
+  | 'shareSettings';
 
 export interface PersonalConfigSectionChange {
   section: PersonalConfigExtraSection;
@@ -129,6 +136,7 @@ export interface PersonalConfigDocument {
   searchAssist?: PersonalConfigSearchAssist;
   insight?: PersonalConfigInsightPreferences;
   aiDisplay?: AiCheckSettings;
+  shareSettings?: ShareSettings;
 }
 
 export interface PersonalConfigContext {
@@ -142,6 +150,7 @@ export interface PersonalConfigContext {
   searchAssist?: PersonalConfigSearchAssist;
   insight?: PersonalConfigInsightPreferences;
   aiDisplay?: AiCheckSettings;
+  shareSettings?: ShareSettings;
 }
 
 export type PersonalConfigParseError =
@@ -197,6 +206,7 @@ export interface PersonalConfigImportResult {
     searchAssist?: PersonalConfigSearchAssist;
     insight?: PersonalConfigInsightPreferences;
     aiDisplay?: AiCheckSettings;
+    shareSettings?: ShareSettings;
   } | null;
 }
 
@@ -315,6 +325,13 @@ function parseAiDisplay(raw: unknown): AiCheckSettings | null {
   return normalizeAiSettings(raw);
 }
 
+function parseShareSettings(raw: unknown): ShareSettings | null {
+  if (!isRecord(raw)) return null;
+  if (!isNativeLinkCleanMode(raw.nativeLinkClean)) return null;
+  if (!isSharePreviewProvider(raw.previewProvider)) return null;
+  return normalizeShareSettings(raw);
+}
+
 function cloneSchedule(settings: ScheduleSettings): ScheduleSettings {
   return {
     ...settings,
@@ -414,6 +431,9 @@ export function createPersonalConfigDocument(
         }
       : {}),
     ...(context.aiDisplay ? { aiDisplay: normalizeAiSettings(context.aiDisplay) } : {}),
+    ...(context.shareSettings
+      ? { shareSettings: normalizeShareSettings(context.shareSettings) }
+      : {}),
   };
 }
 
@@ -487,6 +507,8 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
     raw.searchAssist !== undefined ? parseSearchAssist(raw.searchAssist) : undefined;
   const insight = raw.insight !== undefined ? parseInsight(raw.insight) : undefined;
   const aiDisplay = raw.aiDisplay !== undefined ? parseAiDisplay(raw.aiDisplay) : undefined;
+  const shareSettings =
+    raw.shareSettings !== undefined ? parseShareSettings(raw.shareSettings) : undefined;
 
   if (
     uiSettings === null ||
@@ -494,7 +516,8 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
     composeSchedule === null ||
     searchAssist === null ||
     insight === null ||
-    aiDisplay === null
+    aiDisplay === null ||
+    shareSettings === null
   ) {
     return { ok: false, error: 'invalid_payload' };
   }
@@ -522,6 +545,7 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
       ...(searchAssist ? { searchAssist } : {}),
       ...(insight ? { insight } : {}),
       ...(aiDisplay ? { aiDisplay } : {}),
+      ...(shareSettings ? { shareSettings } : {}),
     },
   };
 }
@@ -651,6 +675,13 @@ export function preparePersonalConfigImport(
       (currentAi.markFollowing !== document.aiDisplay.markFollowing ? 1 : 0);
     if (changedCount > 0) sectionChanges.push({ section: 'aiDisplay', changedCount });
   }
+  if (document.shareSettings) {
+    const currentShare = normalizeShareSettings(context.shareSettings ?? DEFAULT_SHARE_SETTINGS);
+    const changedCount =
+      (currentShare.nativeLinkClean !== document.shareSettings.nativeLinkClean ? 1 : 0) +
+      (currentShare.previewProvider !== document.shareSettings.previewProvider ? 1 : 0);
+    if (changedCount > 0) sectionChanges.push({ section: 'shareSettings', changedCount });
+  }
 
   const preview: PersonalConfigImportPreview = {
     mode,
@@ -713,6 +744,7 @@ export function preparePersonalConfigImport(
         : {}),
       ...(document.insight ? { insight: { ...document.insight } } : {}),
       ...(document.aiDisplay ? { aiDisplay: { ...document.aiDisplay } } : {}),
+      ...(document.shareSettings ? { shareSettings: { ...document.shareSettings } } : {}),
     },
   };
 }

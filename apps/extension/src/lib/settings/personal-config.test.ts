@@ -315,6 +315,7 @@ describe('个人配置备份与迁移', () => {
       },
       insight: { badges: false, profileLine: true },
       aiDisplay: { mode: 'fold', scope: 'blue', markFollowing: true },
+      shareSettings: { nativeLinkClean: 'preview', previewProvider: 'fxtwitter' },
     });
 
     const exported = createPersonalConfigDocument(fullCtx, '2026-11-18T00:00:00.000Z');
@@ -335,6 +336,7 @@ describe('个人配置备份与迁移', () => {
       { section: 'searchAssist', changedCount: 9 },
       { section: 'insight', changedCount: 2 },
       { section: 'aiDisplay', changedCount: 3 },
+      { section: 'shareSettings', changedCount: 2 },
     ]);
     expect(prepared.next?.uiSettings).toEqual(fullCtx.uiSettings);
     expect(prepared.next?.composeSchedule).toEqual(fullCtx.composeSchedule);
@@ -342,6 +344,7 @@ describe('个人配置备份与迁移', () => {
     expect(prepared.next?.searchAssist).toEqual(fullCtx.searchAssist);
     expect(prepared.next?.insight).toEqual(fullCtx.insight);
     expect(prepared.next?.aiDisplay).toEqual(fullCtx.aiDisplay);
+    expect(prepared.next?.shareSettings).toEqual(fullCtx.shareSettings);
 
     // 导入旧版 v1 备份时不应生成额外分区的写入载荷
     const v1Parsed = parsePersonalConfigDocument(JSON.stringify(document()));
@@ -352,6 +355,7 @@ describe('个人配置备份与迁移', () => {
     expect(v1Prepared.next?.uiSettings).toBeUndefined();
     expect(v1Prepared.next?.modules).toBeUndefined();
     expect(v1Prepared.next?.composeSchedule).toBeUndefined();
+    expect(v1Prepared.next?.shareSettings).toBeUndefined();
 
     // 非法可选字段直接拒收
     expect(
@@ -365,6 +369,14 @@ describe('个人配置备份与迁移', () => {
         JSON.stringify({
           ...exported,
           aiDisplay: { mode: 'bad', scope: 'all', markFollowing: false },
+        }),
+      ),
+    ).toEqual({ ok: false, error: 'invalid_payload' });
+    expect(
+      parsePersonalConfigDocument(
+        JSON.stringify({
+          ...exported,
+          shareSettings: { nativeLinkClean: 'strip', previewProvider: 'evil.com' },
         }),
       ),
     ).toEqual({ ok: false, error: 'invalid_payload' });

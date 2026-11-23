@@ -332,7 +332,8 @@ export const UI_COPY = {
         | 'modules'
         | 'searchAssist'
         | 'insight'
-        | 'aiDisplay',
+        | 'aiDisplay'
+        | 'shareSettings',
       count: number,
     ) => {
       switch (section) {
@@ -348,6 +349,8 @@ export const UI_COPY = {
           return `主页显示开关（${count} 项）`;
         case 'aiDisplay':
           return `AI 味显示偏好（${count} 项）`;
+        case 'shareSettings':
+          return `分享链接偏好（${count} 项）`;
       }
     },
     personalConfigIgnored: (categories: number, rules: number) =>
@@ -412,7 +415,16 @@ export const UI_COPY = {
     articleHelperHint:
       '在 X 文章编辑器里粘贴 Markdown 自动排版（标题、列表、引用、加粗、链接、代码块），开头的 # 标题自动填进文章标题；右下角显示字数、阅读时长和大纲，可导入 .md 文件。⌘⇧V 粘贴原文。',
     moduleShare: '分享菜单',
-    moduleShareHint: '在 X 的分享菜单里加「复制为 Markdown」「复制帖子与评论」。',
+    moduleShareHint:
+      '自动净化 X 原生「复制链接」的追踪参数，并在分享菜单加「复制预览链接」「复制为 Markdown」「复制帖子与评论」。',
+    shareNativeClean: '原生复制链接',
+    shareNativeCleanHint:
+      '点击 X 原生「复制链接」时自动去掉 ?s=、&t= 等追踪参数，或直接转为下方所选的预览域名；只在点击瞬间处理，不影响页面内其他复制。',
+    shareNativeModes: { strip: '去追踪', preview: '转预览', off: '不处理' },
+    sharePreviewLink: '预览链接',
+    sharePreviewOff: '关',
+    sharePreviewLinkHint:
+      '选择聊天预览代理域名（fixupx / fxtwitter / vxtwitter），适合在 Discord、Telegram 展图播视频；使用 fixupx 或 fxtwitter 时按住 Alt/Option 点击可追加 /zh 生成中文翻译卡片。只写文本到剪贴板，不向代理站发请求。',
     hotSettings: '淘金设置',
     profileSettings: '阅人设置',
     writeSettings: '落笔设置',
@@ -790,7 +802,8 @@ export const UI_COPY = {
         | 'modules'
         | 'searchAssist'
         | 'insight'
-        | 'aiDisplay',
+        | 'aiDisplay'
+        | 'shareSettings',
       count: number,
     ) => {
       switch (section) {
@@ -806,6 +819,8 @@ export const UI_COPY = {
           return `Insight display switches (${count})`;
         case 'aiDisplay':
           return `AI check display preferences (${count})`;
+        case 'shareSettings':
+          return `Share link preferences (${count})`;
       }
     },
     personalConfigIgnored: (categories: number, rules: number) =>
@@ -873,7 +888,16 @@ export const UI_COPY = {
     articleHelperHint:
       'Paste Markdown into the X article editor to format it; a leading # heading becomes the title. A panel shows word count, reading time and outline, and imports .md files. ⌘⇧V pastes plain text.',
     moduleShare: 'Share menu',
-    moduleShareHint: 'Adds “Copy as Markdown” and “Copy post and replies” to X’s share menu.',
+    moduleShareHint:
+      'Strips tracking parameters from X’s native Copy link and adds preview link, “Copy as Markdown” and “Copy post and replies” to X’s share menu.',
+    shareNativeClean: 'Native Copy link',
+    shareNativeCleanHint:
+      'Strips tracking params (?s=, &t=) from X’s native Copy link, or rewrites it to your chosen preview domain. Armed only for that click; never alters other copying.',
+    shareNativeModes: { strip: 'Clean', preview: 'Preview', off: 'Off' },
+    sharePreviewLink: 'Preview link',
+    sharePreviewOff: 'Off',
+    sharePreviewLinkHint:
+      'Choose an embed proxy (fixupx / fxtwitter / vxtwitter) for richer images and video in Discord or Telegram. Hold Alt/Option on fixupx or fxtwitter to append /en for inline translation. Text only; no requests are sent to proxy domains.',
     hotSettings: 'Sift settings',
     profileSettings: 'Profile settings',
     writeSettings: 'Compose settings',

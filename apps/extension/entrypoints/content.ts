@@ -43,9 +43,20 @@ import {
   INSIGHT_SEEN_MESSAGE,
 } from '../src/lib/insight/read-tracker';
 import { createShareMenu } from '../src/lib/insight/share-menu';
+import {
+  DEFAULT_SHARE_SETTINGS,
+  getShareSettings,
+  subscribeShareSettings,
+  type ShareSettings,
+} from '../src/lib/insight/share-settings';
 import { createInsightUplink, INSIGHT_OBSERVE_MESSAGE } from '../src/lib/insight/shared-insight';
+import { previewHostOf } from '../src/lib/insight/tweet-link';
 import { createTweetStatsStore } from '../src/lib/insight/tweet-stats';
 import { getUiLanguage, subscribeUiLanguage } from '../src/lib/platform/i18n';
+import {
+  LINK_CLEAN_CONFIG_EVENT,
+  LINK_CLEAN_READY_EVENT,
+} from '../src/lib/platform/link-clean-bridge';
 import { cancelPendingHides, HIDDEN_TWEET_CELL_ATTRIBUTE } from '../src/lib/platform/remove-tweets';
 import {
   getPersistentBlockQueue,
@@ -280,11 +291,37 @@ export default defineContentScript({
       onRuleHit: (hit) => ruleHits.push(hit),
       isFilterEnabled: () => modules.filter,
     });
+    let shareSettings: ShareSettings = DEFAULT_SHARE_SETTINGS;
+    const pushLinkCleanConfig = (forceOff = false): void => {
+      const mode = !forceOff && modules.shareMenu ? shareSettings.nativeLinkClean : 'off';
+      const previewHost = mode === 'preview' ? previewHostOf(shareSettings.previewProvider) : null;
+      document.dispatchEvent(
+        new CustomEvent(LINK_CLEAN_CONFIG_EVENT, {
+          detail: JSON.stringify({ mode, previewHost }),
+        }),
+      );
+    };
     const shareMenu = createShareMenu({
       getLanguage: () => state.uiLanguage,
       isEnabled: () => modules.shareMenu,
+      getPreviewProvider: () => shareSettings.previewProvider,
     });
     shareMenu.listen();
+    ctx.addEventListener(document, LINK_CLEAN_READY_EVENT, () => {
+      pushLinkCleanConfig();
+    });
+    void getShareSettings()
+      .then((next) => {
+        if (contentInvalidated) return;
+        shareSettings = next;
+        pushLinkCleanConfig();
+      })
+      .catch(() => pushLinkCleanConfig());
+    const unsubShareSettings = subscribeShareSettings((next) => {
+      if (contentInvalidated) return;
+      shareSettings = next;
+      pushLinkCleanConfig();
+    });
     // 界面净化（过滤 › 过滤设置 › 界面净化）：默认关闭，只改 X 自己的外观
     const cleanUi = createCleanUi();
     cleanUi.start();
@@ -392,6 +429,8 @@ export default defineContentScript({
       profileInsight.stop();
       searchAssist.stop();
       aiCheck.stop();
+      unsubShareSettings();
+      pushLinkCleanConfig(true);
       shareMenu.dispose();
       composeSchedule.stop();
       articleHelper?.stop();
@@ -499,6 +538,7 @@ export default defineContentScript({
         // aiCheck.tick 内部按 isEnabled 决定补画还是清掉页面上的 AI 标签
         aiCheck.tick();
       }
+      pushLinkCleanConfig();
     }
     void getModuleSettings()
       .then(applyModules)

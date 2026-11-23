@@ -7,6 +7,13 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **分享链接去追踪与预览代理切换**：
+  - **原生「复制链接」无感去追踪**：采用单次武装（点击原生菜单项瞬间武装、调用或同帧即刻还原）机制，兼容旧版 `rweb`（同步 `copy` 事件）与新版 `xweb`/XDS（`navigator.clipboard.writeText`），按 ClearURLs 规则剥离 `?s=`、`&t=`、`ref_src` 等追踪参数（保留 `/search?q=...` 功能参数与 `/i/redirect` 例外），不常驻修改剪贴板，原生菜单正常关闭并保留 X 原生提示；也可按偏好设为直接转为预览域名。
+  - **分享菜单一键复制预览链接**：在 X 分享菜单新增预览链接项（支持在「调校 › 通用」一键切换 `fixupx` / `fxtwitter` / `vxtwitter` 或关闭），改善 Discord / Telegram / Slack 展图与视频播放；使用 `fixupx` / `fxtwitter` 时按住 `Alt`（Option）点击可追加 `/zh`（英文界面 `/en`）生成内联翻译预览卡片。
+  - **纳入个人配置备份**：`shareSettingsV1` 纳入个人偏好导入/导出（v2 可选段），零新增扩展权限与主机权限。
+
 ## [0.19.4] — 2026-11-18
 
 ### 修复

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REDESIGN_TWEET_HTML } from '../../../../../fixtures/x/timeline/redesign';
 import { scrollToPost } from './locate';
-import { createShareMenu, isShareButton, SHARE_ITEM_ATTRIBUTE } from './share-menu';
+import { createShareMenu, isShareButton, SHARE_ITEM_ATTRIBUTE, TOAST_CLASS } from './share-menu';
 
 describe('redesign action classification', () => {
   it('recognizes only share, not like/repost/bookmark or analytics, without testids', () => {
@@ -16,14 +16,18 @@ describe('redesign action classification', () => {
 });
 
 // 结构仿 2026-10-30 真机：动作栏里分享按钮没有 data-testid；菜单是 Dropdown 里的 menuitem
-function renderTweet(handle: string, postId: string): HTMLElement {
+function renderTweet(handle: string, postId?: string, text?: string): HTMLElement {
   const cell = document.createElement('div');
   cell.setAttribute('data-testid', 'cellInnerDiv');
+  const statusLink = postId
+    ? `<a href="/${handle}/status/${postId}"><time datetime="2026-10-29T15:04:00.000Z">1h</time></a>`
+    : '';
+  const body = text === undefined ? `text of ${postId ?? 'none'}` : text;
   cell.innerHTML = `
     <article data-testid="tweet">
       <div data-testid="User-Name"><a href="/${handle}">Name ${handle}</a></div>
-      <a href="/${handle}/status/${postId}"><time datetime="2026-10-29T15:04:00.000Z">1h</time></a>
-      <div data-testid="tweetText">text of ${postId}</div>
+      ${statusLink}
+      ${body ? `<div data-testid="tweetText">${body}</div>` : ''}
       <div role="group">
         <button data-testid="reply"></button>
         <button data-testid="like"></button>
@@ -96,25 +100,100 @@ describe('createShareMenu', () => {
     vi.useRealTimers();
   });
 
-  it('injects a Markdown item that reuses the native item and copies the tweet', async () => {
+  it('默认注入 fixupx 预览链接与 Markdown 两项，且幂等', async () => {
     const article = renderTweet('alice', '111');
     const dropdown = renderMenu();
     const menu = createShareMenu({ getLanguage: () => 'zh' });
     menu.inject(dropdown, article);
     menu.inject(dropdown, article); // 幂等
 
-    const items = dropdown.querySelectorAll(`[${SHARE_ITEM_ATTRIBUTE}]`);
-    expect(items).toHaveLength(1); // 不是详情页：没有「复制推文与评论」
-    const item = items[0] as HTMLElement;
-    expect(item.className).toBe('x-item');
-    expect(item.textContent?.trim()).toBe('复制为 Markdown');
-    expect(item.querySelector('path')?.getAttribute('d')).not.toBe('native');
-    expect(dropdown.firstElementChild).toBe(item);
+    const items = [...dropdown.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)];
+    expect(items).toHaveLength(2); // 不是详情页：没有「复制帖子与评论」
+    expect(items[0]!.className).toBe('x-item');
+    expect(items[0]!.textContent?.trim()).toBe('复制 fixupx 链接');
+    expect(items[1]!.textContent?.trim()).toBe('复制为 Markdown');
+    expect(items[0]!.querySelector('path')?.getAttribute('d')).not.toBe('native');
+    expect(dropdown.firstElementChild).toBe(items[0]);
 
-    item.click();
+    items[1]!.click();
     await Promise.resolve();
     expect(writeText).toHaveBeenCalledWith(
       expect.stringContaining('text of 111\n\n[原帖](https://x.com/alice/status/111)'),
+    );
+  });
+
+  it('点击预览链接复制对应代理域，按住 Alt 在 FxEmbed 下追加翻译后缀', async () => {
+    const article = renderTweet('alice', '1850000000000000001', ''); // 纯媒体无正文也可提取
+    const dropdown = renderMenu();
+    const menu = createShareMenu({
+      getLanguage: () => 'zh',
+      getPreviewProvider: () => 'fxtwitter',
+    });
+    menu.inject(dropdown, article);
+    const previewItem = dropdown.querySelector<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)!;
+    expect(previewItem.textContent?.trim()).toBe('复制 fxtwitter 链接');
+
+    previewItem.click();
+    await Promise.resolve();
+    expect(writeText).toHaveBeenLastCalledWith(
+      'https://fxtwitter.com/alice/status/1850000000000000001',
+    );
+    expect(document.querySelector(`.${TOAST_CLASS}`)?.textContent).toBe('已复制 fxtwitter 链接');
+
+    // Alt + 点击：追加 /zh
+    menu.inject(dropdown, article);
+    const altItem = dropdown.querySelector<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)!;
+    altItem.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, altKey: true }),
+    );
+    await Promise.resolve();
+    expect(writeText).toHaveBeenLastCalledWith(
+      'https://fxtwitter.com/alice/status/1850000000000000001/zh',
+    );
+    expect(document.querySelector(`.${TOAST_CLASS}`)?.textContent).toBe(
+      '已复制 fxtwitter 翻译链接（/zh）',
+    );
+
+    // vxtwitter 不追加翻译后缀
+    menu.dispose();
+    expect(document.querySelector(`.${TOAST_CLASS}`)).toBeNull();
+    const vxMenu = createShareMenu({
+      getLanguage: () => 'en',
+      getPreviewProvider: () => 'vxtwitter',
+    });
+    vxMenu.inject(dropdown, article);
+    const vxItem = dropdown.querySelector<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)!;
+    expect(vxItem.textContent?.trim()).toBe('Copy vxtwitter link');
+    vxItem.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, altKey: true }),
+    );
+    await Promise.resolve();
+    expect(writeText).toHaveBeenLastCalledWith(
+      'https://vxtwitter.com/alice/status/1850000000000000001',
+    );
+  });
+
+  it('预览设为 off 或推文缺少 postId 时不注入预览链接项', () => {
+    const article = renderTweet('alice', '111');
+    const dropdown = renderMenu();
+    createShareMenu({ getLanguage: () => 'zh', getPreviewProvider: () => 'off' }).inject(
+      dropdown,
+      article,
+    );
+    expect(dropdown.querySelectorAll(`[${SHARE_ITEM_ATTRIBUTE}]`)).toHaveLength(1);
+    expect(dropdown.querySelector(`[${SHARE_ITEM_ATTRIBUTE}]`)?.textContent?.trim()).toBe(
+      '复制为 Markdown',
+    );
+
+    const noIdArticle = renderTweet('alice', undefined, 'promoted card');
+    const dropdown2 = renderMenu();
+    createShareMenu({ getLanguage: () => 'zh', getPreviewProvider: () => 'fixupx' }).inject(
+      dropdown2,
+      noIdArticle,
+    );
+    expect(dropdown2.querySelectorAll(`[${SHARE_ITEM_ATTRIBUTE}]`)).toHaveLength(1);
+    expect(dropdown2.querySelector(`[${SHARE_ITEM_ATTRIBUTE}]`)?.textContent?.trim()).toBe(
+      '复制为 Markdown',
     );
   });
 
@@ -144,8 +223,8 @@ describe('createShareMenu', () => {
     const dropdown = renderMenu();
     createShareMenu({ getLanguage: () => 'zh' }).inject(dropdown, main);
     const items = dropdown.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`);
-    expect(items).toHaveLength(2);
-    items[1]!.click();
+    expect(items).toHaveLength(3);
+    items[2]!.click();
     await Promise.resolve();
     expect(writeText.mock.calls[0]![0]).toContain('## 评论（1）');
     expect(writeText.mock.calls[0]![0]).toContain('@bob');
@@ -198,11 +277,13 @@ describe('createShareMenu', () => {
     document.body.appendChild(xdsMenu);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    const injected = xdsMenu.querySelector<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)!;
-    expect(injected).not.toBeNull();
-    expect(injected.hasAttribute('id')).toBe(false);
-    expect(injected.querySelector('[id]')).toBeNull();
-    injected.click();
+    const injected = [...xdsMenu.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)];
+    expect(injected).toHaveLength(2);
+    for (const node of injected) {
+      expect(node.hasAttribute('id')).toBe(false);
+      expect(node.querySelector('[id]')).toBeNull();
+    }
+    injected[1]!.click();
     await Promise.resolve();
 
     const md = writeText.mock.calls[0]![0] as string;

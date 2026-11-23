@@ -353,8 +353,69 @@ describe('popup App 渲染冒烟', () => {
 
     // 全局页：模块开关 + 通用 + 数据与隐私 + 关于
     await openGlobal(rootEl);
-    for (const label of ['模块开关', '通用', '分享菜单', '界面语言', '数据与隐私', '关于'])
+    for (const label of [
+      '模块开关',
+      '通用',
+      '分享菜单',
+      '原生复制链接',
+      '预览链接',
+      '界面语言',
+      '数据与隐私',
+      '关于',
+    ])
       expect(rootEl.textContent).toContain(label);
+
+    // 分享链接偏好切换：fxtwitter / 转预览 / 关（自动退回去追踪） / 关闭分享菜单总开关时禁用
+    await waitForLazy(() => {
+      const btn = rootEl.querySelector<HTMLButtonElement>('[aria-label="预览链接"] button');
+      return btn !== null && !btn.disabled;
+    });
+    const fxBtn = [
+      ...rootEl.querySelectorAll<HTMLButtonElement>('[aria-label="预览链接"] button'),
+    ].find((b) => b.textContent === 'fxtwitter')!;
+    await act(async () => {
+      fxBtn.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(storageSet).toHaveBeenCalledWith({
+      shareSettingsV1: { nativeLinkClean: 'strip', previewProvider: 'fxtwitter' },
+    });
+
+    const previewModeBtn = [
+      ...rootEl.querySelectorAll<HTMLButtonElement>('[aria-label="原生复制链接"] button'),
+    ].find((b) => b.textContent === '转预览')!;
+    await act(async () => {
+      previewModeBtn.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(storageSet).toHaveBeenCalledWith({
+      shareSettingsV1: { nativeLinkClean: 'preview', previewProvider: 'fxtwitter' },
+    });
+
+    const previewOffBtn = [
+      ...rootEl.querySelectorAll<HTMLButtonElement>('[aria-label="预览链接"] button'),
+    ].find((b) => b.textContent === '关')!;
+    await act(async () => {
+      previewOffBtn.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(storageSet).toHaveBeenCalledWith({
+      shareSettingsV1: { nativeLinkClean: 'strip', previewProvider: 'off' },
+    });
+
+    const shareToggle = rootEl.querySelector<HTMLInputElement>(
+      'input[role="switch"][aria-label="分享菜单"]',
+    )!;
+    await act(async () => {
+      shareToggle.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(previewOffBtn.disabled).toBe(true);
+    // 恢复开启，避免影响后续断言
+    await act(async () => {
+      shareToggle.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
 
     // 每个模块的齿轮页就是它自己的配置
     await openModuleSettings(rootEl, '伪人');
