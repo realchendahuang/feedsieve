@@ -356,6 +356,16 @@ describe('个人配置备份与迁移', () => {
       insight: { badges: false, profileLine: true },
       aiDisplay: { mode: 'fold', scope: 'blue', markFollowing: true },
       shareSettings: { nativeLinkClean: 'preview', previewProvider: 'fxtwitter' },
+      shareCardPrefs: {
+        backdrop: 'grad-dusk',
+        ratio: '3:4',
+        hideMetrics: true,
+        hideMedia: false,
+        hideQuote: true,
+        showWatermark: true,
+        backdropTouched: true,
+        hideMetricsTouched: true,
+      },
     });
 
     const exported = createPersonalConfigDocument(fullCtx, '2026-11-18T00:00:00.000Z');
@@ -377,6 +387,7 @@ describe('个人配置备份与迁移', () => {
       { section: 'insight', changedCount: 2 },
       { section: 'aiDisplay', changedCount: 3 },
       { section: 'shareSettings', changedCount: 2 },
+      { section: 'shareCardPrefs', changedCount: 7 },
     ]);
     expect(prepared.next?.uiSettings).toEqual(fullCtx.uiSettings);
     expect(prepared.next?.composeSchedule).toEqual(fullCtx.composeSchedule);
@@ -385,6 +396,7 @@ describe('个人配置备份与迁移', () => {
     expect(prepared.next?.insight).toEqual(fullCtx.insight);
     expect(prepared.next?.aiDisplay).toEqual(fullCtx.aiDisplay);
     expect(prepared.next?.shareSettings).toEqual(fullCtx.shareSettings);
+    expect(prepared.next?.shareCardPrefs).toEqual(fullCtx.shareCardPrefs);
 
     // 导入旧版 v1 备份时不应生成额外分区的写入载荷
     const v1Parsed = parsePersonalConfigDocument(JSON.stringify(document()));
@@ -396,6 +408,7 @@ describe('个人配置备份与迁移', () => {
     expect(v1Prepared.next?.modules).toBeUndefined();
     expect(v1Prepared.next?.composeSchedule).toBeUndefined();
     expect(v1Prepared.next?.shareSettings).toBeUndefined();
+    expect(v1Prepared.next?.shareCardPrefs).toBeUndefined();
 
     // 旧版 v2 备份缺少后来新增的 hideMetrics 字段时按默认关闭补齐，不拒收
     const legacyUiBackup = { ...exported.uiSettings } as Record<string, unknown>;
@@ -433,6 +446,14 @@ describe('个人配置备份与迁移', () => {
         JSON.stringify({
           ...exported,
           shareSettings: { nativeLinkClean: 'strip', previewProvider: 'evil.com' },
+        }),
+      ),
+    ).toEqual({ ok: false, error: 'invalid_payload' });
+    expect(
+      parsePersonalConfigDocument(
+        JSON.stringify({
+          ...exported,
+          shareCardPrefs: { backdrop: 'invalid-theme', ratio: '3:4' },
         }),
       ),
     ).toEqual({ ok: false, error: 'invalid_payload' });

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAiCheckCore } from '../ai-check/ai-check-core';
+import { createShareMenu, SHARE_ITEM_ATTRIBUTE } from '../insight/share-menu';
 import { DEFAULT_SAVED_SEARCH_QUERY } from '../settings/saved-searches';
 import { DEFAULT_SEARCH_ASSIST_PREFS } from '../settings/search-assist';
 import { createSearchAssistTrigger } from './search-assist-trigger';
@@ -195,5 +196,48 @@ describe('content script 按需拆包轻入口', () => {
     expect(loadRunner).toHaveBeenCalledTimes(1);
     expect(openFromTab).toHaveBeenCalledWith('target_user');
     core.stop();
+  });
+
+  it('share-menu 在仅展开分享菜单时不加载 lazy-tweet-card 块，点击「生成推文卡片图」才按需加载', async () => {
+    const open = vi.fn(async () => new Blob(['png'], { type: 'image/png' }));
+    const loadTweetCard = vi.fn(async () => () => ({
+      open,
+      setClipboardOutcome: vi.fn(),
+      close: vi.fn(),
+      dispose: vi.fn(),
+    }));
+
+    document.body.innerHTML = [
+      '<article data-testid="tweet">',
+      '  <div data-testid="User-Name"><a href="/alice">Alice</a></div>',
+      '  <a href="/alice/status/1850000000000000001"><time datetime="2026-11-23T08:00:00.000Z">1h</time></a>',
+      '  <div data-testid="tweetText">懒加载分包验证</div>',
+      '  <div role="group"><button aria-label="分享帖子" class="share"></button></div>',
+      '</article>',
+      '<div data-testid="Dropdown">',
+      '  <div role="menuitem"><div><svg></svg></div><span>复制链接</span></div>',
+      '</div>',
+    ].join('');
+
+    const menu = createShareMenu({
+      getLanguage: () => 'zh',
+      loadTweetCard,
+    });
+    const dropdown = document.querySelector('[data-testid="Dropdown"]')!;
+    const article = document.querySelector('article')!;
+    menu.inject(dropdown, article);
+
+    expect(loadTweetCard).not.toHaveBeenCalled();
+
+    const cardItem = [...dropdown.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)].find(
+      (node) => node.textContent?.trim() === '生成推文卡片图',
+    );
+    expect(cardItem).toBeDefined();
+    cardItem!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(loadTweetCard).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(1);
+    menu.dispose();
   });
 });

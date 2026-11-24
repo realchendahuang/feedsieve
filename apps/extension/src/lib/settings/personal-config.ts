@@ -22,6 +22,13 @@ import {
 import { isNativeLinkCleanMode, isSharePreviewProvider } from '../insight/tweet-link';
 import type { UiLanguage } from '../platform/i18n';
 import {
+  DEFAULT_SHARE_CARD_PREFS,
+  isCardAspectRatio,
+  isCardBackdropId,
+  normalizeShareCardPrefs,
+  type ShareCardPrefs,
+} from '../share/tweet-card-prefs';
+import {
   DEFAULT_MODULE_SETTINGS,
   normalizeModuleSettings,
   type ModuleSettings,
@@ -120,7 +127,8 @@ export type PersonalConfigExtraSection =
   | 'searchAssist'
   | 'insight'
   | 'aiDisplay'
-  | 'shareSettings';
+  | 'shareSettings'
+  | 'shareCardPrefs';
 
 export interface PersonalConfigSectionChange {
   section: PersonalConfigExtraSection;
@@ -150,6 +158,7 @@ export interface PersonalConfigDocument {
   insight?: PersonalConfigInsightPreferences;
   aiDisplay?: AiCheckSettings;
   shareSettings?: ShareSettings;
+  shareCardPrefs?: ShareCardPrefs;
 }
 
 export interface PersonalConfigContext {
@@ -164,6 +173,7 @@ export interface PersonalConfigContext {
   insight?: PersonalConfigInsightPreferences;
   aiDisplay?: AiCheckSettings;
   shareSettings?: ShareSettings;
+  shareCardPrefs?: ShareCardPrefs;
 }
 
 export type PersonalConfigParseError =
@@ -220,6 +230,7 @@ export interface PersonalConfigImportResult {
     insight?: PersonalConfigInsightPreferences;
     aiDisplay?: AiCheckSettings;
     shareSettings?: ShareSettings;
+    shareCardPrefs?: ShareCardPrefs;
   } | null;
 }
 
@@ -362,6 +373,32 @@ function parseShareSettings(raw: unknown): ShareSettings | null {
   if (!isNativeLinkCleanMode(raw.nativeLinkClean)) return null;
   if (!isSharePreviewProvider(raw.previewProvider)) return null;
   return normalizeShareSettings(raw);
+}
+
+const SHARE_CARD_BOOL_KEYS: ReadonlyArray<
+  | 'hideMetrics'
+  | 'hideMedia'
+  | 'hideQuote'
+  | 'showWatermark'
+  | 'backdropTouched'
+  | 'hideMetricsTouched'
+> = [
+  'hideMetrics',
+  'hideMedia',
+  'hideQuote',
+  'showWatermark',
+  'backdropTouched',
+  'hideMetricsTouched',
+];
+
+function parseShareCardPrefs(raw: unknown): ShareCardPrefs | null {
+  if (!isRecord(raw)) return null;
+  if (!isCardBackdropId(raw.backdrop)) return null;
+  if (!isCardAspectRatio(raw.ratio)) return null;
+  for (const key of SHARE_CARD_BOOL_KEYS) {
+    if (raw[key] !== undefined && typeof raw[key] !== 'boolean') return null;
+  }
+  return normalizeShareCardPrefs(raw);
 }
 
 function cloneSchedule(settings: ScheduleSettings): ScheduleSettings {
@@ -512,6 +549,9 @@ export function createPersonalConfigDocument(
     ...(context.shareSettings
       ? { shareSettings: normalizeShareSettings(context.shareSettings) }
       : {}),
+    ...(context.shareCardPrefs
+      ? { shareCardPrefs: normalizeShareCardPrefs(context.shareCardPrefs) }
+      : {}),
   };
 }
 
@@ -587,6 +627,8 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
   const aiDisplay = raw.aiDisplay !== undefined ? parseAiDisplay(raw.aiDisplay) : undefined;
   const shareSettings =
     raw.shareSettings !== undefined ? parseShareSettings(raw.shareSettings) : undefined;
+  const shareCardPrefs =
+    raw.shareCardPrefs !== undefined ? parseShareCardPrefs(raw.shareCardPrefs) : undefined;
 
   if (
     uiSettings === null ||
@@ -595,7 +637,8 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
     searchAssist === null ||
     insight === null ||
     aiDisplay === null ||
-    shareSettings === null
+    shareSettings === null ||
+    shareCardPrefs === null
   ) {
     return { ok: false, error: 'invalid_payload' };
   }
@@ -624,6 +667,7 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
       ...(insight ? { insight } : {}),
       ...(aiDisplay ? { aiDisplay } : {}),
       ...(shareSettings ? { shareSettings } : {}),
+      ...(shareCardPrefs ? { shareCardPrefs } : {}),
     },
   };
 }
@@ -774,6 +818,16 @@ export function preparePersonalConfigImport(
       (currentShare.previewProvider !== document.shareSettings.previewProvider ? 1 : 0);
     if (changedCount > 0) sectionChanges.push({ section: 'shareSettings', changedCount });
   }
+  if (document.shareCardPrefs) {
+    const currentCard = normalizeShareCardPrefs(context.shareCardPrefs ?? DEFAULT_SHARE_CARD_PREFS);
+    let changedCount =
+      (currentCard.backdrop !== document.shareCardPrefs.backdrop ? 1 : 0) +
+      (currentCard.ratio !== document.shareCardPrefs.ratio ? 1 : 0);
+    for (const key of SHARE_CARD_BOOL_KEYS) {
+      if (currentCard[key] !== document.shareCardPrefs[key]) changedCount += 1;
+    }
+    if (changedCount > 0) sectionChanges.push({ section: 'shareCardPrefs', changedCount });
+  }
 
   const preview: PersonalConfigImportPreview = {
     mode,
@@ -841,6 +895,7 @@ export function preparePersonalConfigImport(
       ...(document.insight ? { insight: { ...document.insight } } : {}),
       ...(document.aiDisplay ? { aiDisplay: { ...document.aiDisplay } } : {}),
       ...(document.shareSettings ? { shareSettings: { ...document.shareSettings } } : {}),
+      ...(document.shareCardPrefs ? { shareCardPrefs: { ...document.shareCardPrefs } } : {}),
     },
   };
 }

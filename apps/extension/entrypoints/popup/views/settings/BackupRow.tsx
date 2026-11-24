@@ -46,6 +46,7 @@ import {
   setSearchSidebarChannelsEnabled,
 } from '../../../../src/lib/settings/search-assist';
 import { getUiSettings, setUiSettings } from '../../../../src/lib/settings/ui-settings';
+import { getShareCardPrefs, setShareCardPrefs } from '../../../../src/lib/share/tweet-card-prefs';
 import { HelpIcon, STRENGTH_LABELS } from '../shared';
 
 interface PreviewState {
@@ -113,6 +114,7 @@ export default function BackupRow({
       | 'insight'
       | 'aiDisplay'
       | 'shareSettings'
+      | 'shareCardPrefs'
     >
   > {
     const [
@@ -127,6 +129,7 @@ export default function BackupRow({
       profileLine,
       aiDisplay,
       shareSettings,
+      shareCardPrefs,
     ] = await Promise.all([
       getUiSettings(),
       getScheduleSettings(),
@@ -139,6 +142,7 @@ export default function BackupRow({
       getProfileLineEnabled(),
       getAiSettings(),
       getShareSettings(),
+      getShareCardPrefs(),
     ]);
     return {
       uiSettings,
@@ -153,6 +157,7 @@ export default function BackupRow({
       insight: { badges, profileLine },
       aiDisplay,
       shareSettings,
+      shareCardPrefs,
     };
   }
 
@@ -216,7 +221,8 @@ export default function BackupRow({
         doc.searchAssist ||
         doc.insight ||
         doc.aiDisplay ||
-        doc.shareSettings,
+        doc.shareSettings ||
+        doc.shareCardPrefs,
       );
       const extras = hasExtras ? await loadLocalExtras() : {};
       const context: PersonalConfigContext = {
@@ -275,6 +281,7 @@ export default function BackupRow({
           : Promise.resolve(),
         next.aiDisplay ? setAiSettings(next.aiDisplay) : Promise.resolve(),
         next.shareSettings ? setShareSettings(next.shareSettings) : Promise.resolve(),
+        next.shareCardPrefs ? setShareCardPrefs(next.shareCardPrefs) : Promise.resolve(),
       ]);
       await setUiLanguage(next.preferences.uiLanguage);
       setKeywordRules(nextKeywordRules);

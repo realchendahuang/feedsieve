@@ -14,7 +14,7 @@ const THEME_ATTRIBUTE = 'data-feedsieve-theme';
  * X 有 Default / Dim / Lights out 三档主题，和系统主题是独立的两套设置，
  * 所以注入 UI 不能跟 prefers-color-scheme，只能读页面背景的亮度。
  */
-function detectPageTheme(): 'light' | 'dark' {
+export function detectPageTheme(): 'light' | 'dark' {
   const bg = getComputedStyle(document.body).backgroundColor;
   const parts = bg.match(/\d+/g);
   if (!parts || parts.length < 3) return 'light';

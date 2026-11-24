@@ -12,6 +12,7 @@
  */
 import {
   extractFeedItem,
+  extractRichTweet,
   extractTweetIdentity,
   extractTweetTime,
   KNOWN_ACTION_TEST_IDS,
@@ -20,6 +21,8 @@ import {
 } from '@feedsieve/x-adapter';
 import { ACTION_SLOT_ATTR } from '../content/action-slot';
 import type { UiLanguage } from '../platform/i18n';
+import type { TweetCardController, TweetCardControllerFactory } from '../share/card-toast';
+import type { TweetCardInsightInput } from '../share/tweet-card';
 import { threadToMarkdown, tweetToMarkdown, type MarkdownTweet } from './markdown';
 import { DEFAULT_SHARE_SETTINGS } from './share-settings';
 import { buildTweetUrl, supportsFxEmbedExtras, type SharePreviewProvider } from './tweet-link';
@@ -47,6 +50,9 @@ const PREVIEW_LINK_ICON =
 /** Markdown 标志（M↓）。 */
 const MARKDOWN_ICON =
   'M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm2 3v8h2v-5l2 3 2-3v5h2V8H9.5L8 10.5 6.5 8H5zm11 0v4h-2l3 4 3-4h-2V8h-2z';
+/** 图片卡片图标（24×24 单 path 填充矢量，内外环反向绕向兼容 nonzero/evenodd）。 */
+const CARD_ICON =
+  'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm0 2v10h16V7H4zm4.5 2a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM6 15.5l3.2-3.5 2.4 2.5 2.8-3.2L18 15.5H6z';
 /** 对话气泡。 */
 const THREAD_ICON =
   'M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v9h1.5v2l2.5-2h10V6H5zm2 2h10v1.5H7V8zm0 3h7v1.5H7V11z';
@@ -183,11 +189,100 @@ export function createShareMenu(deps: {
   isEnabled?: () => boolean;
   /** 预览代理域偏好；缺省默认 fixupx，设为 'off' 时不注入预览链接项 */
   getPreviewProvider?: () => SharePreviewProvider;
+  /** 读取内存中已拦截的 GraphQL 推文指标（补全截断长帖与精确计数） */
+  getTweetInsight?: (postId: string) => TweetCardInsightInput | null;
+  /** 当前是否开启「静心模式」（隐藏全站数字），供卡片首次默认隐藏互动数 */
+  isCalmMetrics?: () => boolean;
+  /** 当前 X 页面亮暗主题，供卡片首次默认跟随亮/暗衬底 */
+  getPageTheme?: () => 'light' | 'dark';
+  /** 按需懒加载推文卡片控制器（chunks/lazy-tweet-card.js）；未提供时不注入卡片菜单项 */
+  loadTweetCard?: () => Promise<TweetCardControllerFactory>;
 }) {
   let pendingArticle: Element | null = null;
   let observer: MutationObserver | null = null;
   let waitTimer: number | undefined;
   let toastTimer: number | undefined;
+  let disposed = false;
+  let cardController: TweetCardController | null = null;
+  let cardControllerPromise: Promise<TweetCardController> | null = null;
+  let cardClickSeq = 0;
+
+  function ensureCardController(): Promise<TweetCardController> {
+    if (cardController) return Promise.resolve(cardController);
+    if (!cardControllerPromise) {
+      cardControllerPromise = deps.loadTweetCard!()
+        .then((factory) => {
+          const ctrl = factory();
+          if (disposed) {
+            ctrl.dispose();
+            throw new Error('share menu disposed');
+          }
+          cardController = ctrl;
+          return ctrl;
+        })
+        .catch((error) => {
+          cardControllerPromise = null;
+          throw error;
+        });
+    }
+    return cardControllerPromise;
+  }
+
+  function onGenerateCard(article: Element): void {
+    const lang = deps.getLanguage();
+    const zh = lang === 'zh';
+    // 必须在点击同步帧提取 DOM 快照，避免关闭菜单或虚拟滚动回收节点
+    const snapshot = extractRichTweet(article);
+    if (!snapshot) {
+      toast(zh ? '未识别到推文内容' : 'Could not read tweet');
+      return;
+    }
+    const insight = snapshot.postId ? (deps.getTweetInsight?.(snapshot.postId) ?? null) : null;
+    const options = {
+      lang,
+      pageTheme: deps.getPageTheme?.() ?? 'light',
+      calmMetrics: deps.isCalmMetrics?.() ?? false,
+    };
+    const seq = ++cardClickSeq;
+
+    const blobPromise = ensureCardController().then((ctrl) =>
+      ctrl.open(snapshot, insight, options),
+    );
+    blobPromise.catch(() => {
+      if (!cardController && seq === cardClickSeq && !disposed) {
+        toast(zh ? '卡片模块加载失败' : 'Failed to load card module');
+      }
+    });
+
+    // 在 click 同步帧立即向剪贴板注册 Promise<Blob>，锁定 Chrome / Firefox 140+ 的瞬时用户激活态
+    if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+      try {
+        const item = new ClipboardItem({ 'image/png': blobPromise });
+        void navigator.clipboard.write([item]).then(
+          () => {
+            if (seq === cardClickSeq) cardController?.setClipboardOutcome(true);
+          },
+          () => {
+            if (seq === cardClickSeq) cardController?.setClipboardOutcome(false);
+          },
+        );
+      } catch {
+        void blobPromise.then(
+          () => {
+            if (seq === cardClickSeq) cardController?.setClipboardOutcome(false);
+          },
+          () => undefined,
+        );
+      }
+    } else {
+      void blobPromise.then(
+        () => {
+          if (seq === cardClickSeq) cardController?.setClipboardOutcome(false);
+        },
+        () => undefined,
+      );
+    }
+  }
 
   function toast(text: string): void {
     let element = document.querySelector<HTMLElement>(`.${TOAST_CLASS}`);
@@ -258,6 +353,14 @@ export function createShareMenu(deps: {
         if (tweet) void copy(tweetToMarkdown(tweet, deps.getLanguage()));
       }),
     );
+
+    if (deps.loadTweetCard) {
+      items.push(
+        buildShareItem(template, zh ? '生成推文卡片图' : 'Copy as image card', CARD_ICON, () => {
+          onGenerateCard(article);
+        }),
+      );
+    }
 
     if (isFocalTweet(article)) {
       items.push(
@@ -336,6 +439,11 @@ export function createShareMenu(deps: {
   }
 
   function dispose(): void {
+    disposed = true;
+    cardClickSeq += 1;
+    cardController?.dispose();
+    cardController = null;
+    cardControllerPromise = null;
     stopWaiting();
     window.clearTimeout(toastTimer);
     toastTimer = undefined;

@@ -21,7 +21,7 @@ import { createProfileFill, PROFILE_FILL_UPDATED_MESSAGE } from '../src/lib/cont
 import { createScan } from '../src/lib/content/scan';
 import { createSearchAssistTrigger } from '../src/lib/content/search-assist-trigger';
 import { createStateSync } from '../src/lib/content/state-sync';
-import { ensureStyles, unwatchPageTheme } from '../src/lib/content/styles';
+import { detectPageTheme, ensureStyles, unwatchPageTheme } from '../src/lib/content/styles';
 import { createXhrIngest } from '../src/lib/content/xhr-ingest';
 import {
   KEYWORD_PACK_SYNC_MAX_AGE_MS,
@@ -311,6 +311,10 @@ export default defineContentScript({
       getLanguage: () => state.uiLanguage,
       isEnabled: () => modules.shareMenu,
       getPreviewProvider: () => shareSettings.previewProvider,
+      getTweetInsight: (postId) => insightStore.insight(postId, Date.now()),
+      isCalmMetrics: () => document.documentElement.hasAttribute('data-fs-clean-metrics'),
+      getPageTheme: detectPageTheme,
+      loadTweetCard: () => loadLazyModule('lazy-tweet-card.js'),
     });
     shareMenu.listen();
     ctx.addEventListener(document, LINK_CLEAN_READY_EVENT, () => {

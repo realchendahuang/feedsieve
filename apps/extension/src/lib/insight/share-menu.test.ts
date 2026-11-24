@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REDESIGN_TWEET_HTML } from '../../../../../fixtures/x/timeline/redesign';
+import type { TweetCardController } from '../share/card-toast';
 import { scrollToPost } from './locate';
 import { createShareMenu, isShareButton, SHARE_ITEM_ATTRIBUTE, TOAST_CLASS } from './share-menu';
 
@@ -315,6 +316,85 @@ describe('createShareMenu', () => {
     expect(thirdPartyMenu.querySelector(`[${SHARE_ITEM_ATTRIBUTE}]`)).toBeNull();
     expect(xDropdown.querySelectorAll(`[${SHARE_ITEM_ATTRIBUTE}]`)).toHaveLength(2);
     menu.dispose();
+  });
+
+  it('配置 loadTweetCard 时在「复制为 Markdown」旁注入「生成推文卡片图」，点击同步帧写剪贴板并按需加载', async () => {
+    const article = renderTweet('alice', '1850000000000000001', '生成推文卡片测试');
+    const dropdown = renderMenu();
+
+    const pngBlob = new Blob(['png'], { type: 'image/png' });
+    const open = vi.fn<TweetCardController['open']>(async () => pngBlob);
+    const setClipboardOutcome = vi.fn();
+    const disposeCard = vi.fn();
+    const loadTweetCard = vi.fn(async () => () => ({
+      open,
+      setClipboardOutcome,
+      close: vi.fn(),
+      dispose: disposeCard,
+    }));
+
+    const clipboardWrite = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText, write: clipboardWrite },
+    });
+    const createdItems: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'ClipboardItem',
+      class FakeClipboardItem {
+        readonly items: Record<string, unknown>;
+        constructor(items: Record<string, unknown>) {
+          this.items = items;
+          createdItems.push(items);
+        }
+      },
+    );
+
+    try {
+      const menu = createShareMenu({
+        getLanguage: () => 'zh',
+        getTweetInsight: (id) => ({ postId: id, handle: 'alice', likes: 888 }),
+        isCalmMetrics: () => true,
+        getPageTheme: () => 'dark',
+        loadTweetCard,
+      });
+      menu.inject(dropdown, article);
+
+      const items = [...dropdown.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)];
+      expect(items.map((n) => n.textContent?.trim())).toEqual([
+        '复制 fixupx 链接',
+        '复制为 Markdown',
+        '生成推文卡片图',
+      ]);
+      // 打开菜单时绝不预加载懒加载块
+      expect(loadTweetCard).not.toHaveBeenCalled();
+
+      // 点击卡片项：同步帧发起 ClipboardItem({ 'image/png': Promise<Blob> }) 并按需加载
+      items[2]!.click();
+      expect(loadTweetCard).toHaveBeenCalledTimes(1);
+      expect(clipboardWrite).toHaveBeenCalledTimes(1);
+      expect(createdItems).toHaveLength(1);
+      expect(createdItems[0]!['image/png']).toBeInstanceOf(Promise);
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(open.mock.calls[0]![0]).toMatchObject({
+        postId: '1850000000000000001',
+        handle: 'alice',
+      });
+      expect(open.mock.calls[0]![1]).toMatchObject({ likes: 888 });
+      expect(open.mock.calls[0]![2]).toEqual({
+        lang: 'zh',
+        pageTheme: 'dark',
+        calmMetrics: true,
+      });
+      expect(setClipboardOutcome).toHaveBeenCalledWith(true);
+
+      menu.dispose();
+      expect(disposeCard).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

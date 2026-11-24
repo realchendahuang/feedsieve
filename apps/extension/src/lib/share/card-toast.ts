@@ -1,0 +1,886 @@
+/**
+ * 推文精美卡片的 Shadow DOM 预览与即时微调浮条（按需懒加载于 chunks/lazy-tweet-card.js）。
+ *
+ * 严格遵循 FeedSieve 界面约束：无副标题、无营销文案、无解释段落；
+ * 只留缩略图（点开放大）、状态反馈、6 衬底 / 4 比例 / 开关芯片、复制与下载按钮。
+ * 切换任意样式时复用内存中的 HydratedCardAssets 同步重绘（<20ms），零重复网络请求。
+ */
+import type { RichTweetSnapshot } from '@feedsieve/x-adapter';
+import type { UiLanguage } from '../platform/i18n';
+import { canvasToBlob } from './canvas-kit';
+import {
+  CARD_BACKDROPS,
+  drawTweetCard,
+  hydrateTweetCardAssets,
+  mergeInsightWithRichTweet,
+  type HydratedCardAssets,
+  type TweetCardInput,
+  type TweetCardInsightInput,
+} from './tweet-card';
+import {
+  CARD_ASPECT_RATIOS,
+  CARD_BACKDROP_IDS,
+  DEFAULT_SHARE_CARD_PREFS,
+  getShareCardPrefs,
+  resolveEffectiveCardPrefs,
+  setShareCardPrefs,
+  type CardAspectRatio,
+  type ShareCardPrefs,
+} from './tweet-card-prefs';
+
+export interface TweetCardOpenOptions {
+  lang: UiLanguage;
+  pageTheme: 'light' | 'dark';
+  calmMetrics: boolean;
+}
+
+export interface TweetCardController {
+  open: (
+    snapshot: RichTweetSnapshot,
+    insight: TweetCardInsightInput | null | undefined,
+    options: TweetCardOpenOptions,
+  ) => Promise<Blob>;
+  setClipboardOutcome: (ok: boolean) => void;
+  close: () => void;
+  dispose: () => void;
+}
+
+export type TweetCardControllerFactory = () => TweetCardController;
+
+const AUTO_DISMISS_MS = 8_000;
+const HOST_ATTR = 'data-fs-card-toast';
+
+const COPY = {
+  zh: {
+    generating: '正在生成卡片…',
+    ready: '卡片已就绪',
+    copiedMac: '已复制卡片图 · ⌘V 粘贴',
+    copiedWin: '已复制卡片图 · Ctrl+V 粘贴',
+    copiedShort: '已复制卡片图',
+    needManualCopy: '已生成 · 点复制或下载',
+    copyFailed: '复制失败，请点下载 PNG',
+    renderFailed: '生成失败，请重试',
+    truncatedHint: '内容较长已裁切 · 可切「自适应」',
+    copy: '复制',
+    download: '下载 PNG',
+    close: '关闭',
+    zoomAlt: '预览卡片大图',
+    ratioAuto: '自适应',
+    hideMetrics: '隐藏互动',
+    hideMedia: '隐藏配图',
+    hideQuote: '隐藏引用',
+    watermark: '角标',
+  },
+  en: {
+    generating: 'Generating card…',
+    ready: 'Card ready',
+    copiedMac: 'Copied · ⌘V to paste',
+    copiedWin: 'Copied · Ctrl+V to paste',
+    copiedShort: 'Card copied',
+    needManualCopy: 'Ready · Copy or save PNG',
+    copyFailed: 'Copy failed · Save PNG instead',
+    renderFailed: 'Failed to render card',
+    truncatedHint: 'Trimmed to fit · Try Auto',
+    copy: 'Copy',
+    download: 'Save PNG',
+    close: 'Close',
+    zoomAlt: 'Enlarge card preview',
+    ratioAuto: 'Auto',
+    hideMetrics: 'Hide metrics',
+    hideMedia: 'Hide media',
+    hideQuote: 'Hide quote',
+    watermark: 'Badge',
+  },
+} as const;
+
+const TOAST_CSS = `
+:host {
+  all: initial;
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 2147483647;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+  color-scheme: light dark;
+}
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+.panel {
+  --bg: rgba(20, 23, 28, 0.94);
+  --surface: rgba(255, 255, 255, 0.08);
+  --surface-hover: rgba(255, 255, 255, 0.14);
+  --border: rgba(255, 255, 255, 0.14);
+  --fg: #f3f5f7;
+  --muted: #9aa4b2;
+  --accent: #1d9bf0;
+  --accent-fg: #ffffff;
+  --chip-active-bg: rgba(29, 155, 240, 0.22);
+  --chip-active-border: rgba(56, 189, 248, 0.72);
+  --shadow: 0 18px 46px rgba(0, 0, 0, 0.42), 0 4px 12px rgba(0, 0, 0, 0.24);
+  width: 348px;
+  max-width: calc(100vw - 24px);
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: fs-card-in 160ms ease-out;
+}
+.panel[data-theme="light"] {
+  --bg: rgba(255, 255, 255, 0.96);
+  --surface: rgba(15, 20, 25, 0.05);
+  --surface-hover: rgba(15, 20, 25, 0.1);
+  --border: rgba(15, 20, 25, 0.12);
+  --fg: #0f1419;
+  --muted: #536471;
+  --chip-active-bg: rgba(29, 155, 240, 0.12);
+  --chip-active-border: #1d9bf0;
+  --shadow: 0 16px 40px rgba(15, 23, 42, 0.18), 0 3px 10px rgba(15, 23, 42, 0.08);
+}
+@keyframes fs-card-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.thumb-btn {
+  width: 68px;
+  height: 68px;
+  flex: 0 0 68px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+  cursor: zoom-in;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.thumb-btn:disabled {
+  cursor: default;
+}
+.thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.thumb-skeleton {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--surface) 25%, var(--surface-hover) 50%, var(--surface) 75%);
+  background-size: 200% 100%;
+  animation: fs-shimmer 1.1s linear infinite;
+}
+@keyframes fs-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.status-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+.status-text {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trunc-note {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.25;
+}
+.close-btn {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.close-btn:hover {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  background: var(--accent);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.swatch-row {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+}
+.swatch-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  border-radius: 9px;
+  padding: 4px 2px 3px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  line-height: 1.1;
+}
+.swatch-btn:hover {
+  background: var(--surface-hover);
+}
+.swatch-btn[aria-pressed="true"] {
+  border-color: var(--chip-active-border);
+  background: var(--chip-active-bg);
+}
+.swatch-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  display: block;
+}
+.chip {
+  height: 25px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.chip:hover {
+  background: var(--surface-hover);
+}
+.chip[aria-pressed="true"] {
+  border-color: var(--chip-active-border);
+  background: var(--chip-active-bg);
+  font-weight: 600;
+}
+.lightbox {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 10, 14, 0.8);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  z-index: 2147483647;
+}
+.lightbox-img {
+  max-width: min(92vw, 760px);
+  max-height: 82vh;
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  display: block;
+}
+.lightbox-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hidden {
+  display: none !important;
+}
+`;
+
+function isMacPlatform(): boolean {
+  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || '');
+}
+
+function buildDownloadName(input: TweetCardInput): string {
+  const safeHandle = (input.handle || 'tweet').replace(/[^a-zA-Z0-9_-]/g, '');
+  const idPart = input.postId ? `-${input.postId}` : `-${Date.now()}`;
+  return `feedsieve-card-${safeHandle || 'tweet'}${idPart}.png`;
+}
+
+function ratioLabel(ratio: CardAspectRatio, lang: UiLanguage): string {
+  return ratio === 'auto' ? COPY[lang].ratioAuto : ratio;
+}
+
+export function createTweetCardController(): TweetCardController {
+  let host: HTMLDivElement | null = null;
+  let shadow: ShadowRoot | null = null;
+  let panel: HTMLDivElement | null = null;
+  let thumbBtn: HTMLButtonElement | null = null;
+  let thumbImg: HTMLImageElement | null = null;
+  let thumbSkeleton: HTMLDivElement | null = null;
+  let statusEl: HTMLDivElement | null = null;
+  let truncNoteEl: HTMLDivElement | null = null;
+  let copyBtn: HTMLButtonElement | null = null;
+  let downloadBtn: HTMLButtonElement | null = null;
+  let closeBtn: HTMLButtonElement | null = null;
+  let swatchRow: HTMLDivElement | null = null;
+  let ratioRow: HTMLDivElement | null = null;
+  let toggleRow: HTMLDivElement | null = null;
+  let lightbox: HTMLDivElement | null = null;
+  let lightboxImg: HTMLImageElement | null = null;
+  let lightboxCopyBtn: HTMLButtonElement | null = null;
+  let lightboxDownloadBtn: HTMLButtonElement | null = null;
+  let lightboxCloseBtn: HTMLButtonElement | null = null;
+
+  let activeSessionId = 0;
+  let currentLang: UiLanguage = 'zh';
+  let currentInput: TweetCardInput | null = null;
+  let currentAssets: HydratedCardAssets | null = null;
+  let currentPrefs: ShareCardPrefs = { ...DEFAULT_SHARE_CARD_PREFS };
+  let currentBlob: Blob | null = null;
+  let currentObjectUrl: string | null = null;
+  let hoverPaused = false;
+  let lightboxOpen = false;
+  let dismissTimer: number | undefined;
+  let keydownBound = false;
+
+  const clearTimer = (): void => {
+    if (dismissTimer !== undefined) {
+      window.clearTimeout(dismissTimer);
+      dismissTimer = undefined;
+    }
+  };
+
+  const scheduleAutoDismiss = (): void => {
+    clearTimer();
+    if (hoverPaused || lightboxOpen) return;
+    dismissTimer = window.setTimeout(() => {
+      close();
+    }, AUTO_DISMISS_MS);
+  };
+
+  const revokeUrl = (): void => {
+    if (
+      currentObjectUrl &&
+      typeof URL !== 'undefined' &&
+      typeof URL.revokeObjectURL === 'function'
+    ) {
+      URL.revokeObjectURL(currentObjectUrl);
+    }
+    currentObjectUrl = null;
+  };
+
+  const releaseAssets = (): void => {
+    currentAssets?.release();
+    currentAssets = null;
+  };
+
+  const setStatus = (text: string): void => {
+    if (statusEl) statusEl.textContent = text;
+  };
+
+  const setTruncatedHint = (truncated: boolean): void => {
+    if (!truncNoteEl) return;
+    if (truncated) {
+      truncNoteEl.textContent = COPY[currentLang].truncatedHint;
+      truncNoteEl.classList.remove('hidden');
+    } else {
+      truncNoteEl.textContent = '';
+      truncNoteEl.classList.add('hidden');
+    }
+  };
+
+  const setBusyState = (busy: boolean): void => {
+    if (thumbBtn) thumbBtn.disabled = busy;
+    if (copyBtn) copyBtn.disabled = busy;
+    if (downloadBtn) downloadBtn.disabled = busy;
+    if (thumbSkeleton) thumbSkeleton.classList.toggle('hidden', !busy);
+    if (thumbImg) thumbImg.classList.toggle('hidden', busy);
+  };
+
+  const writePngPromiseToClipboard = (blobPromise: Promise<Blob>): void => {
+    if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
+      setStatus(COPY[currentLang].needManualCopy);
+      return;
+    }
+    try {
+      const item = new ClipboardItem({ 'image/png': blobPromise });
+      void navigator.clipboard.write([item]).then(
+        () => setStatus(COPY[currentLang].copiedShort),
+        () => setStatus(COPY[currentLang].copyFailed),
+      );
+    } catch {
+      setStatus(COPY[currentLang].copyFailed);
+    }
+  };
+
+  const triggerManualCopy = (): void => {
+    if (!currentBlob) return;
+    writePngPromiseToClipboard(Promise.resolve(currentBlob));
+    scheduleAutoDismiss();
+  };
+
+  const triggerDownload = (): void => {
+    if (!currentInput || !currentObjectUrl) return;
+    const anchor = document.createElement('a');
+    anchor.href = currentObjectUrl;
+    anchor.download = buildDownloadName(currentInput);
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    scheduleAutoDismiss();
+  };
+
+  const setLightboxVisible = (visible: boolean): void => {
+    lightboxOpen = visible;
+    if (lightbox) lightbox.classList.toggle('hidden', !visible);
+    if (visible) {
+      clearTimer();
+      if (lightboxImg && currentObjectUrl) lightboxImg.src = currentObjectUrl;
+    } else {
+      scheduleAutoDismiss();
+    }
+  };
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (lightboxOpen) {
+      setLightboxVisible(false);
+    } else {
+      close();
+    }
+  };
+
+  const ensureKeydownBound = (): void => {
+    if (keydownBound) return;
+    window.addEventListener('keydown', onKeyDown, true);
+    keydownBound = true;
+  };
+
+  const unbindKeydown = (): void => {
+    if (!keydownBound) return;
+    window.removeEventListener('keydown', onKeyDown, true);
+    keydownBound = false;
+  };
+
+  const rerenderFromCache = (sessionId: number): Promise<Blob> => {
+    if (!currentInput || !currentAssets) {
+      return Promise.reject(new Error('card session not ready'));
+    }
+    const result = drawTweetCard(currentInput, currentPrefs, currentAssets);
+    setTruncatedHint(result.truncated);
+    return canvasToBlob(result.canvas).then((blob) => {
+      if (sessionId !== activeSessionId) return blob;
+      currentBlob = blob;
+      revokeUrl();
+      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        currentObjectUrl = URL.createObjectURL(blob);
+        if (thumbImg) thumbImg.src = currentObjectUrl;
+        if (lightboxOpen && lightboxImg) lightboxImg.src = currentObjectUrl;
+      }
+      setBusyState(false);
+      return blob;
+    });
+  };
+
+  const applyPrefChange = (patch: Partial<ShareCardPrefs>): void => {
+    if (!currentInput || !currentAssets) return;
+    currentPrefs = { ...currentPrefs, ...patch };
+    syncControlStates();
+    void setShareCardPrefs(patch).catch(() => undefined);
+    const blobPromise = rerenderFromCache(activeSessionId);
+    writePngPromiseToClipboard(blobPromise);
+    scheduleAutoDismiss();
+  };
+
+  const syncControlStates = (): void => {
+    if (swatchRow) {
+      for (const btn of swatchRow.querySelectorAll<HTMLButtonElement>('[data-backdrop]')) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.backdrop === currentPrefs.backdrop));
+      }
+    }
+    if (ratioRow) {
+      for (const btn of ratioRow.querySelectorAll<HTMLButtonElement>('[data-ratio]')) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.ratio === currentPrefs.ratio));
+      }
+    }
+    if (toggleRow) {
+      for (const btn of toggleRow.querySelectorAll<HTMLButtonElement>('[data-toggle]')) {
+        const key = btn.dataset.toggle as
+          | 'hideMetrics'
+          | 'hideMedia'
+          | 'hideQuote'
+          | 'showWatermark';
+        btn.setAttribute('aria-pressed', String(currentPrefs[key]));
+      }
+    }
+  };
+
+  const rebuildControls = (): void => {
+    const t = COPY[currentLang];
+    if (copyBtn) copyBtn.textContent = t.copy;
+    if (downloadBtn) downloadBtn.textContent = t.download;
+    if (closeBtn) closeBtn.setAttribute('aria-label', t.close);
+    if (thumbBtn) thumbBtn.setAttribute('aria-label', t.zoomAlt);
+    if (lightboxCopyBtn) lightboxCopyBtn.textContent = t.copy;
+    if (lightboxDownloadBtn) lightboxDownloadBtn.textContent = t.download;
+    if (lightboxCloseBtn) lightboxCloseBtn.textContent = t.close;
+
+    if (swatchRow) {
+      swatchRow.replaceChildren();
+      for (const id of CARD_BACKDROP_IDS) {
+        const spec = CARD_BACKDROPS[id];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'swatch-btn';
+        btn.dataset.backdrop = id;
+        btn.setAttribute('aria-pressed', String(currentPrefs.backdrop === id));
+        const dot = document.createElement('span');
+        dot.className = 'swatch-dot';
+        dot.style.background = spec.swatch;
+        const label = document.createElement('span');
+        label.textContent = spec.label[currentLang];
+        btn.append(dot, label);
+        btn.addEventListener('click', () => {
+          applyPrefChange({ backdrop: id, backdropTouched: true });
+        });
+        swatchRow.appendChild(btn);
+      }
+    }
+
+    if (ratioRow) {
+      ratioRow.replaceChildren();
+      for (const ratio of CARD_ASPECT_RATIOS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip';
+        btn.dataset.ratio = ratio;
+        btn.setAttribute('aria-pressed', String(currentPrefs.ratio === ratio));
+        btn.textContent = ratioLabel(ratio, currentLang);
+        btn.addEventListener('click', () => {
+          applyPrefChange({ ratio });
+        });
+        ratioRow.appendChild(btn);
+      }
+    }
+
+    if (toggleRow) {
+      toggleRow.replaceChildren();
+      const hasMedia = Boolean(
+        currentInput &&
+        (currentInput.media.length > 0 ||
+          currentInput.linkCard ||
+          (currentInput.quote?.media.length ?? 0) > 0),
+      );
+      const hasQuote = Boolean(currentInput?.quote);
+      const defs: Array<{
+        key: 'hideMetrics' | 'hideMedia' | 'hideQuote' | 'showWatermark';
+        label: string;
+        show: boolean;
+      }> = [
+        { key: 'hideMetrics', label: t.hideMetrics, show: true },
+        { key: 'hideMedia', label: t.hideMedia, show: hasMedia },
+        { key: 'hideQuote', label: t.hideQuote, show: hasQuote },
+        { key: 'showWatermark', label: t.watermark, show: true },
+      ];
+      for (const def of defs) {
+        if (!def.show) continue;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip';
+        btn.dataset.toggle = def.key;
+        btn.setAttribute('aria-pressed', String(currentPrefs[def.key]));
+        btn.textContent = def.label;
+        btn.addEventListener('click', () => {
+          const nextValue = !currentPrefs[def.key];
+          const patch: Partial<ShareCardPrefs> =
+            def.key === 'hideMetrics'
+              ? { hideMetrics: nextValue, hideMetricsTouched: true }
+              : { [def.key]: nextValue };
+          applyPrefChange(patch);
+        });
+        toggleRow.appendChild(btn);
+      }
+    }
+  };
+
+  const ensureMounted = (pageTheme: 'light' | 'dark'): void => {
+    if (!host) {
+      host = document.createElement('div');
+      host.setAttribute(HOST_ATTR, '');
+      shadow = host.attachShadow({ mode: 'open' });
+
+      const style = document.createElement('style');
+      style.textContent = TOAST_CSS;
+
+      panel = document.createElement('div');
+      panel.className = 'panel';
+      panel.setAttribute('role', 'region');
+      panel.addEventListener('mouseenter', () => {
+        hoverPaused = true;
+        clearTimer();
+      });
+      panel.addEventListener('mouseleave', () => {
+        hoverPaused = false;
+        scheduleAutoDismiss();
+      });
+
+      const head = document.createElement('div');
+      head.className = 'head';
+
+      thumbBtn = document.createElement('button');
+      thumbBtn.type = 'button';
+      thumbBtn.className = 'thumb-btn';
+      thumbBtn.addEventListener('click', () => {
+        if (currentObjectUrl) setLightboxVisible(true);
+      });
+
+      thumbSkeleton = document.createElement('div');
+      thumbSkeleton.className = 'thumb-skeleton';
+
+      thumbImg = document.createElement('img');
+      thumbImg.className = 'thumb-img hidden';
+      thumbImg.alt = '';
+      thumbBtn.append(thumbSkeleton, thumbImg);
+
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+
+      const statusRow = document.createElement('div');
+      statusRow.className = 'status-row';
+
+      statusEl = document.createElement('div');
+      statusEl.className = 'status-text';
+      statusEl.setAttribute('role', 'status');
+
+      closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'close-btn';
+      closeBtn.textContent = '×';
+      closeBtn.addEventListener('click', () => close());
+
+      statusRow.append(statusEl, closeBtn);
+
+      truncNoteEl = document.createElement('div');
+      truncNoteEl.className = 'trunc-note hidden';
+
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+
+      copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'btn btn-primary';
+      copyBtn.addEventListener('click', triggerManualCopy);
+
+      downloadBtn = document.createElement('button');
+      downloadBtn.type = 'button';
+      downloadBtn.className = 'btn';
+      downloadBtn.addEventListener('click', triggerDownload);
+
+      actions.append(copyBtn, downloadBtn);
+      meta.append(statusRow, truncNoteEl, actions);
+      head.append(thumbBtn, meta);
+
+      swatchRow = document.createElement('div');
+      swatchRow.className = 'swatch-row';
+
+      ratioRow = document.createElement('div');
+      ratioRow.className = 'row';
+
+      toggleRow = document.createElement('div');
+      toggleRow.className = 'row';
+
+      panel.append(head, swatchRow, ratioRow, toggleRow);
+
+      lightbox = document.createElement('div');
+      lightbox.className = 'lightbox hidden';
+      lightbox.addEventListener('click', (event) => {
+        if (event.target === lightbox) setLightboxVisible(false);
+      });
+
+      lightboxImg = document.createElement('img');
+      lightboxImg.className = 'lightbox-img';
+      lightboxImg.alt = '';
+
+      const lightboxBar = document.createElement('div');
+      lightboxBar.className = 'lightbox-bar';
+
+      lightboxCopyBtn = document.createElement('button');
+      lightboxCopyBtn.type = 'button';
+      lightboxCopyBtn.className = 'btn btn-primary';
+      lightboxCopyBtn.addEventListener('click', triggerManualCopy);
+
+      lightboxDownloadBtn = document.createElement('button');
+      lightboxDownloadBtn.type = 'button';
+      lightboxDownloadBtn.className = 'btn';
+      lightboxDownloadBtn.addEventListener('click', triggerDownload);
+
+      lightboxCloseBtn = document.createElement('button');
+      lightboxCloseBtn.type = 'button';
+      lightboxCloseBtn.className = 'btn';
+      lightboxCloseBtn.addEventListener('click', () => setLightboxVisible(false));
+
+      lightboxBar.append(lightboxCopyBtn, lightboxDownloadBtn, lightboxCloseBtn);
+      lightbox.append(lightboxImg, lightboxBar);
+
+      shadow.append(style, panel, lightbox);
+    }
+
+    if (panel) panel.dataset.theme = pageTheme;
+    if (!host.isConnected) document.body.appendChild(host);
+    ensureKeydownBound();
+  };
+
+  function close(): void {
+    activeSessionId += 1;
+    clearTimer();
+    unbindKeydown();
+    hoverPaused = false;
+    lightboxOpen = false;
+    if (lightbox) lightbox.classList.add('hidden');
+    revokeUrl();
+    releaseAssets();
+    currentInput = null;
+    currentBlob = null;
+    host?.remove();
+  }
+
+  function dispose(): void {
+    close();
+    host = null;
+    shadow = null;
+    panel = null;
+  }
+
+  async function open(
+    snapshot: RichTweetSnapshot,
+    insight: TweetCardInsightInput | null | undefined,
+    options: TweetCardOpenOptions,
+  ): Promise<Blob> {
+    const sessionId = ++activeSessionId;
+    clearTimer();
+    revokeUrl();
+    releaseAssets();
+    currentBlob = null;
+    currentLang = options.lang;
+    currentInput = mergeInsightWithRichTweet(snapshot, insight, options.lang);
+
+    ensureMounted(options.pageTheme);
+    lightboxOpen = false;
+    if (lightbox) lightbox.classList.add('hidden');
+    setTruncatedHint(false);
+    setBusyState(true);
+    setStatus(COPY[currentLang].generating);
+
+    const storedPrefs = await getShareCardPrefs().catch(() => ({ ...DEFAULT_SHARE_CARD_PREFS }));
+    if (sessionId !== activeSessionId) throw new Error('card session superseded');
+
+    currentPrefs = resolveEffectiveCardPrefs(storedPrefs, {
+      pageTheme: options.pageTheme,
+      calmMetrics: options.calmMetrics,
+    });
+    rebuildControls();
+
+    const assets = await hydrateTweetCardAssets(currentInput);
+    if (sessionId !== activeSessionId) {
+      assets.release();
+      throw new Error('card session superseded');
+    }
+    currentAssets = assets;
+
+    try {
+      const blob = await rerenderFromCache(sessionId);
+      if (sessionId !== activeSessionId) return blob;
+      setStatus(COPY[currentLang].ready);
+      scheduleAutoDismiss();
+      return blob;
+    } catch (error) {
+      if (sessionId === activeSessionId) {
+        setStatus(COPY[currentLang].renderFailed);
+        scheduleAutoDismiss();
+      }
+      throw error;
+    }
+  }
+
+  function setClipboardOutcome(ok: boolean): void {
+    if (!host?.isConnected) return;
+    const t = COPY[currentLang];
+    setStatus(ok ? (isMacPlatform() ? t.copiedMac : t.copiedWin) : t.needManualCopy);
+    scheduleAutoDismiss();
+  }
+
+  return {
+    open,
+    setClipboardOutcome,
+    close,
+    dispose,
+  };
+}
