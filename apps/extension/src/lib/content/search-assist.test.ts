@@ -1,12 +1,19 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  DEFAULT_SAVED_SEARCH_QUERY,
+  type SavedSearchChannel,
+  type SavedSearchQuery,
+} from '../settings/saved-searches';
 import { DEFAULT_SEARCH_ASSIST_PREFS } from '../settings/search-assist';
 import {
   createSearchAssist,
   SEARCH_ASSIST_BACKDROP_CLASS,
   SEARCH_ASSIST_TRIGGER_CLASS,
+  SEARCH_CHANNELS_CARD_CLASS,
   type SearchAssist,
 } from './search-assist';
+import type { SearchChannelsStoreAdapter } from './search-assist-trigger';
 
 let assist: SearchAssist | null = null;
 
@@ -29,22 +36,99 @@ function mountDom(): HTMLFormElement {
   return document.querySelector<HTMLFormElement>('form[role="search"]')!;
 }
 
+function makeMemoryChannelsStore(initial: SavedSearchChannel[] = []): {
+  adapter: SearchChannelsStoreAdapter;
+  getAll: () => SavedSearchChannel[];
+} {
+  let list: SavedSearchChannel[] = initial.map((item) => ({
+    ...item,
+    query: { ...item.query },
+  }));
+  let seq = initial.length;
+  const subs = new Set<(channels: SavedSearchChannel[]) => void>();
+  const notify = (): void => {
+    const snap = list.map((item) => ({ ...item, query: { ...item.query } }));
+    for (const fn of subs) fn(snap);
+  };
+  return {
+    getAll: () => list,
+    adapter: {
+      load: async () => list.map((item) => ({ ...item, query: { ...item.query } })),
+      subscribe: (fn) => {
+        subs.add(fn);
+        return () => subs.delete(fn);
+      },
+      create: async (input) => {
+        seq += 1;
+        const channel: SavedSearchChannel = {
+          id: `ch-${seq}`,
+          name: input.name.trim(),
+          color: input.color,
+          query: { ...input.query },
+          createdAt: seq * 100,
+          updatedAt: seq * 100,
+        };
+        list = [...list, channel];
+        notify();
+        return { ok: true, channel, channels: list };
+      },
+      update: async (id, patch) => {
+        const idx = list.findIndex((item) => item.id === id);
+        if (idx === -1) return { ok: false, error: 'not_found' };
+        const prev = list[idx]!;
+        const updated: SavedSearchChannel = {
+          ...prev,
+          name: patch.name ?? prev.name,
+          color: patch.color ?? prev.color,
+          query: patch.query ? { ...patch.query } : prev.query,
+          updatedAt: prev.updatedAt + 1,
+        };
+        list = [...list.slice(0, idx), updated, ...list.slice(idx + 1)];
+        notify();
+        return { ok: true, channel: updated, channels: list };
+      },
+      remove: async (id) => {
+        list = list.filter((item) => item.id !== id);
+        notify();
+        return list;
+      },
+      move: async (id, delta) => {
+        const idx = list.findIndex((item) => item.id === id);
+        const target = idx + delta;
+        if (idx === -1 || target < 0 || target >= list.length) return list;
+        const copy = [...list];
+        const [item] = copy.splice(idx, 1);
+        copy.splice(target, 0, item!);
+        list = copy;
+        notify();
+        return list;
+      },
+    },
+  };
+}
+
 function create(options: {
   enabled?: boolean;
+  sidebarChannelsEnabled?: boolean;
   path?: string;
+  search?: string;
   opened: string[];
   tabs: string[];
   language?: 'zh' | 'en';
+  channelsStore?: SearchChannelsStoreAdapter;
 }): SearchAssist {
+  const defaultStore = makeMemoryChannelsStore().adapter;
   assist = createSearchAssist({
     getLanguage: () => options.language ?? 'zh',
     isEnabled: () => options.enabled ?? true,
+    isSidebarChannelsEnabled: () => options.sidebarChannelsEnabled ?? true,
     getPath: () => options.path ?? '/kim',
-    getSearch: () => '',
+    getSearch: () => options.search ?? '',
     openUrl: (url) => options.opened.push(url),
     openTab: (url) => options.tabs.push(url),
     loadPrefs: async () => ({ ...DEFAULT_SEARCH_ASSIST_PREFS }),
     savePrefs: async () => undefined,
+    channelsStore: options.channelsStore ?? defaultStore,
   });
   assist.tick();
   return assist;
@@ -310,7 +394,7 @@ describe('搜索框高级搜索弹窗', () => {
     vi.advanceTimersByTime(200);
     const card = document.querySelector('.fs-hovercard');
     expect(card?.textContent ?? '').toContain('福滤娃');
-    expect(card?.textContent ?? '').toContain('设置 › 主页 › 搜索框高级搜索');
+    expect(card?.textContent ?? '').toContain('调校 › 通用 › 搜索框高级搜索');
   });
 
   it('关掉开关后把入口撤掉并收起弹窗', () => {
@@ -374,5 +458,321 @@ describe('搜索框高级搜索弹窗', () => {
     create({ opened, tabs });
     expect(assist!.mounted()).toBe(true);
     expect(trigger().parentElement?.classList.contains('search-capsule')).toBe(true);
+  });
+});
+
+async function flushMicrotasks(): Promise<void> {
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+describe('常驻频道（Saved Searches）', () => {
+  it('0 频道冷启动不渲染右侧栏卡片；弹窗顶部给 3 个示范模板，点击填表并可保存成常驻频道', async () => {
+    document.body.innerHTML = `
+      <div data-testid="sidebarColumn">
+        <div id="stack">
+          <div id="fixed-shell" style="position: fixed">
+            <form role="search">
+              <div data-testid="SearchBox_Search_Input_label">
+                <input data-testid="SearchBox_Search_Input" type="search">
+              </div>
+            </form>
+          </div>
+          <div style="display: none" id="hidden-spacer"></div>
+          <div data-plasmo-shadow-container="1"></div>
+          <section role="region" id="trends"><h2>有什么新鲜事</h2></section>
+        </div>
+      </div>`;
+    const store = makeMemoryChannelsStore();
+    const opened: string[] = [];
+    const tabs: string[] = [];
+    create({ opened, tabs, path: '/home', channelsStore: store.adapter });
+    await flushMicrotasks();
+
+    // 0 频道不渲染右侧栏卡片
+    expect(assist!.channelsMounted()).toBe(false);
+    expect(document.querySelector(`.${SEARCH_CHANNELS_CARD_CLASS}`)).toBeNull();
+
+    // 打开弹窗展示 3 个示范模板
+    open();
+    const templates = dialog().querySelectorAll<HTMLButtonElement>('.fs-adv-tpl');
+    expect(templates).toHaveLength(3);
+
+    // 点第一个模板：回填表单并展开保存条，此时尚未落盘
+    templates[0]!.click();
+    expect(store.getAll()).toHaveLength(0);
+    expect(field('allWords').value).toBe('AI Agent');
+    expect(select('timeRange').value).toBe('7d');
+    const saveInput = dialog().querySelector<HTMLInputElement>('.fs-adv-save-input');
+    expect(saveInput?.value).toBe('中文 AI 高赞');
+
+    // 点确认保存 -> 落盘 + 右侧栏自动挂载在常规流卡片栈顶部（fixed 搜索壳与 plasmo 占位之后）
+    dialog().querySelector<HTMLButtonElement>('.fs-adv-save-confirm')!.click();
+    await flushMicrotasks();
+
+    expect(store.getAll()).toHaveLength(1);
+    expect(assist!.channelsMounted()).toBe(true);
+    const card = document.querySelector<HTMLElement>(`.${SEARCH_CHANNELS_CARD_CLASS}`)!;
+    expect(card.parentElement?.id).toBe('stack');
+    expect(card.nextElementSibling?.id).toBe('trends');
+    expect(card.closest('#fixed-shell')).toBeNull();
+  });
+
+  it('/search 页侧栏无搜索框时仍能走路径 B 挂载，并正确高亮当前激活频道与支持 SPA / 中键点击', async () => {
+    document.body.innerHTML = `
+      <div data-testid="primaryColumn">
+        <form role="search"><label><input type="search" /></label></form>
+      </div>
+      <div data-testid="sidebarColumn">
+        <div id="search-stack">
+          <div id="filters-card"><div role="radiogroup">搜索过滤</div></div>
+          <section role="region" id="trends"><h2>有什么新鲜事</h2></section>
+        </div>
+      </div>`;
+    const q: SavedSearchQuery = {
+      ...DEFAULT_SAVED_SEARCH_QUERY,
+      allWords: 'AI Agent',
+      language: 'zh',
+      timeRange: '7d',
+      followsOnly: true,
+      sort: 'top',
+    };
+    const store = makeMemoryChannelsStore([
+      { id: 'c1', name: '中文 AI 关注圈', color: 'emerald', query: q, createdAt: 1, updatedAt: 1 },
+    ]);
+    const opened: string[] = [];
+    const tabs: string[] = [];
+    create({
+      opened,
+      tabs,
+      path: '/search',
+      search: `?q=${encodeURIComponent('AI Agent lang:zh within_time:7d filter:follows')}&src=typed_query`,
+      channelsStore: store.adapter,
+    });
+    await flushMicrotasks();
+
+    const card = document.querySelector<HTMLElement>(`.${SEARCH_CHANNELS_CARD_CLASS}`)!;
+    expect(card).not.toBeNull();
+    expect(card.parentElement?.id).toBe('search-stack');
+    expect(card.nextElementSibling?.id).toBe('filters-card');
+
+    const chip = card.querySelector<HTMLAnchorElement>('.fs-ch-chip')!;
+    expect(chip.getAttribute('data-active')).toBe('true');
+
+    // 左键 SPA 导航
+    chip.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toContain('within_time%3A7d');
+    expect(opened[0]).toContain('filter%3Afollows');
+
+    // Ctrl / Meta 修饰键不拦截（交给浏览器新标签页）
+    chip.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ctrlKey: true }),
+    );
+    chip.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, metaKey: true }),
+    );
+    expect(opened).toHaveLength(1);
+  });
+
+  it('在博主主页自动带入 from 时，「仅限 @handle」默认不勾选防误绑；手动勾选或改写 from 后才保留', async () => {
+    mountDom();
+    const store = makeMemoryChannelsStore();
+    const opened: string[] = [];
+    const tabs: string[] = [];
+    create({ opened, tabs, path: '/kim', channelsStore: store.adapter });
+    await flushMicrotasks();
+
+    open();
+    expect(field('from').value).toBe('kim');
+    setInput('allWords', 'AI Agent');
+
+    // 点存为常驻频道：出现未勾选的 includeAutoFrom
+    dialog().querySelector<HTMLButtonElement>('.fs-adv-save-btn')!.click();
+    const autoFromCheck = dialog().querySelector<HTMLInputElement>(
+      'input[name="includeAutoFrom"]',
+    )!;
+    expect(autoFromCheck).not.toBeNull();
+    expect(autoFromCheck.checked).toBe(false);
+
+    const nameInput = dialog().querySelector<HTMLInputElement>('.fs-adv-save-input')!;
+    nameInput.value = '全网 AI';
+    nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    dialog().querySelector<HTMLButtonElement>('.fs-adv-save-confirm')!.click();
+    await flushMicrotasks();
+
+    expect(store.getAll()[0]?.query.from).toBe('');
+
+    // 退出编辑态恢复主页草稿（from 仍为自动带入的 kim）后，再存一条并显式勾选 includeAutoFrom -> 保留 from: 'kim'
+    dialog().querySelector<HTMLButtonElement>('.fs-adv-reset')!.click();
+    dialog().querySelector<HTMLButtonElement>('.fs-adv-save-btn')!.click();
+    const autoFromCheck2 = dialog().querySelector<HTMLInputElement>(
+      'input[name="includeAutoFrom"]',
+    )!;
+    expect(autoFromCheck2).not.toBeNull();
+    autoFromCheck2.checked = true;
+    autoFromCheck2.dispatchEvent(new Event('change', { bubbles: true }));
+    const nameInput2 = dialog().querySelector<HTMLInputElement>('.fs-adv-save-input')!;
+    nameInput2.value = 'Kim 的 AI';
+    nameInput2.dispatchEvent(new Event('input', { bubbles: true }));
+    dialog().querySelector<HTMLButtonElement>('.fs-adv-save-confirm')!.click();
+    await flushMicrotasks();
+
+    expect(store.getAll()[1]?.query.from).toBe('kim');
+  });
+
+  it('/search 页弹窗头部提供「导入当前搜索」，点击回填 raw 与排序并展开保存条', async () => {
+    mountDom();
+    const store = makeMemoryChannelsStore();
+    const opened: string[] = [];
+    const tabs: string[] = [];
+    create({
+      opened,
+      tabs,
+      path: '/search',
+      search: '?q=AI+min_faves%3A500+-filter%3Areplies&f=live',
+      channelsStore: store.adapter,
+    });
+    await flushMicrotasks();
+
+    open();
+    const importBtn = dialog().querySelector<HTMLButtonElement>('.fs-adv-import-btn');
+    expect(importBtn).not.toBeNull();
+    importBtn!.click();
+
+    expect(field('raw').value).toBe('AI min_faves:500 -filter:replies');
+    expect(select('sort').value).toBe('live');
+    expect(dialog().querySelector('.fs-adv-save-bar')).not.toBeNull();
+  });
+
+  it('弹窗内支持编辑、换色、排序、二次确认删除、一键直达与分层 Esc', async () => {
+    mountDom();
+    const store = makeMemoryChannelsStore([
+      {
+        id: 'c1',
+        name: '频道一',
+        color: 'blue',
+        query: { ...DEFAULT_SAVED_SEARCH_QUERY, allWords: 'alpha', timeRange: '7d' },
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: 'c2',
+        name: '频道二',
+        color: 'amber',
+        query: { ...DEFAULT_SAVED_SEARCH_QUERY, allWords: 'beta', timeRange: '30d' },
+        createdAt: 2,
+        updatedAt: 2,
+      },
+    ]);
+    const opened: string[] = [];
+    const tabs: string[] = [];
+    create({ opened, tabs, path: '/home', channelsStore: store.adapter });
+    await flushMicrotasks();
+
+    open();
+    // 点击顶部芯片进入编辑态
+    const chips = dialog().querySelectorAll<HTMLButtonElement>('.fs-adv-chip');
+    expect(chips).toHaveLength(2);
+    chips[0]!.click();
+    expect(field('allWords').value).toBe('alpha');
+
+    // 点击「→」把频道一移到第二位
+    const orderBtns = dialog().querySelectorAll<HTMLButtonElement>('.fs-adv-order-btn');
+    expect(orderBtns).toHaveLength(2);
+    orderBtns[1]!.click();
+    await flushMicrotasks();
+    expect(store.getAll().map((c) => c.id)).toEqual(['c2', 'c1']);
+
+    // 更新频道名称与颜色
+    dialog().querySelector<HTMLButtonElement>('.fs-adv-update-btn')!.click();
+    const input = dialog().querySelector<HTMLInputElement>('.fs-adv-save-input')!;
+    input.value = '频道一改名';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    dialog().querySelector<HTMLButtonElement>('.fs-adv-color-dot[data-fs-color="rose"]')!.click();
+
+    // 分层 Esc：先收起保存条而不关闭弹窗
+    dialog()
+      .querySelector('.fs-adv-dialog')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(dialog()).not.toBeNull();
+    expect(dialog().querySelector('.fs-adv-save-bar')).toBeNull();
+
+    // 再次打开更新并确认保存
+    dialog().querySelector<HTMLButtonElement>('.fs-adv-update-btn')!.click();
+    const inputAgain = dialog().querySelector<HTMLInputElement>('.fs-adv-save-input')!;
+    inputAgain.value = '频道一改名';
+    inputAgain.dispatchEvent(new Event('input', { bubbles: true }));
+    dialog().querySelector<HTMLButtonElement>('.fs-adv-color-dot[data-fs-color="rose"]')!.click();
+    dialog().querySelector<HTMLButtonElement>('.fs-adv-save-confirm')!.click();
+    await flushMicrotasks();
+
+    expect(store.getAll().find((c) => c.id === 'c1')?.name).toBe('频道一改名');
+    expect(store.getAll().find((c) => c.id === 'c1')?.color).toBe('rose');
+
+    // 删除需要二次确认：点第一次进入 armed 态不删除，点第二次才删除
+    const delBtn = dialog().querySelector<HTMLButtonElement>('.fs-adv-danger')!;
+    delBtn.click();
+    await flushMicrotasks();
+    expect(store.getAll()).toHaveLength(2);
+    dialog().querySelector<HTMLButtonElement>('.fs-adv-danger[data-armed="true"]')!.click();
+    await flushMicrotasks();
+    expect(store.getAll().map((c) => c.id)).toEqual(['c2']);
+
+    // 点击芯片右侧 ↗ 直接执行搜索
+    dialog().querySelector<HTMLButtonElement>('.fs-adv-chip-run')!.click();
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toContain('beta');
+    expect(opened[0]).toContain('within_time%3A30d');
+  });
+
+  it('仅关闭右侧栏常驻频道开关时，隐藏侧栏卡片但保留搜索框入口与弹窗频道条', async () => {
+    document.body.innerHTML = `
+      <div data-testid="sidebarColumn">
+        <div id="stack">
+          <form role="search">
+            <div data-testid="SearchBox_Search_Input_label">
+              <input data-testid="SearchBox_Search_Input" type="search">
+            </div>
+          </form>
+          <section role="region"><h2>有什么新鲜事</h2></section>
+        </div>
+      </div>`;
+    const store = makeMemoryChannelsStore([
+      {
+        id: 'c1',
+        name: '频道一',
+        color: 'blue',
+        query: { ...DEFAULT_SAVED_SEARCH_QUERY, allWords: 'AI' },
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+    let sidebarEnabled = true;
+    const opened: string[] = [];
+    const tabs: string[] = [];
+    assist = createSearchAssist({
+      getLanguage: () => 'zh',
+      isEnabled: () => true,
+      isSidebarChannelsEnabled: () => sidebarEnabled,
+      getPath: () => '/home',
+      getSearch: () => '',
+      openUrl: (url) => opened.push(url),
+      openTab: (url) => tabs.push(url),
+      loadPrefs: async () => ({ ...DEFAULT_SEARCH_ASSIST_PREFS }),
+      savePrefs: async () => undefined,
+      channelsStore: store.adapter,
+    });
+    assist.tick();
+    await flushMicrotasks();
+
+    expect(assist.channelsMounted()).toBe(true);
+    sidebarEnabled = false;
+    assist.tick();
+    expect(assist.channelsMounted()).toBe(false);
+    expect(assist.mounted()).toBe(true);
+
+    open();
+    expect(dialog().querySelectorAll('.fs-adv-chip')).toHaveLength(1);
   });
 });

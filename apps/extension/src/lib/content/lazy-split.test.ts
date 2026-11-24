@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAiCheckCore } from '../ai-check/ai-check-core';
+import { DEFAULT_SAVED_SEARCH_QUERY } from '../settings/saved-searches';
 import { DEFAULT_SEARCH_ASSIST_PREFS } from '../settings/search-assist';
 import { createSearchAssistTrigger } from './search-assist-trigger';
 
@@ -39,6 +40,7 @@ describe('content script 按需拆包轻入口', () => {
         openState = false;
       },
       syncLocation: () => undefined,
+      syncChannels: () => undefined,
       syncBackdrop: () => undefined,
       reopenForLanguage: () => undefined,
       isOpen: () => openState,
@@ -67,6 +69,85 @@ describe('content script 按需拆包轻入口', () => {
     expect(loadDialog).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledTimes(1);
     expect(assist.isOpen()).toBe(true);
+    assist.stop();
+  });
+
+  it('右侧栏常驻频道渲染与一键切换绝不加载重弹窗块，仅点「+」时按需加载', async () => {
+    document.body.innerHTML = [
+      '<div data-testid="sidebarColumn">',
+      '  <div id="stack">',
+      '    <div style="position: fixed"><form role="search"><label data-testid="SearchBox_Search_Input_label"><input /></label></form></div>',
+      '    <section role="region" id="trends"><h2>有什么新鲜事</h2></section>',
+      '  </div>',
+      '</div>',
+    ].join('');
+    const opened: string[] = [];
+    const open = vi.fn();
+    let openState = false;
+    const factory = vi.fn(() => ({
+      ready: async () => undefined,
+      open: () => {
+        openState = true;
+        open();
+      },
+      close: () => {
+        openState = false;
+      },
+      syncLocation: () => undefined,
+      syncChannels: () => undefined,
+      syncBackdrop: () => undefined,
+      reopenForLanguage: () => undefined,
+      isOpen: () => openState,
+      stop: () => {
+        openState = false;
+      },
+    }));
+    const loadDialog = vi.fn(async () => factory);
+
+    const assist = createSearchAssistTrigger({
+      getLanguage: () => 'zh',
+      isEnabled: () => true,
+      getPath: () => '/home',
+      getSearch: () => '',
+      openUrl: (url) => opened.push(url),
+      loadPrefs: async () => ({ ...DEFAULT_SEARCH_ASSIST_PREFS }),
+      savePrefs: async () => undefined,
+      channelsStore: {
+        load: async () => [
+          {
+            id: 'ch-1',
+            name: '中文 AI 高赞',
+            color: 'blue',
+            query: {
+              ...DEFAULT_SAVED_SEARCH_QUERY,
+              allWords: 'AI Agent',
+              language: 'zh',
+              timeRange: '7d',
+            },
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ],
+        subscribe: () => () => undefined,
+      },
+      loadDialog,
+    });
+
+    await new Promise((r) => setTimeout(r, 0));
+    expect(assist.channelsMounted()).toBe(true);
+    expect(loadDialog).not.toHaveBeenCalled();
+
+    const chip = document.querySelector<HTMLAnchorElement>('.fs-ch-chip');
+    expect(chip).not.toBeNull();
+    chip!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toContain('within_time%3A7d');
+    expect(loadDialog).not.toHaveBeenCalled();
+
+    document.querySelector<HTMLButtonElement>('.fs-ch-add')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(loadDialog).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(1);
     assist.stop();
   });
 

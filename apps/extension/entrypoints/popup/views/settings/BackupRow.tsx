@@ -34,10 +34,16 @@ import {
   type PersonalConfigParseError,
 } from '../../../../src/lib/settings/personal-config';
 import {
+  getSavedSearchChannels,
+  replaceSavedSearchChannels,
+} from '../../../../src/lib/settings/saved-searches';
+import {
   getSearchAssistEnabled,
   getSearchAssistPrefs,
+  getSearchSidebarChannelsEnabled,
   setSearchAssistEnabled,
   setSearchAssistPrefs,
+  setSearchSidebarChannelsEnabled,
 } from '../../../../src/lib/settings/search-assist';
 import { getUiSettings, setUiSettings } from '../../../../src/lib/settings/ui-settings';
 import { HelpIcon, STRENGTH_LABELS } from '../shared';
@@ -115,6 +121,8 @@ export default function BackupRow({
       loadedModules,
       saEnabled,
       saPrefs,
+      saSidebarChannels,
+      savedChannels,
       badges,
       profileLine,
       aiDisplay,
@@ -125,6 +133,8 @@ export default function BackupRow({
       modules ? Promise.resolve(modules) : getModuleSettings(),
       getSearchAssistEnabled(),
       getSearchAssistPrefs(),
+      getSearchSidebarChannelsEnabled(),
+      getSavedSearchChannels(),
       getInsightBadgesEnabled(),
       getProfileLineEnabled(),
       getAiSettings(),
@@ -134,7 +144,12 @@ export default function BackupRow({
       uiSettings,
       composeSchedule,
       modules: loadedModules,
-      searchAssist: { enabled: saEnabled, prefs: saPrefs },
+      searchAssist: {
+        enabled: saEnabled,
+        prefs: saPrefs,
+        sidebarChannels: saSidebarChannels,
+        savedChannels,
+      },
       insight: { badges, profileLine },
       aiDisplay,
       shareSettings,
@@ -244,6 +259,12 @@ export default function BackupRow({
           ? Promise.all([
               setSearchAssistEnabled(next.searchAssist.enabled),
               setSearchAssistPrefs(next.searchAssist.prefs),
+              next.searchAssist.sidebarChannels !== undefined
+                ? setSearchSidebarChannelsEnabled(next.searchAssist.sidebarChannels)
+                : Promise.resolve(),
+              next.searchAssist.savedChannels !== undefined
+                ? replaceSavedSearchChannels(next.searchAssist.savedChannels)
+                : Promise.resolve(),
             ])
           : Promise.resolve(),
         next.insight

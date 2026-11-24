@@ -23,6 +23,14 @@ import {
 import { setUiLanguage, UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
 import type { ModuleSettings } from '../../../../src/lib/settings/module-settings';
 import { MODULES, type ModuleDef } from '../../../../src/lib/settings/modules';
+import {
+  getSearchAssistEnabled,
+  getSearchSidebarChannelsEnabled,
+  setSearchAssistEnabled,
+  setSearchSidebarChannelsEnabled,
+  subscribeSearchAssistEnabled,
+  subscribeSearchSidebarChannelsEnabled,
+} from '../../../../src/lib/settings/search-assist';
 import { SkeletonList, SubpageHeader, Toggle } from '../shared';
 import ArticleBackups from './ArticleBackups';
 import BackupRow from './BackupRow';
@@ -80,6 +88,8 @@ export default function GlobalView({
   const [keywordRules, setKeywordRules] = useState<KeywordRuleSettings | null>(null);
   const [catalog, setCatalog] = useState<KeywordPackCatalog>(BUNDLED_KEYWORD_PACK_CATALOG);
   const [shareSettings, setShareSettingsState] = useState<ShareSettings | null>(null);
+  const [searchAssist, setSearchAssist] = useState<boolean | null>(null);
+  const [searchSidebarChannels, setSearchSidebarChannels] = useState<boolean | null>(null);
   const [savingShare, setSavingShare] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
@@ -94,12 +104,26 @@ export default function GlobalView({
     void getShareSettings().then((value) => {
       if (active) setShareSettingsState(value);
     });
+    void getSearchAssistEnabled().then((value) => {
+      if (active) setSearchAssist(value);
+    });
+    void getSearchSidebarChannelsEnabled().then((value) => {
+      if (active) setSearchSidebarChannels(value);
+    });
     const unsubShare = subscribeShareSettings((next) => {
       if (active) setShareSettingsState(next);
+    });
+    const unsubSearchAssist = subscribeSearchAssistEnabled((next) => {
+      if (active) setSearchAssist(next);
+    });
+    const unsubSidebarChannels = subscribeSearchSidebarChannelsEnabled((next) => {
+      if (active) setSearchSidebarChannels(next);
     });
     return () => {
       active = false;
       unsubShare();
+      unsubSearchAssist();
+      unsubSidebarChannels();
     };
   }, []);
 
@@ -351,6 +375,28 @@ export default function GlobalView({
               </button>
             ))}
           </div>
+        </Row>
+        <Row label={t.searchAssist} hint={t.searchAssistHint}>
+          <Toggle
+            checked={searchAssist ?? true}
+            disabled={searchAssist === null}
+            label={t.searchAssist}
+            onChange={(enabled) => {
+              setSearchAssist(enabled);
+              void setSearchAssistEnabled(enabled);
+            }}
+          />
+        </Row>
+        <Row label={t.searchSidebarChannels} hint={t.searchSidebarChannelsHint}>
+          <Toggle
+            checked={(searchAssist ?? true) && (searchSidebarChannels ?? true)}
+            disabled={searchAssist === null || searchSidebarChannels === null || !searchAssist}
+            label={t.searchSidebarChannels}
+            onChange={(enabled) => {
+              setSearchSidebarChannels(enabled);
+              void setSearchSidebarChannelsEnabled(enabled);
+            }}
+          />
         </Row>
         <Row label={t.languageSetting}>
           <div className="segmented" role="group" aria-label={t.language}>

@@ -27,6 +27,13 @@ import {
   type ModuleSettings,
 } from './module-settings';
 import {
+  MAX_SAVED_CHANNELS,
+  normalizeSavedSearchChannel,
+  normalizeSavedSearchStore,
+  savedChannelSignature,
+  type SavedSearchChannel,
+} from './saved-searches';
+import {
   DEFAULT_SEARCH_ASSIST_PREFS,
   normalizeSearchAssistPrefs,
   type SearchAssistPrefs,
@@ -75,6 +82,7 @@ const SEARCH_PREF_KEYS: ReadonlyArray<keyof SearchAssistPrefs> = [
   'language',
   'to',
   'mention',
+  'timeRange',
   'since',
   'until',
   'minReplies',
@@ -84,6 +92,7 @@ const SEARCH_PREF_KEYS: ReadonlyArray<keyof SearchAssistPrefs> = [
   'replies',
   'excludeRetweets',
   'verifiedOnly',
+  'followsOnly',
   'near',
   'within',
   'unit',
@@ -99,6 +108,9 @@ export interface PersonalConfigInsightPreferences {
 export interface PersonalConfigSearchAssist {
   enabled: boolean;
   prefs: SearchAssistPrefs;
+  /** 可选扩展字段：向下兼容既有 v2 备份文件。 */
+  sidebarChannels?: boolean;
+  savedChannels?: SavedSearchChannel[];
 }
 
 export type PersonalConfigExtraSection =
@@ -300,11 +312,30 @@ function parseComposeSchedule(raw: unknown): ScheduleSettings | null {
   return normalizeScheduleSettings(raw);
 }
 
+function parseSavedChannels(raw: unknown): SavedSearchChannel[] | null {
+  if (!Array.isArray(raw) || raw.length > MAX_SAVED_CHANNELS) return null;
+  const seen = new Set<string>();
+  const channels: SavedSearchChannel[] = [];
+  for (const item of raw) {
+    const channel = normalizeSavedSearchChannel(item);
+    if (!channel || seen.has(channel.id)) return null;
+    seen.add(channel.id);
+    channels.push(channel);
+  }
+  return channels;
+}
+
 function parseSearchAssist(raw: unknown): PersonalConfigSearchAssist | null {
   if (!isRecord(raw) || typeof raw.enabled !== 'boolean' || !isRecord(raw.prefs)) return null;
+  if (raw.sidebarChannels !== undefined && typeof raw.sidebarChannels !== 'boolean') return null;
+  const savedChannels =
+    raw.savedChannels !== undefined ? parseSavedChannels(raw.savedChannels) : undefined;
+  if (savedChannels === null) return null;
   return {
     enabled: raw.enabled,
     prefs: normalizeSearchAssistPrefs(raw.prefs),
+    ...(raw.sidebarChannels !== undefined ? { sidebarChannels: raw.sidebarChannels } : {}),
+    ...(savedChannels !== undefined ? { savedChannels } : {}),
   };
 }
 
@@ -370,13 +401,48 @@ function countScheduleDiffs(current: ScheduleSettings, incoming: ScheduleSetting
   return changed;
 }
 
+function cloneSavedChannels(channels: readonly SavedSearchChannel[]): SavedSearchChannel[] {
+  return channels.map((channel) => ({ ...channel, query: { ...channel.query } }));
+}
+
+function mergeSavedChannels(
+  current: readonly SavedSearchChannel[],
+  incoming: readonly SavedSearchChannel[],
+): SavedSearchChannel[] {
+  const result = cloneSavedChannels(current);
+  const existingIds = new Set(result.map((channel) => channel.id));
+  const existingSignatures = new Set(result.map((channel) => savedChannelSignature(channel)));
+  for (const channel of incoming) {
+    if (result.length >= MAX_SAVED_CHANNELS) break;
+    const signature = savedChannelSignature(channel);
+    if (existingIds.has(channel.id) || existingSignatures.has(signature)) continue;
+    existingIds.add(channel.id);
+    existingSignatures.add(signature);
+    result.push({ ...channel, query: { ...channel.query } });
+  }
+  return result;
+}
+
 function countSearchAssistDiffs(
   current: PersonalConfigSearchAssist,
   incoming: PersonalConfigSearchAssist,
+  nextSavedChannels: readonly SavedSearchChannel[] | undefined,
 ): number {
   let changed = current.enabled === incoming.enabled ? 0 : 1;
   for (const key of SEARCH_PREF_KEYS) {
     if (current.prefs[key] !== incoming.prefs[key]) changed += 1;
+  }
+  if (
+    incoming.sidebarChannels !== undefined &&
+    (current.sidebarChannels ?? true) !== incoming.sidebarChannels
+  ) {
+    changed += 1;
+  }
+  if (nextSavedChannels !== undefined) {
+    const currentChannels = current.savedChannels ?? [];
+    if (JSON.stringify(currentChannels) !== JSON.stringify(nextSavedChannels)) {
+      changed += 1;
+    }
   }
   return changed;
 }
@@ -420,6 +486,17 @@ export function createPersonalConfigDocument(
           searchAssist: {
             enabled: context.searchAssist.enabled,
             prefs: normalizeSearchAssistPrefs(context.searchAssist.prefs),
+            ...(context.searchAssist.sidebarChannels !== undefined
+              ? { sidebarChannels: context.searchAssist.sidebarChannels }
+              : {}),
+            ...(context.searchAssist.savedChannels !== undefined
+              ? {
+                  savedChannels: normalizeSavedSearchStore({
+                    v: 1,
+                    channels: context.searchAssist.savedChannels,
+                  }).channels,
+                }
+              : {}),
           },
         }
       : {}),
@@ -653,12 +730,26 @@ export function preparePersonalConfigImport(
     const changedCount = countScheduleDiffs(currentSchedule, document.composeSchedule);
     if (changedCount > 0) sectionChanges.push({ section: 'composeSchedule', changedCount });
   }
+  let nextSavedChannels: SavedSearchChannel[] | undefined;
   if (document.searchAssist) {
     const currentSearch = context.searchAssist ?? {
       enabled: true,
       prefs: DEFAULT_SEARCH_ASSIST_PREFS,
+      sidebarChannels: true,
+      savedChannels: [],
     };
-    const changedCount = countSearchAssistDiffs(currentSearch, document.searchAssist);
+    if (document.searchAssist.savedChannels !== undefined) {
+      const currentChannels = currentSearch.savedChannels ?? [];
+      nextSavedChannels =
+        mode === 'merge'
+          ? mergeSavedChannels(currentChannels, document.searchAssist.savedChannels)
+          : cloneSavedChannels(document.searchAssist.savedChannels);
+    }
+    const changedCount = countSearchAssistDiffs(
+      currentSearch,
+      document.searchAssist,
+      nextSavedChannels,
+    );
     if (changedCount > 0) sectionChanges.push({ section: 'searchAssist', changedCount });
   }
   if (document.insight) {
@@ -740,6 +831,10 @@ export function preparePersonalConfigImport(
             searchAssist: {
               enabled: document.searchAssist.enabled,
               prefs: { ...document.searchAssist.prefs },
+              ...(document.searchAssist.sidebarChannels !== undefined
+                ? { sidebarChannels: document.searchAssist.sidebarChannels }
+                : {}),
+              ...(nextSavedChannels !== undefined ? { savedChannels: nextSavedChannels } : {}),
             },
           }
         : {}),

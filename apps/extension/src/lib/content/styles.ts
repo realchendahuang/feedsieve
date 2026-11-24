@@ -438,6 +438,330 @@ export function ensureStyles(): void {
       cursor: help;
       user-select: none;
     }
+    /* 8 色克制色板：仅作用于 7px 圆点与激活态极淡底/细描边，避免与红绿流速、黄标冲突 */
+    [data-fs-color='slate'] { --fs-ch-accent: #536471; --fs-ch-tint: rgba(83, 100, 113, 0.14); --fs-ch-ring: rgba(83, 100, 113, 0.55); }
+    [data-fs-color='blue'] { --fs-ch-accent: #1d9bf0; --fs-ch-tint: rgba(29, 155, 240, 0.14); --fs-ch-ring: rgba(29, 155, 240, 0.55); }
+    [data-fs-color='emerald'] { --fs-ch-accent: #00a36c; --fs-ch-tint: rgba(0, 163, 108, 0.14); --fs-ch-ring: rgba(0, 163, 108, 0.55); }
+    [data-fs-color='amber'] { --fs-ch-accent: #d97706; --fs-ch-tint: rgba(217, 119, 6, 0.14); --fs-ch-ring: rgba(217, 119, 6, 0.55); }
+    [data-fs-color='rose'] { --fs-ch-accent: #e11d48; --fs-ch-tint: rgba(225, 29, 72, 0.14); --fs-ch-ring: rgba(225, 29, 72, 0.55); }
+    [data-fs-color='violet'] { --fs-ch-accent: #7c3aed; --fs-ch-tint: rgba(124, 58, 237, 0.14); --fs-ch-ring: rgba(124, 58, 237, 0.55); }
+    [data-fs-color='cyan'] { --fs-ch-accent: #0891b2; --fs-ch-tint: rgba(8, 145, 178, 0.14); --fs-ch-ring: rgba(8, 145, 178, 0.55); }
+    [data-fs-color='indigo'] { --fs-ch-accent: #4f46e5; --fs-ch-tint: rgba(79, 70, 229, 0.14); --fs-ch-ring: rgba(79, 70, 229, 0.55); }
+
+    /* X 右侧栏常驻频道卡片：融入 X 原生圆角细边卡片 */
+    .fs-ch-card {
+      box-sizing: border-box;
+      width: 100%;
+      margin: 0 0 16px;
+      padding: 12px 14px;
+      border: 1px solid rgb(239, 243, 244);
+      border-radius: 16px;
+      background: transparent;
+      color: rgb(15, 20, 25);
+      font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+    }
+    .fs-ch-card[data-fs-ch-offset='1'] { margin-top: 60px; }
+    .fs-ch-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .fs-ch-title { font-size: 15px; font-weight: 800; line-height: 1.25; }
+    .fs-ch-actions { display: inline-flex; align-items: center; gap: 6px; }
+    .fs-ch-add {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: rgb(83, 100, 113);
+      cursor: pointer;
+    }
+    .fs-ch-add:hover { background: rgba(15, 20, 25, 0.08); color: rgb(15, 20, 25); }
+    .fs-ch-add:focus-visible { outline: 2px solid #1d9bf0; outline-offset: 1px; }
+    .fs-ch-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .fs-ch-chip {
+      box-sizing: border-box;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      max-width: 100%;
+      padding: 0 10px 0 8px;
+      border: 1px solid rgb(207, 217, 222);
+      border-radius: 999px;
+      background: transparent;
+      color: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+    .fs-ch-chip:hover { background: rgba(15, 20, 25, 0.06); }
+    .fs-ch-chip:focus-visible { outline: 2px solid #1d9bf0; outline-offset: 1px; }
+    .fs-ch-chip[data-active='true'] {
+      border-color: var(--fs-ch-ring, rgb(29, 155, 240));
+      background: var(--fs-ch-tint, rgba(29, 155, 240, 0.14));
+      font-weight: 700;
+    }
+    .fs-ch-dot {
+      flex: none;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--fs-ch-accent, #536471);
+    }
+    .fs-ch-name {
+      max-width: 148px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* 高级搜索弹窗顶部频道栏、预览条与原地保存条 */
+    .fs-adv-channels {
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 18px;
+      border-bottom: 1px solid rgb(239, 243, 244);
+      background: rgba(15, 20, 25, 0.02);
+    }
+    .fs-adv-channels-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .fs-adv-channels-label {
+      color: rgb(83, 100, 113);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .fs-adv-import-btn {
+      padding: 2px 8px;
+      border: 1px solid rgb(207, 217, 222);
+      border-radius: 999px;
+      background: transparent;
+      color: rgb(83, 100, 113);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .fs-adv-import-btn:hover { background: rgba(15, 20, 25, 0.06); color: inherit; }
+    .fs-adv-channels-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .fs-adv-chip-wrap {
+      display: inline-flex;
+      align-items: center;
+      height: 28px;
+      border: 1px solid rgb(207, 217, 222);
+      border-radius: 999px;
+      background: transparent;
+      overflow: hidden;
+    }
+    .fs-adv-chip-wrap[data-editing='true'] {
+      border-color: var(--fs-ch-ring, rgb(29, 155, 240));
+      background: var(--fs-ch-tint, rgba(29, 155, 240, 0.14));
+    }
+    .fs-adv-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 100%;
+      padding: 0 8px;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .fs-adv-chip:hover { background: rgba(15, 20, 25, 0.06); }
+    .fs-adv-chip-run {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      border-left: 1px solid rgba(83, 100, 113, 0.2);
+      background: transparent;
+      color: rgb(83, 100, 113);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .fs-adv-chip-run:hover { background: rgba(15, 20, 25, 0.08); color: inherit; }
+    .fs-adv-tpl {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 10px 0 8px;
+      border: 1px dashed rgb(207, 217, 222);
+      border-radius: 999px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .fs-adv-tpl:hover { border-style: solid; background: rgba(15, 20, 25, 0.05); }
+    .fs-adv-preview {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 18px;
+      border-top: 1px solid rgb(239, 243, 244);
+      background: rgba(15, 20, 25, 0.02);
+    }
+    .fs-adv-preview-text {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      color: rgb(83, 100, 113);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .fs-adv-copy {
+      flex: none;
+      height: 24px;
+      padding: 0 8px;
+      border: 1px solid rgb(207, 217, 222);
+      border-radius: 999px;
+      background: transparent;
+      color: rgb(83, 100, 113);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .fs-adv-copy:hover:not(:disabled) { background: rgba(15, 20, 25, 0.06); color: inherit; }
+    .fs-adv-copy:disabled { opacity: 0.45; cursor: default; }
+    .fs-adv-save-bar {
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 18px;
+      border-top: 1px solid rgb(239, 243, 244);
+      background: rgba(29, 155, 240, 0.05);
+    }
+    .fs-adv-save-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .fs-adv-save-input {
+      box-sizing: border-box;
+      flex: 1 1 180px;
+      min-width: 140px;
+      height: 30px;
+      padding: 0 10px;
+      border: 1px solid rgb(207, 217, 222);
+      border-radius: 8px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-size: 13px;
+    }
+    .fs-adv-color-picker {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .fs-adv-color-dot {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      border: 2px solid transparent;
+      border-radius: 50%;
+      background: transparent;
+      cursor: pointer;
+    }
+    .fs-adv-color-dot::after {
+      content: '';
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--fs-ch-accent, #536471);
+    }
+    .fs-adv-color-dot[aria-pressed='true'] { border-color: var(--fs-ch-accent, #536471); }
+    .fs-adv-save-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .fs-adv-save-btns { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+    .fs-adv-save-bar button.fs-adv-save-confirm {
+      height: 28px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 999px;
+      background: rgb(15, 20, 25);
+      color: #fff;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .fs-adv-save-bar button.fs-adv-save-confirm:disabled { opacity: 0.45; cursor: default; }
+    .fs-adv-save-bar button.fs-adv-save-cancel {
+      height: 28px;
+      padding: 0 10px;
+      border: 1px solid rgb(207, 217, 222);
+      border-radius: 999px;
+      background: transparent;
+      color: rgb(83, 100, 113);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .fs-adv-foot .fs-adv-save-btn {
+      border: 1px solid rgb(207, 217, 222);
+      background: transparent;
+      color: inherit;
+    }
+    .fs-adv-foot .fs-adv-danger {
+      padding: 0 10px;
+      border: 1px solid rgba(225, 29, 72, 0.45);
+      background: transparent;
+      color: #e11d48;
+      font-weight: 600;
+    }
+    .fs-adv-foot .fs-adv-danger[data-armed='true'] {
+      background: #e11d48;
+      border-color: #e11d48;
+      color: #fff;
+    }
+    .fs-adv-foot .fs-adv-order-btn {
+      width: 30px;
+      padding: 0;
+      border: 1px solid rgb(207, 217, 222);
+      background: transparent;
+      color: rgb(83, 100, 113);
+    }
+    .fs-adv-dates-hidden { display: none; }
     @media (max-width: 520px) {
       .fs-adv-grid,
       .fs-adv-grid-3 { grid-template-columns: 1fr; }
@@ -600,9 +924,73 @@ export function ensureStyles(): void {
       background: rgba(231, 233, 234, 0.44);
     }
     html[${THEME_ATTRIBUTE}='dark'] .fs-adv-go { background: rgb(239, 243, 244); color: rgb(15, 20, 25); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-google {
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-google,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-foot .fs-adv-save-btn,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-foot .fs-adv-order-btn {
       border-color: rgb(51, 54, 60);
       color: rgb(231, 233, 234);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='slate'] { --fs-ch-accent: #8b98a5; --fs-ch-tint: rgba(139, 152, 165, 0.16); --fs-ch-ring: rgba(139, 152, 165, 0.55); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='blue'] { --fs-ch-accent: #38a8f5; --fs-ch-tint: rgba(56, 168, 245, 0.16); --fs-ch-ring: rgba(56, 168, 245, 0.55); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='emerald'] { --fs-ch-accent: #22d39b; --fs-ch-tint: rgba(34, 211, 155, 0.16); --fs-ch-ring: rgba(34, 211, 155, 0.55); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='amber'] { --fs-ch-accent: #fbbf24; --fs-ch-tint: rgba(251, 191, 36, 0.16); --fs-ch-ring: rgba(251, 191, 36, 0.55); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='rose'] { --fs-ch-accent: #fb7185; --fs-ch-tint: rgba(251, 113, 133, 0.16); --fs-ch-ring: rgba(251, 113, 133, 0.55); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='violet'] { --fs-ch-accent: #a78bfa; --fs-ch-tint: rgba(167, 139, 250, 0.16); --fs-ch-ring: rgba(167, 139, 250, 0.55); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='cyan'] { --fs-ch-accent: #22d3ee; --fs-ch-tint: rgba(34, 211, 238, 0.16); --fs-ch-ring: rgba(34, 211, 238, 0.55); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='indigo'] { --fs-ch-accent: #818cf8; --fs-ch-tint: rgba(129, 140, 248, 0.16); --fs-ch-ring: rgba(129, 140, 248, 0.55); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-ch-card {
+      border-color: rgb(47, 51, 54);
+      color: rgb(231, 233, 234);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-ch-add { color: rgb(139, 152, 165); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-ch-add:hover { background: rgba(255, 255, 255, 0.08); color: rgb(231, 233, 234); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-ch-chip,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-chip-wrap,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-tpl,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-import-btn,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-copy,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-save-input,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-save-bar button.fs-adv-save-cancel {
+      border-color: rgb(51, 54, 60);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-ch-chip:hover,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-chip:hover,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-chip-run:hover,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-tpl:hover,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-import-btn:hover,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-copy:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-channels,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-preview {
+      border-color: rgb(51, 54, 60);
+      background: rgba(255, 255, 255, 0.02);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-channels-label,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-preview-text,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-import-btn,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-copy,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-chip-run,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-save-bar button.fs-adv-save-cancel {
+      color: rgb(139, 152, 165);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-chip-run { border-left-color: rgb(51, 54, 60); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-save-bar {
+      border-color: rgb(51, 54, 60);
+      background: rgba(56, 168, 245, 0.08);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-save-bar button.fs-adv-save-confirm {
+      background: rgb(239, 243, 244);
+      color: rgb(15, 20, 25);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-foot .fs-adv-danger {
+      border-color: rgba(251, 113, 133, 0.5);
+      color: #fb7185;
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-foot .fs-adv-danger[data-armed='true'] {
+      border-color: #e11d48;
+      background: #e11d48;
+      color: #fff;
     }
     html[${THEME_ATTRIBUTE}='dark'] .fs-velocity { color: #22d39b; }
     html[${THEME_ATTRIBUTE}='dark'] .fs-velocity[data-fs-level='hot'] {

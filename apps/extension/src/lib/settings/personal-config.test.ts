@@ -289,6 +289,7 @@ describe('个人配置备份与迁移', () => {
       },
       searchAssist: {
         enabled: false,
+        sidebarChannels: false,
         prefs: {
           allWords: 'ai',
           exactPhrase: '',
@@ -298,6 +299,7 @@ describe('个人配置备份与迁移', () => {
           language: 'zh',
           to: '',
           mention: '',
+          timeRange: 'custom',
           since: '2026-01-01',
           until: '',
           minReplies: '',
@@ -307,12 +309,49 @@ describe('个人配置备份与迁移', () => {
           replies: 'exclude',
           excludeRetweets: true,
           verifiedOnly: false,
+          followsOnly: true,
           near: '',
           within: '',
           unit: 'km',
           sort: 'live',
           raw: '',
         },
+        savedChannels: [
+          {
+            id: 'ch-ai',
+            name: '中文 AI 高赞',
+            color: 'blue',
+            query: {
+              allWords: 'AI Agent',
+              exactPhrase: '',
+              anyWords: '',
+              noneWords: '',
+              hashtags: '',
+              language: 'zh',
+              from: '',
+              to: '',
+              mention: '',
+              timeRange: '7d',
+              since: '',
+              until: '',
+              minReplies: '',
+              minRetweets: '',
+              minLikes: '500',
+              content: 'any',
+              replies: 'exclude',
+              excludeRetweets: false,
+              verifiedOnly: false,
+              followsOnly: false,
+              near: '',
+              within: '',
+              unit: 'km',
+              sort: 'top',
+              raw: '',
+            },
+            createdAt: 1000,
+            updatedAt: 2000,
+          },
+        ],
       },
       insight: { badges: false, profileLine: true },
       aiDisplay: { mode: 'fold', scope: 'blue', markFollowing: true },
@@ -334,7 +373,7 @@ describe('个人配置备份与迁移', () => {
       { section: 'uiSettings', changedCount: 6 },
       { section: 'modules', changedCount: 3 },
       { section: 'composeSchedule', changedCount: 5 },
-      { section: 'searchAssist', changedCount: 9 },
+      { section: 'searchAssist', changedCount: 13 },
       { section: 'insight', changedCount: 2 },
       { section: 'aiDisplay', changedCount: 3 },
       { section: 'shareSettings', changedCount: 2 },
@@ -397,5 +436,146 @@ describe('个人配置备份与迁移', () => {
         }),
       ),
     ).toEqual({ ok: false, error: 'invalid_payload' });
+    expect(
+      parsePersonalConfigDocument(
+        JSON.stringify({
+          ...exported,
+          searchAssist: { ...exported.searchAssist, sidebarChannels: 'yes' },
+        }),
+      ),
+    ).toEqual({ ok: false, error: 'invalid_payload' });
+    expect(
+      parsePersonalConfigDocument(
+        JSON.stringify({
+          ...exported,
+          searchAssist: { ...exported.searchAssist, savedChannels: 'not-an-array' },
+        }),
+      ),
+    ).toEqual({ ok: false, error: 'invalid_payload' });
+  });
+
+  it('常驻频道备份兼容旧版 v2（缺省时不清空本机频道），并支持 merge 去重与 replace 覆盖', () => {
+    const localChannel = {
+      id: 'local-1',
+      name: '本机频道',
+      color: 'emerald' as const,
+      query: {
+        allWords: 'Rust',
+        exactPhrase: '',
+        anyWords: '',
+        noneWords: '',
+        hashtags: '',
+        language: '',
+        from: '',
+        to: '',
+        mention: '',
+        timeRange: '7d' as const,
+        since: '',
+        until: '',
+        minReplies: '',
+        minRetweets: '',
+        minLikes: '',
+        content: 'any' as const,
+        replies: 'any' as const,
+        excludeRetweets: false,
+        verifiedOnly: false,
+        followsOnly: false,
+        near: '',
+        within: '',
+        unit: 'km' as const,
+        sort: 'top' as const,
+        raw: '',
+      },
+      createdAt: 10,
+      updatedAt: 10,
+    };
+    const sameSigBackup = {
+      ...localChannel,
+      id: 'backup-dup-sig',
+    };
+    const newBackup = {
+      ...localChannel,
+      id: 'backup-new',
+      name: '新频道',
+      query: { ...localChannel.query, allWords: 'Go' },
+    };
+
+    const current = context({
+      searchAssist: {
+        enabled: true,
+        sidebarChannels: true,
+        prefs: {
+          ...localChannel.query,
+          allWords: '',
+          timeRange: 'any',
+        },
+        savedChannels: [localChannel],
+      },
+    });
+
+    // 缺省 savedChannels / sidebarChannels 的旧版 v2 备份导入时不抹掉本机频道
+    const legacyV2 = parsePersonalConfigDocument(
+      JSON.stringify({
+        ...createPersonalConfigDocument(current, '2026-11-18T00:00:00.000Z'),
+        searchAssist: {
+          enabled: true,
+          prefs: {
+            allWords: '',
+            exactPhrase: '',
+            anyWords: '',
+            noneWords: '',
+            hashtags: '',
+            language: '',
+            to: '',
+            mention: '',
+            since: '',
+            until: '',
+            minReplies: '',
+            minRetweets: '',
+            minLikes: '',
+            content: 'any',
+            replies: 'any',
+            excludeRetweets: false,
+            verifiedOnly: false,
+            near: '',
+            within: '',
+            unit: 'km',
+            sort: 'top',
+            raw: '',
+          },
+        },
+      }),
+    );
+    expect(legacyV2.ok).toBe(true);
+    if (!legacyV2.ok) return;
+    const legacyPrepared = preparePersonalConfigImport(legacyV2.document, current, 'merge');
+    expect(legacyPrepared.next?.searchAssist?.savedChannels).toBeUndefined();
+    expect(legacyPrepared.next?.searchAssist?.sidebarChannels).toBeUndefined();
+
+    // merge 模式：相同查询签名的条目去重，仅追加不重复的新频道
+    const backupDoc = createPersonalConfigDocument(
+      context({
+        searchAssist: {
+          enabled: true,
+          sidebarChannels: true,
+          prefs: current.searchAssist!.prefs,
+          savedChannels: [sameSigBackup, newBackup],
+        },
+      }),
+      '2026-11-18T00:00:00.000Z',
+    );
+    const merged = preparePersonalConfigImport(backupDoc, current, 'merge');
+    expect(merged.next?.searchAssist?.savedChannels?.map((c) => c.id)).toEqual([
+      'local-1',
+      'backup-new',
+    ]);
+    expect(merged.preview.sectionChanges).toEqual([{ section: 'searchAssist', changedCount: 1 }]);
+
+    // replace 模式：完整替换为备份频道列表
+    const replaced = preparePersonalConfigImport(backupDoc, current, 'replace');
+    expect(replaced.next?.searchAssist?.savedChannels?.map((c) => c.id)).toEqual([
+      'backup-dup-sig',
+      'backup-new',
+    ]);
   });
 });

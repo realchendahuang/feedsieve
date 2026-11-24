@@ -8,6 +8,9 @@
 import { profileFromPath } from '@feedsieve/x-adapter';
 
 export type SearchRange = 'any' | 'w' | 'm' | 'y';
+/** 常驻频道与高级搜索弹窗的时间范围；短窗走 X 实测可用的 within_time，1y 走 since:YYYY-MM-DD。 */
+export type ChannelTimeRange = 'any' | '1d' | '7d' | '30d' | '1y' | 'custom';
+export type WithinTimeWindow = '24h' | '7d' | '30d';
 export type SearchContent =
   | 'any'
   | 'images'
@@ -22,6 +25,14 @@ export type RepliesMode = 'any' | 'exclude' | 'only';
 export type DistanceUnit = 'km' | 'mi';
 
 export const SEARCH_RANGES: readonly SearchRange[] = ['any', 'w', 'm', 'y'];
+export const CHANNEL_TIME_RANGES: readonly ChannelTimeRange[] = [
+  'any',
+  '1d',
+  '7d',
+  '30d',
+  '1y',
+  'custom',
+];
 export const SEARCH_CONTENTS: readonly SearchContent[] = [
   'any',
   'images',
@@ -59,7 +70,7 @@ const GOOGLE_KEYWORD_MAX = 200;
  * 否则 Google 会把 `min_faves:3000` 当成普通词去匹配。
  */
 const X_OPERATOR =
-  /^(?:-)?(?:from|to|min_faves|min_retweets|min_replies|min_reposts|since|until|filter|lang|domain|url|geocode|near|within|listed|source|conversation_id|in_reply_to|card_name|place|place_country|has|include):/i;
+  /^(?:-)?(?:from|to|min_faves|min_retweets|min_replies|min_reposts|since|until|since_time|until_time|within_time|filter|lang|domain|url|geocode|near|within|listed|source|conversation_id|in_reply_to|card_name|place|place_country|has|include):/i;
 
 /** 解析最低点赞：允许 `3,000`、`3000`，空值或 0 表示不限。 */
 export function parseMinLikes(value: string | number | null | undefined): number | null {
@@ -153,6 +164,8 @@ export interface AdvancedQueryOptions {
   to?: string;
   /** 提到这些账号（@handle）。 */
   mention?: string;
+  /** X 滚动时间窗口（24h / 7d / 30d），与 since/until 互斥。 */
+  withinTime?: WithinTimeWindow;
   since?: string;
   until?: string;
   minReplies?: string | number;
@@ -162,6 +175,8 @@ export interface AdvancedQueryOptions {
   replies?: RepliesMode;
   excludeRetweets?: boolean;
   verifiedOnly?: boolean;
+  /** 仅看我关注的人（filter:follows）。 */
+  followsOnly?: boolean;
   near?: string;
   within?: string | number;
   unit?: DistanceUnit;
@@ -229,10 +244,18 @@ export function buildAdvancedQuery(options: AdvancedQueryOptions): string {
   const mention = cleanHandle(options.mention);
   if (mention) parts.push(`@${mention}`);
 
-  const since = validDate(options.since);
-  if (since) parts.push(`since:${since}`);
-  const until = validDate(options.until);
-  if (until) parts.push(`until:${until}`);
+  const withinTime =
+    options.withinTime === '24h' || options.withinTime === '7d' || options.withinTime === '30d'
+      ? options.withinTime
+      : '';
+  if (withinTime) {
+    parts.push(`within_time:${withinTime}`);
+  } else {
+    const since = validDate(options.since);
+    if (since) parts.push(`since:${since}`);
+    const until = validDate(options.until);
+    if (until) parts.push(`until:${until}`);
+  }
 
   const minimums: Array<[string, string | number | undefined]> = [
     ['min_replies', options.minReplies],
@@ -250,6 +273,7 @@ export function buildAdvancedQuery(options: AdvancedQueryOptions): string {
   else if (options.replies === 'only') parts.push('filter:replies');
   if (options.excludeRetweets) parts.push('-filter:retweets');
   if (options.verifiedOnly) parts.push('filter:verified');
+  if (options.followsOnly) parts.push('filter:follows');
 
   const near = normalizeKeyword(options.near, 100);
   if (near) parts.push(`near:${quoteTerm(near)}`);
@@ -296,6 +320,7 @@ export interface GoogleQueryOptions {
   onlyFrom?: boolean;
   keyword?: string | null;
   range?: SearchRange;
+  timeRange?: ChannelTimeRange;
   /** 结构化表单字段；填了就不再吃 keyword。 */
   from?: string;
   allWords?: string;
@@ -344,15 +369,26 @@ export function googleSearchUrl(options: GoogleQueryOptions): string {
     : '(site:x.com OR site:twitter.com)';
   const params = new URLSearchParams({ q: words ? `${site} ${words}` : site });
 
-  const since = validDate(options.since);
-  const until = validDate(options.until);
-  if (since || until) {
-    const min = since ? `,cd_min:${googleDate(since)}` : '';
-    const max = until ? `,cd_max:${googleDate(until)}` : '';
-    params.set('tbs', `cdr:1${min}${max}`);
-  } else {
-    const range = options.range ?? 'any';
-    if (range !== 'any') params.set('tbs', `qdr:${range}`);
+  const timeRange = options.timeRange;
+  if (timeRange === '1d') {
+    params.set('tbs', 'qdr:d');
+  } else if (timeRange === '7d') {
+    params.set('tbs', 'qdr:w');
+  } else if (timeRange === '30d') {
+    params.set('tbs', 'qdr:m');
+  } else if (timeRange === '1y') {
+    params.set('tbs', 'qdr:y');
+  } else if (timeRange !== 'any') {
+    const since = validDate(options.since);
+    const until = validDate(options.until);
+    if (since || until) {
+      const min = since ? `,cd_min:${googleDate(since)}` : '';
+      const max = until ? `,cd_max:${googleDate(until)}` : '';
+      params.set('tbs', `cdr:1${min}${max}`);
+    } else {
+      const range = options.range ?? 'any';
+      if (range !== 'any') params.set('tbs', `qdr:${range}`);
+    }
   }
   return `https://www.google.com/search?${params.toString()}`;
 }
@@ -399,4 +435,105 @@ export function normalizeRepliesMode(value: unknown): RepliesMode {
 
 export function normalizeDistanceUnit(value: unknown): DistanceUnit {
   return value === 'mi' ? 'mi' : 'km';
+}
+
+export function normalizeChannelTimeRange(value: unknown, hasFixedDate = false): ChannelTimeRange {
+  if (typeof value === 'string' && (CHANNEL_TIME_RANGES as readonly string[]).includes(value)) {
+    return value as ChannelTimeRange;
+  }
+  return hasFixedDate ? 'custom' : 'any';
+}
+
+const WITHIN_TIME_BY_RANGE: Record<'1d' | '7d' | '30d', WithinTimeWindow> = {
+  '1d': '24h',
+  '7d': '7d',
+  '30d': '30d',
+};
+
+export interface ChannelQueryInput extends AdvancedQueryOptions {
+  timeRange?: ChannelTimeRange;
+  sort?: SearchSort;
+}
+
+/**
+ * 将带相对时间窗的频道/弹窗条件编译成 buildAdvancedQuery 所需的参数。
+ * - 1d / 7d / 30d：使用实测可用的 within_time:24h / 7d / 30d（滚动窗口，URL 跨天稳定）；
+ * - 1y：使用 since:YYYY-MM-DD（前推 365 天，绝不加 until:today 避免裁掉当天新帖）；
+ * - custom：原样透传 since / until；
+ * - any：不输出时间运算符。
+ */
+export function resolveChannelQuery(
+  query: ChannelQueryInput,
+  now: number = Date.now(),
+): AdvancedQueryOptions {
+  const { timeRange, sort: _sort, ...rest } = query;
+  const resolvedRange = normalizeChannelTimeRange(
+    timeRange,
+    Boolean(validDate(query.since) || validDate(query.until)),
+  );
+  if (resolvedRange === '1d' || resolvedRange === '7d' || resolvedRange === '30d') {
+    return {
+      ...rest,
+      withinTime: WITHIN_TIME_BY_RANGE[resolvedRange],
+      since: '',
+      until: '',
+    };
+  }
+  if (resolvedRange === '1y') {
+    return {
+      ...rest,
+      withinTime: undefined,
+      since: dateDaysAgo(now, 365),
+      until: '',
+    };
+  }
+  if (resolvedRange === 'custom') {
+    return {
+      ...rest,
+      withinTime: undefined,
+    };
+  }
+  return {
+    ...rest,
+    withinTime: undefined,
+    since: '',
+    until: '',
+  };
+}
+
+export function normalizeSearchQueryText(query: string): string {
+  return query.replace(/\s+/g, ' ').trim();
+}
+
+/** 判断当前 X /search 页面是否正处于某个常驻频道（同时比对查询式与排序）。 */
+export function isChannelSearchActive(
+  query: ChannelQueryInput,
+  pathname: string,
+  search: string,
+  now: number = Date.now(),
+): boolean {
+  if (pathname !== '/search') return false;
+  const params = new URLSearchParams(search);
+  const rawF = params.get('f');
+  const urlSort: SearchSort | null =
+    rawF === 'live' ? 'live' : !rawF || rawF === 'top' ? 'top' : null;
+  if (!urlSort) return false;
+  const expectedSort: SearchSort = query.sort === 'live' ? 'live' : 'top';
+  if (urlSort !== expectedSort) return false;
+
+  const urlQ = normalizeSearchQueryText(params.get('q') ?? '');
+  if (!urlQ) return false;
+
+  const expectedQ = normalizeSearchQueryText(buildAdvancedQuery(resolveChannelQuery(query, now)));
+  if (!expectedQ) return false;
+  if (urlQ === expectedQ) return true;
+
+  // 1y 使用本地日期 since:YYYY-MM-DD，允许跨午夜前后 1 天仍保持激活态高亮
+  if (query.timeRange === '1y') {
+    const yesterdayQ = normalizeSearchQueryText(
+      buildAdvancedQuery(resolveChannelQuery(query, now - 24 * 60 * 60 * 1_000)),
+    );
+    return urlQ === yesterdayQ;
+  }
+  return false;
 }

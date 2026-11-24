@@ -1131,4 +1131,53 @@ describe('clean-ui 选择器', () => {
       clean.stop();
     }
   });
+
+  it('右侧栏常驻频道卡片（[data-fs-channels]）在隐藏趋势与推荐关注时绝不被误杀', async () => {
+    vi.useFakeTimers();
+    stubBrowser({ hideTrends: true, hideWhoToFollow: true });
+    document.body.innerHTML = `
+      <div data-testid="sidebarColumn">
+        <div id="stack">
+          <form role="search"><input type="search" /></form>
+          <section class="fs-ch-card" data-fs-channels="1" id="channels-card">
+            <h2 role="heading">常驻频道</h2>
+            <a href="/search?q=AI">中文 AI</a>
+          </section>
+          <section role="region" id="trends-card"><div data-testid="trend">热搜</div></section>
+          <div id="wtf-card"><h2 role="heading">推荐关注</h2><span>@alice</span></div>
+        </div>
+      </div>`;
+
+    const clean = createCleanUi();
+    clean.start();
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(document.getElementById('channels-card')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('trends-card')!.getAttribute('data-fs-clean')).toBe('trends');
+      expect(document.getElementById('wtf-card')!.getAttribute('data-fs-clean')).toBe('follow');
+    } finally {
+      clean.stop();
+    }
+
+    // 新版无 sidebarColumn 的共用 aside 布局下同样豁免常驻频道卡片
+    document.body.innerHTML = `
+      <aside role="complementary" id="redesign-aside">
+        <section class="fs-ch-card" data-fs-channels="1" id="channels-aside-card">
+          <h2 role="heading">常驻频道</h2>
+        </section>
+        <div id="aside-wtf"><h2 role="heading">推荐关注</h2><span>@bob</span></div>
+      </aside>`;
+    const cleanAside = createCleanUi();
+    cleanAside.start();
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(document.getElementById('channels-aside-card')!.hasAttribute('data-fs-clean')).toBe(
+        false,
+      );
+      expect(document.getElementById('aside-wtf')!.getAttribute('data-fs-clean')).toBe('follow');
+      expect(document.getElementById('redesign-aside')!.hasAttribute('data-fs-clean')).toBe(false);
+    } finally {
+      cleanAside.stop();
+    }
+  });
 });

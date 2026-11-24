@@ -191,7 +191,10 @@ export const UI_COPY = {
     profileLineEnabled: '已开启主页人气行',
     searchAssist: '搜索框高级搜索',
     searchAssistHint:
-      '默认开启。在 X 搜索框右侧加一个入口，点开是完整的高级搜索弹窗：搜索词、博主、时间、互动、筛选、位置都能单独填，也能直接写 X 运算符；同一个弹窗里可以转到 Google 搜这个博主的帖子。不想用时在这里关闭，页面上就不再出现。',
+      '默认开启。在 X 搜索框右侧加一个入口，点开是完整的高级搜索弹窗：搜索词、博主、时间、互动、筛选、位置都能单独填，也能直接写 X 运算符，并支持将常用条件保存为常驻频道或转到 Google 搜索。不想用时在这里关闭，页面上就不再出现。',
+    searchSidebarChannels: '右侧栏常驻频道',
+    searchSidebarChannelsHint:
+      '默认开启。当你保存了至少 1 个常驻频道后，在 X 右侧栏顶部显示一键切换卡片；关闭后只在高级搜索弹窗顶部展示。',
     insight: '洞察',
     briefTitle: '最近刷到',
     briefEmpty: '刷一会儿 x.com，正在火的帖子会出现在这里',
@@ -344,7 +347,7 @@ export const UI_COPY = {
         case 'modules':
           return `模块总开关（${count} 项）`;
         case 'searchAssist':
-          return `高级搜索偏好（${count} 项）`;
+          return `高级搜索与常驻频道（${count} 项）`;
         case 'insight':
           return `主页显示开关（${count} 项）`;
         case 'aiDisplay':
@@ -376,7 +379,7 @@ export const UI_COPY = {
     moduleSwitchesHint:
       '关掉后对应 tab 消失，页面上的功能和注入一起停用；本地数据保留，重新打开即恢复。',
     moduleHotHint: '页面上的流速与量级标注、热帖采集和已读记录。',
-    moduleProfileHint: '资料卡下的人气行、主页帖子库采集与补全、搜索框高级搜索。',
+    moduleProfileHint: '资料卡下的人气行、主页帖子库采集与补全。',
     moduleWriteHint: '发帖框排期、发帖节奏和文章编辑增强。',
     moduleAiModuleHint: '评论区里的 AI 标签、折叠条，以及回复旁的检测按钮。',
     moduleFilterHint: '自动标黄、界面净化、水军规则与名单。',
@@ -664,7 +667,10 @@ export const UI_COPY = {
     profileLineEnabled: 'Profile popularity line enabled',
     searchAssist: 'Advanced search under the search box',
     searchAssistHint:
-      "On by default. Adds an entry to the right of X's search box that opens a full advanced-search dialog: keywords, people, dates, engagement, filters and location each have their own field, and X operators can be typed directly. The same dialog can hand the filters to Google to search this author's posts. Turn it off here and it disappears from the page.",
+      "On by default. Adds an entry to the right of X's search box that opens a full advanced-search dialog: keywords, people, dates, engagement, filters and location each have their own field, X operators can be typed directly, and filters can be saved as reusable channels or handed to Google. Turn it off here and it disappears from the page.",
+    searchSidebarChannels: 'Saved channels in sidebar',
+    searchSidebarChannelsHint:
+      'On by default. Shows a quick-switch card at the top of X’s right sidebar once you have saved at least one channel; turn off to keep channels inside the advanced-search dialog only.',
     insight: 'Insight',
     briefTitle: 'Recently seen',
     briefEmpty: 'Scroll x.com for a while and posts that are taking off will show up here',
@@ -817,7 +823,7 @@ export const UI_COPY = {
         case 'modules':
           return `Module switches (${count})`;
         case 'searchAssist':
-          return `Advanced search preferences (${count})`;
+          return `Advanced search & channels (${count})`;
         case 'insight':
           return `Insight display switches (${count})`;
         case 'aiDisplay':
@@ -849,8 +855,7 @@ export const UI_COPY = {
     moduleSwitchesHint:
       'Turning a module off hides its tab and stops its page features and injection. Local data is kept and comes back when you turn it on again.',
     moduleHotHint: 'Velocity and tier labels on X, hot-post collection, and read tracking.',
-    moduleProfileHint:
-      'The profile popularity line, profile post collection and filling, and advanced search under the search box.',
+    moduleProfileHint: 'The profile popularity line, and profile post collection and filling.',
     moduleWriteHint: 'Composer scheduling, posting cadence, and article editor helpers.',
     moduleAiModuleHint: 'AI pills, fold bars, and the check button next to replies.',
     moduleFilterHint: 'Auto-highlight, UI cleanup, spam rules and lists.',

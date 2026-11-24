@@ -6,10 +6,13 @@ import {
   dateDaysAgo,
   googleSearchUrl,
   handleFromLocation,
+  isChannelSearchActive,
+  normalizeChannelTimeRange,
   normalizeSearchContent,
   normalizeSearchRange,
   normalizeSearchSort,
   parseMinLikes,
+  resolveChannelQuery,
   stripXOperators,
   validDate,
   xSearchUrl,
@@ -123,6 +126,12 @@ describe('stripXOperators', () => {
   it('不误删普通单词', () => {
     expect(stripXOperators('filter coffee')).toBe('filter coffee');
   });
+
+  it('同时剥离 within_time、since_time、until_time 与 filter:follows', () => {
+    expect(stripXOperators('AI Agent within_time:7d since_time:1700000000 filter:follows')).toBe(
+      'AI Agent',
+    );
+  });
 });
 
 describe('buildAdvancedQuery', () => {
@@ -198,6 +207,111 @@ describe('buildAdvancedQuery', () => {
     expect(cleanHandle('bad handle')).toBe('');
     expect(cleanHandle('')).toBe('');
   });
+
+  it('支持 followsOnly（filter:follows）与 withinTime（within_time:）', () => {
+    expect(
+      buildAdvancedQuery({
+        allWords: 'AI',
+        withinTime: '7d',
+        followsOnly: true,
+        replies: 'exclude',
+      }),
+    ).toBe('AI within_time:7d -filter:replies filter:follows');
+  });
+});
+
+describe('resolveChannelQuery', () => {
+  it('1d/7d/30d 走 within_time: 滚动窗，且不叠加固定日期', () => {
+    expect(
+      buildAdvancedQuery(
+        resolveChannelQuery(
+          {
+            allWords: 'AI Agent',
+            language: 'zh',
+            timeRange: '1d',
+            since: '2025-01-01',
+            until: '2025-02-01',
+            followsOnly: true,
+          },
+          NOW,
+        ),
+      ),
+    ).toBe('AI Agent lang:zh within_time:24h filter:follows');
+
+    expect(buildAdvancedQuery(resolveChannelQuery({ allWords: 'AI', timeRange: '7d' }, NOW))).toBe(
+      'AI within_time:7d',
+    );
+    expect(buildAdvancedQuery(resolveChannelQuery({ allWords: 'AI', timeRange: '30d' }, NOW))).toBe(
+      'AI within_time:30d',
+    );
+  });
+
+  it('1y 走动态 since: 前推 365 天，绝不附加 until:', () => {
+    const query = buildAdvancedQuery(
+      resolveChannelQuery({ allWords: 'AI', timeRange: '1y', until: '2025-12-31' }, NOW),
+    );
+    expect(query).toBe('AI since:2025-11-03');
+    expect(query).not.toContain('until:');
+  });
+
+  it('custom 保留 since/until，any 不带任何时间运算符', () => {
+    expect(
+      buildAdvancedQuery(
+        resolveChannelQuery(
+          { allWords: 'AI', timeRange: 'custom', since: '2026-01-01', until: '2026-06-01' },
+          NOW,
+        ),
+      ),
+    ).toBe('AI since:2026-01-01 until:2026-06-01');
+    expect(
+      buildAdvancedQuery(
+        resolveChannelQuery(
+          { allWords: 'AI', timeRange: 'any', since: '2026-01-01', until: '2026-06-01' },
+          NOW,
+        ),
+      ),
+    ).toBe('AI');
+  });
+});
+
+describe('isChannelSearchActive', () => {
+  it('命中同查询且同排序时返回 true（缺省 f 视作 top）', () => {
+    const query = {
+      allWords: 'AI Agent',
+      language: 'zh',
+      minLikes: '500',
+      replies: 'exclude' as const,
+      timeRange: '7d' as const,
+      sort: 'top' as const,
+    };
+    const q = encodeURIComponent('AI Agent lang:zh within_time:7d min_faves:500 -filter:replies');
+    expect(isChannelSearchActive(query, '/search', `?q=${q}&src=typed_query`, NOW)).toBe(true);
+    expect(isChannelSearchActive(query, '/search', `?q=${q}&f=top`, NOW)).toBe(true);
+    expect(isChannelSearchActive(query, '/search', `?q=${q}&f=live`, NOW)).toBe(false);
+    expect(isChannelSearchActive(query, '/search', `?q=${q}&f=user`, NOW)).toBe(false);
+    expect(isChannelSearchActive(query, '/home', `?q=${q}&f=top`, NOW)).toBe(false);
+  });
+
+  it('1y 频道在跨零点前后 1 天内仍保持高亮命中', () => {
+    const query = { allWords: 'AI', timeRange: '1y' as const, sort: 'top' as const };
+    const yesterdaySince = dateDaysAgo(NOW - 86_400_000, 365);
+    expect(
+      isChannelSearchActive(
+        query,
+        '/search',
+        `?q=${encodeURIComponent(`AI since:${yesterdaySince}`)}&f=top`,
+        NOW,
+      ),
+    ).toBe(true);
+    expect(
+      isChannelSearchActive(
+        query,
+        '/search',
+        `?q=${encodeURIComponent('AI since:2020-01-01')}&f=top`,
+        NOW,
+      ),
+    ).toBe(false);
+  });
 });
 
 describe('xSearchUrl', () => {
@@ -256,6 +370,21 @@ describe('googleSearchUrl', () => {
     expect(query).toContain('#AI');
     expect(url.searchParams.get('tbs')).toBe('cdr:1,cd_min:1/1/2025,cd_max:6/30/2025');
   });
+
+  it('滚动时间窗 timeRange 映射到对应 Google qdr 档位', () => {
+    expect(
+      new URL(googleSearchUrl({ allWords: 'AI', timeRange: '1d' })).searchParams.get('tbs'),
+    ).toBe('qdr:d');
+    expect(
+      new URL(googleSearchUrl({ allWords: 'AI', timeRange: '7d' })).searchParams.get('tbs'),
+    ).toBe('qdr:w');
+    expect(
+      new URL(googleSearchUrl({ allWords: 'AI', timeRange: '30d' })).searchParams.get('tbs'),
+    ).toBe('qdr:m');
+    expect(
+      new URL(googleSearchUrl({ allWords: 'AI', timeRange: '1y' })).searchParams.get('tbs'),
+    ).toBe('qdr:y');
+  });
 });
 
 describe('handleFromLocation', () => {
@@ -283,5 +412,7 @@ describe('偏好校验', () => {
     expect(normalizeSearchContent(3)).toBe('any');
     expect(normalizeSearchSort('newest')).toBe('top');
     expect(normalizeSearchRange('y')).toBe('y');
+    expect(normalizeChannelTimeRange('7d')).toBe('7d');
+    expect(normalizeChannelTimeRange('invalid')).toBe('any');
   });
 });

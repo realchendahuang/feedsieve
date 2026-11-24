@@ -35,7 +35,7 @@ const TRENDS_PREFIXES = [
 ];
 const TRENDS_HEADINGS = new Set(TRENDS_PREFIXES);
 const SIDEBAR_NON_CARD_SELECTOR =
-  'form, [role="search"], [role="radiogroup"], [data-testid="SearchBox_Search_Input"], input, select, textarea, a[href*="/tos"], a[href*="/privacy"], a[href*="/i/premium_sign_up"], a[href*="/i/verified-choose"]';
+  '[data-fs-channels], form, [role="search"], [role="radiogroup"], [data-testid="SearchBox_Search_Input"], input, select, textarea, a[href*="/tos"], a[href*="/privacy"], a[href*="/i/premium_sign_up"], a[href*="/i/verified-choose"]';
 const SIDEBAR_HEADING_SELECTOR = 'h1, h2, h3, [role="heading"]';
 /** 新版无 data-testid 时间线里，帖子右上角 Grok 按钮的无障碍文案（2026-11-16 现场样本确认） */
 const GROK_POST_LABELS = new Set(['解释这个帖子', 'Explain this post']);

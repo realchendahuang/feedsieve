@@ -1,16 +1,18 @@
 /**
- * 搜索框高级搜索（页面弹窗）的开关与偏好。
+ * 搜索框高级搜索（页面弹窗）与右侧栏常驻频道的开关与草稿偏好。
  *
- * 这是往 X 页面上加展示的模块，但从 0.16 起按用户要求默认开启；
- * 不想用的人可以在「主页 › 设置」里关掉（见 i18n 的 searchAssistHint）。
- * 偏好存 browser.storage.local，只在本机；关掉开关不会清掉已填的条件。
+ * 从 0.16 起默认开启；独立于「阅人」模块，不想用的人可以在「调校 › 通用」里关掉
+ * （见 i18n 的 searchAssistHint）。偏好存 browser.storage.local，只在本机；
+ * 关掉开关不会清掉已填的条件与已保存的常驻频道。
  */
 import {
+  normalizeChannelTimeRange,
   normalizeDistanceUnit,
   normalizeRepliesMode,
   normalizeSearchContent,
   normalizeSearchSort,
   validDate,
+  type ChannelTimeRange,
   type DistanceUnit,
   type RepliesMode,
   type SearchContent,
@@ -18,6 +20,7 @@ import {
 } from '../search/advanced';
 
 const ENABLED_KEY = 'searchAssist';
+const SIDEBAR_CHANNELS_KEY = 'searchAssistSidebarChannels';
 const PREFS_KEY = 'searchAssistPrefsV1';
 
 /** 默认开启；显式存过 false 才关闭。 */
@@ -49,6 +52,21 @@ export function subscribeSearchAssistEnabled(onChange: (enabled: boolean) => voi
   return subscribeFlag(ENABLED_KEY, enabledOn, onChange);
 }
 
+export async function getSearchSidebarChannelsEnabled(): Promise<boolean> {
+  const stored = await browser.storage.local.get(SIDEBAR_CHANNELS_KEY);
+  return enabledOn(stored[SIDEBAR_CHANNELS_KEY]);
+}
+
+export async function setSearchSidebarChannelsEnabled(enabled: boolean): Promise<void> {
+  await browser.storage.local.set({ [SIDEBAR_CHANNELS_KEY]: enabled });
+}
+
+export function subscribeSearchSidebarChannelsEnabled(
+  onChange: (enabled: boolean) => void,
+): () => void {
+  return subscribeFlag(SIDEBAR_CHANNELS_KEY, enabledOn, onChange);
+}
+
 export interface SearchAssistPrefs {
   /** 包含全部词。 */
   allWords: string;
@@ -66,6 +84,8 @@ export interface SearchAssistPrefs {
   to: string;
   /** 提到这些账号。 */
   mention: string;
+  /** 时间范围：any / 1d / 7d / 30d / 1y / custom。 */
+  timeRange: ChannelTimeRange;
   since: string;
   until: string;
   minReplies: string;
@@ -75,6 +95,8 @@ export interface SearchAssistPrefs {
   replies: RepliesMode;
   excludeRetweets: boolean;
   verifiedOnly: boolean;
+  /** 仅看我关注的人（filter:follows）。 */
+  followsOnly: boolean;
   near: string;
   within: string;
   unit: DistanceUnit;
@@ -92,6 +114,7 @@ export const DEFAULT_SEARCH_ASSIST_PREFS: SearchAssistPrefs = {
   language: '',
   to: '',
   mention: '',
+  timeRange: 'any',
   since: '',
   until: '',
   minReplies: '',
@@ -101,6 +124,7 @@ export const DEFAULT_SEARCH_ASSIST_PREFS: SearchAssistPrefs = {
   replies: 'any',
   excludeRetweets: false,
   verifiedOnly: false,
+  followsOnly: false,
   near: '',
   within: '',
   unit: 'km',
@@ -113,6 +137,8 @@ const text = (value: unknown, max = 400): string =>
 
 export function normalizeSearchAssistPrefs(raw: unknown): SearchAssistPrefs {
   const value = (raw ?? {}) as Record<string, unknown>;
+  const since = validDate(typeof value.since === 'string' ? value.since : '');
+  const until = validDate(typeof value.until === 'string' ? value.until : '');
   return {
     allWords: text(value.allWords),
     exactPhrase: text(value.exactPhrase, 200),
@@ -122,8 +148,9 @@ export function normalizeSearchAssistPrefs(raw: unknown): SearchAssistPrefs {
     language: text(value.language, 10).toLowerCase(),
     to: text(value.to, 20),
     mention: text(value.mention, 20),
-    since: validDate(typeof value.since === 'string' ? value.since : ''),
-    until: validDate(typeof value.until === 'string' ? value.until : ''),
+    timeRange: normalizeChannelTimeRange(value.timeRange, Boolean(since || until)),
+    since,
+    until,
     minReplies: text(value.minReplies, 20),
     minRetweets: text(value.minRetweets, 20),
     minLikes: text(value.minLikes, 20),
@@ -131,6 +158,7 @@ export function normalizeSearchAssistPrefs(raw: unknown): SearchAssistPrefs {
     replies: normalizeRepliesMode(value.replies),
     excludeRetweets: value.excludeRetweets === true,
     verifiedOnly: value.verifiedOnly === true,
+    followsOnly: value.followsOnly === true,
     near: text(value.near, 100),
     within: text(value.within, 10),
     unit: normalizeDistanceUnit(value.unit),

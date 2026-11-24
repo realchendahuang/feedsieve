@@ -1,26 +1,53 @@
-import type { UiLanguage } from '../platform/i18n';
 /**
- * 高级搜索表单弹窗（懒加载块：用户第一次点击搜索框旁的高级搜索按钮时加载）。
+ * 高级搜索表单弹窗（懒加载块：用户第一次点击搜索框旁按钮或右侧栏「+」时按需加载）。
  */
+import type { UiLanguage } from '../platform/i18n';
 import {
   buildAdvancedQuery,
+  cleanHandle,
   googleSearchUrl,
   handleFromLocation,
+  resolveChannelQuery,
+  stripXOperators,
   xSearchUrl,
+  type ChannelTimeRange,
   type DistanceUnit,
   type RepliesMode,
   type SearchContent,
   type SearchSort,
 } from '../search/advanced';
 import {
+  CHANNEL_COLORS,
+  MAX_CHANNEL_NAME_LENGTH,
+  MAX_SAVED_CHANNELS,
+  SAVED_SEARCH_TEMPLATES,
+  createSavedSearchChannel,
+  deleteSavedSearchChannel,
+  moveSavedSearchChannel,
+  normalizeChannelName,
+  savedChannelQueryText,
+  updateSavedSearchChannel,
+  type ChannelColorId,
+  type CreateChannelResult,
+  type SavedSearchChannel,
+  type SavedSearchQuery,
+  type UpdateChannelResult,
+} from '../settings/saved-searches';
+import {
   DEFAULT_SEARCH_ASSIST_PREFS,
   getSearchAssistPrefs,
   setSearchAssistPrefs,
   type SearchAssistPrefs,
 } from '../settings/search-assist';
-import { SEARCH_ASSIST_BACKDROP_CLASS, SEARCH_ASSIST_SHARED_COPY } from './search-assist-shared';
+import {
+  SEARCH_ASSIST_BACKDROP_CLASS,
+  SEARCH_ASSIST_SHARED_COPY,
+  showSearchToast,
+  type SearchDialogOpenOptions,
+} from './search-assist-shared';
 
 const SAVE_DEBOUNCE_MS = 600;
+const DELETE_ARM_MS = 3_000;
 
 const LANGS: ReadonlyArray<readonly [string, string]> = [
   ['', '不限'],
@@ -67,7 +94,7 @@ const COPY = {
       },
       dates: {
         title: '时间',
-        help: '对应 since: 和 until:，只精确到日期。',
+        help: '最近 24 小时 / 7 天 / 30 天走 X 滚动时间窗（within_time:），每次点击频道实时生效；最近 1 年按本地日期前推（since:）；指定日期对应 since: 和 until:。',
       },
       engagement: {
         title: '互动',
@@ -75,7 +102,7 @@ const COPY = {
       },
       filters: {
         title: '筛选',
-        help: '对应 filter: 系列：图片、视频、原生视频、媒体、链接、引用；还能排除回复、排除转推、只看认证账号。',
+        help: '对应 filter: 系列：图片、视频、原生视频、媒体、链接、引用；还能排除回复、排除转推、只看认证账号、只看我关注的人（filter:follows）。',
       },
       location: {
         title: '位置',
@@ -96,6 +123,7 @@ const COPY = {
       from: '来自博主',
       to: '发给博主',
       mention: '提到博主',
+      timeRange: '时间范围',
       since: '起始日期',
       until: '结束日期',
       minReplies: '最低回复',
@@ -105,6 +133,7 @@ const COPY = {
       replies: '回复',
       excludeRetweets: '排除转推',
       verifiedOnly: '只看认证账号',
+      followsOnly: '只看我关注的人',
       near: '地点',
       within: '距离',
       sort: '排序',
@@ -122,8 +151,17 @@ const COPY = {
       near: '城市或地名',
       within: '数字',
       raw: '例如 list:12345 lang:zh',
+      channelName: '频道名（最多 32 字）',
     },
     langs: LANGS,
+    timeRanges: [
+      ['any', '不限'],
+      ['1d', '最近 24 小时'],
+      ['7d', '最近 7 天'],
+      ['30d', '最近 30 天'],
+      ['1y', '最近 1 年'],
+      ['custom', '指定日期'],
+    ] as ReadonlyArray<readonly [ChannelTimeRange, string]>,
     content: {
       any: '不限',
       images: '图片',
@@ -136,6 +174,40 @@ const COPY = {
     replies: { any: '全部', exclude: '排除回复', only: '只看回复' },
     sort: { top: '最热', live: '最新' },
     units: { km: '公里', mi: '英里' },
+    colorNames: {
+      slate: '石墨',
+      blue: '海蓝',
+      emerald: '翠绿',
+      amber: '琥珀',
+      rose: '珊瑚',
+      violet: '紫罗兰',
+      cyan: '青碧',
+      indigo: '靛青',
+    } satisfies Record<ChannelColorId, string>,
+    savedChannelsHeading: '常驻频道',
+    templatesHeading: '一键示范模板',
+    importCurrent: '导入当前搜索',
+    runChannel: (name: string) => `直接搜索「${name}」`,
+    previewEmpty: '填写任意条件后实时预览 X 搜索式',
+    copyQuery: '复制',
+    copiedQuery: '已复制搜索式',
+    saveAsChannel: '存为频道',
+    saveAsNew: '另存为',
+    updateChannel: '更新频道',
+    cancelEdit: '退出编辑',
+    deleteChannel: '删除',
+    confirmDelete: '确认删除？',
+    moveLeft: '前移频道',
+    moveRight: '后移频道',
+    includeAutoFrom: (handle: string) => `仅限 @${handle}`,
+    confirmSave: '确认保存',
+    confirmUpdate: '确认更新',
+    cancel: '取消',
+    limitReachedTip: `最多保存 ${MAX_SAVED_CHANNELS} 个常驻频道`,
+    toastSaved: '已存为常驻频道',
+    toastUpdated: '已更新常驻频道',
+    toastDeleted: '已删除常驻频道',
+    toastLimit: `最多保存 ${MAX_SAVED_CHANNELS} 个常驻频道`,
     reset: '重置',
     close: '关闭',
     google: '在 Google 搜',
@@ -155,7 +227,7 @@ const COPY = {
       },
       dates: {
         title: 'Dates',
-        help: 'Maps to since: and until:, at day precision.',
+        help: 'Last 24h / 7d / 30d use X rolling within_time: windows so saved channels stay fresh; Last 1 year computes local since:; Custom dates map to since: and until:.',
       },
       engagement: {
         title: 'Engagement',
@@ -163,7 +235,7 @@ const COPY = {
       },
       filters: {
         title: 'Filters',
-        help: 'Maps to the filter: family: images, videos, native video, media, links, quotes; also exclude replies, exclude reposts and verified-only.',
+        help: 'Maps to the filter: family: images, videos, native video, media, links, quotes; also exclude replies, exclude reposts, verified-only and people you follow (filter:follows).',
       },
       location: {
         title: 'Location',
@@ -184,6 +256,7 @@ const COPY = {
       from: 'From these accounts',
       to: 'To these accounts',
       mention: 'Mentioning these accounts',
+      timeRange: 'Time window',
       since: 'Since',
       until: 'Until',
       minReplies: 'Minimum replies',
@@ -193,6 +266,7 @@ const COPY = {
       replies: 'Replies',
       excludeRetweets: 'Exclude reposts',
       verifiedOnly: 'Verified accounts only',
+      followsOnly: 'People you follow only',
       near: 'Near',
       within: 'Within',
       sort: 'Sort',
@@ -210,8 +284,17 @@ const COPY = {
       near: 'City or place',
       within: 'Number',
       raw: 'e.g. list:12345 lang:zh',
+      channelName: 'Channel name (up to 32 chars)',
     },
     langs: LANGS_EN,
+    timeRanges: [
+      ['any', 'Any time'],
+      ['1d', 'Last 24 hours'],
+      ['7d', 'Last 7 days'],
+      ['30d', 'Last 30 days'],
+      ['1y', 'Last 1 year'],
+      ['custom', 'Custom dates'],
+    ] as ReadonlyArray<readonly [ChannelTimeRange, string]>,
     content: {
       any: 'Any',
       images: 'Images',
@@ -224,6 +307,40 @@ const COPY = {
     replies: { any: 'All', exclude: 'Exclude replies', only: 'Replies only' },
     sort: { top: 'Top', live: 'Latest' },
     units: { km: 'km', mi: 'mi' },
+    colorNames: {
+      slate: 'Slate',
+      blue: 'Blue',
+      emerald: 'Emerald',
+      amber: 'Amber',
+      rose: 'Rose',
+      violet: 'Violet',
+      cyan: 'Cyan',
+      indigo: 'Indigo',
+    } satisfies Record<ChannelColorId, string>,
+    savedChannelsHeading: 'Saved channels',
+    templatesHeading: 'Starter templates',
+    importCurrent: 'Import current search',
+    runChannel: (name: string) => `Run "${name}"`,
+    previewEmpty: 'Fill in any field to preview the X search query',
+    copyQuery: 'Copy',
+    copiedQuery: 'Query copied',
+    saveAsChannel: 'Save channel',
+    saveAsNew: 'Save as new',
+    updateChannel: 'Update',
+    cancelEdit: 'Exit edit',
+    deleteChannel: 'Delete',
+    confirmDelete: 'Confirm delete?',
+    moveLeft: 'Move left',
+    moveRight: 'Move right',
+    includeAutoFrom: (handle: string) => `Only @${handle}`,
+    confirmSave: 'Save',
+    confirmUpdate: 'Update',
+    cancel: 'Cancel',
+    limitReachedTip: `Up to ${MAX_SAVED_CHANNELS} saved channels`,
+    toastSaved: 'Saved as channel',
+    toastUpdated: 'Channel updated',
+    toastDeleted: 'Channel deleted',
+    toastLimit: `Up to ${MAX_SAVED_CHANNELS} saved channels`,
     reset: 'Reset',
     close: 'Close',
     google: 'Search on Google',
@@ -240,17 +357,31 @@ export interface SearchAssistDialogDeps {
   openTab: (url: string) => void;
   loadPrefs?: () => Promise<SearchAssistPrefs>;
   savePrefs?: (prefs: SearchAssistPrefs) => Promise<void>;
+  getChannels?: () => readonly SavedSearchChannel[];
+  createChannel?: (input: {
+    name: string;
+    color: ChannelColorId;
+    query: SavedSearchQuery;
+  }) => Promise<CreateChannelResult>;
+  updateChannel?: (
+    id: string,
+    patch: { name?: string; color?: ChannelColorId; query?: SavedSearchQuery },
+  ) => Promise<UpdateChannelResult>;
+  deleteChannel?: (id: string) => Promise<SavedSearchChannel[]>;
+  moveChannel?: (id: string, delta: -1 | 1) => Promise<SavedSearchChannel[]>;
+  onChannelsChanged?: (channels: SavedSearchChannel[]) => void;
   onExpandedChange?: (expanded: boolean) => void;
   hideTips?: () => void;
 }
 
 export interface SearchAssistDialogController {
   ready(): Promise<void>;
-  open(): void;
+  open(options?: SearchDialogOpenOptions): void;
   close(): void;
   syncLocation(): void;
   syncBackdrop(): void;
   reopenForLanguage(): void;
+  syncChannels(channels: readonly SavedSearchChannel[]): void;
   isOpen(): boolean;
   stop(): void;
 }
@@ -262,13 +393,16 @@ function textField(
   options: {
     placeholder?: string;
     wide?: boolean;
+    hidden?: boolean;
     type?: 'text' | 'date';
     inputMode?: 'numeric';
     onInput: (value: string) => void;
   },
 ): HTMLElement {
   const field = document.createElement('label');
-  field.className = `fs-adv-field${options.wide ? ' fs-adv-field-wide' : ''}`;
+  field.className = `fs-adv-field${options.wide ? ' fs-adv-field-wide' : ''}${
+    options.hidden ? ' fs-adv-dates-hidden' : ''
+  }`;
   const caption = document.createElement('span');
   caption.className = 'fs-adv-label';
   caption.textContent = label;
@@ -298,7 +432,6 @@ function selectField(
   caption.textContent = label;
   const select = document.createElement('select');
   select.name = name;
-  select.value = value;
   for (const [key, text] of options) {
     const option = document.createElement('option');
     option.value = key;
@@ -328,17 +461,37 @@ function checkField(
   return field;
 }
 
+type SaveBarMode = 'create' | 'update' | 'saveAs';
+
 export function createSearchAssistDialog(
   deps: SearchAssistDialogDeps,
 ): SearchAssistDialogController {
   const loadPrefs = deps.loadPrefs ?? getSearchAssistPrefs;
   const savePrefs = deps.savePrefs ?? setSearchAssistPrefs;
+  const createChannel = deps.createChannel ?? createSavedSearchChannel;
+  const updateChannel = deps.updateChannel ?? updateSavedSearchChannel;
+  const deleteChannel = deps.deleteChannel ?? deleteSavedSearchChannel;
+  const moveChannel = deps.moveChannel ?? moveSavedSearchChannel;
 
+  let draftPrefs: SearchAssistPrefs = { ...DEFAULT_SEARCH_ASSIST_PREFS };
+  /** 当前表单正在编辑的条件：非编辑态时等同草稿；编辑已有频道时不覆写草稿。 */
   let prefs: SearchAssistPrefs = { ...DEFAULT_SEARCH_ASSIST_PREFS };
   /** 「来自博主」不持久化：打开时用当前页面的博主做默认值，用户改过就听用户的。 */
   let author = '';
   let authorTouched = false;
+  let draftAuthor = '';
+  let draftAuthorTouched = false;
   let handle: string | null = handleFromLocation(deps.getPath(), deps.getSearch());
+  let channels: SavedSearchChannel[] = [...(deps.getChannels?.() ?? [])];
+  let editingChannelId: string | null = null;
+
+  let saveBarMode: SaveBarMode | null = null;
+  let saveName = '';
+  let saveColor: ChannelColorId = 'blue';
+  let includeAutoFrom = false;
+  let deleteArmed = false;
+  let deleteTimer: number | undefined;
+
   let backdrop: HTMLElement | null = null;
   let previousOverflow = '';
   let scrollLocked = false;
@@ -364,47 +517,42 @@ export function createSearchAssistDialog(
     }
   }
 
-  function setPref<Key extends keyof SearchAssistPrefs>(
-    key: Key,
-    value: SearchAssistPrefs[Key],
-  ): void {
-    prefs = { ...prefs, [key]: value };
-    scheduleSave();
-    syncDisabled();
+  function disarmDelete(): void {
+    window.clearTimeout(deleteTimer);
+    deleteTimer = undefined;
+    deleteArmed = false;
   }
 
-  function scheduleSave(): void {
-    window.clearTimeout(saveTimer);
-    saveTimer = window.setTimeout(() => {
-      void savePrefs(prefs).catch(() => undefined);
-    }, SAVE_DEBOUNCE_MS);
+  function currentEditingChannel(): SavedSearchChannel | null {
+    if (!editingChannelId) return null;
+    return channels.find((item) => item.id === editingChannelId) ?? null;
+  }
+
+  function isAutoFilledAuthor(): boolean {
+    return !authorTouched && Boolean(cleanHandle(author));
+  }
+
+  function effectiveSaveFrom(): string {
+    if (saveBarMode && isAutoFilledAuthor()) {
+      return includeAutoFrom ? cleanHandle(author) : '';
+    }
+    return cleanHandle(author);
+  }
+
+  function buildChannelQueryForSave(): SavedSearchQuery {
+    return {
+      ...prefs,
+      from: effectiveSaveFrom(),
+    };
   }
 
   function buildQuery(): string {
-    return buildAdvancedQuery({
-      allWords: prefs.allWords,
-      exactPhrase: prefs.exactPhrase,
-      anyWords: prefs.anyWords,
-      noneWords: prefs.noneWords,
-      hashtags: prefs.hashtags,
-      language: prefs.language,
-      from: author,
-      to: prefs.to,
-      mention: prefs.mention,
-      since: prefs.since,
-      until: prefs.until,
-      minReplies: prefs.minReplies,
-      minRetweets: prefs.minRetweets,
-      minLikes: prefs.minLikes,
-      content: prefs.content,
-      replies: prefs.replies,
-      excludeRetweets: prefs.excludeRetweets,
-      verifiedOnly: prefs.verifiedOnly,
-      near: prefs.near,
-      within: prefs.within,
-      unit: prefs.unit,
-      raw: prefs.raw,
-    });
+    return buildAdvancedQuery(
+      resolveChannelQuery({
+        ...prefs,
+        from: author,
+      }),
+    );
   }
 
   function hasWords(): boolean {
@@ -420,19 +568,274 @@ export function createSearchAssistDialog(
     return Boolean(author.trim() || hasWords());
   }
 
-  function syncDisabled(): void {
+  function scheduleSaveDraft(): void {
+    if (editingChannelId) return;
+    draftPrefs = { ...prefs };
+    window.clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(() => {
+      void savePrefs(draftPrefs).catch(() => undefined);
+    }, SAVE_DEBOUNCE_MS);
+  }
+
+  function setPref<Key extends keyof SearchAssistPrefs>(
+    key: Key,
+    value: SearchAssistPrefs[Key],
+  ): void {
+    prefs = { ...prefs, [key]: value };
+    scheduleSaveDraft();
+    syncDynamicUi();
+  }
+
+  function currentPageSearchInfo(): { query: string; sort: SearchSort } | null {
+    if (deps.getPath() !== '/search') return null;
+    const params = new URLSearchParams(deps.getSearch());
+    const query = (params.get('q') ?? '').replace(/\s+/g, ' ').trim();
+    if (!query) return null;
+    return { query, sort: params.get('f') === 'live' ? 'live' : 'top' };
+  }
+
+  function suggestChannelName(): string {
+    const candidate =
+      prefs.allWords.trim() ||
+      prefs.exactPhrase.trim() ||
+      prefs.hashtags.trim() ||
+      prefs.anyWords.trim() ||
+      stripXOperators(prefs.raw).trim() ||
+      prefs.raw.trim() ||
+      (authorTouched && cleanHandle(author) ? `@${cleanHandle(author)}` : '');
+    return normalizeChannelName(candidate);
+  }
+
+  function syncDynamicUi(): void {
     const dialog = backdrop?.querySelector<HTMLElement>('.fs-adv-dialog');
     if (!dialog) return;
+    const query = buildQuery();
+    const hasQuery = Boolean(query.trim());
+    const c = copy();
+
+    const previewText = dialog.querySelector<HTMLElement>('.fs-adv-preview-text');
+    if (previewText) {
+      previewText.textContent = hasQuery ? `${query} · ${c.sort[prefs.sort]}` : c.previewEmpty;
+    }
+    const copyBtn = dialog.querySelector<HTMLButtonElement>('.fs-adv-copy');
+    if (copyBtn) copyBtn.disabled = !hasQuery;
+
     const search = dialog.querySelector<HTMLButtonElement>('.fs-adv-go');
-    if (search) search.disabled = !buildQuery().trim();
+    if (search) search.disabled = !hasQuery;
     const google = dialog.querySelector<HTMLButtonElement>('.fs-adv-google');
     if (google) google.disabled = !googleReady();
+
+    const atLimit = channels.length >= MAX_SAVED_CHANNELS;
+    for (const btn of dialog.querySelectorAll<HTMLButtonElement>('[data-fs-save-new]')) {
+      btn.disabled = !hasQuery || atLimit;
+    }
+    const updateBtn = dialog.querySelector<HTMLButtonElement>('.fs-adv-update-btn');
+    if (updateBtn) updateBtn.disabled = !hasQuery;
+
+    const confirmBtn = dialog.querySelector<HTMLButtonElement>('.fs-adv-save-confirm');
+    if (confirmBtn) {
+      const saveQueryOk = Boolean(savedChannelQueryText(buildChannelQueryForSave()));
+      confirmBtn.disabled = !normalizeChannelName(saveName) || !saveQueryOk;
+    }
+
+    const customDates = prefs.timeRange === 'custom';
+    for (const name of ['since', 'until'] as const) {
+      const input = dialog.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+      input?.closest('.fs-adv-field')?.classList.toggle('fs-adv-dates-hidden', !customDates);
+    }
+    const timeSelect = dialog.querySelector<HTMLSelectElement>('select[name="timeRange"]');
+    if (timeSelect && timeSelect.value !== prefs.timeRange) {
+      timeSelect.value = prefs.timeRange;
+    }
+  }
+
+  function rebuildDialog(focusSelector?: string): void {
+    if (!backdrop) return;
+    const next = buildDialog();
+    backdrop.replaceWith(next);
+    backdrop = next;
+    syncDynamicUi();
+    if (focusSelector) {
+      backdrop.querySelector<HTMLElement>(focusSelector)?.focus();
+    }
+  }
+
+  function enterEditChannel(channel: SavedSearchChannel): void {
+    if (!editingChannelId) {
+      draftPrefs = { ...prefs };
+      draftAuthor = author;
+      draftAuthorTouched = authorTouched;
+    }
+    disarmDelete();
+    editingChannelId = channel.id;
+    const { from, ...rest } = channel.query;
+    prefs = { ...rest };
+    author = from;
+    authorTouched = true;
+    saveBarMode = null;
+    saveName = channel.name;
+    saveColor = channel.color;
+    includeAutoFrom = false;
+    rebuildDialog();
+  }
+
+  function exitEditMode(): void {
+    if (!editingChannelId) return;
+    disarmDelete();
+    editingChannelId = null;
+    saveBarMode = null;
+    prefs = { ...draftPrefs };
+    author = draftAuthor;
+    authorTouched = draftAuthorTouched;
+    if (!authorTouched && handle) author = handle;
+    rebuildDialog();
+  }
+
+  function openSaveBar(
+    mode: SaveBarMode,
+    initial?: { name?: string; color?: ChannelColorId },
+  ): void {
+    if ((mode === 'create' || mode === 'saveAs') && channels.length >= MAX_SAVED_CHANNELS) {
+      showSearchToast(copy().toastLimit);
+      return;
+    }
+    disarmDelete();
+    const editing = currentEditingChannel();
+    saveBarMode = mode;
+    saveName = initial?.name ?? (editing ? editing.name : suggestChannelName());
+    saveColor = initial?.color ?? (editing ? editing.color : 'blue');
+    includeAutoFrom = false;
+    rebuildDialog('.fs-adv-save-input');
+  }
+
+  function closeSaveBar(): void {
+    if (!saveBarMode) return;
+    saveBarMode = null;
+    rebuildDialog();
+  }
+
+  async function commitSaveBar(): Promise<void> {
+    if (!saveBarMode) return;
+    const name = normalizeChannelName(saveName);
+    const query = buildChannelQueryForSave();
+    if (!name || !savedChannelQueryText(query)) return;
+    const mode = saveBarMode;
+    const c = copy();
+
+    if (mode === 'update' && editingChannelId) {
+      const result = await updateChannel(editingChannelId, { name, color: saveColor, query });
+      if (!result.ok) return;
+      channels = result.channels;
+      deps.onChannelsChanged?.(channels);
+      saveBarMode = null;
+      rebuildDialog();
+      showSearchToast(c.toastUpdated);
+      return;
+    }
+
+    const result = await createChannel({ name, color: saveColor, query });
+    if (!result.ok) {
+      if (result.error === 'limit_reached') showSearchToast(c.toastLimit);
+      return;
+    }
+    channels = result.channels;
+    deps.onChannelsChanged?.(channels);
+    saveBarMode = null;
+    editingChannelId = result.channel.id;
+    author = result.channel.query.from;
+    authorTouched = true;
+    rebuildDialog();
+    showSearchToast(c.toastSaved);
+  }
+
+  async function handleDeleteClick(): Promise<void> {
+    if (!editingChannelId) return;
+    if (!deleteArmed) {
+      deleteArmed = true;
+      const btn = backdrop?.querySelector<HTMLButtonElement>('.fs-adv-danger');
+      if (btn) {
+        btn.textContent = copy().confirmDelete;
+        btn.setAttribute('data-armed', 'true');
+      }
+      window.clearTimeout(deleteTimer);
+      deleteTimer = window.setTimeout(() => {
+        deleteArmed = false;
+        const currentBtn = backdrop?.querySelector<HTMLButtonElement>('.fs-adv-danger');
+        if (currentBtn) {
+          currentBtn.textContent = copy().deleteChannel;
+          currentBtn.removeAttribute('data-armed');
+        }
+      }, DELETE_ARM_MS);
+      return;
+    }
+    const targetId = editingChannelId;
+    disarmDelete();
+    const next = await deleteChannel(targetId);
+    channels = next;
+    deps.onChannelsChanged?.(channels);
+    exitEditMode();
+    showSearchToast(copy().toastDeleted);
+  }
+
+  async function handleMoveEditing(delta: -1 | 1): Promise<void> {
+    if (!editingChannelId) return;
+    const next = await moveChannel(editingChannelId, delta);
+    channels = next;
+    deps.onChannelsChanged?.(channels);
+    rebuildDialog();
+  }
+
+  function applyTemplate(templateId: string): void {
+    const template = SAVED_SEARCH_TEMPLATES.find((item) => item.id === templateId);
+    if (!template) return;
+    disarmDelete();
+    editingChannelId = null;
+    const { from, ...rest } = template.query;
+    prefs = { ...rest };
+    draftPrefs = { ...rest };
+    author = from;
+    authorTouched = true;
+    scheduleSaveDraft();
+    openSaveBar('create', {
+      name: template.name[deps.getLanguage()],
+      color: template.color,
+    });
+  }
+
+  function importCurrentSearch(): void {
+    const info = currentPageSearchInfo();
+    if (!info) return;
+    disarmDelete();
+    editingChannelId = null;
+    prefs = {
+      ...DEFAULT_SEARCH_ASSIST_PREFS,
+      raw: info.query,
+      sort: info.sort,
+    };
+    draftPrefs = { ...prefs };
+    author = '';
+    authorTouched = true;
+    scheduleSaveDraft();
+    openSaveBar('create', {
+      name: normalizeChannelName(stripXOperators(info.query) || info.query),
+      color: 'blue',
+    });
   }
 
   function close(): void {
     if (!backdrop) return;
+    disarmDelete();
+    saveBarMode = null;
     window.clearTimeout(saveTimer);
-    void savePrefs(prefs).catch(() => undefined);
+    if (!editingChannelId) {
+      draftPrefs = { ...prefs };
+      void savePrefs(draftPrefs).catch(() => undefined);
+    } else {
+      editingChannelId = null;
+      prefs = { ...draftPrefs };
+      author = draftAuthor;
+      authorTouched = draftAuthorTouched;
+    }
     backdrop.remove();
     backdrop = null;
     unlockBodyScroll();
@@ -440,20 +843,43 @@ export function createSearchAssistDialog(
     deps.hideTips?.();
   }
 
-  function open(): void {
+  function open(options?: SearchDialogOpenOptions): void {
     if (!deps.isEnabled()) return;
+    channels = [...(deps.getChannels?.() ?? channels)];
+    if (options?.editChannelId) {
+      const target = channels.find((item) => item.id === options.editChannelId);
+      if (target) {
+        if (!editingChannelId) {
+          draftPrefs = { ...prefs };
+          draftAuthor = author;
+          draftAuthorTouched = authorTouched;
+        }
+        editingChannelId = target.id;
+        const { from, ...rest } = target.query;
+        prefs = { ...rest };
+        author = from;
+        authorTouched = true;
+      }
+    }
     if (backdrop) {
-      backdrop.querySelector<HTMLInputElement>('.fs-adv-field input')?.focus();
+      rebuildDialog('.fs-adv-field input');
       return;
     }
     deps.hideTips?.();
-    if (!authorTouched && handle) author = handle;
+    if (!editingChannelId && !authorTouched && handle) author = handle;
     backdrop = buildDialog();
     lockBodyScroll();
     document.body.appendChild(backdrop);
-    syncDisabled();
+    syncDynamicUi();
     deps.onExpandedChange?.(true);
     backdrop.querySelector<HTMLInputElement>('.fs-adv-field input')?.focus();
+  }
+
+  function runChannelDirectly(channel: SavedSearchChannel): void {
+    const query = savedChannelQueryText(channel.query);
+    if (!query) return;
+    close();
+    deps.openUrl(xSearchUrl(query, channel.query.sort));
   }
 
   function searchX(): void {
@@ -474,6 +900,7 @@ export function createSearchAssistDialog(
         anyWords: prefs.anyWords,
         noneWords: prefs.noneWords,
         hashtags: prefs.hashtags,
+        timeRange: prefs.timeRange,
         since: prefs.since,
         until: prefs.until,
       }),
@@ -481,9 +908,15 @@ export function createSearchAssistDialog(
   }
 
   function resetPrefs(): void {
+    disarmDelete();
+    editingChannelId = null;
+    saveBarMode = null;
     prefs = { ...DEFAULT_SEARCH_ASSIST_PREFS };
+    draftPrefs = { ...DEFAULT_SEARCH_ASSIST_PREFS };
     author = '';
     authorTouched = true;
+    draftAuthor = '';
+    draftAuthorTouched = true;
     close();
     open();
   }
@@ -551,6 +984,290 @@ export function createSearchAssistDialog(
     return field;
   }
 
+  function buildChannelsHeader(): HTMLElement {
+    const c = copy();
+    const bar = document.createElement('div');
+    bar.className = 'fs-adv-channels';
+
+    const head = document.createElement('div');
+    head.className = 'fs-adv-channels-head';
+    const label = document.createElement('span');
+    label.className = 'fs-adv-channels-label';
+    label.textContent = channels.length > 0 ? c.savedChannelsHeading : c.templatesHeading;
+    head.appendChild(label);
+
+    if (currentPageSearchInfo()) {
+      const importBtn = document.createElement('button');
+      importBtn.type = 'button';
+      importBtn.className = 'fs-adv-import-btn';
+      importBtn.textContent = c.importCurrent;
+      importBtn.addEventListener('click', importCurrentSearch);
+      head.appendChild(importBtn);
+    }
+
+    const list = document.createElement('div');
+    list.className = 'fs-adv-channels-list';
+
+    if (channels.length > 0) {
+      for (const channel of channels) {
+        const wrap = document.createElement('div');
+        wrap.className = 'fs-adv-chip-wrap';
+        wrap.setAttribute('data-fs-color', channel.color);
+        if (channel.id === editingChannelId) wrap.setAttribute('data-editing', 'true');
+
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'fs-adv-chip';
+        chip.setAttribute('data-fs-dialog-channel', channel.id);
+        const dot = document.createElement('span');
+        dot.className = 'fs-ch-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        const text = document.createElement('span');
+        text.className = 'fs-ch-name';
+        text.textContent = channel.name;
+        chip.append(dot, text);
+        chip.addEventListener('click', () => enterEditChannel(channel));
+
+        const run = document.createElement('button');
+        run.type = 'button';
+        run.className = 'fs-adv-chip-run';
+        run.textContent = '↗';
+        run.setAttribute('aria-label', c.runChannel(channel.name));
+        run.setAttribute('title', c.runChannel(channel.name));
+        run.addEventListener('click', (event) => {
+          event.stopPropagation();
+          runChannelDirectly(channel);
+        });
+
+        wrap.append(chip, run);
+        list.appendChild(wrap);
+      }
+    } else {
+      for (const template of SAVED_SEARCH_TEMPLATES) {
+        const tpl = document.createElement('button');
+        tpl.type = 'button';
+        tpl.className = 'fs-adv-tpl';
+        tpl.setAttribute('data-fs-color', template.color);
+        tpl.setAttribute('data-fs-template', template.id);
+        const dot = document.createElement('span');
+        dot.className = 'fs-ch-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        const text = document.createElement('span');
+        text.textContent = template.name[deps.getLanguage()];
+        tpl.append(dot, text);
+        tpl.addEventListener('click', () => applyTemplate(template.id));
+        list.appendChild(tpl);
+      }
+    }
+
+    bar.append(head, list);
+    return bar;
+  }
+
+  function buildPreviewBar(): HTMLElement {
+    const c = copy();
+    const bar = document.createElement('div');
+    bar.className = 'fs-adv-preview';
+
+    const text = document.createElement('span');
+    text.className = 'fs-adv-preview-text';
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'fs-adv-copy';
+    copyBtn.textContent = c.copyQuery;
+    copyBtn.addEventListener('click', () => {
+      const query = buildQuery().trim();
+      if (!query) return;
+      void navigator.clipboard
+        ?.writeText(query)
+        .then(() => showSearchToast(c.copiedQuery))
+        .catch(() => undefined);
+    });
+
+    bar.append(text, copyBtn);
+    return bar;
+  }
+
+  function buildSaveBar(): HTMLElement | null {
+    if (!saveBarMode) return null;
+    const c = copy();
+    const bar = document.createElement('div');
+    bar.className = 'fs-adv-save-bar';
+
+    const row = document.createElement('div');
+    row.className = 'fs-adv-save-row';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.name = 'channelName';
+    input.className = 'fs-adv-save-input';
+    input.maxLength = MAX_CHANNEL_NAME_LENGTH;
+    input.value = saveName;
+    input.placeholder = c.placeholders.channelName;
+    input.addEventListener('input', () => {
+      saveName = input.value;
+      syncDynamicUi();
+    });
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        void commitSaveBar();
+      }
+    });
+
+    const picker = document.createElement('div');
+    picker.className = 'fs-adv-color-picker';
+    picker.setAttribute('role', 'group');
+    for (const color of CHANNEL_COLORS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'fs-adv-color-dot';
+      btn.setAttribute('data-fs-color', color);
+      btn.setAttribute('aria-label', c.colorNames[color]);
+      btn.setAttribute('aria-pressed', String(saveColor === color));
+      btn.addEventListener('click', () => {
+        saveColor = color;
+        for (const dot of picker.querySelectorAll<HTMLButtonElement>('.fs-adv-color-dot')) {
+          dot.setAttribute('aria-pressed', String(dot.getAttribute('data-fs-color') === saveColor));
+        }
+      });
+      picker.appendChild(btn);
+    }
+    row.append(input, picker);
+
+    const actions = document.createElement('div');
+    actions.className = 'fs-adv-save-actions';
+
+    if ((saveBarMode === 'create' || saveBarMode === 'saveAs') && isAutoFilledAuthor()) {
+      const cleaned = cleanHandle(author);
+      actions.appendChild(
+        checkField(c.includeAutoFrom(cleaned), 'includeAutoFrom', includeAutoFrom, (checked) => {
+          includeAutoFrom = checked;
+          syncDynamicUi();
+        }),
+      );
+    }
+
+    const btns = document.createElement('div');
+    btns.className = 'fs-adv-save-btns';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'fs-adv-save-cancel';
+    cancel.textContent = c.cancel;
+    cancel.addEventListener('click', closeSaveBar);
+
+    const confirm = document.createElement('button');
+    confirm.type = 'button';
+    confirm.className = 'fs-adv-save-confirm';
+    confirm.textContent = saveBarMode === 'update' ? c.confirmUpdate : c.confirmSave;
+    confirm.addEventListener('click', () => void commitSaveBar());
+
+    btns.append(cancel, confirm);
+    actions.appendChild(btns);
+    bar.append(row, actions);
+    return bar;
+  }
+
+  function buildFooter(): HTMLElement {
+    const c = copy();
+    const footer = document.createElement('footer');
+    footer.className = 'fs-adv-foot';
+    const editing = currentEditingChannel();
+    const editingIndex = editing ? channels.findIndex((item) => item.id === editing.id) : -1;
+
+    if (editing) {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'fs-adv-danger';
+      del.textContent = deleteArmed ? c.confirmDelete : c.deleteChannel;
+      if (deleteArmed) del.setAttribute('data-armed', 'true');
+      del.addEventListener('click', () => void handleDeleteClick());
+
+      const exit = document.createElement('button');
+      exit.type = 'button';
+      exit.className = 'fs-adv-reset';
+      exit.textContent = c.cancelEdit;
+      exit.addEventListener('click', exitEditMode);
+
+      const left = document.createElement('button');
+      left.type = 'button';
+      left.className = 'fs-adv-order-btn';
+      left.textContent = '←';
+      left.disabled = editingIndex <= 0;
+      left.setAttribute('aria-label', c.moveLeft);
+      left.addEventListener('click', () => void handleMoveEditing(-1));
+
+      const right = document.createElement('button');
+      right.type = 'button';
+      right.className = 'fs-adv-order-btn';
+      right.textContent = '→';
+      right.disabled = editingIndex === -1 || editingIndex >= channels.length - 1;
+      right.setAttribute('aria-label', c.moveRight);
+      right.addEventListener('click', () => void handleMoveEditing(1));
+
+      const spacer = document.createElement('span');
+      spacer.className = 'fs-adv-spacer';
+
+      const saveAs = document.createElement('button');
+      saveAs.type = 'button';
+      saveAs.className = 'fs-adv-save-btn';
+      saveAs.setAttribute('data-fs-save-new', '1');
+      saveAs.textContent = c.saveAsNew;
+      if (channels.length >= MAX_SAVED_CHANNELS)
+        saveAs.setAttribute('data-fs-tip', c.limitReachedTip);
+      saveAs.addEventListener('click', () => openSaveBar('saveAs'));
+
+      const update = document.createElement('button');
+      update.type = 'button';
+      update.className = 'fs-adv-save-btn fs-adv-update-btn';
+      update.textContent = c.updateChannel;
+      update.addEventListener('click', () => openSaveBar('update'));
+
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'fs-adv-go';
+      go.textContent = c.search;
+      go.addEventListener('click', searchX);
+
+      footer.append(del, exit, left, right, spacer, saveAs, update, go);
+      return footer;
+    }
+
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'fs-adv-reset';
+    reset.textContent = c.reset;
+    reset.addEventListener('click', resetPrefs);
+
+    const spacer = document.createElement('span');
+    spacer.className = 'fs-adv-spacer';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'fs-adv-save-btn';
+    saveBtn.setAttribute('data-fs-save-new', '1');
+    saveBtn.textContent = c.saveAsChannel;
+    if (channels.length >= MAX_SAVED_CHANNELS)
+      saveBtn.setAttribute('data-fs-tip', c.limitReachedTip);
+    saveBtn.addEventListener('click', () => openSaveBar('create'));
+
+    const google = document.createElement('button');
+    google.type = 'button';
+    google.className = 'fs-adv-google';
+    google.textContent = c.google;
+    google.addEventListener('click', searchGoogle);
+
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'fs-adv-go';
+    go.textContent = c.search;
+    go.addEventListener('click', searchX);
+
+    footer.append(reset, spacer, saveBtn, google, go);
+    return footer;
+  }
+
   function buildDialog(): HTMLElement {
     const c = copy();
     const root = document.createElement('div');
@@ -567,13 +1284,17 @@ export function createSearchAssistDialog(
     dialog.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
+        if (saveBarMode) {
+          closeSaveBar();
+          return;
+        }
         close();
         return;
       }
       if (event.key !== 'Tab') return;
       const focusables = [
         ...dialog.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex="0"]'),
-      ].filter((el) => !(el as HTMLButtonElement).disabled);
+      ].filter((el) => !(el as HTMLButtonElement).disabled && !el.closest('.fs-adv-dates-hidden'));
       if (focusables.length === 0) return;
       const first = focusables[0]!;
       const last = focusables[focusables.length - 1]!;
@@ -600,10 +1321,13 @@ export function createSearchAssistDialog(
     closeBtn.addEventListener('click', close);
     header.appendChild(closeBtn);
 
+    const channelsHeader = buildChannelsHeader();
+
     const body = document.createElement('div');
     body.className = 'fs-adv-body';
 
     const fields = c.fields;
+    const hideDates = prefs.timeRange !== 'custom';
     body.append(
       section(c.sections.words.title, c.sections.words.help, [
         textField(fields.allWords, 'allWords', prefs.allWords, {
@@ -639,7 +1363,7 @@ export function createSearchAssistDialog(
           onInput: (value) => {
             author = value;
             authorTouched = true;
-            syncDisabled();
+            syncDynamicUi();
           },
         }),
         textField(fields.to, 'to', prefs.to, {
@@ -652,13 +1376,39 @@ export function createSearchAssistDialog(
         }),
       ]),
       section(c.sections.dates.title, c.sections.dates.help, [
+        selectField(
+          fields.timeRange,
+          'timeRange',
+          prefs.timeRange,
+          c.timeRanges,
+          (value) => setPref('timeRange', value as ChannelTimeRange),
+          true,
+        ),
         textField(fields.since, 'since', prefs.since, {
           type: 'date',
-          onInput: (value) => setPref('since', value),
+          hidden: hideDates,
+          onInput: (value) => {
+            if (value && prefs.timeRange !== 'custom') {
+              prefs = { ...prefs, timeRange: 'custom', since: value };
+              scheduleSaveDraft();
+              syncDynamicUi();
+              return;
+            }
+            setPref('since', value);
+          },
         }),
         textField(fields.until, 'until', prefs.until, {
           type: 'date',
-          onInput: (value) => setPref('until', value),
+          hidden: hideDates,
+          onInput: (value) => {
+            if (value && prefs.timeRange !== 'custom') {
+              prefs = { ...prefs, timeRange: 'custom', until: value };
+              scheduleSaveDraft();
+              syncDynamicUi();
+              return;
+            }
+            setPref('until', value);
+          },
         }),
       ]),
       section(
@@ -733,6 +1483,9 @@ export function createSearchAssistDialog(
               checkField(fields.verifiedOnly, 'verifiedOnly', prefs.verifiedOnly, (value) =>
                 setPref('verifiedOnly', value),
               ),
+              checkField(fields.followsOnly, 'followsOnly', prefs.followsOnly, (value) =>
+                setPref('followsOnly', value),
+              ),
             );
             return checks;
           })(),
@@ -755,28 +1508,13 @@ export function createSearchAssistDialog(
       ]),
     );
 
-    const footer = document.createElement('footer');
-    footer.className = 'fs-adv-foot';
-    const reset = document.createElement('button');
-    reset.type = 'button';
-    reset.className = 'fs-adv-reset';
-    reset.textContent = c.reset;
-    reset.addEventListener('click', resetPrefs);
-    const spacer = document.createElement('span');
-    spacer.className = 'fs-adv-spacer';
-    const google = document.createElement('button');
-    google.type = 'button';
-    google.className = 'fs-adv-google';
-    google.textContent = c.google;
-    google.addEventListener('click', searchGoogle);
-    const go = document.createElement('button');
-    go.type = 'button';
-    go.className = 'fs-adv-go';
-    go.textContent = c.search;
-    go.addEventListener('click', searchX);
-    footer.append(reset, spacer, google, go);
+    const preview = buildPreviewBar();
+    const saveBar = buildSaveBar();
+    const footer = buildFooter();
 
-    dialog.append(header, body, footer);
+    dialog.append(header, channelsHeader, body, preview);
+    if (saveBar) dialog.appendChild(saveBar);
+    dialog.appendChild(footer);
     root.appendChild(dialog);
     return root;
   }
@@ -785,36 +1523,56 @@ export function createSearchAssistDialog(
     const next = handleFromLocation(deps.getPath(), deps.getSearch());
     if (next === handle) return;
     handle = next;
-    author = '';
-    authorTouched = false;
+    if (!editingChannelId) {
+      author = '';
+      authorTouched = false;
+    } else {
+      draftAuthor = '';
+      draftAuthorTouched = false;
+    }
   }
 
   function syncBackdrop(): void {
     if (!backdrop || backdrop.isConnected) return;
     backdrop = null;
+    disarmDelete();
+    saveBarMode = null;
     unlockBodyScroll();
     deps.onExpandedChange?.(false);
   }
 
   function reopenForLanguage(): void {
     if (!backdrop) return;
-    close();
-    open();
+    rebuildDialog();
+  }
+
+  function syncChannels(next: readonly SavedSearchChannel[]): void {
+    channels = [...next];
+    if (editingChannelId && !channels.some((item) => item.id === editingChannelId)) {
+      editingChannelId = null;
+      saveBarMode = null;
+      prefs = { ...draftPrefs };
+      author = draftAuthor;
+      authorTouched = draftAuthorTouched;
+    }
+    if (backdrop) rebuildDialog();
   }
 
   const loaded = loadPrefs()
     .then((loadedPrefs) => {
-      prefs = loadedPrefs;
-      if (backdrop) {
-        close();
-        open();
+      draftPrefs = loadedPrefs;
+      if (!editingChannelId) prefs = loadedPrefs;
+      if (backdrop && !editingChannelId) {
+        rebuildDialog();
       }
     })
     .catch(() => {
-      prefs = { ...DEFAULT_SEARCH_ASSIST_PREFS };
+      draftPrefs = { ...DEFAULT_SEARCH_ASSIST_PREFS };
+      if (!editingChannelId) prefs = { ...DEFAULT_SEARCH_ASSIST_PREFS };
     });
 
   function stop(): void {
+    disarmDelete();
     window.clearTimeout(saveTimer);
     close();
   }
@@ -826,6 +1584,7 @@ export function createSearchAssistDialog(
     syncLocation,
     syncBackdrop,
     reopenForLanguage,
+    syncChannels,
     isOpen: () => Boolean(backdrop?.isConnected),
     stop,
   };

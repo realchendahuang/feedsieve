@@ -1,13 +1,33 @@
 /**
- * X 搜索框的高级搜索轻入口（常驻内容脚本）：
- * 只负责把小按钮挂进搜索胶囊、处理悬停说明和地址变化时的状态复位；
- * 用户点击按钮后才通过 loadDialog 按需加载完整的 20KB+ 高级搜索表单弹窗。
+ * X 搜索框的高级搜索轻入口与右侧栏常驻频道协调器（常驻内容脚本）：
+ * 只负责把小按钮挂进搜索胶囊、渲染极轻量的右侧栏常驻频道条、处理悬停说明和地址变化；
+ * 用户点击按钮或「+」后才通过 loadDialog 按需加载完整的 20KB+ 高级搜索表单弹窗。
  */
 import { createHovercard } from '../insight/hovercard';
 import type { UiLanguage } from '../platform/i18n';
+import {
+  createSavedSearchChannel,
+  deleteSavedSearchChannel,
+  getSavedSearchChannels,
+  moveSavedSearchChannel,
+  savedChannelQueryText,
+  subscribeSavedSearchChannels,
+  updateSavedSearchChannel,
+  type ChannelColorId,
+  type CreateChannelResult,
+  type SavedSearchChannel,
+  type SavedSearchQuery,
+  type UpdateChannelResult,
+} from '../settings/saved-searches';
 import type { SearchAssistPrefs } from '../settings/search-assist';
 import type { SearchAssistDialogController, SearchAssistDialogDeps } from './search-assist-dialog';
-import { SEARCH_ASSIST_SHARED_COPY, SEARCH_ASSIST_TRIGGER_CLASS } from './search-assist-shared';
+import {
+  navigateXUrl,
+  SEARCH_ASSIST_SHARED_COPY,
+  SEARCH_ASSIST_TRIGGER_CLASS,
+  type SearchDialogOpenOptions,
+} from './search-assist-shared';
+import { createSearchChannelsBar } from './search-channels-bar';
 
 const SEARCH_FORM_SELECTORS = [
   '[data-testid="sidebarColumn"] form[role="search"]',
@@ -20,23 +40,43 @@ export type SearchAssistDialogFactory = (
   deps: SearchAssistDialogDeps,
 ) => SearchAssistDialogController;
 
+export interface SearchChannelsStoreAdapter {
+  load?: () => Promise<SavedSearchChannel[]>;
+  subscribe?: (onChange: (channels: SavedSearchChannel[]) => void) => () => void;
+  create?: (input: {
+    name: string;
+    color: ChannelColorId;
+    query: SavedSearchQuery;
+  }) => Promise<CreateChannelResult>;
+  update?: (
+    id: string,
+    patch: { name?: string; color?: ChannelColorId; query?: SavedSearchQuery },
+  ) => Promise<UpdateChannelResult>;
+  remove?: (id: string) => Promise<SavedSearchChannel[]>;
+  move?: (id: string, delta: -1 | 1) => Promise<SavedSearchChannel[]>;
+}
+
 export interface SearchAssistTriggerDeps {
   getLanguage: () => UiLanguage;
   isEnabled: () => boolean;
+  isSidebarChannelsEnabled?: () => boolean;
   getPath?: () => string;
   getSearch?: () => string;
   openUrl?: (url: string) => void;
   openTab?: (url: string) => void;
   loadPrefs?: () => Promise<SearchAssistPrefs>;
   savePrefs?: (prefs: SearchAssistPrefs) => Promise<void>;
+  channelsStore?: SearchChannelsStoreAdapter;
   loadDialog: () => SearchAssistDialogFactory | Promise<SearchAssistDialogFactory>;
 }
 
 export interface SearchAssist {
   tick(): void;
   stop(): void;
-  /** 测试用：入口是否还在页面上。 */
+  /** 测试用：搜索胶囊入口是否还在页面上。 */
   mounted(): boolean;
+  /** 测试用：右侧栏常驻频道卡片是否还在页面上。 */
+  channelsMounted(): boolean;
   /** 测试用：弹窗是否打开。 */
   isOpen(): boolean;
 }
@@ -82,24 +122,53 @@ function slidersIcon(): SVGSVGElement {
 export function createSearchAssistTrigger(deps: SearchAssistTriggerDeps): SearchAssist {
   const getPath = deps.getPath ?? (() => location.pathname);
   const getSearch = deps.getSearch ?? (() => location.search);
-  const openUrl = deps.openUrl ?? ((url: string) => location.assign(url));
+  const isSidebarChannelsEnabled = deps.isSidebarChannelsEnabled ?? (() => true);
+  const openUrl = (url: string): void => navigateXUrl(url, deps.openUrl);
   const openTab: (url: string) => void =
     deps.openTab ??
     ((url: string) => {
       window.open(url, '_blank', 'noopener');
     });
 
+  const loadChannels = deps.channelsStore?.load ?? getSavedSearchChannels;
+  const subscribeChannels = deps.channelsStore?.subscribe ?? subscribeSavedSearchChannels;
+
+  let channels: SavedSearchChannel[] = [];
   let trigger: HTMLButtonElement | null = null;
   let renderedLanguage: UiLanguage | null = null;
   let lastLocation = '';
-  let stopped = false;
+  let destroyed = false;
   let dialog: SearchAssistDialogController | null = null;
   let dialogPromise: Promise<SearchAssistDialogController> | null = null;
+  let unsubscribeChannels: (() => void) | null = null;
 
   const copy = () => SEARCH_ASSIST_SHARED_COPY[deps.getLanguage()];
 
   const tips = createHovercard({
     resolve: (target) => {
+      const channelChip = target.closest<HTMLElement>('[data-fs-channel-id]');
+      const channelId = channelChip?.getAttribute('data-fs-channel-id');
+      if (channelChip && channelId) {
+        const channel = channels.find((item) => item.id === channelId);
+        if (!channel) return null;
+        const c = copy();
+        const rows: Array<[string, string]> = [
+          [c.hoverSortLabel, c.sortLabels[channel.query.sort]],
+        ];
+        if (channel.query.timeRange !== 'any') {
+          rows.push([c.hoverTimeLabel, c.timeRangeLabels[channel.query.timeRange]]);
+        }
+        return {
+          anchor: channelChip,
+          content: {
+            title: channel.name,
+            rows,
+            notes: [savedChannelQueryText(channel.query)],
+            footer: c.channelsToggleFooter,
+          },
+        };
+      }
+
       const el = target.closest<HTMLElement>('[data-fs-tip]');
       const note = el?.getAttribute('data-fs-tip');
       if (!el || !note) return null;
@@ -109,12 +178,34 @@ export function createSearchAssistTrigger(deps: SearchAssistTriggerDeps): Search
           title: el.getAttribute('data-fs-tip-title') ?? copy().helpTitle,
           rows: [],
           notes: [note],
-          footer: copy().toggleFooter,
+          footer: el.getAttribute('data-fs-tip-footer') ?? copy().toggleFooter,
         },
       };
     },
   });
   tips.listen();
+
+  function applyChannels(next: SavedSearchChannel[]): void {
+    channels = next;
+    if (destroyed) return;
+    channelsBar.sync();
+    dialog?.syncChannels(channels);
+  }
+
+  const channelsBar = createSearchChannelsBar({
+    getLanguage: deps.getLanguage,
+    isVisible: () => !destroyed && deps.isEnabled() && isSidebarChannelsEnabled(),
+    getPath,
+    getSearch,
+    getChannels: () => channels,
+    navigate: (url) => {
+      tips.hide();
+      openUrl(url);
+      syncLocation();
+      channelsBar.sync();
+    },
+    onOpenDialog: () => openDialog(),
+  });
 
   const dialogDeps = (): SearchAssistDialogDeps => ({
     getLanguage: deps.getLanguage,
@@ -125,6 +216,12 @@ export function createSearchAssistTrigger(deps: SearchAssistTriggerDeps): Search
     openTab,
     loadPrefs: deps.loadPrefs,
     savePrefs: deps.savePrefs,
+    getChannels: () => channels,
+    createChannel: deps.channelsStore?.create ?? createSavedSearchChannel,
+    updateChannel: deps.channelsStore?.update ?? updateSavedSearchChannel,
+    deleteChannel: deps.channelsStore?.remove ?? deleteSavedSearchChannel,
+    moveChannel: deps.channelsStore?.move ?? moveSavedSearchChannel,
+    onChannelsChanged: applyChannels,
     onExpandedChange: (expanded) => trigger?.setAttribute('aria-expanded', String(expanded)),
     hideTips: () => tips.hide(),
   });
@@ -134,15 +231,15 @@ export function createSearchAssistTrigger(deps: SearchAssistTriggerDeps): Search
     return dialog;
   }
 
-  function openDialog(): void {
-    if (!deps.isEnabled()) return;
+  function openDialog(options?: SearchDialogOpenOptions): void {
+    if (destroyed || !deps.isEnabled()) return;
     if (dialog) {
-      dialog.open();
+      dialog.open(options);
       return;
     }
     const result = deps.loadDialog();
     if (typeof result === 'function') {
-      createDialog(result).open();
+      createDialog(result).open(options);
       return;
     }
     dialogPromise ??= result
@@ -157,7 +254,7 @@ export function createSearchAssistTrigger(deps: SearchAssistTriggerDeps): Search
       });
     void dialogPromise
       .then((instance) => {
-        if (!stopped && deps.isEnabled()) instance.open();
+        if (!destroyed && deps.isEnabled()) instance.open(options);
       })
       .catch((error) => {
         console.error('[FeedSieve] 高级搜索弹窗加载失败:', error);
@@ -184,31 +281,32 @@ export function createSearchAssistTrigger(deps: SearchAssistTriggerDeps): Search
   }
 
   function ensureMounted(): void {
-    if (!deps.isEnabled()) {
+    if (destroyed || !deps.isEnabled()) {
       dialog?.close();
       trigger?.remove();
       trigger = null;
+      channelsBar.stop();
       renderedLanguage = null;
       return;
     }
     const form = findSearchForm();
     const label = form ? findSearchSlot(form) : null;
     if (!form || !label) {
-      dialog?.close();
       trigger?.remove();
       trigger = null;
-      return;
+    } else {
+      if (!trigger) trigger = buildTrigger();
+      if (trigger.parentElement !== label) label.appendChild(trigger);
+      if (renderedLanguage !== deps.getLanguage()) {
+        const c = copy();
+        trigger.setAttribute('aria-label', c.trigger);
+        trigger.setAttribute('data-fs-tip', c.triggerHelp);
+        trigger.setAttribute('data-fs-tip-title', c.helpTitle);
+        renderedLanguage = deps.getLanguage();
+        dialog?.reopenForLanguage();
+      }
     }
-    if (!trigger) trigger = buildTrigger();
-    if (trigger.parentElement !== label) label.appendChild(trigger);
-    if (renderedLanguage !== deps.getLanguage()) {
-      const c = copy();
-      trigger.setAttribute('aria-label', c.trigger);
-      trigger.setAttribute('data-fs-tip', c.triggerHelp);
-      trigger.setAttribute('data-fs-tip-title', c.helpTitle);
-      renderedLanguage = deps.getLanguage();
-      dialog?.reopenForLanguage();
-    }
+    channelsBar.sync();
   }
 
   function syncLocation(): void {
@@ -221,18 +319,32 @@ export function createSearchAssistTrigger(deps: SearchAssistTriggerDeps): Search
   }
 
   function tick(): void {
+    if (destroyed) return;
     dialog?.syncBackdrop();
     syncLocation();
     ensureMounted();
   }
 
   function stop(): void {
-    stopped = true;
+    destroyed = true;
+    unsubscribeChannels?.();
+    unsubscribeChannels = null;
+    tips.unlisten();
     dialog?.stop();
+    channelsBar.stop();
     trigger?.remove();
     trigger = null;
     renderedLanguage = null;
   }
+
+  try {
+    unsubscribeChannels = subscribeChannels(applyChannels);
+  } catch {
+    unsubscribeChannels = null;
+  }
+  void loadChannels()
+    .then(applyChannels)
+    .catch(() => undefined);
 
   tick();
 
@@ -240,6 +352,7 @@ export function createSearchAssistTrigger(deps: SearchAssistTriggerDeps): Search
     tick,
     stop,
     mounted: () => Boolean(trigger?.isConnected),
+    channelsMounted: () => channelsBar.mounted(),
     isOpen: () => Boolean(dialog?.isOpen()),
   };
 }

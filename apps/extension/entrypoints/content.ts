@@ -71,7 +71,9 @@ import {
 } from '../src/lib/settings/module-settings';
 import {
   getSearchAssistEnabled,
+  getSearchSidebarChannelsEnabled,
   subscribeSearchAssistEnabled,
+  subscribeSearchSidebarChannelsEnabled,
 } from '../src/lib/settings/search-assist';
 
 /**
@@ -165,11 +167,14 @@ export default defineContentScript({
       },
       profileBaseline: () => profileInsight.baseline(),
     });
-    // 搜索框高级搜索：默认关闭，常驻只挂轻触发器，弹窗表单按需从 chunks/lazy-search-assist.js 加载
+    // 搜索框高级搜索与右侧栏常驻频道：独立于「阅人」模块（调校 › 通用 控制），
+    // 常驻只挂轻触发器与右侧栏频道条，弹窗表单按需从 chunks/lazy-search-assist.js 加载
     let searchAssistEnabled = false;
+    let searchSidebarChannelsEnabled = true;
     const searchAssist = createSearchAssistTrigger({
       getLanguage: () => state.uiLanguage,
-      isEnabled: () => modules.profile && searchAssistEnabled,
+      isEnabled: () => searchAssistEnabled,
+      isSidebarChannelsEnabled: () => searchSidebarChannelsEnabled,
       getPath: () => location.pathname,
       getSearch: () => location.search,
       loadDialog: () => loadLazyModule('lazy-search-assist.js'),
@@ -262,7 +267,7 @@ export default defineContentScript({
       if (modules.profile) profileInsight.tick();
     });
     ticker.add(() => {
-      if (modules.profile) searchAssist.tick();
+      searchAssist.tick();
     });
     ticker.add(() => {
       if (modules.write) syncArticleHelper();
@@ -495,6 +500,14 @@ export default defineContentScript({
       searchAssistEnabled = enabled;
       searchAssist.tick();
     });
+    void getSearchSidebarChannelsEnabled().then((enabled) => {
+      searchSidebarChannelsEnabled = enabled;
+      searchAssist.tick();
+    });
+    subscribeSearchSidebarChannelsEnabled((enabled) => {
+      searchSidebarChannelsEnabled = enabled;
+      searchAssist.tick();
+    });
     // 模块总开关：关掉 = 停止采集 / 注入 / 监听，并把已注入的元素撤掉；数据保留。
     // 各模块仍读 modules 闭包做兜底；这里负责开关切换时的启动 / 停止。
     function applyModules(next: ModuleSettings): void {
@@ -508,10 +521,8 @@ export default defineContentScript({
       if (previous.profile !== next.profile) {
         if (next.profile) {
           profileInsight.tick();
-          searchAssist.tick();
         } else {
           profileInsight.stop();
-          searchAssist.stop();
           profileFill.stop();
         }
       }
