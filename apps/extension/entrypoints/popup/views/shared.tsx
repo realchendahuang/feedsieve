@@ -45,7 +45,9 @@ export type AppIconName =
   | 'calendar'
   | 'up'
   | 'down'
-  | 'chevrons-down';
+  | 'chevrons-down'
+  | 'message'
+  | 'tag';
 
 export function AppIcon({
   name,
@@ -84,6 +86,14 @@ export function AppIcon({
       <>
         <path d="m7 6 5 5 5-5" />
         <path d="m7 13 5 5 5-5" />
+      </>
+    ),
+    // lucide: message-circle / tag（ISC License）
+    message: <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />,
+    tag: (
+      <>
+        <path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" />
+        <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" />
       </>
     ),
     // lucide: search / globe / sparkles / download（ISC License）

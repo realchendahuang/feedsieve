@@ -6,6 +6,7 @@ import {
   getScheduleSettings,
   setScheduleSettings,
 } from '../../../../src/lib/compose/schedule-store';
+import { getCrmSettings, replaceCrmSettings } from '../../../../src/lib/crm/crm-settings';
 import type { KeywordPackCatalog } from '../../../../src/lib/detection/keyword-packs';
 import type { KeywordRuleSettings } from '../../../../src/lib/detection/keyword-rules';
 import { replaceKeywordRuleSettings } from '../../../../src/lib/detection/keyword-rules';
@@ -112,6 +113,7 @@ export default function BackupRow({
       | 'modules'
       | 'searchAssist'
       | 'insight'
+      | 'crmSettings'
       | 'aiDisplay'
       | 'shareSettings'
       | 'shareCardPrefs'
@@ -127,6 +129,7 @@ export default function BackupRow({
       savedChannels,
       badges,
       profileLine,
+      crmSettings,
       aiDisplay,
       shareSettings,
       shareCardPrefs,
@@ -140,6 +143,7 @@ export default function BackupRow({
       getSavedSearchChannels(),
       getInsightBadgesEnabled(),
       getProfileLineEnabled(),
+      getCrmSettings(),
       getAiSettings(),
       getShareSettings(),
       getShareCardPrefs(),
@@ -155,6 +159,7 @@ export default function BackupRow({
         savedChannels,
       },
       insight: { badges, profileLine },
+      crmSettings,
       aiDisplay,
       shareSettings,
       shareCardPrefs,
@@ -220,6 +225,7 @@ export default function BackupRow({
         doc.modules ||
         doc.searchAssist ||
         doc.insight ||
+        doc.crmSettings ||
         doc.aiDisplay ||
         doc.shareSettings ||
         doc.shareCardPrefs,
@@ -279,6 +285,7 @@ export default function BackupRow({
               setProfileLineEnabled(next.insight.profileLine),
             ])
           : Promise.resolve(),
+        next.crmSettings ? replaceCrmSettings(next.crmSettings) : Promise.resolve(),
         next.aiDisplay ? setAiSettings(next.aiDisplay) : Promise.resolve(),
         next.shareSettings ? setShareSettings(next.shareSettings) : Promise.resolve(),
         next.shareCardPrefs ? setShareCardPrefs(next.shareCardPrefs) : Promise.resolve(),

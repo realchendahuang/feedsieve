@@ -32,6 +32,7 @@ import {
   subscribeSearchSidebarChannelsEnabled,
 } from '../../../../src/lib/settings/search-assist';
 import { SkeletonList, SubpageHeader, Toggle } from '../shared';
+import AccountNotesBackupRow from './AccountNotesBackupRow';
 import ArticleBackups from './ArticleBackups';
 import BackupRow from './BackupRow';
 import type { GlobalPage } from './pages';
@@ -268,6 +269,7 @@ export default function GlobalView({
                 onUpdateModule={onUpdateModule}
               />
             </section>
+            <AccountNotesBackupRow language={language} notify={notify} />
             <ArticleBackups language={language} notify={notify} />
           </>
         ) : (

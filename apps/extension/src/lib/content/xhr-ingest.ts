@@ -8,6 +8,7 @@ import { profileFromPath } from '@feedsieve/x-adapter';
 import { setSelfHandle, upsertFollowingAccounts } from '../community/following-allowlist';
 import type { FollowingSync } from '../community/following-sync';
 import { saveUserIds } from '../community/user-ids';
+import type { AccountIdentityObservation } from '../crm/account-notes';
 import type { PageScanController } from '../detection/page-scan-controller';
 import type { InsightDecorations } from '../insight/decorations';
 import { isShareablePath, type InsightObservation } from '../insight/shared-insight';
@@ -28,6 +29,8 @@ export function createXhrIngest(deps: {
   onInsightObserved?: (observation: InsightObservation) => void;
   /** X 接口返回的帖子（AI 味检测配对原帖、判断是不是回复用；只在本页内存里） */
   onTweets?: (tweets: SanitizedBridgeData['tweetStats']) => void;
+  /** 账号身份观测（rest_id / 昵称 / 头像），用于同步本地私密备注的改名追踪与 ID 锚定。 */
+  onIdentityObserved?: (entries: AccountIdentityObservation[]) => void;
   now?: () => number;
 }) {
   const { state, controller, followingSync, resetPageDecorationsForHandles } = deps;
@@ -96,6 +99,25 @@ export function createXhrIngest(deps: {
         void saveUserIds(sanitized.idEntries).catch(() => {
           // 存储失败不阻塞浏览；下次同账号出现会重试
         });
+      }
+      if (
+        deps.onIdentityObserved &&
+        (sanitized.idEntries.length > 0 || sanitized.authorStats.length > 0)
+      ) {
+        const merged = new Map<string, AccountIdentityObservation>();
+        for (const entry of sanitized.idEntries) {
+          merged.set(entry.handle, { handle: entry.handle, xUserId: entry.xUserId });
+        }
+        for (const author of sanitized.authorStats) {
+          const prev = merged.get(author.handle);
+          merged.set(author.handle, {
+            handle: author.handle,
+            ...(prev?.xUserId ? { xUserId: prev.xUserId } : {}),
+            ...(author.displayName ? { displayName: author.displayName } : {}),
+            ...(author.avatarUrl ? { avatarUrl: author.avatarUrl } : {}),
+          });
+        }
+        if (merged.size > 0) deps.onIdentityObserved([...merged.values()]);
       }
       // bio is authoritative data that often arrives after the first DOM
       // pass. Only invalidate cards for the handles whose bio changed.

@@ -189,6 +189,80 @@ export const UI_COPY = {
     profileLineHint:
       '在 X 主页资料卡下显示一行人气数据：量级、粉丝、关注比、中位浏览、爆款率和已收条数；点这一行打开主页洞察。',
     profileLineEnabled: '已开启主页人气行',
+    crmProfileBar: '主页关系与备注条',
+    crmProfileBarHint:
+      '在 X 博主主页资料卡下方显示「+ 记备注 / 历史对话」入口。历史对话直接跳转 X 原生搜索，零风控；备注仅保存在本机，绝不上传。',
+    crmTimelineChips: '时间线已备注标签',
+    crmTimelineChipsHint:
+      '仅在已有备注的账号推文旁显示轻量彩色备注胶囊；未备注账号不注入任何节点。点击胶囊可原地编辑。',
+    crmDisplayMode: '时间线标签优先显示',
+    crmDisplayModeHint:
+      '在时间线已备注胶囊中，优先显示微信式短备注名，或优先显示彩色标签名；窄卡片会自动收为彩色小圆点。',
+    crmDisplayModes: { alias_first: '备注名', tag_first: '标签' },
+    crmAddNote: '+ 记备注',
+    crmEditNote: '编辑备注',
+    crmConversations: '历史对话',
+    crmConversationsCount: (n: number) => `对话 ${n} 次`,
+    crmConversationsMentions: '含 @ 提及',
+    crmConversationsHint:
+      '跳转 X 原生最新搜索查看我和 TA 的来往回复（不额外请求接口）；结果页内容会自动沉淀进本机互动记忆。',
+    crmInteractionCounts: (me: number, them: number) => `我回 TA ${me} · TA 回我 ${them}`,
+    crmInteractionDirMe: '我',
+    crmInteractionDirThem: 'TA',
+    crmSelfUnknown: '请先在 X 登录并浏览任意页面以识别当前账号',
+    crmWas: (handles: string[]) => `曾用 ${handles.map((h) => `@${h}`).join('、')}`,
+    crmAliasLabel: '备注名',
+    crmAliasPlaceholder: '短备注，如：王总·出海',
+    crmTagsLabel: '标签',
+    crmNewTagPlaceholder: '新标签名',
+    crmAddTag: '添加',
+    crmMetFromLabel: '认识来源',
+    crmMetFromPlaceholder: '从哪关注的 / 怎么认识的',
+    crmMetFromLink: '来源链接',
+    crmClearLink: '清除',
+    crmNoteLabel: '备注正文',
+    crmNotePlaceholder: '仅保存在本机，绝不上传（⌘/Ctrl + Enter 保存）',
+    crmSave: '保存',
+    crmDelete: '删除',
+    crmConfirmDelete: '确认删除',
+    crmNoteSaved: '备注已保存',
+    crmNoteDeleted: '备注已删除',
+    crmAllNotes: '全部备注',
+    crmNotesCount: (n: number) => `${n} 人`,
+    crmSearchNotesPlaceholder: '搜备注名、@用户名、标签、来源…',
+    crmAllTags: '全部',
+    crmNoNotes: '还没有账号备注',
+    crmNoMatchNotes: '没有匹配的备注',
+    crmOpenProfile: '打开主页',
+    crmBackupTitle: '私密账号备注',
+    crmBackupHint:
+      '账号备注与标签属于私密关系数据，与个人配置严格分离，仅存本机绝不上传。支持导出为 JSON（可迁移导入）、CSV 或 Obsidian Markdown。',
+    crmBackupMeta: (count: number) => `已记 ${count} 人`,
+    crmBackupStale: (days: number) => `已 ${days} 天未备份`,
+    crmBackupNever: '建议备份',
+    crmExportJson: 'JSON',
+    crmExportCsv: 'CSV',
+    crmExportMd: 'MD',
+    crmImportJson: '导入',
+    crmExported: '备注已导出',
+    crmExportFailed: '导出失败',
+    crmImportReadFailed: '无法读取备注文件',
+    crmImportInvalid: '这不是可导入的福滤娃备注备份',
+    crmImportUnsupportedVersion: '该备注备份版本暂不支持',
+    crmImportTooLarge: '备注备份不能超过 10 MB',
+    crmImportPreviewTitle: '备注导入预览',
+    crmImportMergeLine: (backup: number, added: number, updated: number, tags: number) =>
+      `合并：备份 ${backup} 人（新增 ${added}，更新 ${updated}，新增标签 ${tags}）`,
+    crmImportReplaceLine: (result: number, removed: number) =>
+      `替换：保留备份 ${result} 人，移除本机独有 ${removed} 人`,
+    crmImportDone: (count: number) => `已导入 ${count} 条备注`,
+    crmImportApplyFailed: '备注导入失败，请重试',
+    crmInteractionClear: '本地互动记忆',
+    crmInteractionClearHint:
+      '仅本机被动记录「我 ↔ TA」回复次数与最近 5 条摘录，按登录账号隔离，绝不上传。清空不影响私密备注。',
+    crmInteractionClearAction: '清空',
+    crmInteractionClearConfirm: '确认清空',
+    crmInteractionCleared: '已清空本地互动记忆',
     searchAssist: '搜索框高级搜索',
     searchAssistHint:
       '默认开启。在 X 搜索框右侧加一个入口，点开是完整的高级搜索弹窗：搜索词、博主、时间、互动、筛选、位置都能单独填，也能直接写 X 运算符，并支持将常用条件保存为常驻频道或转到 Google 搜索。不想用时在这里关闭，页面上就不再出现。',
@@ -335,6 +409,7 @@ export const UI_COPY = {
         | 'modules'
         | 'searchAssist'
         | 'insight'
+        | 'crmSettings'
         | 'aiDisplay'
         | 'shareSettings'
         | 'shareCardPrefs',
@@ -351,6 +426,8 @@ export const UI_COPY = {
           return `高级搜索与常驻频道（${count} 项）`;
         case 'insight':
           return `主页显示开关（${count} 项）`;
+        case 'crmSettings':
+          return `账号备注显示偏好（${count} 项）`;
         case 'aiDisplay':
           return `AI 味显示偏好（${count} 项）`;
         case 'shareSettings':
@@ -382,7 +459,7 @@ export const UI_COPY = {
     moduleSwitchesHint:
       '关掉后对应 tab 消失，页面上的功能和注入一起停用；本地数据保留，重新打开即恢复。',
     moduleHotHint: '页面上的流速与量级标注、热帖采集和已读记录。',
-    moduleProfileHint: '资料卡下的人气行、主页帖子库采集与补全。',
+    moduleProfileHint: '资料卡下的人气行、账号备注与历史对话，以及主页帖子库采集与补全。',
     moduleWriteHint: '发帖框排期、发帖节奏和文章编辑增强。',
     moduleAiModuleHint: '评论区里的 AI 标签、折叠条，以及回复旁的检测按钮。',
     moduleFilterHint: '自动标黄、界面净化、水军规则与名单。',
@@ -668,6 +745,80 @@ export const UI_COPY = {
     profileLineHint:
       'Shows a popularity line under the profile card on X: tier, followers, follow ratio, median views, outlier rate and posts collected. Click the line to open profile insight.',
     profileLineEnabled: 'Profile popularity line enabled',
+    crmProfileBar: 'Profile notes & conversations bar',
+    crmProfileBarHint:
+      'Shows "+ Note" and "Conversations" under the profile card on X. Conversations opens native X search with zero extra requests; notes stay local and are never uploaded.',
+    crmTimelineChips: 'Timeline note pills',
+    crmTimelineChipsHint:
+      'Shows a compact colored pill only on posts from accounts you noted; zero DOM injection for unnoted accounts. Click a pill to edit in place.',
+    crmDisplayMode: 'Timeline pill label',
+    crmDisplayModeHint:
+      'Show your short alias or primary tag first on timeline pills; narrow cards collapse to a colored dot.',
+    crmDisplayModes: { alias_first: 'Alias', tag_first: 'Tag' },
+    crmAddNote: '+ Note',
+    crmEditNote: 'Edit note',
+    crmConversations: 'Conversations',
+    crmConversationsCount: (n: number) => `${n} chats`,
+    crmConversationsMentions: 'Include @mentions',
+    crmConversationsHint:
+      'Opens native X Latest search for replies between you and this account (no extra API calls); seen replies are remembered locally.',
+    crmInteractionCounts: (me: number, them: number) => `You ${me} · Them ${them}`,
+    crmInteractionDirMe: 'Me',
+    crmInteractionDirThem: 'Them',
+    crmSelfUnknown: 'Sign in and browse x.com once so FeedSieve detects your handle',
+    crmWas: (handles: string[]) => `was ${handles.map((h) => `@${h}`).join(', ')}`,
+    crmAliasLabel: 'Alias',
+    crmAliasPlaceholder: 'Short nickname, e.g. Alex · SaaS',
+    crmTagsLabel: 'Tags',
+    crmNewTagPlaceholder: 'New tag',
+    crmAddTag: 'Add',
+    crmMetFromLabel: 'Met from',
+    crmMetFromPlaceholder: 'Where you found or met them',
+    crmMetFromLink: 'Source link',
+    crmClearLink: 'Clear',
+    crmNoteLabel: 'Note',
+    crmNotePlaceholder: 'Stored locally only, never uploaded (⌘/Ctrl + Enter to save)',
+    crmSave: 'Save',
+    crmDelete: 'Delete',
+    crmConfirmDelete: 'Confirm delete',
+    crmNoteSaved: 'Note saved',
+    crmNoteDeleted: 'Note deleted',
+    crmAllNotes: 'All notes',
+    crmNotesCount: (n: number) => `${n}`,
+    crmSearchNotesPlaceholder: 'Search alias, @handle, tags, source…',
+    crmAllTags: 'All',
+    crmNoNotes: 'No account notes yet',
+    crmNoMatchNotes: 'No matching notes',
+    crmOpenProfile: 'Open profile',
+    crmBackupTitle: 'Private account notes',
+    crmBackupHint:
+      'Notes and tags are private relationship data kept separate from personal config and stored locally only. Export as JSON (re-importable), CSV, or Obsidian Markdown.',
+    crmBackupMeta: (count: number) => `${count} noted`,
+    crmBackupStale: (days: number) => `${days}d since backup`,
+    crmBackupNever: 'Back up soon',
+    crmExportJson: 'JSON',
+    crmExportCsv: 'CSV',
+    crmExportMd: 'MD',
+    crmImportJson: 'Import',
+    crmExported: 'Notes exported',
+    crmExportFailed: 'Export failed',
+    crmImportReadFailed: 'Could not read notes file',
+    crmImportInvalid: 'Not a valid FeedSieve account notes backup',
+    crmImportUnsupportedVersion: 'This notes backup version is not supported',
+    crmImportTooLarge: 'Notes backup must be 10 MB or smaller',
+    crmImportPreviewTitle: 'Notes import preview',
+    crmImportMergeLine: (backup: number, added: number, updated: number, tags: number) =>
+      `Merge: ${backup} in backup (+${added} new, ${updated} updated, +${tags} tags)`,
+    crmImportReplaceLine: (result: number, removed: number) =>
+      `Replace: keep ${result} from backup, remove ${removed} local-only`,
+    crmImportDone: (count: number) => `Imported ${count} notes`,
+    crmImportApplyFailed: 'Import failed; please retry',
+    crmInteractionClear: 'Local interaction memory',
+    crmInteractionClearHint:
+      'Passively remembers reply counts and latest 5 snippets between you and each account on this device, partitioned by signed-in handle and never uploaded. Clearing keeps your notes.',
+    crmInteractionClearAction: 'Clear',
+    crmInteractionClearConfirm: 'Confirm clear',
+    crmInteractionCleared: 'Local interaction memory cleared',
     searchAssist: 'Advanced search under the search box',
     searchAssistHint:
       "On by default. Adds an entry to the right of X's search box that opens a full advanced-search dialog: keywords, people, dates, engagement, filters and location each have their own field, X operators can be typed directly, and filters can be saved as reusable channels or handed to Google. Turn it off here and it disappears from the page.",
@@ -814,6 +965,7 @@ export const UI_COPY = {
         | 'modules'
         | 'searchAssist'
         | 'insight'
+        | 'crmSettings'
         | 'aiDisplay'
         | 'shareSettings'
         | 'shareCardPrefs',
@@ -830,6 +982,8 @@ export const UI_COPY = {
           return `Advanced search & channels (${count})`;
         case 'insight':
           return `Insight display switches (${count})`;
+        case 'crmSettings':
+          return `Account note display preferences (${count})`;
         case 'aiDisplay':
           return `AI check display preferences (${count})`;
         case 'shareSettings':
@@ -861,7 +1015,8 @@ export const UI_COPY = {
     moduleSwitchesHint:
       'Turning a module off hides its tab and stops its page features and injection. Local data is kept and comes back when you turn it on again.',
     moduleHotHint: 'Velocity and tier labels on X, hot-post collection, and read tracking.',
-    moduleProfileHint: 'The profile popularity line, and profile post collection and filling.',
+    moduleProfileHint:
+      'Profile popularity line, private notes & conversations, and profile post collection and filling.',
     moduleWriteHint: 'Composer scheduling, posting cadence, and article editor helpers.',
     moduleAiModuleHint: 'AI pills, fold bars, and the check button next to replies.',
     moduleFilterHint: 'Auto-highlight, UI cleanup, spam rules and lists.',

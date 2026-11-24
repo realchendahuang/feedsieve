@@ -63,6 +63,7 @@ import {
   type ProfileRange,
   type ProfileSort,
 } from './profile-model';
+import { AllNotesDirectory, ProfileCrmBar } from './ProfileCrmSection';
 import { AppIcon, EmptyState, HelpIcon, IconButton, SkeletonList, Toggle, useTip } from './shared';
 import { useListPosition } from './use-list-position';
 
@@ -859,6 +860,7 @@ export default function ProfileView({
         </div>
         <EmptyState hint={t.profileNotOnProfileHint}>{t.profileNotOnProfile}</EmptyState>
         {profileLinePrompt}
+        <AllNotesDirectory language={language} notify={notify} openTab={openTab} hideWhenEmpty />
       </div>
     );
   }
@@ -956,11 +958,31 @@ export default function ProfileView({
     </form>
   ) : null;
 
+  const crmBar = (
+    <ProfileCrmBar
+      handle={handle}
+      displayName={entry?.account.displayName}
+      avatarUrl={entry?.account.avatarUrl}
+      language={language}
+      notify={notify}
+      openTab={openTab}
+      now={now}
+    />
+  );
+
   if (!entry || !hasPosts) {
     return (
       <div className="view profile-view" ref={rootRef}>
-        {entry ? <AccountCard entry={entry} now={now} language={language} tools={tools} /> : null}
+        {entry ? (
+          <AccountCard entry={entry} now={now} language={language} tools={tools} />
+        ) : (
+          <div className="view-toolbar profile-compact-head">
+            <span className="post-handle">@{handle}</span>
+            <div className="toolbar-end">{tools}</div>
+          </div>
+        )}
         {googlePanel}
+        {crmBar}
         {profileLinePrompt}
         <EmptyState hint={t.profileEmptyHint}>{t.profileEmpty}</EmptyState>
       </div>
@@ -971,6 +993,7 @@ export default function ProfileView({
     <div className="view profile-view" ref={rootRef}>
       <AccountCard entry={entry} now={now} language={language} tools={tools} />
       {googlePanel}
+      {crmBar}
       <BaselineLine analysis={analysis} entry={entry} now={now} language={language} />
       {profileLinePrompt}
 

@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAiCheckCore } from '../ai-check/ai-check-core';
+import { buildAccountNoteIndex } from '../crm/account-notes';
 import { createShareMenu, SHARE_ITEM_ATTRIBUTE } from '../insight/share-menu';
 import { DEFAULT_SAVED_SEARCH_QUERY } from '../settings/saved-searches';
 import { DEFAULT_SEARCH_ASSIST_PREFS } from '../settings/search-assist';
+import { createLazyNoteEditor } from './author-notes';
+import { createProfileCrm } from './profile-crm';
 import { createSearchAssistTrigger } from './search-assist-trigger';
 
 describe('content script 按需拆包轻入口', () => {
@@ -239,5 +242,49 @@ describe('content script 按需拆包轻入口', () => {
     expect(loadTweetCard).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledTimes(1);
     menu.dispose();
+  });
+
+  it('profile-crm 渲染备注入口时不加载 lazy-note-editor，点击「+ 记备注」后才按需装载', async () => {
+    document.body.innerHTML = [
+      '<div data-testid="primaryColumn">',
+      '  <div data-testid="UserName"><span>Alice</span><span>@alice</span></div>',
+      '  <div data-testid="UserProfileHeader_Items"><span>Joined 2021</span></div>',
+      '</div>',
+    ].join('');
+
+    const open = vi.fn(async () => undefined);
+    const loadFactory = vi.fn(async () => () => ({
+      open,
+      close: vi.fn(),
+      isOpen: () => true,
+      dispose: vi.fn(),
+    }));
+    const lazyEditor = createLazyNoteEditor({
+      getLanguage: () => 'zh',
+      loadFactory,
+    });
+    const crm = createProfileCrm({
+      getLanguage: () => 'zh',
+      isEnabled: () => true,
+      getSelfHandle: () => 'me',
+      getNoteIndex: () => buildAccountNoteIndex({ notes: {}, tags: {} }),
+      requestInteraction: async () => null,
+      onEditRequest: (req) => {
+        void lazyEditor.open(req);
+      },
+      getPath: () => '/alice',
+    });
+
+    crm.tick();
+    expect(document.querySelector('.fs-profile-crm')).not.toBeNull();
+    expect(loadFactory).not.toHaveBeenCalled();
+
+    document.querySelector<HTMLButtonElement>('.fs-crm-note-btn')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(loadFactory).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(1);
+    crm.stop();
+    lazyEditor.dispose();
   });
 });

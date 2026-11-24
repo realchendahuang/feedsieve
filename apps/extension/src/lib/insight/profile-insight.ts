@@ -9,7 +9,8 @@
  * 内容不变时不写 DOM。全部文本走 textContent。
  */
 import { TIER_NAMES, type AccountTier, type ProfileBaseline } from '@feedsieve/metrics';
-import { profileFromPath, profileSelectors } from '@feedsieve/x-adapter';
+import { profileFromPath } from '@feedsieve/x-adapter';
+import { findProfileHeaderAnchor } from '../content/profile-anchor';
 import type { UiLanguage } from '../platform/i18n';
 import { formatCount } from './format';
 import { asProfileSummary, type ProfileSummary } from './profile-summary';
@@ -69,37 +70,6 @@ function removeLine(): void {
   for (const line of document.querySelectorAll(`.${PROFILE_LINE_CLASS}`)) line.remove();
 }
 
-/** 找资料卡锚点：优先旧版 data-testid；新版无 testid 时回退到资料卡底部的关注/粉丝链接行。 */
-function findHeaderAnchor(targetHandle: string): Element | null {
-  for (const selector of profileSelectors.headerAnchors) {
-    const node = document.querySelector(selector);
-    if (node) return node;
-  }
-  const lower = targetHandle.toLowerCase();
-  const followingPath = `/${lower}/following`;
-  const followerPaths = new Set([`/${lower}/followers`, `/${lower}/verified_followers`]);
-  const links = [...document.querySelectorAll<HTMLAnchorElement>('a[href^="/"]')].filter(
-    (anchor) =>
-      !anchor.closest('article, [role="tablist"], nav, aside, [data-testid="sidebarColumn"]'),
-  );
-  const followingLink = links.find(
-    (anchor) => anchor.pathname.replace(/\/+$/, '').toLowerCase() === followingPath,
-  );
-  const followerLink = links.find((anchor) =>
-    followerPaths.has(anchor.pathname.replace(/\/+$/, '').toLowerCase()),
-  );
-  if (!followingLink || !followerLink) return null;
-  for (
-    let node: Element | null = followingLink.parentElement;
-    node && node !== document.body;
-    node = node.parentElement
-  ) {
-    if (node.querySelector('[role="tablist"], article, nav, aside')) break;
-    if (node.contains(followerLink)) return node;
-  }
-  return null;
-}
-
 export function createProfileInsight(deps: {
   getLanguage: () => UiLanguage;
   isEnabled: () => boolean;
@@ -140,7 +110,7 @@ export function createProfileInsight(deps: {
       removeLine();
       return;
     }
-    const anchor = findHeaderAnchor(summary.handle);
+    const anchor = findProfileHeaderAnchor(summary.handle);
     if (!anchor?.parentElement) return;
     let line = document.querySelector<HTMLButtonElement>(`.${PROFILE_LINE_CLASS}`);
     if (!line || line.previousElementSibling !== anchor) {

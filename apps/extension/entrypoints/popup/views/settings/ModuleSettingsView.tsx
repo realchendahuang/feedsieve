@@ -8,6 +8,13 @@ import {
   subscribeScheduleSettings,
 } from '../../../../src/lib/compose/schedule-store';
 import {
+  getCrmSettings,
+  setCrmSettings,
+  subscribeCrmSettings,
+  type CrmSettings,
+  type NoteDisplayMode,
+} from '../../../../src/lib/crm/crm-settings';
+import {
   BUNDLED_KEYWORD_PACK_CATALOG,
   getKeywordPackCatalog,
   subscribeKeywordPackCatalog,
@@ -43,6 +50,7 @@ import {
   type UiSettings,
 } from '../../../../src/lib/settings/ui-settings';
 import KeywordsView from '../KeywordsView';
+import { AllNotesDirectory, useAccountNotesIndex } from '../ProfileCrmSection';
 import { SkeletonList, STRENGTH_HINTS, STRENGTH_LABELS, SubpageHeader, Toggle } from '../shared';
 import { AiDisplaySettings } from './AiDisplaySettings';
 import AllowlistPage from './AllowlistPage';
@@ -79,6 +87,19 @@ const FILTER_SUBPAGES: ReadonlySet<SettingsPage> = new Set([
   'following',
 ]);
 
+async function openTab(url: string): Promise<void> {
+  try {
+    const [current] = await browser.tabs.query({ active: true, currentWindow: true });
+    await browser.tabs.create({
+      url,
+      active: true,
+      ...(current?.index !== undefined ? { index: current.index + 1 } : {}),
+    });
+  } catch {
+    window.open(url, '_blank', 'noopener');
+  }
+}
+
 export default function ModuleSettingsView({
   module,
   page,
@@ -102,12 +123,15 @@ export default function ModuleSettingsView({
   const [budgetDraft, setBudgetDraft] = useState<string | null>(null);
   const [insightBadges, setInsightBadges] = useState<boolean | null>(null);
   const [profileLine, setProfileLine] = useState<boolean | null>(null);
+  const [crmSettings, setCrmSettingsState] = useState<CrmSettings | null>(null);
+  const notesIndex = useAccountNotesIndex();
   const [ui, setUi] = useState<UiSettings | null>(null);
   const [schedule, setSchedule] = useState<ScheduleSettings | null>(null);
 
   useEffect(() => {
     void getInsightBadgesEnabled().then(setInsightBadges);
     void getProfileLineEnabled().then(setProfileLine);
+    void getCrmSettings().then(setCrmSettingsState);
     void getUiSettings().then(setUi);
     void getScheduleSettings().then(setSchedule);
     void getSafetyBudgetOverride().then((value) =>
@@ -118,6 +142,7 @@ export default function ModuleSettingsView({
     const unsubs = [
       subscribeInsightBadges(setInsightBadges),
       subscribeProfileLineEnabled(setProfileLine),
+      subscribeCrmSettings(setCrmSettingsState),
       subscribeUiSettings(setUi),
       subscribeScheduleSettings(setSchedule),
       subscribeKeywordRules(setKeywordRules),
@@ -180,6 +205,8 @@ export default function ModuleSettingsView({
         return t.hotSettings;
       case 'profileSettings':
         return t.profileSettings;
+      case 'accountNotes':
+        return t.crmAllNotes;
       case 'writeSettings':
         return t.writeSettings;
       case 'aiSettings':
@@ -205,6 +232,7 @@ export default function ModuleSettingsView({
 
   const backLabel = (() => {
     if (page === module.settingsPage) return t[module.labelKey];
+    if (page === 'accountNotes') return t.profileSettings;
     if (FILTER_SUBPAGES.has(page)) return t.filterRules;
     return t.filterSettings;
   })();
@@ -212,6 +240,10 @@ export default function ModuleSettingsView({
   const onBack = (): void => {
     if (page === module.settingsPage) {
       onClose();
+      return;
+    }
+    if (page === 'accountNotes') {
+      onNavigate('profileSettings');
       return;
     }
     onNavigate(FILTER_SUBPAGES.has(page) ? 'filterRules' : 'filterSettings');
@@ -261,7 +293,61 @@ export default function ModuleSettingsView({
               }}
             />
           </Row>
+          <Row label={t.crmProfileBar} hint={t.crmProfileBarHint}>
+            <Toggle
+              checked={crmSettings?.profileCrmBar ?? true}
+              disabled={crmSettings === null}
+              label={t.crmProfileBar}
+              onChange={(profileCrmBar) => {
+                setCrmSettingsState((prev) => (prev ? { ...prev, profileCrmBar } : prev));
+                void setCrmSettings({ profileCrmBar });
+              }}
+            />
+          </Row>
+          <Row label={t.crmTimelineChips} hint={t.crmTimelineChipsHint}>
+            <Toggle
+              checked={crmSettings?.timelineNoteChips ?? true}
+              disabled={crmSettings === null}
+              label={t.crmTimelineChips}
+              onChange={(timelineNoteChips) => {
+                setCrmSettingsState((prev) => (prev ? { ...prev, timelineNoteChips } : prev));
+                void setCrmSettings({ timelineNoteChips });
+              }}
+            />
+          </Row>
+          <Row label={t.crmDisplayMode} hint={t.crmDisplayModeHint}>
+            <div className="segmented" role="group" aria-label={t.crmDisplayMode}>
+              {(['alias_first', 'tag_first'] as const satisfies readonly NoteDisplayMode[]).map(
+                (mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    disabled={crmSettings === null || !crmSettings.timelineNoteChips}
+                    className={crmSettings?.noteDisplayMode === mode ? 'is-selected' : ''}
+                    aria-pressed={crmSettings?.noteDisplayMode === mode}
+                    onClick={() => {
+                      setCrmSettingsState((prev) =>
+                        prev ? { ...prev, noteDisplayMode: mode } : prev,
+                      );
+                      void setCrmSettings({ noteDisplayMode: mode });
+                    }}
+                  >
+                    {t.crmDisplayModes[mode]}
+                  </button>
+                ),
+              )}
+            </div>
+          </Row>
+          <NavRow
+            label={t.crmAllNotes}
+            meta={t.crmNotesCount(notesIndex.list.length)}
+            onOpen={() => onNavigate('accountNotes')}
+          />
         </section>
+      ) : null}
+
+      {page === 'accountNotes' ? (
+        <AllNotesDirectory language={language} notify={notify} openTab={openTab} />
       ) : null}
 
       {page === 'writeSettings' ? (

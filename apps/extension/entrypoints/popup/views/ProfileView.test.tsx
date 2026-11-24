@@ -26,6 +26,10 @@ let updatedListeners: Array<
 >;
 let clipboard: string | null;
 let sessionStored: Record<string, unknown>;
+let localStored: Record<string, unknown>;
+let storageListeners: Array<
+  (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>, area: string) => void
+>;
 /** 面板注册的 runtime 消息监听：补全的状态广播靠它们送达。 */
 let runtimeListeners: Array<(message: unknown) => void>;
 
@@ -82,8 +86,9 @@ beforeEach(() => {
   updatedListeners = [];
   runtimeListeners = [];
   sessionStored = {};
+  localStored = {};
+  storageListeners = [];
   tabsCreate = vi.fn().mockResolvedValue({ id: 9 });
-  const stored: Record<string, unknown> = {};
   vi.stubGlobal('browser', {
     storage: {
       session: {
@@ -91,8 +96,21 @@ beforeEach(() => {
         set: vi.fn(async (items: Record<string, unknown>) => Object.assign(sessionStored, items)),
       },
       local: {
-        get: vi.fn(async () => ({ ...stored })),
-        set: vi.fn(async (items: Record<string, unknown>) => Object.assign(stored, items)),
+        get: vi.fn(async () => ({ ...localStored })),
+        set: vi.fn(async (items: Record<string, unknown>) => {
+          const changes: Record<string, { oldValue?: unknown; newValue?: unknown }> = {};
+          for (const [k, v] of Object.entries(items)) {
+            changes[k] = { oldValue: localStored[k], newValue: v };
+          }
+          Object.assign(localStored, items);
+          for (const fn of storageListeners) fn(changes, 'local');
+        }),
+      },
+      onChanged: {
+        addListener: (fn: (typeof storageListeners)[number]) => storageListeners.push(fn),
+        removeListener: (fn: (typeof storageListeners)[number]) => {
+          storageListeners = storageListeners.filter((item) => item !== fn);
+        },
       },
     },
     tabs: {
@@ -494,5 +512,83 @@ describe('profile-model', () => {
       top: 640,
       count: 20,
     });
+  });
+
+  it('shows conversations & private note bar even when catalog entry is null, saves notes, and lists them on empty view', async () => {
+    entry = null;
+    localStored.xSelfHandleV1 = 'me_user';
+    const { el, notify } = await render();
+
+    // 即使还没采集到帖子，也展示 @alice 顶栏和关系备注条
+    expect(el.textContent).toContain('@alice');
+    const convBtn = [...el.querySelectorAll<HTMLButtonElement>('.crm-chip-btn')].find((btn) =>
+      btn.textContent?.includes('历史对话'),
+    );
+    expect(convBtn).toBeDefined();
+    await act(async () => {
+      convBtn!.click();
+    });
+    expect(tabsCreate).toHaveBeenCalledTimes(1);
+    const convUrl = new URL(tabsCreate.mock.calls[0]![0].url as string);
+    expect(convUrl.pathname).toBe('/search');
+    expect(convUrl.searchParams.get('f')).toBe('live');
+    expect(convUrl.searchParams.get('q')).toBe(
+      '(from:me_user to:alice) OR (from:alice to:me_user)',
+    );
+
+    // 打开内联备注编辑器并保存一条备注
+    const noteTrigger = el.querySelector<HTMLButtonElement>('.crm-note-trigger')!;
+    await act(async () => {
+      noteTrigger.click();
+    });
+    const aliasInput = el.querySelector<HTMLInputElement>('.crm-editor input[type="text"]')!;
+    const noteArea = el.querySelector<HTMLTextAreaElement>('.crm-editor textarea')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(aliasInput, '王总·出海');
+      aliasInput.dispatchEvent(new Event('input', { bubbles: true }));
+      const taSetter = Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        'value',
+      )!.set!;
+      taSetter.call(noteArea, '深圳见过一面');
+      noteArea.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const saveBtn = el.querySelector<HTMLButtonElement>('.crm-editor .primary-button')!;
+    await act(async () => {
+      saveBtn.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(notify).toHaveBeenCalledWith('备注已保存');
+    expect(el.querySelector('.crm-note-trigger')?.textContent).toContain('王总·出海');
+
+    // 切到非主页空态：下方自动展示「全部备注」可检索目录
+    tabUrl = 'https://x.com/home';
+    const emptyView = await render();
+    expect(emptyView.el.textContent).toContain('全部备注');
+    expect(emptyView.el.textContent).toContain('王总·出海');
+    expect(emptyView.el.textContent).toContain('深圳见过一面');
+  });
+
+  it('notifies when selfHandle is unknown and hides conversations button on own profile', async () => {
+    entry = typical();
+    const first = await render();
+    const convBtn = [...first.el.querySelectorAll<HTMLButtonElement>('.crm-chip-btn')].find((btn) =>
+      btn.textContent?.includes('历史对话'),
+    );
+    expect(convBtn).toBeDefined();
+    await act(async () => {
+      convBtn!.click();
+    });
+    expect(first.notify).toHaveBeenCalledWith('请先在 X 登录并浏览任意页面以识别当前账号');
+    expect(tabsCreate).not.toHaveBeenCalled();
+
+    // 自己的主页不显示历史对话按钮
+    localStored.xSelfHandleV1 = 'alice';
+    const ownView = await render();
+    const ownConvBtn = [...ownView.el.querySelectorAll<HTMLButtonElement>('.crm-chip-btn')].find(
+      (btn) => btn.textContent?.includes('历史对话'),
+    );
+    expect(ownConvBtn).toBeUndefined();
   });
 });

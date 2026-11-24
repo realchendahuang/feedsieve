@@ -6,6 +6,12 @@ import {
   normalizeScheduleSettings,
   type ScheduleSettings,
 } from '../compose/schedule-slots';
+import {
+  DEFAULT_CRM_SETTINGS,
+  isNoteDisplayMode,
+  normalizeCrmSettings,
+  type CrmSettings,
+} from '../crm/crm-settings';
 import type { KeywordPackCatalog } from '../detection/keyword-packs';
 import {
   isValidPhrase,
@@ -126,6 +132,7 @@ export type PersonalConfigExtraSection =
   | 'modules'
   | 'searchAssist'
   | 'insight'
+  | 'crmSettings'
   | 'aiDisplay'
   | 'shareSettings'
   | 'shareCardPrefs';
@@ -156,6 +163,7 @@ export interface PersonalConfigDocument {
   modules?: ModuleSettings;
   searchAssist?: PersonalConfigSearchAssist;
   insight?: PersonalConfigInsightPreferences;
+  crmSettings?: CrmSettings;
   aiDisplay?: AiCheckSettings;
   shareSettings?: ShareSettings;
   shareCardPrefs?: ShareCardPrefs;
@@ -171,6 +179,7 @@ export interface PersonalConfigContext {
   modules?: ModuleSettings;
   searchAssist?: PersonalConfigSearchAssist;
   insight?: PersonalConfigInsightPreferences;
+  crmSettings?: CrmSettings;
   aiDisplay?: AiCheckSettings;
   shareSettings?: ShareSettings;
   shareCardPrefs?: ShareCardPrefs;
@@ -228,6 +237,7 @@ export interface PersonalConfigImportResult {
     modules?: ModuleSettings;
     searchAssist?: PersonalConfigSearchAssist;
     insight?: PersonalConfigInsightPreferences;
+    crmSettings?: CrmSettings;
     aiDisplay?: AiCheckSettings;
     shareSettings?: ShareSettings;
     shareCardPrefs?: ShareCardPrefs;
@@ -358,6 +368,16 @@ function parseInsight(raw: unknown): PersonalConfigInsightPreferences | null {
     badges: raw.badges,
     profileLine: raw.profileLine,
   };
+}
+
+function parseCrmSettings(raw: unknown): CrmSettings | null {
+  if (!isRecord(raw)) return null;
+  if (raw.profileCrmBar !== undefined && typeof raw.profileCrmBar !== 'boolean') return null;
+  if (raw.timelineNoteChips !== undefined && typeof raw.timelineNoteChips !== 'boolean') {
+    return null;
+  }
+  if (raw.noteDisplayMode !== undefined && !isNoteDisplayMode(raw.noteDisplayMode)) return null;
+  return normalizeCrmSettings(raw);
 }
 
 function parseAiDisplay(raw: unknown): AiCheckSettings | null {
@@ -545,6 +565,7 @@ export function createPersonalConfigDocument(
           },
         }
       : {}),
+    ...(context.crmSettings ? { crmSettings: normalizeCrmSettings(context.crmSettings) } : {}),
     ...(context.aiDisplay ? { aiDisplay: normalizeAiSettings(context.aiDisplay) } : {}),
     ...(context.shareSettings
       ? { shareSettings: normalizeShareSettings(context.shareSettings) }
@@ -624,6 +645,7 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
   const searchAssist =
     raw.searchAssist !== undefined ? parseSearchAssist(raw.searchAssist) : undefined;
   const insight = raw.insight !== undefined ? parseInsight(raw.insight) : undefined;
+  const crmSettings = raw.crmSettings !== undefined ? parseCrmSettings(raw.crmSettings) : undefined;
   const aiDisplay = raw.aiDisplay !== undefined ? parseAiDisplay(raw.aiDisplay) : undefined;
   const shareSettings =
     raw.shareSettings !== undefined ? parseShareSettings(raw.shareSettings) : undefined;
@@ -636,6 +658,7 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
     composeSchedule === null ||
     searchAssist === null ||
     insight === null ||
+    crmSettings === null ||
     aiDisplay === null ||
     shareSettings === null ||
     shareCardPrefs === null
@@ -665,6 +688,7 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
       ...(modules ? { modules } : {}),
       ...(searchAssist ? { searchAssist } : {}),
       ...(insight ? { insight } : {}),
+      ...(crmSettings ? { crmSettings } : {}),
       ...(aiDisplay ? { aiDisplay } : {}),
       ...(shareSettings ? { shareSettings } : {}),
       ...(shareCardPrefs ? { shareCardPrefs } : {}),
@@ -803,6 +827,14 @@ export function preparePersonalConfigImport(
       (currentInsight.profileLine !== document.insight.profileLine ? 1 : 0);
     if (changedCount > 0) sectionChanges.push({ section: 'insight', changedCount });
   }
+  if (document.crmSettings) {
+    const currentCrm = normalizeCrmSettings(context.crmSettings ?? DEFAULT_CRM_SETTINGS);
+    const changedCount =
+      (currentCrm.profileCrmBar !== document.crmSettings.profileCrmBar ? 1 : 0) +
+      (currentCrm.timelineNoteChips !== document.crmSettings.timelineNoteChips ? 1 : 0) +
+      (currentCrm.noteDisplayMode !== document.crmSettings.noteDisplayMode ? 1 : 0);
+    if (changedCount > 0) sectionChanges.push({ section: 'crmSettings', changedCount });
+  }
   if (document.aiDisplay) {
     const currentAi = normalizeAiSettings(context.aiDisplay ?? DEFAULT_AI_SETTINGS);
     const changedCount =
@@ -893,6 +925,7 @@ export function preparePersonalConfigImport(
           }
         : {}),
       ...(document.insight ? { insight: { ...document.insight } } : {}),
+      ...(document.crmSettings ? { crmSettings: { ...document.crmSettings } } : {}),
       ...(document.aiDisplay ? { aiDisplay: { ...document.aiDisplay } } : {}),
       ...(document.shareSettings ? { shareSettings: { ...document.shareSettings } } : {}),
       ...(document.shareCardPrefs ? { shareCardPrefs: { ...document.shareCardPrefs } } : {}),

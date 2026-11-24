@@ -30,6 +30,7 @@ import {
   hiddenForOtherPost,
   hideCellsSoon,
 } from '../platform/remove-tweets';
+import type { AuthorNotes } from './author-notes';
 import { markedForOtherPost, type Badges } from './badges';
 import type { BlockedFold } from './blocked-fold';
 import type { ManualActions } from './manual-actions';
@@ -43,6 +44,8 @@ export function createScan(deps: {
   manual: ManualActions;
   /** 流速 / 量级装饰：与检测无关，每条推文都装饰（含自己的、受保护的）。 */
   insight?: InsightDecorations;
+  /** 本地私密备注胶囊：仅给已备注账号挂载，与过滤开关及白名单无关。 */
+  authorNotes?: Pick<AuthorNotes, 'decorate'>;
   /** 作者的公开账号数据（X 接口已返回的：粉丝、关注、注册时间），给新注册小号规则用。 */
   authorFacts?: (handle: string) => DetectAuthor | undefined;
   /** 本地规则打了黄框：匿名上报给服务器做误伤统计与佐证（rule-hit-uplink.ts）。 */
@@ -143,6 +146,8 @@ export function createScan(deps: {
     }
     // 先于 revision 早退：指标会变而 DOM 不变；文案不变时 decorate 不写 DOM
     insight?.decorate(element, item);
+    // 已备注账号胶囊：未备注零注入；与过滤模块和白名单无关
+    deps.authorNotes?.decorate(element, handle);
     // 过滤模块关闭：检测、黄框、手动拉黑入口全部不出现；已注入的由 content 在开关变化时清掉
     if (deps.isFilterEnabled?.() === false) {
       removeManualAction(article);

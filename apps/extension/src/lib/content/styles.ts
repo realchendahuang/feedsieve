@@ -1228,6 +1228,452 @@ export function ensureStyles(): void {
       color: rgb(231, 233, 234);
     }
     html[${THEME_ATTRIBUTE}='dark'] .fs-block-cancel:hover { background: rgba(255, 255, 255, 0.08); }
+
+    /* ---- 账号备注与历史对话（本地轻 CRM） ----
+       6 色低饱和 Notion 风格标签色板，避开流速绿/红与标黄警示色。 */
+    [data-fs-tag-color='slate'] { --fs-tag-dot: #64748b; --fs-tag-bg: rgba(100, 116, 139, 0.12); --fs-tag-fg: #475569; --fs-tag-border: rgba(100, 116, 139, 0.34); }
+    [data-fs-tag-color='blue'] { --fs-tag-dot: #2563eb; --fs-tag-bg: rgba(37, 99, 235, 0.11); --fs-tag-fg: #1d4ed8; --fs-tag-border: rgba(37, 99, 235, 0.34); }
+    [data-fs-tag-color='teal'] { --fs-tag-dot: #0d9488; --fs-tag-bg: rgba(13, 148, 136, 0.11); --fs-tag-fg: #0f766e; --fs-tag-border: rgba(13, 148, 136, 0.34); }
+    [data-fs-tag-color='amber'] { --fs-tag-dot: #b45309; --fs-tag-bg: rgba(180, 83, 9, 0.11); --fs-tag-fg: #92400e; --fs-tag-border: rgba(180, 83, 9, 0.34); }
+    [data-fs-tag-color='plum'] { --fs-tag-dot: #7e22ce; --fs-tag-bg: rgba(126, 34, 206, 0.11); --fs-tag-fg: #6b21a8; --fs-tag-border: rgba(126, 34, 206, 0.34); }
+    [data-fs-tag-color='rose'] { --fs-tag-dot: #be123c; --fs-tag-bg: rgba(190, 18, 60, 0.11); --fs-tag-fg: #9f1239; --fs-tag-border: rgba(190, 18, 60, 0.34); }
+
+    .fs-note-dot {
+      flex: none;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--fs-tag-dot, #64748b);
+    }
+    .fs-note-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 20px;
+      max-width: 112px;
+      padding: 0 7px 0 6px;
+      border: 1px solid var(--fs-tag-border, rgba(100, 116, 139, 0.34));
+      border-radius: 999px;
+      background: var(--fs-tag-bg, rgba(100, 116, 139, 0.12));
+      color: var(--fs-tag-fg, #475569);
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .fs-note-pill > span:last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 主页资料卡下关系与备注条 */
+    .fs-profile-crm {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 8px;
+      margin: 8px 0 0;
+      font: 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+    }
+    .fs-crm-note-btn,
+    .fs-crm-conv-link {
+      box-sizing: border-box;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 26px;
+      max-width: 100%;
+      padding: 2px 10px;
+      border: 1px solid rgb(207, 217, 222);
+      border-radius: 999px;
+      background: transparent;
+      color: rgb(83, 100, 113);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+    .fs-crm-note-btn:hover,
+    .fs-crm-conv-link:hover {
+      background: rgba(15, 20, 25, 0.06);
+      color: rgb(15, 20, 25);
+    }
+    .fs-crm-note-btn.has-note {
+      padding-left: 6px;
+      border-color: rgba(83, 100, 113, 0.35);
+      background: rgba(15, 20, 25, 0.03);
+      color: rgb(15, 20, 25);
+    }
+    .fs-crm-alias {
+      font-weight: 700;
+      max-width: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .fs-crm-snippet {
+      color: rgb(83, 100, 113);
+      font-weight: 500;
+      max-width: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .fs-crm-conv-link.has-history {
+      border-color: rgba(37, 99, 235, 0.36);
+      background: rgba(37, 99, 235, 0.08);
+      color: #1d4ed8;
+    }
+    .fs-crm-conv-link.has-history:hover {
+      background: rgba(37, 99, 235, 0.14);
+      color: #1e40af;
+    }
+    .fs-crm-prev {
+      color: rgb(83, 100, 113);
+      font-size: 12px;
+    }
+
+    /* 时间线作者 meta 行已备注胶囊：未备注账号零注入 */
+    .fs-note-chip {
+      box-sizing: border-box;
+      align-self: center;
+      flex: 0 1 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 19px;
+      max-width: 132px;
+      margin-left: 6px;
+      padding: 0 7px 0 6px;
+      border: 1px solid var(--fs-tag-border, rgba(100, 116, 139, 0.34));
+      border-radius: 999px;
+      background: var(--fs-tag-bg, rgba(100, 116, 139, 0.12));
+      color: var(--fs-tag-fg, #475569);
+      font: 600 11px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+      transition: filter 120ms ease;
+    }
+    .fs-note-chip:hover { filter: brightness(0.95); }
+    .fs-note-chip:focus-visible { outline: 2px solid #1d9bf0; outline-offset: 1px; }
+    .fs-note-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    /* 窄推文：隐藏文字只留 6px 色点，悬停卡片查看全文 */
+    article[data-fs-size='narrow'] .fs-note-chip { padding: 0 5px; gap: 0; }
+    article[data-fs-size='narrow'] .fs-note-chip .fs-note-text { display: none; }
+
+    /* 备注轻编辑浮层（按需懒加载 chunks/lazy-note-editor.js） */
+    .fs-note-popover {
+      position: fixed;
+      z-index: 2147483645;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      max-height: min(84vh, 520px);
+      overflow: hidden;
+      border: 1px solid rgb(207, 217, 222);
+      border-radius: 16px;
+      background: #fff;
+      color: rgb(15, 20, 25);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.22);
+      color-scheme: light;
+      font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      text-align: left;
+    }
+    .fs-np-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 14px 10px;
+      border-bottom: 1px solid rgb(239, 243, 244);
+    }
+    .fs-np-title-wrap { min-width: 0; flex: 1 1 auto; }
+    .fs-np-title {
+      font-size: 14px;
+      font-weight: 800;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .fs-np-prev {
+      margin-top: 2px;
+      color: rgb(83, 100, 113);
+      font-size: 11px;
+    }
+    .fs-np-close {
+      flex: none;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: rgb(83, 100, 113);
+      font-size: 19px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .fs-np-close:hover { background: rgba(15, 20, 25, 0.08); color: rgb(15, 20, 25); }
+    .fs-np-body {
+      overflow-y: auto;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .fs-np-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .fs-np-field-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .fs-np-label {
+      color: rgb(83, 100, 113);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .fs-np-field input,
+    .fs-np-field textarea {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 6px 9px;
+      border: 1px solid rgb(207, 217, 222);
+      border-radius: 8px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-size: 13px;
+      resize: vertical;
+    }
+    .fs-np-field input:focus,
+    .fs-np-field textarea:focus {
+      border-color: #1d9bf0;
+      outline: none;
+    }
+    .fs-np-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .fs-np-tag-btn {
+      cursor: pointer;
+      opacity: 0.62;
+      transition: opacity 120ms ease, box-shadow 120ms ease;
+    }
+    .fs-np-tag-btn:hover { opacity: 0.9; }
+    .fs-np-tag-btn.is-selected {
+      opacity: 1;
+      box-shadow: inset 0 0 0 1px var(--fs-tag-dot, #64748b);
+    }
+    .fs-np-new-tag {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .fs-np-new-tag input {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 28px;
+      padding: 0 8px;
+      font-size: 12px;
+    }
+    .fs-np-colors {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      flex: none;
+    }
+    .fs-np-color {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      padding: 0;
+      border: 1.5px solid transparent;
+      border-radius: 50%;
+      background: transparent;
+      cursor: pointer;
+    }
+    .fs-np-color::after {
+      content: '';
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--fs-tag-dot, #64748b);
+    }
+    .fs-np-color.is-selected { border-color: var(--fs-tag-dot, #64748b); }
+    .fs-np-mini-btn {
+      flex: none;
+      height: 28px;
+      padding: 0 9px;
+      border: 1px solid rgb(207, 217, 222);
+      border-radius: 8px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .fs-np-mini-btn:hover { background: rgba(15, 20, 25, 0.06); }
+    .fs-np-url-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .fs-np-url-tag {
+      color: #0d9488;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .fs-np-link-btn {
+      padding: 0;
+      border: 0;
+      background: none;
+      color: #1d9bf0;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .fs-np-link-btn:hover { text-decoration: underline; }
+    .fs-np-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      border-top: 1px solid rgb(239, 243, 244);
+    }
+    .fs-np-foot-end {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+    }
+    .fs-np-primary-btn,
+    .fs-np-ghost-btn,
+    .fs-np-danger-btn {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: 999px;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .fs-np-primary-btn {
+      border: 0;
+      background: rgb(15, 20, 25);
+      color: #fff;
+    }
+    .fs-np-primary-btn:disabled { opacity: 0.5; cursor: default; }
+    .fs-np-ghost-btn {
+      border: 1px solid rgb(207, 217, 222);
+      background: transparent;
+      color: rgb(83, 100, 113);
+    }
+    .fs-np-ghost-btn:hover { background: rgba(15, 20, 25, 0.06); color: rgb(15, 20, 25); }
+    .fs-np-danger-btn {
+      border: 1px solid rgba(190, 18, 60, 0.35);
+      background: transparent;
+      color: #be123c;
+    }
+    .fs-np-danger-btn.is-armed {
+      border-color: #be123c;
+      background: #be123c;
+      color: #fff;
+    }
+
+    /* 账号备注暗色主题覆盖（跟随 X 页面主题，不跟系统） */
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-tag-color='slate'] { --fs-tag-dot: #94a3b8; --fs-tag-bg: rgba(148, 163, 184, 0.16); --fs-tag-fg: #cbd5e1; --fs-tag-border: rgba(148, 163, 184, 0.35); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-tag-color='blue'] { --fs-tag-dot: #60a5fa; --fs-tag-bg: rgba(96, 165, 250, 0.16); --fs-tag-fg: #93c5fd; --fs-tag-border: rgba(96, 165, 250, 0.36); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-tag-color='teal'] { --fs-tag-dot: #2dd4bf; --fs-tag-bg: rgba(45, 212, 191, 0.15); --fs-tag-fg: #5eead4; --fs-tag-border: rgba(45, 212, 191, 0.36); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-tag-color='amber'] { --fs-tag-dot: #f59e0b; --fs-tag-bg: rgba(245, 158, 11, 0.16); --fs-tag-fg: #fcd34d; --fs-tag-border: rgba(245, 158, 11, 0.36); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-tag-color='plum'] { --fs-tag-dot: #c084fc; --fs-tag-bg: rgba(192, 132, 252, 0.16); --fs-tag-fg: #d8b4fe; --fs-tag-border: rgba(192, 132, 252, 0.36); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-tag-color='rose'] { --fs-tag-dot: #fb7185; --fs-tag-bg: rgba(251, 113, 133, 0.16); --fs-tag-fg: #fda4af; --fs-tag-border: rgba(251, 113, 133, 0.36); }
+
+    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-note-btn,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-conv-link {
+      border-color: rgb(51, 54, 60);
+      color: rgb(139, 152, 165);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-note-btn:hover,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-conv-link:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: rgb(231, 233, 234);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-note-btn.has-note {
+      border-color: rgb(62, 65, 68);
+      background: rgba(255, 255, 255, 0.05);
+      color: rgb(231, 233, 234);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-snippet,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-prev { color: rgb(139, 152, 165); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-conv-link.has-history {
+      border-color: rgba(96, 165, 250, 0.4);
+      background: rgba(96, 165, 250, 0.14);
+      color: #93c5fd;
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-conv-link.has-history:hover {
+      background: rgba(96, 165, 250, 0.22);
+      color: #bfdbfe;
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-note-chip:hover { filter: brightness(1.12); }
+
+    html[${THEME_ATTRIBUTE}='dark'] .fs-note-popover {
+      border-color: rgb(51, 54, 60);
+      background: rgb(22, 24, 28);
+      color: rgb(231, 233, 234);
+      color-scheme: dark;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.52);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-head,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-foot { border-color: rgb(51, 54, 60); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-prev,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-label,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-close,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-ghost-btn { color: rgb(139, 152, 165); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-close:hover,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-mini-btn:hover,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-ghost-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: rgb(231, 233, 234);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-field input,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-field textarea,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-mini-btn,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-ghost-btn { border-color: rgb(51, 54, 60); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-url-tag { color: #2dd4bf; }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-primary-btn {
+      background: rgb(239, 243, 244);
+      color: rgb(15, 20, 25);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-danger-btn {
+      border-color: rgba(251, 113, 133, 0.45);
+      color: #fb7185;
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-np-danger-btn.is-armed {
+      border-color: #e11d48;
+      background: #e11d48;
+      color: #fff;
+    }
   `;
   document.documentElement.appendChild(style);
   syncPageTheme();

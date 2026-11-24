@@ -14,6 +14,12 @@ import { flushContributions } from '../src/lib/community/contribute';
 import { getSelfHandle } from '../src/lib/community/following-allowlist';
 import { createRuleHitUplink, RULE_HIT_MESSAGE } from '../src/lib/community/rule-hit-uplink';
 import { flushTrainingSamples } from '../src/lib/community/training-samples';
+import {
+  createInteractionMemory,
+  INTERACTION_CLEAR_MESSAGE,
+  INTERACTION_GET_MESSAGE,
+  INTERACTION_UPDATED_MESSAGE,
+} from '../src/lib/crm/interaction-memory';
 import { syncKeywordPackCatalog } from '../src/lib/detection/keyword-packs';
 import { createHotUplink } from '../src/lib/insight/hot-uplink';
 import { createProfileCatalog, PROFILE_UPDATED_MESSAGE } from '../src/lib/insight/profile-catalog';
@@ -97,6 +103,22 @@ export default defineBackground(() => {
       void browser.runtime.sendMessage({ type: PROFILE_UPDATED_MESSAGE, handles }).catch(() => {
         // 没有打开的弹窗 / 侧边栏
       });
+    },
+  });
+  // 被动互动记忆：只消费 X 已返回的回复字段（按当前登录账号严格分桶），仅存本机绝不上传
+  const interactionMemory = createInteractionMemory({
+    storage: {
+      get: (keys) => browser.storage.local.get(keys),
+      set: (items) => browser.storage.local.set(items),
+      remove: (keys) => browser.storage.local.remove(keys),
+    },
+    getSelfHandle: () => getSelfHandle(),
+    broadcast: (selfHandle, handles) => {
+      void browser.runtime
+        .sendMessage({ type: INTERACTION_UPDATED_MESSAGE, selfHandle, handles })
+        .catch(() => {
+          // 没有打开的弹窗 / 侧边栏 / 标签页监听
+        });
     },
   });
 
@@ -204,6 +226,8 @@ export default defineBackground(() => {
             .ingest(msg.observations)
             .then(() => profileSync.observe(msg.observations))
             .catch(() => undefined);
+          // 仅本机被动沉淀「我 ↔ TA」回复交集，绝不随 profileSync 上传
+          void interactionMemory.ingest(msg.observations).catch(() => undefined);
         }
         return { recorded: count };
       });
@@ -226,6 +250,17 @@ export default defineBackground(() => {
     }
     if (msg?.type === 'feedsieve:profile-count') {
       return profileCatalog.size();
+    }
+    if (msg?.type === INTERACTION_GET_MESSAGE) {
+      if (!modules.profile || typeof handle !== 'string') return Promise.resolve(null);
+      const selfOverride = (message as { selfHandle?: unknown }).selfHandle;
+      return interactionMemory.get(
+        handle.toLowerCase(),
+        typeof selfOverride === 'string' ? selfOverride : undefined,
+      );
+    }
+    if (msg?.type === INTERACTION_CLEAR_MESSAGE) {
+      return interactionMemory.clear().then(() => ({ cleared: true }));
     }
     if (msg?.type === 'feedsieve:open-profile-panel') {
       if (!modules.profile) return { opened: false, via: null };

@@ -3,9 +3,11 @@ import { createAiCheckCore } from '../src/lib/ai-check/ai-check-core';
 import { subscribeCommunity } from '../src/lib/community/community-settings';
 import { createFollowingSync } from '../src/lib/community/following-sync';
 import { createRuleHitQueue, RULE_HIT_MESSAGE } from '../src/lib/community/rule-hit-uplink';
+import { getUserIds } from '../src/lib/community/user-ids';
 import type { createArticleHelper } from '../src/lib/compose/article-editor';
 import { createComposeSchedule } from '../src/lib/compose/compose-schedule';
 import { getScheduleSettings, subscribeScheduleSettings } from '../src/lib/compose/schedule-store';
+import { createAuthorNotes, createLazyNoteEditor } from '../src/lib/content/author-notes';
 import { createBadges } from '../src/lib/content/badges';
 import { createBlockOne } from '../src/lib/content/block-core';
 import { createBlockQueueRunner } from '../src/lib/content/block-queue';
@@ -17,12 +19,27 @@ import { registerContentMessageHandlers } from '../src/lib/content/messages';
 import { registerMuteMessageHandlers } from '../src/lib/content/mute-messages';
 import { createContentState, MARK_ATTRIBUTE } from '../src/lib/content/page-state';
 import { createPageTicker } from '../src/lib/content/page-ticker';
+import { createProfileCrm } from '../src/lib/content/profile-crm';
 import { createProfileFill, PROFILE_FILL_UPDATED_MESSAGE } from '../src/lib/content/profile-fill';
 import { createScan } from '../src/lib/content/scan';
 import { createSearchAssistTrigger } from '../src/lib/content/search-assist-trigger';
 import { createStateSync } from '../src/lib/content/state-sync';
 import { detectPageTheme, ensureStyles, unwatchPageTheme } from '../src/lib/content/styles';
 import { createXhrIngest } from '../src/lib/content/xhr-ingest';
+import {
+  buildAccountNoteIndex,
+  getAccountNotesStore,
+  reconcileAccountNoteIdentities,
+  subscribeAccountNotes,
+  type AccountNoteIndex,
+} from '../src/lib/crm/account-notes';
+import {
+  DEFAULT_CRM_SETTINGS,
+  getCrmSettings,
+  subscribeCrmSettings,
+  type CrmSettings,
+} from '../src/lib/crm/crm-settings';
+import { INTERACTION_GET_MESSAGE, INTERACTION_MEMORY_KEY } from '../src/lib/crm/interaction-memory';
 import {
   KEYWORD_PACK_SYNC_MAX_AGE_MS,
   subscribeKeywordPackCatalog,
@@ -159,6 +176,38 @@ export default defineContentScript({
       },
       onBaselineChange: () => insight.scheduleRefresh(),
     });
+    // 本地私密备注与关系记忆：仅存本机，按需懒加载编辑浮层 chunks/lazy-note-editor.js
+    let noteIndex: AccountNoteIndex = buildAccountNoteIndex({ notes: {}, tags: {} });
+    let crmSettings: CrmSettings = { ...DEFAULT_CRM_SETTINGS };
+    const userIdMap = new Map<string, string>();
+    const lazyNoteEditor = createLazyNoteEditor({
+      getLanguage: () => state.uiLanguage,
+      loadFactory: () => loadLazyModule('lazy-note-editor.js'),
+    });
+    const openNoteEditor = (request: Parameters<typeof lazyNoteEditor.open>[0]): void => {
+      if (contentInvalidated) return;
+      void lazyNoteEditor.open(request).catch((error) => {
+        console.error('[FeedSieve] 备注编辑器加载失败:', error);
+      });
+    };
+    const profileCrm = createProfileCrm({
+      getLanguage: () => state.uiLanguage,
+      isEnabled: () => modules.profile && crmSettings.profileCrmBar,
+      getSelfHandle: () => state.selfHandle ?? null,
+      getNoteIndex: () => noteIndex,
+      getUserId: (handle) => userIdMap.get(handle),
+      requestInteraction: (handle) => send({ type: INTERACTION_GET_MESSAGE, handle }),
+      onEditRequest: openNoteEditor,
+    });
+    const authorNotes = createAuthorNotes({
+      getLanguage: () => state.uiLanguage,
+      isModuleEnabled: () => modules.profile,
+      getNoteIndex: () => noteIndex,
+      getInteraction: (handle) => profileCrm.getInteraction(handle),
+      getUserId: (handle) => userIdMap.get(handle),
+      onEditRequest: openNoteEditor,
+    });
+    authorNotes.listenHover();
     const insight = createInsightDecorations({
       store: insightStore,
       getLanguage: () => state.uiLanguage,
@@ -264,7 +313,10 @@ export default defineContentScript({
       if (modules.aiCheck) aiCheck.tick();
     });
     ticker.add(() => {
-      if (modules.profile) profileInsight.tick();
+      if (modules.profile) {
+        profileInsight.tick();
+        profileCrm.tick();
+      }
     });
     ticker.add(() => {
       searchAssist.tick();
@@ -284,6 +336,7 @@ export default defineContentScript({
       badges,
       manual,
       insight,
+      authorNotes,
       authorFacts: (handle) => {
         const facts = insightStore.author(handle);
         if (!facts) return undefined;
@@ -386,6 +439,14 @@ export default defineContentScript({
           })),
         );
       },
+      onIdentityObserved: (entries) => {
+        for (const entry of entries) {
+          if (entry.xUserId) userIdMap.set(entry.handle, entry.xUserId);
+        }
+        if (noteIndex.list.length > 0) {
+          void reconcileAccountNoteIdentities(entries, noteIndex).catch(() => undefined);
+        }
+      },
     });
     // 持久队列生命周期（心跳 / resume 双跑防御 / 孤儿降级）收敛到 queue-supervisor：
     // 状态机纯函数可单测，这里只注入存储适配与真实执行体。supervisor 与 runner
@@ -434,12 +495,30 @@ export default defineContentScript({
         element.remove();
       }
       insight.clearAll();
+      authorNotes.clearAll();
+      lazyNoteEditor.close();
     };
+    const onInteractionStorageChange = (
+      changes: Record<string, { newValue?: unknown }>,
+      area: string,
+    ): void => {
+      if (area !== 'local' || !(INTERACTION_MEMORY_KEY in changes)) return;
+      profileCrm.refreshInteractionFor();
+    };
+    browser.storage.onChanged.addListener(onInteractionStorageChange);
+    let unsubAccountNotes: (() => void) | null = null;
+    let unsubCrmSettings: (() => void) | null = null;
     ctx.onInvalidated(() => {
       contentInvalidated = true;
       ticker.stop();
       controller.dispose();
       profileInsight.stop();
+      profileCrm.stop();
+      authorNotes.dispose();
+      lazyNoteEditor.dispose();
+      unsubAccountNotes?.();
+      unsubCrmSettings?.();
+      browser.storage.onChanged.removeListener(onInteractionStorageChange);
       searchAssist.stop();
       aiCheck.stop();
       unsubShareSettings();
@@ -464,18 +543,55 @@ export default defineContentScript({
     sync.refreshFollowingCache();
     sync.refreshBlockedCache();
     sync.refreshSelfCache();
+    void getUserIds()
+      .then((ids) => {
+        if (contentInvalidated) return;
+        for (const [handle, xUserId] of Object.entries(ids)) {
+          userIdMap.set(handle, xUserId);
+        }
+        profileCrm.ensureBar();
+        authorNotes.refreshAll();
+      })
+      .catch(() => undefined);
+    void getAccountNotesStore()
+      .then((store) => {
+        if (contentInvalidated) return;
+        noteIndex = buildAccountNoteIndex(store);
+        profileCrm.ensureBar();
+        authorNotes.refreshAll();
+      })
+      .catch(() => undefined);
+    unsubAccountNotes = subscribeAccountNotes((store) => {
+      if (contentInvalidated) return;
+      noteIndex = buildAccountNoteIndex(store);
+      profileCrm.ensureBar();
+      authorNotes.refreshAll();
+    });
+    const applyCrmSettings = (next: CrmSettings): void => {
+      if (contentInvalidated) return;
+      crmSettings = next;
+      authorNotes.setSettings(next);
+      profileCrm.ensureBar();
+    };
+    void getCrmSettings()
+      .then(applyCrmSettings)
+      .catch(() => undefined);
+    unsubCrmSettings = subscribeCrmSettings(applyCrmSettings);
     void sync
       .refreshCommunity()
       .catch((error) => console.error('[FeedSieve] 社区名单加载失败:', error));
     void sync.refreshKeywordHeuristics();
     void getUiLanguage().then((language) => {
       state.uiLanguage = language;
+      profileCrm.ensureBar();
     });
     subscribeUiLanguage((language) => {
       state.uiLanguage = language;
       sync.resetPageDecorations();
       insight.refreshAll();
       profileInsight.ensureLine();
+      profileCrm.ensureBar();
+      authorNotes.refreshAll();
       controller.fullRescan();
     });
     // 「流速与量级」开关只管推文上的标签和倍数；热帖模块关闭时整体不生效
@@ -493,6 +609,7 @@ export default defineContentScript({
     const setProfileLineEnabled = (enabled: boolean): void => {
       profileLineEnabled = enabled;
       profileInsight.ensureLine();
+      profileCrm.ensureBar();
     };
     void getProfileLineEnabled().then(setProfileLineEnabled);
     subscribeProfileLineEnabled(setProfileLineEnabled);
@@ -525,8 +642,13 @@ export default defineContentScript({
       if (previous.profile !== next.profile) {
         if (next.profile) {
           profileInsight.tick();
+          profileCrm.tick();
+          authorNotes.refreshAll();
         } else {
           profileInsight.stop();
+          profileCrm.stop();
+          authorNotes.clearAll();
+          lazyNoteEditor.close();
           profileFill.stop();
         }
       }

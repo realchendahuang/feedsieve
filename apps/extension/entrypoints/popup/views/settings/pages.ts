@@ -18,7 +18,9 @@ export type FilterSubpage =
   | 'allowlist'
   | 'following';
 
-export type SettingsPage = GlobalPage | ModuleSettingsPage | FilterSubpage;
+export type ProfileSubpage = 'accountNotes';
+
+export type SettingsPage = GlobalPage | ModuleSettingsPage | FilterSubpage | ProfileSubpage;
 
 export function isGlobalPage(page: SettingsPage): page is GlobalPage {
   return page === 'global' || page === 'data' || page === 'about';

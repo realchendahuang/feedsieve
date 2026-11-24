@@ -599,4 +599,50 @@ describe('个人配置备份与迁移', () => {
       'backup-new',
     ]);
   });
+
+  it('支持账号备注纯显示偏好（crmSettings）导入导出，且不包含任何私密备注数据', () => {
+    const exported = createPersonalConfigDocument(
+      context({
+        crmSettings: {
+          profileCrmBar: false,
+          timelineNoteChips: true,
+          noteDisplayMode: 'tag_first',
+        },
+      }),
+      '2026-11-24T00:00:00.000Z',
+    );
+    expect(exported.crmSettings).toEqual({
+      profileCrmBar: false,
+      timelineNoteChips: true,
+      noteDisplayMode: 'tag_first',
+    });
+
+    const parsed = parsePersonalConfigDocument(serializePersonalConfigDocument(exported));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const prepared = preparePersonalConfigImport(
+      parsed.document,
+      context({
+        crmSettings: {
+          profileCrmBar: true,
+          timelineNoteChips: true,
+          noteDisplayMode: 'alias_first',
+        },
+      }),
+      'merge',
+    );
+    expect(prepared.preview.sectionChanges).toEqual([{ section: 'crmSettings', changedCount: 2 }]);
+    expect(prepared.next?.crmSettings).toEqual(exported.crmSettings);
+
+    // 非法枚举值必须被拒绝
+    expect(
+      parsePersonalConfigDocument(
+        JSON.stringify({
+          ...exported,
+          crmSettings: { profileCrmBar: true, timelineNoteChips: true, noteDisplayMode: 'bad' },
+        }),
+      ),
+    ).toEqual({ ok: false, error: 'invalid_payload' });
+  });
 });

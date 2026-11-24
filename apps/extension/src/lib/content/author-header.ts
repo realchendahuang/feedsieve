@@ -9,7 +9,8 @@ export function isOwnHeaderDecoration(node: Element): boolean {
   return (
     node.classList.contains('fs-tier') ||
     node.classList.contains('fs-ai-mark') ||
-    node.classList.contains('fs-ai-entry')
+    node.classList.contains('fs-ai-entry') ||
+    node.classList.contains('fs-note-chip')
   );
 }
 
