@@ -96,6 +96,150 @@ describe('parseXApiResponse', () => {
     expect(parsed.tweets[1]?.author.handle).toBe('replier01');
   });
 
+  it('reads the 2026 home timeline wrapper (data.home_timeline)', () => {
+    const body = {
+      data: {
+        home_timeline: {
+          home_timeline_urt: {
+            id: 'for_you',
+            instructions: [
+              {
+                entries: [
+                  entry('tweet-1', tweetResult()),
+                  entry('promoted-tweet-2', tweetResult({ rest_id: '1720000000000000002' })),
+                ],
+              },
+            ],
+          },
+        },
+      },
+    };
+    const parsed = parseXApiResponse(
+      'https://api.x.com/graphql/ypAW3VnbblkuVgRHmYvG9g/HomeTimeline',
+      body,
+    );
+    expect(parsed.matchedEndpoints).toEqual(['HomeTimeline']);
+    expect(parsed.tweets).toHaveLength(1);
+    expect(parsed.promoted).toHaveLength(1);
+    expect(parsed.tweets[0]?.author.handle).toBe('spamking88');
+  });
+
+  it('reads the 2026-11 home entry (content.content) and details/counts', () => {
+    const createdAt = Date.parse('2026-11-29T12:00:00Z');
+    const body = {
+      data: {
+        home_timeline: {
+          home_timeline_urt: {
+            id: 'for_you',
+            instructions: [
+              { __typename: 'TimelineShowAlert' },
+              {
+                __typename: 'TimelineAddEntries',
+                entries: [
+                  {
+                    entryId: 'tweet-1',
+                    content: {
+                      __typename: 'TimelineTimelineItem',
+                      content: {
+                        __typename: 'TimelineTweet',
+                        tweet_results: {
+                          result: {
+                            __typename: 'Tweet',
+                            rest_id: '2127000000000000001',
+                            views: { count: '12000' },
+                            counts: {
+                              favorite_count: 40,
+                              retweet_count: 2,
+                              reply_count: 3,
+                              quote_count: 1,
+                              bookmark_count: 5,
+                            },
+                            details: {
+                              created_at_ms: createdAt,
+                              full_text: 'claim your free crypto airdrop now',
+                            },
+                            legacy: { lang: 'en' },
+                            core: {
+                              user_results: {
+                                result: {
+                                  __typename: 'User',
+                                  rest_id: '900000000000000009',
+                                  core: { screen_name: 'airdropbot', name: 'Airdrop Bot' },
+                                  relationship_counts: { followers: 18000, following: 12 },
+                                  relationship_perspectives: { following: false },
+                                  verification: { is_blue_verified: true },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                  {
+                    entryId: 'home-conversation-1',
+                    content: {
+                      __typename: 'TimelineTimelineModule',
+                      items: [
+                        {
+                          item: {
+                            content: {
+                              __typename: 'TimelineTweet',
+                              tweet_results: {
+                                result: tweetResult({
+                                  rest_id: '2127000000000000002',
+                                  legacy: { full_text: 'module post', lang: 'en' },
+                                }),
+                              },
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    };
+    const parsed = parseXApiResponse(
+      'https://api.x.com/graphql/ypAW3VnbblkuVgRHmYvG9g/HomeTimeline',
+      body,
+    );
+    expect(parsed.tweets).toHaveLength(2);
+    const tweet = parsed.tweets[0];
+    expect(tweet?.author.handle).toBe('airdropbot');
+    expect(tweet?.author.stats.followers).toBe(18000);
+    expect(tweet?.author.stats.isBlueVerified).toBe(true);
+    expect(tweet?.author.following).toBe(false);
+    expect(tweet?.text).toBe('claim your free crypto airdrop now');
+    expect(tweet?.createdAt).toBe(createdAt);
+    expect(tweet?.metrics).toEqual({
+      views: 12000,
+      likes: 40,
+      retweets: 2,
+      replies: 3,
+      quotes: 1,
+      bookmarks: 5,
+    });
+    expect(parsed.tweets[1]?.author.handle).toBe('spamking88');
+    expect(parsed.tweets[1]?.text).toBe('module post');
+  });
+
+  it('parses TweetResultByRestId for a single status', () => {
+    const body = { data: { tweetResult: { result: tweetResult() } } };
+    const parsed = parseXApiResponse(
+      'https://api.x.com/graphql/xxx/TweetResultByRestId?variables=',
+      body,
+    );
+    expect(parsed.matchedEndpoints).toEqual(['TweetResultByRestId']);
+    expect(parsed.tweets).toHaveLength(1);
+    expect(parsed.tweets[0]?.author.handle).toBe('spamking88');
+    expect(parsed.tweets[0]?.postId).toBe('1720000000000000001');
+  });
+
   it('reads the avatar and the first media thumbnail', () => {
     const body = {
       data: {
