@@ -211,8 +211,8 @@ describe('parseXApiResponse', () => {
     expect(parsed.tweets).toHaveLength(2);
     const tweet = parsed.tweets[0];
     expect(tweet?.author.handle).toBe('airdropbot');
-    expect(tweet?.author.stats.followers).toBe(18000);
-    expect(tweet?.author.stats.isBlueVerified).toBe(true);
+    expect(tweet?.author.stats?.followers).toBe(18000);
+    expect(tweet?.author.stats?.isBlueVerified).toBe(true);
     expect(tweet?.author.following).toBe(false);
     expect(tweet?.text).toBe('claim your free crypto airdrop now');
     expect(tweet?.createdAt).toBe(createdAt);
