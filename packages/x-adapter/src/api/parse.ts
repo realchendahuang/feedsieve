@@ -147,8 +147,9 @@ function toCount(value: unknown): number | undefined {
   return undefined;
 }
 
-/** X 的时间格式 `Thu Oct 29 15:34:15 +0000 2026` → Unix 毫秒。 */
+/** X 的时间：旧字段是 `Thu Oct 29 15:34:15 +0000 2026`，新字段是 Unix 毫秒。 */
 function toTimestamp(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value;
   if (typeof value !== 'string') return undefined;
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? ms : undefined;
@@ -161,7 +162,7 @@ function parseUserStats(result: Json): ParsedUserStats {
   const tweets = toCount(result?.tweet_counts?.tweets ?? legacy?.statuses_count);
   const createdAt = toTimestamp(result?.core?.created_at ?? legacy?.created_at);
   const isProtected = result?.privacy?.protected ?? legacy?.protected;
-  const isBlueVerified = result?.is_blue_verified;
+  const isBlueVerified = result?.verification?.is_blue_verified ?? result?.is_blue_verified;
   return {
     ...(followers !== undefined ? { followers } : {}),
     ...(followingCount !== undefined ? { followingCount } : {}),
@@ -200,13 +201,14 @@ function noteTweetText(result: any): string | undefined {
 
 function parseTweetMetrics(result: Json): ParsedTweetMetrics {
   const legacy = result?.legacy;
+  const counts = result?.counts;
   const entries: [keyof ParsedTweetMetrics, unknown][] = [
     ['views', result?.views?.count],
-    ['likes', legacy?.favorite_count],
-    ['retweets', legacy?.retweet_count],
-    ['replies', legacy?.reply_count],
-    ['quotes', legacy?.quote_count],
-    ['bookmarks', legacy?.bookmark_count],
+    ['likes', counts?.favorite_count ?? legacy?.favorite_count],
+    ['retweets', counts?.retweet_count ?? legacy?.retweet_count],
+    ['replies', counts?.reply_count ?? legacy?.reply_count],
+    ['quotes', counts?.quote_count ?? legacy?.quote_count],
+    ['bookmarks', counts?.bookmark_count ?? legacy?.bookmark_count],
   ];
   const metrics: ParsedTweetMetrics = {};
   for (const [key, raw] of entries) {
@@ -263,11 +265,13 @@ function parseTweetResult(result: Json, isPromoted = false): ParsedTweet | null 
       }
     }
     const legacy = result?.legacy;
+    const details = result?.details;
     const user = parseUserResult(result?.core?.user_results?.result);
     if (!user) {
       return null;
     }
-    const createdAt = toTimestamp(legacy?.created_at);
+    const createdAt = toTimestamp(details?.created_at_ms ?? legacy?.created_at);
+    const fullText = details?.full_text ?? legacy?.full_text;
     return {
       postId: result?.rest_id,
       author: {
@@ -281,7 +285,7 @@ function parseTweetResult(result: Json, isPromoted = false): ParsedTweet | null 
         ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
       },
       // 长帖（Premium 的 note tweet）：full_text 只有前 280 字加一个 t.co 链接，全文在 note_tweet 里
-      text: noteTweetText(result) ?? legacy?.full_text ?? '',
+      text: noteTweetText(result) ?? (typeof fullText === 'string' ? fullText : ''),
       isRetweet,
       isPromoted,
       ...(createdAt !== undefined ? { createdAt } : {}),
@@ -314,11 +318,29 @@ function instructionEntries(instructions: Json): { entry: Json; pinned: boolean 
     for (const entry of instruction?.entries ?? []) {
       out.push({ entry, pinned: false });
     }
-    if (instruction?.type === 'TimelinePinEntry' && instruction.entry) {
+    if (
+      (instruction?.type === 'TimelinePinEntry' ||
+        instruction?.__typename === 'TimelinePinEntry') &&
+      instruction.entry
+    ) {
       out.push({ entry: instruction.entry, pinned: true });
     }
   }
   return out;
+}
+
+/**
+ * 单条时间线条目里的推文。
+ * 旧客户端：content.itemContent.tweet_results。
+ * 2026-11-29 首页：content.content.tweet_results（TimelineTimelineItem → TimelineTweet）。
+ */
+function tweetResultFromEntryContent(content: Json): Json {
+  return content?.itemContent?.tweet_results?.result ?? content?.content?.tweet_results?.result;
+}
+
+/** 模块里的一条。旧路径 item.itemContent，新路径 item.content。 */
+function tweetResultFromModuleItem(item: Json): Json {
+  return item?.item?.itemContent?.tweet_results?.result ?? item?.item?.content?.tweet_results?.result;
 }
 
 /** 所有带推文的时间线（详情、首页、列表、搜索、个人主页）共用遍历。 */
@@ -331,17 +353,19 @@ function collectTimelineTweets(instructions: Json): ParsedTweet[] {
     }
   };
   for (const { entry, pinned } of instructionEntries(instructions)) {
-    const entryId: string = entry?.entryId ?? '';
-    const result = entry?.content?.itemContent?.tweet_results?.result;
+    const entryId: string = entry?.entryId ?? entry?.entry_id ?? '';
     const items = entry?.content?.items;
     if (Array.isArray(items)) {
       // conversationthread-（详情页回复）、home-conversation-（首页对话）等模块条目；
       // who-to-follow 之类的用户模块没有 tweet_results，会在 parseTweetResult 里被跳过。
       for (const item of items) {
-        push(item?.item?.itemContent?.tweet_results?.result, false, false);
+        push(tweetResultFromModuleItem(item), false, false);
       }
-    } else if (result) {
-      push(result, entryId.startsWith('promoted-tweet'), pinned);
+    } else {
+      const result = tweetResultFromEntryContent(entry?.content);
+      if (result) {
+        push(result, entryId.startsWith('promoted-tweet'), pinned);
+      }
     }
   }
   return tweets;
@@ -354,11 +378,31 @@ function parseTweetDetail(body: Json): ParsedApiData {
   return data;
 }
 
+/**
+ * 首页时间线。旧客户端是 data.home.home_timeline_urt；
+ * 2026-11-29 在 x.com/home 抓到的 HomeTimeline 把这一层改成了 data.home_timeline，
+ * 条目从 content.itemContent 改成了 content.content，正文和时间在 details，互动数在 counts。
+ */
+function homeTimelineInstructions(body: Json): Json {
+  const urt = body?.data?.home?.home_timeline_urt ?? body?.data?.home_timeline?.home_timeline_urt;
+  return urt?.instructions;
+}
+
 function parseHomeTimeline(body: Json): ParsedApiData {
-  const all = collectTimelineTweets(body?.data?.home?.home_timeline_urt?.instructions);
+  const all = collectTimelineTweets(homeTimelineInstructions(body));
   const data = emptyWith(['HomeTimeline']);
   data.tweets = all.filter((t) => !t.isPromoted);
   data.promoted = all.filter((t) => t.isPromoted);
+  return data;
+}
+
+/** 详情页单帖。新客户端用 TweetResultByRestId，结果在 data.tweetResult.result。 */
+function parseTweetResultByRestId(body: Json): ParsedApiData {
+  const data = emptyWith(['TweetResultByRestId']);
+  const tweet = parseTweetResult(body?.data?.tweetResult?.result);
+  if (tweet) {
+    data.tweets = [tweet];
+  }
   return data;
 }
 
@@ -380,9 +424,10 @@ function parseSearchTimeline(body: Json): ParsedApiData {
 }
 
 /**
- * 个人主页时间线，各 Tab 的响应形状相同（data.user.result.timeline.timeline）。
- * 2026-10-31 在真实主页上抓包确认的端点名：
- * 帖子 UserOriginalsTimeline、回复 UserRepliesTimeline、转帖 UserRepostsTimeline、
+ * 个人主页时间线。2026-10-31 的根是 data.user.result.timeline.timeline。
+ * 2026-11 的 x-web 改成 data.user_result_by_screen_name.result
+ * .profile_user_originals_timeline.timeline，条目用 entry_id 和 content.content。
+ * 端点名：帖子 UserOriginalsTimeline、回复 UserRepliesTimeline、转帖 UserRepostsTimeline、
  * 视频 UserVideoTimeline、文章 UserArticlesTweets、亮点 UserHighlightsTweets、
  * 订阅 UserSuperFollowTweets。旧名 UserTweets / UserTweetsAndReplies / UserMedia 一并兼容。
  * 转帖 Tab 里是别人的帖子，解析时按原帖作者归属，不会算进主页主人的帖子。
@@ -400,11 +445,23 @@ const USER_TIMELINE_OPERATIONS = [
   'UserMedia',
 ] as const;
 
+function userTimelineInstructions(body: Json): Json {
+  const result = body?.data?.user?.result ?? body?.data?.user_result_by_screen_name?.result;
+  const direct =
+    result?.timeline?.timeline?.instructions ??
+    result?.timeline_v2?.timeline?.instructions ??
+    result?.profile_user_originals_timeline?.timeline?.instructions;
+  if (direct) return direct;
+  if (!result || typeof result !== 'object') return undefined;
+  for (const value of Object.values(result)) {
+    const instructions = (value as Json)?.timeline?.instructions;
+    if (Array.isArray(instructions)) return instructions;
+  }
+  return undefined;
+}
+
 function parseUserTimeline(body: Json): ParsedApiData {
-  const result = body?.data?.user?.result;
-  const instructions =
-    result?.timeline?.timeline?.instructions ?? result?.timeline_v2?.timeline?.instructions;
-  const all = collectTimelineTweets(instructions);
+  const all = collectTimelineTweets(userTimelineInstructions(body));
   const data = emptyWith(['UserTimeline']);
   data.tweets = all.filter((t) => !t.isPromoted);
   data.promoted = all.filter((t) => t.isPromoted);
@@ -496,6 +553,7 @@ function parseAccountSettings(body: Json): ParsedApiData {
  */
 const ENDPOINT_URL_KEYS = [
   'TweetDetail',
+  'TweetResultByRestId',
   'HomeTimeline',
   'HomeLatestTimeline',
   'ListLatestTweetsTimeline',
@@ -522,6 +580,9 @@ export function parseXApiResponse(url: string, body: Json): ParsedApiData {
     }
     if (url.includes('TweetDetail')) {
       return parseTweetDetail(body);
+    }
+    if (url.includes('TweetResultByRestId')) {
+      return parseTweetResultByRestId(body);
     }
     if (url.includes('HomeTimeline') || url.includes('HomeLatestTimeline')) {
       return parseHomeTimeline(body);

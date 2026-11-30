@@ -33,6 +33,7 @@ export function createXhrIngest(deps: {
   const { state, controller, followingSync, resetPageDecorationsForHandles } = deps;
   const { insightStore, insight } = deps;
   const now = deps.now ?? (() => Date.now());
+  let startupReplay: 'pending' | 'receiving' | 'done' = 'pending';
 
   const onItems = (event: Event): void => {
     try {
@@ -43,8 +44,9 @@ export function createXhrIngest(deps: {
         return;
       }
       if (sanitized.tweetStats.length > 0) deps.onTweets?.(sanitized.tweetStats);
-      // 补发的旧数据只给 AI 味检测：流速、热帖、名单缓存都已经处理过或会被重复计
-      if (sanitized.replay) return;
+      // 只在首次监听时补收先于内容脚本到达的统计。之后的补发只给 AI 味检测，
+      // 避免给已经消费过的响应再记一次流速或主页观测。
+      if (sanitized.replay && startupReplay !== 'receiving') return;
       if (insightStore && (sanitized.tweetStats.length > 0 || sanitized.authorStats.length > 0)) {
         const at = now();
         for (const stat of sanitized.authorStats) insightStore.recordAuthor(stat);
@@ -55,10 +57,12 @@ export function createXhrIngest(deps: {
           at,
           tweets: sanitized.tweetStats,
           authors: sanitized.authorStats,
-          shareable: isShareablePath(location.pathname),
+          // 缓存响应可能来自启动时跳转前的页面，不能按当前路由授权上全站热榜。
+          shareable: !sanitized.replay && isShareablePath(location.pathname),
           ...(profile ? { profile: profile.handle } : {}),
         });
       }
+      if (sanitized.replay) return;
       for (const { handle, bio } of sanitized.bios) {
         if (state.recordBio(handle, bio)) {
           state.dirtyHandles.add(handle);
@@ -118,8 +122,14 @@ export function createXhrIngest(deps: {
   function listenXhrBridge(signal?: AbortSignal): void {
     // 注意：桥 dispatch 在共享的 document 上；window 是各 world 独立的，监听 window 收不到
     document.addEventListener('feedsieve:xhr-items', onItems, signal ? { signal } : undefined);
-    // 直接打开帖子链接时，X 的首批接口数据比本脚本的监听先到：请桥补发最近几次
-    document.dispatchEvent(new CustomEvent('feedsieve:xhr-replay'));
+    if (startupReplay !== 'pending') return;
+    // 桥在这次 dispatch 内同步返回缓存，结束后不再把重放当作新观测。
+    startupReplay = 'receiving';
+    try {
+      document.dispatchEvent(new CustomEvent('feedsieve:xhr-replay'));
+    } finally {
+      startupReplay = 'done';
+    }
   }
 
   return { listenXhrBridge };
