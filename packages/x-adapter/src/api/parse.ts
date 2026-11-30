@@ -318,7 +318,11 @@ function instructionEntries(instructions: Json): { entry: Json; pinned: boolean 
     for (const entry of instruction?.entries ?? []) {
       out.push({ entry, pinned: false });
     }
-    if (instruction?.type === 'TimelinePinEntry' && instruction.entry) {
+    if (
+      (instruction?.type === 'TimelinePinEntry' ||
+        instruction?.__typename === 'TimelinePinEntry') &&
+      instruction.entry
+    ) {
       out.push({ entry: instruction.entry, pinned: true });
     }
   }
@@ -349,7 +353,7 @@ function collectTimelineTweets(instructions: Json): ParsedTweet[] {
     }
   };
   for (const { entry, pinned } of instructionEntries(instructions)) {
-    const entryId: string = entry?.entryId ?? '';
+    const entryId: string = entry?.entryId ?? entry?.entry_id ?? '';
     const items = entry?.content?.items;
     if (Array.isArray(items)) {
       // conversationthread-（详情页回复）、home-conversation-（首页对话）等模块条目；
@@ -420,9 +424,10 @@ function parseSearchTimeline(body: Json): ParsedApiData {
 }
 
 /**
- * 个人主页时间线，各 Tab 的响应形状相同（data.user.result.timeline.timeline）。
- * 2026-10-31 在真实主页上抓包确认的端点名：
- * 帖子 UserOriginalsTimeline、回复 UserRepliesTimeline、转帖 UserRepostsTimeline、
+ * 个人主页时间线。2026-10-31 的根是 data.user.result.timeline.timeline。
+ * 2026-11 的 x-web 改成 data.user_result_by_screen_name.result
+ * .profile_user_originals_timeline.timeline，条目用 entry_id 和 content.content。
+ * 端点名：帖子 UserOriginalsTimeline、回复 UserRepliesTimeline、转帖 UserRepostsTimeline、
  * 视频 UserVideoTimeline、文章 UserArticlesTweets、亮点 UserHighlightsTweets、
  * 订阅 UserSuperFollowTweets。旧名 UserTweets / UserTweetsAndReplies / UserMedia 一并兼容。
  * 转帖 Tab 里是别人的帖子，解析时按原帖作者归属，不会算进主页主人的帖子。
@@ -440,11 +445,23 @@ const USER_TIMELINE_OPERATIONS = [
   'UserMedia',
 ] as const;
 
+function userTimelineInstructions(body: Json): Json {
+  const result = body?.data?.user?.result ?? body?.data?.user_result_by_screen_name?.result;
+  const direct =
+    result?.timeline?.timeline?.instructions ??
+    result?.timeline_v2?.timeline?.instructions ??
+    result?.profile_user_originals_timeline?.timeline?.instructions;
+  if (direct) return direct;
+  if (!result || typeof result !== 'object') return undefined;
+  for (const value of Object.values(result)) {
+    const instructions = (value as Json)?.timeline?.instructions;
+    if (Array.isArray(instructions)) return instructions;
+  }
+  return undefined;
+}
+
 function parseUserTimeline(body: Json): ParsedApiData {
-  const result = body?.data?.user?.result;
-  const instructions =
-    result?.timeline?.timeline?.instructions ?? result?.timeline_v2?.timeline?.instructions;
-  const all = collectTimelineTweets(instructions);
+  const all = collectTimelineTweets(userTimelineInstructions(body));
   const data = emptyWith(['UserTimeline']);
   data.tweets = all.filter((t) => !t.isPromoted);
   data.promoted = all.filter((t) => t.isPromoted);

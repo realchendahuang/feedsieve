@@ -228,6 +228,86 @@ describe('parseXApiResponse', () => {
     expect(parsed.tweets[1]?.text).toBe('module post');
   });
 
+  it('reads the 2026-11 profile timeline and keeps views for velocity', () => {
+    const createdAt = Date.parse('2026-11-29T12:00:00Z');
+    const profileTweet = {
+      __typename: 'Tweet',
+      rest_id: '9',
+      core: {
+        user_results: {
+          result: {
+            __typename: 'User',
+            rest_id: '42',
+            core: { screen_name: 'alice', name: 'Alice' },
+            relationship_counts: { followers: 18000, following: 10 },
+          },
+        },
+      },
+      details: { full_text: 'pinned post', created_at_ms: createdAt },
+      counts: { favorite_count: 4 },
+      views: { count: '9000' },
+      legacy: { lang: 'zh' },
+    };
+    const body = {
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            profile_user_originals_timeline: {
+              timeline: {
+                instructions: [
+                  {
+                    __typename: 'TimelinePinEntry',
+                    entry: {
+                      entry_id: 'tweet-9',
+                      content: {
+                        __typename: 'TimelineTimelineItem',
+                        content: {
+                          __typename: 'TimelineTweet',
+                          tweet_results: { result: profileTweet },
+                        },
+                      },
+                    },
+                  },
+                  {
+                    entries: [
+                      {
+                        entry_id: 'tweet-10',
+                        content: {
+                          content: {
+                            tweet_results: {
+                              result: tweetResult({
+                                rest_id: '10',
+                                details: { full_text: 'profile post', created_at_ms: createdAt },
+                                counts: { favorite_count: 2 },
+                                views: { count: '1500' },
+                              }),
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    };
+    const parsed = parseXApiResponse(
+      'https://x.com/i/api/graphql/abc/UserOriginalsTimeline?variables=',
+      body,
+    );
+    expect(parsed.matchedEndpoints).toEqual(['UserTimeline']);
+    expect(parsed.tweets.map((tweet) => tweet.postId)).toEqual(['9', '10']);
+    expect(parsed.tweets[0]?.isPinned).toBe(true);
+    expect(parsed.tweets[0]?.text).toBe('pinned post');
+    expect(parsed.tweets[0]?.createdAt).toBe(createdAt);
+    expect(parsed.tweets[0]?.metrics.views).toBe(9000);
+    expect(parsed.tweets[1]?.text).toBe('profile post');
+    expect(parsed.tweets[1]?.metrics.views).toBe(1500);
+  });
+
   it('parses TweetResultByRestId for a single status', () => {
     const body = { data: { tweetResult: { result: tweetResult() } } };
     const parsed = parseXApiResponse(
