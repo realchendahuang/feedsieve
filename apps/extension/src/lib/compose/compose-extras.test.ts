@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { articleToMarkdown } from './article-export';
+import { articleToMarkdown, articleToPlainText, readArticleBlocks } from './article-export';
 import { fillScheduleFields, findScheduleFields, readScheduleFields } from './compose-schedule';
 import { markdownToArticle } from './markdown-article';
 import { draftKey, reduceBackups, tweetLength } from './schedule-store';
@@ -101,6 +101,83 @@ describe('文章 → Markdown', () => {
     expect(html).toBe(
       '<h1>一</h1><p>正文 <strong>粗</strong></p><h2>二</h2><ul><li>a</li><li>b</li></ul>',
     );
+  });
+
+  it('2026-12 x-web Lexical 编辑器（无 data-block）：语义块导出 Markdown 与纯文本且不重复计数', () => {
+    document.body.innerHTML = [
+      '<div data-article-part="body">',
+      '<div contenteditable="true">',
+      '<h1><span data-lexical-text="true">一、背景</span></h1>',
+      '<p><span data-lexical-text="true">包含 </span><strong><span data-lexical-text="true">加粗</span></strong><span data-lexical-text="true">、</span><em><span data-lexical-text="true">斜体</span></em><span data-lexical-text="true">、</span><s><span data-lexical-text="true">删除线</span></s><span data-lexical-text="true">、</span><code>inline</code><span data-lexical-text="true"> 和 </span><a href="https://x.com/test"><span>外链</span></a></p>',
+      '<p><span>软换行前</span><br /><span>软换行后</span></p>',
+      '<h2><span>二级小节</span></h2>',
+      '<h3><span>三级细目</span></h3>',
+      '<blockquote><p>引用第一行</p><p>引用第二行</p></blockquote>',
+      '<ul><li>项目一</li><li><ul><li>子项一</li></ul></li><li>项目二</li></ul>',
+      '<ol><li>步骤一</li><li>步骤二</li></ol>',
+      '<pre data-highlight-language="ts"><code>const n = 1;</code></pre>',
+      '<figure><img src="https://pbs.twimg.com/media/chart.png" alt="架构图" /><figcaption>架构图</figcaption></figure>',
+      '<p><br /></p>',
+      '</div>',
+      '</div>',
+    ].join('');
+
+    const body = document.querySelector('[data-article-part="body"] [contenteditable="true"]')!;
+    expect(readArticleBlocks(body).map((b) => b.tagName)).toEqual([
+      'H1',
+      'P',
+      'P',
+      'H2',
+      'H3',
+      'BLOCKQUOTE',
+      'UL',
+      'OL',
+      'PRE',
+      'FIGURE',
+      'P',
+    ]);
+
+    expect(articleToMarkdown(body, 'Lexical 标题')).toBe(
+      [
+        '# Lexical 标题',
+        '',
+        '## 一、背景',
+        '',
+        '包含 **加粗**、*斜体*、~~删除线~~、`inline` 和 [外链](https://x.com/test)',
+        '',
+        '软换行前  ',
+        '软换行后',
+        '',
+        '### 二级小节',
+        '',
+        '#### 三级细目',
+        '',
+        '> 引用第一行',
+        '> 引用第二行',
+        '',
+        '- 项目一',
+        '  - 子项一',
+        '- 项目二',
+        '',
+        '1. 步骤一',
+        '2. 步骤二',
+        '',
+        '```ts',
+        'const n = 1;',
+        '```',
+        '',
+        '![架构图](https://pbs.twimg.com/media/chart.png)',
+        '',
+      ].join('\n'),
+    );
+
+    const plain = articleToPlainText(body);
+    // blockquote 内的 <p> 只出现一次，不重复计数
+    expect(plain.match(/引用第一行/g)).toHaveLength(1);
+    expect(plain.match(/子项一/g)).toHaveLength(1);
+    expect(plain).toContain('一、背景');
+    expect(plain).toContain('三级细目');
+    expect(plain).toContain('架构图');
   });
 });
 

@@ -13,6 +13,7 @@
  * 菜单/上传入口对不上，函数会抛错，由调用方降级成「保留占位符 + 提示手动插入」。
  */
 
+import { readArticleBlocks } from './article-export';
 import { parseImagePlaceholder } from './markdown-article';
 
 export interface ImageSlot {
@@ -22,18 +23,71 @@ export interface ImageSlot {
   src: string;
   /** 文件名（匹配用户选择的图片用） */
   name: string;
-  /** 占位符所在的 Draft 段落 */
+  /** 占位符所在的段落节点（Draft.js 或 Lexical 语义块） */
   block: Element;
 }
 
-/** 扫正文里的占位段，按 DOM 顺序返回。 */
+export interface ExtractedArticleImage {
+  src: string;
+  alt: string;
+  caption?: string;
+  element: HTMLImageElement;
+}
+
+function candidateSlotBlocks(root: ParentNode): Element[] {
+  const blocks = readArticleBlocks(root);
+  const out: Element[] = [];
+  for (const block of blocks) {
+    if (block.matches('[data-block="true"]')) {
+      out.push(block);
+      continue;
+    }
+    if (block.tagName === 'UL' || block.tagName === 'OL') {
+      out.push(...block.querySelectorAll('li'));
+    } else if (block.tagName === 'BLOCKQUOTE') {
+      const inner = [...block.querySelectorAll('p')];
+      out.push(...(inner.length > 0 ? inner : [block]));
+    } else {
+      out.push(block);
+    }
+  }
+  return out;
+}
+
+/** 扫正文里的占位段（兼容 Draft.js 与 Lexical），按 DOM 顺序返回。 */
 export function readImageSlots(root: ParentNode): ImageSlot[] {
   const slots: ImageSlot[] = [];
-  for (const block of root.querySelectorAll('[data-block="true"]')) {
+  for (const block of candidateSlotBlocks(root)) {
     const parsed = parseImagePlaceholder(block.textContent ?? '');
     if (parsed) slots.push({ ...parsed, block });
   }
   return slots;
+}
+
+/** 提取文章正文里已插入的图片节点（兼容 Draft.js 与 Lexical 的 `<figure>` / 语义块）。 */
+export function extractArticleImages(root: ParentNode): ExtractedArticleImage[] {
+  const out: ExtractedArticleImage[] = [];
+  const seen = new Set<HTMLImageElement>();
+  for (const block of readArticleBlocks(root)) {
+    const caption =
+      block.tagName === 'FIGURE'
+        ? (block.querySelector('figcaption')?.textContent ?? '').replace(/\u200b/g, '').trim()
+        : '';
+    for (const img of block.querySelectorAll('img')) {
+      if (seen.has(img)) continue;
+      seen.add(img);
+      const src = (img.getAttribute('src') ?? '').trim();
+      if (!src) continue;
+      const alt = (img.getAttribute('alt') ?? '').replace(/\u200b/g, '').trim();
+      out.push({
+        src,
+        alt,
+        ...(caption ? { caption } : {}),
+        element: img,
+      });
+    }
+  }
+  return out;
 }
 
 export interface FileLike {
@@ -168,30 +222,53 @@ function clearBlock(host: HTMLElement, block: Element): void {
  * 删掉已经空了的占位段。实测空段落后面跟着正文时，Backspace 并不掉（上一段是
  * 图片块，Draft 不合并），要用 Delete 把它并进下一段。
  */
-/** 找一个 Draft 段落的前/后兄弟段落（段落外面还包着拖拽用的 div）。 */
-function siblingBlock(block: Element, direction: 'previous' | 'next'): Element | null {
-  let node: Element | null = block.parentElement;
-  while (node) {
-    node = direction === 'previous' ? node.previousElementSibling : node.nextElementSibling;
-    if (!node) return null;
-    const found = node.matches('[data-block="true"]')
-      ? node
-      : node.querySelector('[data-block="true"]');
-    if (found) return found;
+/** 找一个段落的前/后兄弟段落（兼容 Draft.js 外层拖拽 div 与 Lexical 直接语义兄弟块，严格限定在 host 内）。 */
+function siblingBlock(
+  host: HTMLElement,
+  block: Element,
+  direction: 'previous' | 'next',
+): Element | null {
+  if (block.matches('[data-block="true"]')) {
+    const start =
+      block.parentElement && block.parentElement !== host && host.contains(block.parentElement)
+        ? block.parentElement
+        : block;
+    let node: Element | null = start;
+    while (node && node !== host && host.contains(node)) {
+      node = direction === 'previous' ? node.previousElementSibling : node.nextElementSibling;
+      if (!node || !host.contains(node)) return null;
+      const found = node.matches('[data-block="true"]')
+        ? node
+        : node.querySelector('[data-block="true"]');
+      if (found && host.contains(found)) return found;
+    }
+    return null;
+  }
+  const direct = direction === 'previous' ? block.previousElementSibling : block.nextElementSibling;
+  if (direct && host.contains(direct)) return direct;
+  let cursor = block.parentElement;
+  while (cursor && cursor !== host && host.contains(cursor)) {
+    const sibling =
+      direction === 'previous' ? cursor.previousElementSibling : cursor.nextElementSibling;
+    if (sibling && host.contains(sibling)) return sibling;
+    cursor = cursor.parentElement;
   }
   return null;
 }
 
 function removeEmptyBlock(host: HTMLElement, block: Element): void {
-  if (!block.isConnected) return;
+  if (!block.isConnected || !host.contains(block)) return;
   if ((block.textContent ?? '').trim() !== '') return;
-  const previous = siblingBlock(block, 'previous');
-  const next = siblingBlock(block, 'next');
+  const previous = siblingBlock(host, block, 'previous');
+  const next = siblingBlock(host, block, 'next');
   clickBlock(host, block);
   caretToBlock(host, block, 'start');
   // 上一段是普通文字段落：Backspace 把空段落并进去（前面是图片时会把图片删掉，
-  // 所以只认 DIV 文字段）；否则用 Delete 并进下一段。
-  if (previous?.tagName === 'DIV' && !previous.querySelector('img')) {
+  // 所以只认 DIV / P 纯文字段）；否则用 Delete 并进下一段。
+  if (
+    (previous?.tagName === 'DIV' || previous?.tagName === 'P') &&
+    !previous.querySelector('img')
+  ) {
     pressBackspace(host);
   } else if (next) {
     pressDelete(host);
@@ -234,7 +311,10 @@ async function waitFor<T>(
 }
 
 function countImageBlocks(host: HTMLElement): number {
-  return host.querySelectorAll('[data-block="true"] img').length;
+  if (host.querySelector('[data-block="true"]')) {
+    return host.querySelectorAll('[data-block="true"] img').length;
+  }
+  return host.querySelectorAll('img').length;
 }
 
 async function insertOne(

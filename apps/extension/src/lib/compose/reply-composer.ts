@@ -25,12 +25,31 @@ export type FillReplyOutcome = { ok: true } | { ok: false; reason: FillReplyReas
 /**
  * 推文框正文（多段串推是 tweetTextarea_0 / _1 …）。
  *
- * 必须带 contenteditable：真实 X 上同一个前缀还挂着 `tweetTextarea_0_label`、
- * `tweetTextarea_0RichTextInputContainer` 两个不可编辑的容器（2026-11-11 在
- * 真实回复框里核实），光按前缀匹配会拿到壳子，focus / paste 全落空。
+ * - 旧版 Draft.js 必须带 contenteditable：真实 X 上同一个前缀还挂着 `tweetTextarea_0_label`、
+ *   `tweetTextarea_0RichTextInputContainer` 两个不可编辑的容器（2026-11-11 在真实回复框里核实）。
+ * - 2026-12 x-web 已迁移为原生 `<textarea aria-multiline="true" placeholder="Post your reply">`，
+ *   必须排除文章标题框（`textarea[data-article-part="title"]`）、搜索框与侧栏输入框。
  */
 const EDITOR_SELECTOR =
-  ':is([data-testid^="tweetTextarea_"], [role="textbox"])[contenteditable="true"]';
+  ':is([data-testid^="tweetTextarea_"], [role="textbox"])[contenteditable="true"], textarea[aria-multiline="true"]:not([data-article-part="title"]):not([role="searchbox"])';
+const EXCLUDED_SIDEBAR_SELECTOR = 'aside, nav, [data-testid="sidebarColumn"]';
+const SEARCH_CONTAINER_SELECTOR = 'form[role="search"], [role="search"]';
+const REPLY_PLACEHOLDER_RE =
+  /^(?:Post your reply|发布你的回复|發佈你的回覆|返信をポスト|답글 게시하기)$/i;
+const nativeTextareaDescriptor = Object.getOwnPropertyDescriptor(
+  HTMLTextAreaElement.prototype,
+  'value',
+);
+
+function isValidReplyEditor(node: Element | null, allowDialog = true): node is HTMLElement {
+  if (!(node instanceof HTMLElement)) return false;
+  if (!node.matches(EDITOR_SELECTOR)) return false;
+  if (node.getAttribute('data-article-part') === 'title') return false;
+  if (node.closest(SEARCH_CONTAINER_SELECTOR)) return false;
+  if (node instanceof HTMLTextAreaElement && (node.disabled || node.readOnly)) return false;
+  if (allowDialog && node.closest('[role="dialog"]')) return true;
+  return !node.closest(EXCLUDED_SIDEBAR_SELECTOR);
+}
 /**
  * 附件预览区。实测它**不是常驻节点**：只有上传成功后才被 X 插进 DOM
  * （2026-11-11 真实回复框：塞文件前 0 个 attachments，6 秒后出现 1 个并带 img）。
@@ -175,11 +194,7 @@ function composerRoot(editor: HTMLElement, article: Element): ParentNode {
 
 function findFocusedInlineEditor(article: Element): HTMLElement | null {
   const active = document.activeElement;
-  if (
-    active instanceof HTMLElement &&
-    active.matches(EDITOR_SELECTOR) &&
-    !active.closest('aside, nav, [data-testid="sidebarColumn"]')
-  ) {
+  if (isValidReplyEditor(active, false)) {
     const ownerArticle = active.closest('article');
     if (!ownerArticle || ownerArticle === article) return active;
   }
@@ -195,16 +210,91 @@ function findDetailInlineEditor(article: Element, postId: string): HTMLElement |
   return (
     [...column.querySelectorAll<HTMLElement>(EDITOR_SELECTOR)].find(
       (node) =>
-        !node.closest('aside, nav, [data-testid="sidebarColumn"], [role="dialog"]') &&
+        isValidReplyEditor(node, false) &&
+        !node.closest('[role="dialog"]') &&
         (!node.closest('article') || node.closest('article') === article) &&
         Boolean(article.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING),
     ) ?? null
   );
 }
 
+/** 2026-12 x-web 详情页折叠态回复框在展开前可能是 `<span>Post your reply</span>` 占位。 */
+function findCollapsedDetailPlaceholder(article: Element, postId: string): HTMLElement | null {
+  if (!new RegExp(`/status/${postId}(?:$|[/?#])`).test(location.pathname)) return null;
+  const column =
+    article.closest('main, [data-testid="primaryColumn"]') ??
+    document.querySelector('main, [data-testid="primaryColumn"]');
+  if (!column) return null;
+  for (const el of column.querySelectorAll<HTMLElement>('span, div')) {
+    if (el.children.length > 0) continue;
+    if (!REPLY_PLACEHOLDER_RE.test((el.textContent ?? '').trim())) continue;
+    if (el.closest(`${EXCLUDED_SIDEBAR_SELECTOR}, [role="dialog"], article`)) continue;
+    if (!(article.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+    const button = el.closest('button');
+    if (button && button.type === 'submit') continue;
+    return el;
+  }
+  return null;
+}
+
 /** 回复框里已经有正文：绝不往上叠图，也不碰用户正在写的内容。 */
-function draftIsEmpty(editor: HTMLElement): boolean {
+export function draftIsEmpty(editor: HTMLElement): boolean {
+  if (editor instanceof HTMLTextAreaElement || editor instanceof HTMLInputElement) {
+    return editor.value.trim() === '';
+  }
   return (editor.textContent ?? '').trim() === '';
+}
+
+/**
+ * 往回复框填入文本，**绝不点击发送按钮**。
+ * - 原生 `<textarea>` 走 `HTMLTextAreaElement.prototype.value` setter + `InputEvent('input')` 触发 React 受控更新；
+ * - 旧版 Draft.js `contenteditable` 走粘贴 / `execCommand` / `input` 兜底。
+ */
+export function setComposerText(editor: HTMLElement, text: string): boolean {
+  editor.focus();
+  if (editor instanceof HTMLTextAreaElement) {
+    if (nativeTextareaDescriptor?.set) nativeTextareaDescriptor.set.call(editor, text);
+    else editor.value = text;
+    const inputEvent =
+      typeof InputEvent === 'function'
+        ? new InputEvent('input', {
+            bubbles: true,
+            data: text,
+            inputType: 'insertText',
+          })
+        : new Event('input', { bubbles: true });
+    editor.dispatchEvent(inputEvent);
+    editor.dispatchEvent(new Event('change', { bubbles: true }));
+    return editor.value === text;
+  }
+  try {
+    const transfer = new DataTransfer();
+    transfer.setData('text/plain', text);
+    editor.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: transfer,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    if ((editor.textContent ?? '').includes(text)) return true;
+  } catch {
+    // 部分环境不支持合成带 clipboardData 的 ClipboardEvent
+  }
+  try {
+    if (
+      typeof document.execCommand === 'function' &&
+      document.execCommand('insertText', false, text) &&
+      (editor.textContent ?? '').includes(text)
+    ) {
+      return true;
+    }
+  } catch {
+    // 忽略 execCommand 异常
+  }
+  editor.textContent = text;
+  editor.dispatchEvent(new Event('input', { bubbles: true }));
+  return (editor.textContent ?? '') === text;
 }
 
 function makeFile(blob: Blob, filename: string): File {
@@ -252,7 +342,9 @@ function attachViaPaste(editor: HTMLElement, file: File): boolean {
 
 export interface FillReplyOptions {
   postId: string;
-  blob: Blob;
+  blob?: Blob;
+  /** 可选：一并填入的回复正文（只填文本，绝不替用户点击发送） */
+  text?: string;
   filename?: string;
   /** 单步等待上限（打开回复框 / 图片上传各一份） */
   waitMs?: number;
@@ -261,8 +353,8 @@ export interface FillReplyOptions {
 }
 
 /**
- * 打开这条帖子的回复框并填入图片。返回 ok 表示图片已经出现在回复框的附件区，
- * 此时不要替用户点发送——继续等用户自己写正文、点「回复」。
+ * 打开这条帖子的回复框并填入文本 / 图片。返回 ok 表示内容已就位，
+ * 此时不要替用户点发送——继续等用户自己检查并点「回复」。
  */
 export async function fillReplyComposer(options: FillReplyOptions): Promise<FillReplyOutcome> {
   const wait = options.wait ?? sleep;
@@ -279,40 +371,54 @@ export async function fillReplyComposer(options: FillReplyOptions): Promise<Fill
 
   const cell = article.closest('[data-testid="cellInnerDiv"]');
   let polls = 0;
+  let clickedPlaceholder = false;
   const editor = await waitFor(
     () => {
       const tickIndex = polls++;
       const fresh = [...document.querySelectorAll<HTMLElement>(EDITOR_SELECTOR)].filter(
-        (node) => !editorsBefore.has(node),
+        (node) => !editorsBefore.has(node) && isValidReplyEditor(node, true),
       );
       const freshDialog = [...document.querySelectorAll('[role="dialog"]')].find(
         (node) => !dialogsBefore.has(node),
       );
-      const opened = freshDialog?.querySelector<HTMLElement>(EDITOR_SELECTOR) ?? null;
+      const opened =
+        [...(freshDialog?.querySelectorAll<HTMLElement>(EDITOR_SELECTOR) ?? [])].find((node) =>
+          isValidReplyEditor(node, true),
+        ) ?? null;
       if (opened) return opened;
       // 已经弹出了新对话框、只是对话框里的编辑器还没挂好：继续等对话框，别退回背景里的内联框
       if (freshDialog) return null;
-      // 没有新弹窗时只认「新出现、且不在侧栏/导航里」的内联回复编辑器：
+      // 没有新弹窗时只认「新出现、且不在侧栏/导航/搜索框里」的内联回复编辑器：
       // 页面上原本就挂着的侧栏发帖框已在 editorsBefore 里排除。
       const scoped = cell
         ? fresh.find((node) => cell.contains(node))
-        : fresh.find(
-            (node) =>
-              node.closest('[role="dialog"]') !== null ||
-              !node.closest('aside, nav, [data-testid="sidebarColumn"]'),
-          );
+        : fresh.find((node) => isValidReplyEditor(node, true));
       if (scoped) return scoped;
       // 详情页的回复框是内联展开的，而且可能本来就开着：点一下只是把焦点还给它。
       // 新版 X 无 cellInnerDiv 时内联框位于 article 之外的兄弟容器里，先给异步弹窗留一拍，
       // 再回退识别焦点或详情页主帖正下方的内联编辑器。
       const direct =
-        article.querySelector<HTMLElement>(EDITOR_SELECTOR) ??
-        cell?.querySelector<HTMLElement>(EDITOR_SELECTOR) ??
+        [...article.querySelectorAll<HTMLElement>(EDITOR_SELECTOR)].find((node) =>
+          isValidReplyEditor(node, false),
+        ) ??
+        [...(cell?.querySelectorAll<HTMLElement>(EDITOR_SELECTOR) ?? [])].find((node) =>
+          isValidReplyEditor(node, false),
+        ) ??
         findFocusedInlineEditor(article);
       if (direct) return direct;
-      return tickIndex >= 1 || waitMs < 120
-        ? findDetailInlineEditor(article, options.postId)
-        : null;
+      if (tickIndex >= 1 || waitMs < 120) {
+        const inline = findDetailInlineEditor(article, options.postId);
+        if (inline) return inline;
+        if (!clickedPlaceholder) {
+          const placeholder = findCollapsedDetailPlaceholder(article, options.postId);
+          if (placeholder) {
+            clickedPlaceholder = true;
+            placeholder.click();
+            return findDetailInlineEditor(article, options.postId);
+          }
+        }
+      }
+      return null;
     },
     waitMs,
     wait,
@@ -325,6 +431,11 @@ export async function fillReplyComposer(options: FillReplyOptions): Promise<Fill
 
   // 详情页折叠态的内联回复框要聚焦后才挂载工具栏与 fileInput
   editor.focus();
+  if (options.text) {
+    setComposerText(editor, options.text);
+  }
+  if (!options.blob) return { ok: true };
+
   const scope = () => composerRoot(editor, article);
   const file = makeFile(options.blob, options.filename ?? 'ai-flavor.png');
   const before = countAttachments(scope());

@@ -3,19 +3,55 @@ import { reduceScheduledCache, upcomingTimes, EMPTY_SCHEDULED_CACHE } from './sc
 import {
   asScheduledEvent,
   graphqlOperation,
+  isScheduledListOperation,
+  isScheduledOperation,
   parseScheduledList,
   parseScheduledMutation,
   requestVariables,
 } from './scheduled-parse';
 
 describe('X 预排期接口解析', () => {
-  it('从 URL 取操作名', () => {
+  it('从 URL 取操作名（兼容 /i/api/graphql 与 api.x.com/graphql，操作名允许数字与下划线）', () => {
     expect(
       graphqlOperation(
         'https://x.com/i/api/graphql/H2elmT2R9DLhWoo0DZFNkA/FetchScheduledTweets?variables=%7B%7D',
       ),
     ).toBe('FetchScheduledTweets');
+    expect(
+      graphqlOperation('https://api.x.com/graphql/abc-123/scheduledPostsQuery?variables=%7B%7D'),
+    ).toBe('scheduledPostsQuery');
+    expect(graphqlOperation('/i/api/graphql/xyz/schedule_tweet_v2')).toBe('schedule_tweet_v2');
+    expect(graphqlOperation('https://api.x.com/graphql/abc/scheduleTweetCreateMutation')).toBe(
+      'scheduleTweetCreateMutation',
+    );
+    expect(graphqlOperation('https://api.x.com/graphql')).toBeNull();
+    expect(graphqlOperation('https://evil.example/graphql/abc/scheduledPostsQuery')).toBeNull();
     expect(graphqlOperation('https://x.com/home')).toBeNull();
+  });
+
+  it('识别新旧全部预排期列表与写操作名', () => {
+    for (const op of [
+      'FetchScheduledTweets',
+      'scheduledPostsQuery',
+      'scheduledTweetComposerQuery',
+    ]) {
+      expect(isScheduledListOperation(op)).toBe(true);
+      expect(isScheduledOperation(op)).toBe(true);
+    }
+    for (const op of [
+      'CreateScheduledTweet',
+      'scheduleTweetCreateMutation',
+      'EditScheduledTweet',
+      'scheduleTweetUpdateMutation',
+      'DeleteScheduledTweet',
+      'deleteScheduledTweetMutation',
+    ]) {
+      expect(isScheduledListOperation(op)).toBe(false);
+      expect(isScheduledOperation(op)).toBe(true);
+    }
+    expect(isScheduledListOperation('HomeTimeline')).toBe(false);
+    expect(isScheduledOperation('HomeTimeline')).toBe(false);
+    expect(isScheduledOperation(null)).toBe(false);
   });
 
   it('列表：秒和毫秒都认，坏条目丢掉，按时间排序', () => {
@@ -156,6 +192,154 @@ describe('X 预排期接口解析', () => {
         post: { id: '1', executeAt: 1793500000000, text: 't', media: 21 },
       }),
     ).toEqual({ kind: 'upsert', post: { id: '1', executeAt: 1793500000000, text: 't', media: 0 } });
+  });
+
+  it('2026-12 x-web：兼容 viewer_v2、media_entities2 与 media_entities_results（严格白名单）', () => {
+    const posts = parseScheduledList({
+      data: {
+        viewer_v2: {
+          scheduled_tweet_list: [
+            {
+              rest_id: '101',
+              scheduling_info: { execute_at: 1793700000 },
+              tweet_create_request: { status: '新版结果' },
+              media_entities_results: [
+                {
+                  result: {
+                    media_info: {
+                      original_img_url: 'https://pbs.twimg.com/media/photo1.jpg',
+                    },
+                  },
+                },
+                {
+                  result: {
+                    media_info: {
+                      preview_image: {
+                        original_img_url: 'https://pbs.twimg.com/ext_tw_video_thumb/vid1.jpg',
+                      },
+                    },
+                  },
+                },
+                {
+                  result: {
+                    media_info: {
+                      original_img_url: 'https://evil.example/phish.jpg',
+                    },
+                  },
+                },
+              ],
+            },
+            {
+              rest_id: '102',
+              scheduling_info: { execute_at: 1793600000 },
+              tweet_create_request: { status: 'media2' },
+              media_entities2: [
+                { media_url_https: 'https://pbs.twimg.com/media/m2.jpg' },
+                { media_url_https: 'http://pbs.twimg.com/media/insecure.jpg' },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    expect(posts).toEqual([
+      {
+        id: '102',
+        executeAt: 1793600000000,
+        text: 'media2',
+        media: 2,
+        mediaUrls: ['https://pbs.twimg.com/media/m2.jpg'],
+      },
+      {
+        id: '101',
+        executeAt: 1793700000000,
+        text: '新版结果',
+        media: 3,
+        mediaUrls: [
+          'https://pbs.twimg.com/media/photo1.jpg',
+          'https://pbs.twimg.com/ext_tw_video_thumb/vid1.jpg',
+        ],
+      },
+    ]);
+  });
+
+  it('2026-12 x-web：新建 / 更新 / 删除新操作名与新字段', () => {
+    const createVars = requestVariables(
+      'https://api.x.com/graphql/abc/scheduleTweetCreateMutation',
+      JSON.stringify({
+        queryId: 'abc',
+        variables: {
+          execute_at: 1793800000,
+          post_tweet_request: { status: 'new create', media_ids: ['1', '2'] },
+        },
+      }),
+    );
+    expect(
+      parseScheduledMutation('scheduleTweetCreateMutation', createVars, {
+        data: { scheduledtweet_v2_insert: { rest_id: '201' } },
+      }),
+    ).toEqual({
+      kind: 'upsert',
+      post: { id: '201', executeAt: 1793800000000, text: 'new create', media: 2 },
+    });
+
+    // 兼容 tweet_request 变量名
+    expect(
+      parseScheduledMutation(
+        'CreateScheduledTweet',
+        { execute_at: 1793800000, tweet_request: { status: 'legacy req', media_ids: ['9'] } },
+        { data: { tweet: { rest_id: '202' } } },
+      ),
+    ).toEqual({
+      kind: 'upsert',
+      post: { id: '202', executeAt: 1793800000000, text: 'legacy req', media: 1 },
+    });
+
+    expect(
+      parseScheduledMutation(
+        'scheduleTweetUpdateMutation',
+        {
+          scheduled_tweet_id: '201',
+          execute_at: 1793900000,
+          post_tweet_request: { status: 'updated' },
+        },
+        { data: { scheduledtweet_put: 'Done' } },
+      ),
+    ).toEqual({
+      kind: 'upsert',
+      post: { id: '201', executeAt: 1793900000000, text: 'updated', media: 0 },
+    });
+
+    expect(
+      parseScheduledMutation(
+        'scheduleTweetUpdateMutation',
+        {
+          scheduled_tweet_id: '201',
+          execute_at: 1793900000,
+          tweet_request: { status: 'updated v2', media_ids: ['a'] },
+        },
+        { data: { scheduledtweet_put: 'Done' } },
+      ),
+    ).toEqual({
+      kind: 'upsert',
+      post: { id: '201', executeAt: 1793900000000, text: 'updated v2', media: 1 },
+    });
+
+    expect(
+      parseScheduledMutation(
+        'deleteScheduledTweetMutation',
+        { scheduled_tweet_id: '201' },
+        { data: { scheduledtweet_delete: 'Done' } },
+      ),
+    ).toEqual({ kind: 'delete', id: '201' });
+
+    expect(
+      parseScheduledMutation(
+        'deleteScheduledTweetMutation',
+        { scheduled_tweet_id: '201' },
+        { errors: [{ message: 'fail' }], data: { scheduledtweet_delete: null } },
+      ),
+    ).toBeNull();
   });
 });
 

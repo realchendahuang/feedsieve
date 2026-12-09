@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { REDESIGN_TWEET_HTML } from '../../../../../fixtures/x/timeline/redesign';
-import { fillReplyComposer, findArticle } from './reply-composer';
+import { draftIsEmpty, fillReplyComposer, findArticle, setComposerText } from './reply-composer';
 
 const noWait = async () => {};
 
@@ -465,4 +465,199 @@ it('详情页无 cellInnerDiv 时，回复框作为 article 外的兄弟内联�
   } finally {
     window.history.pushState({}, '', '/');
   }
+});
+
+describe('2026-12 x-web 原生 textarea 回复框', () => {
+  it('适配弹窗内原生 <textarea aria-multiline="true"> + sr-only file input，填文本与图片且绝不点发送', async () => {
+    document.body.innerHTML = `<div role="link">${REDESIGN_TWEET_HTML}</div>`;
+    const article = document.querySelector('article')!;
+    const replyTrigger = article.querySelector<HTMLAnchorElement>(
+      '[data-engagement-action="reply"] a',
+    )!;
+    const names: string[] = [];
+    const inputEvents: string[] = [];
+    let submitClicks = 0;
+
+    replyTrigger.addEventListener('click', (event) => {
+      event.preventDefault();
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      dialog.innerHTML = `
+        <textarea aria-multiline="true" placeholder="Post your reply"></textarea>
+        <div class="preview-slot"></div>
+        <input type="file" class="sr-only" accept="image/jpeg,image/png,image/webp" />
+        <button type="submit" class="send-reply">Reply</button>`;
+      const textarea = dialog.querySelector('textarea')!;
+      textarea.addEventListener('input', () => inputEvents.push(textarea.value));
+      dialog.querySelector('.send-reply')!.addEventListener('click', () => {
+        submitClicks += 1;
+      });
+      dialog.querySelector('input')!.addEventListener('change', (ev) => {
+        const file = (ev.target as HTMLInputElement).files?.[0];
+        if (!file) return;
+        names.push(file.name);
+        const img = document.createElement('img');
+        img.src = 'blob:https://x.com/xweb-preview';
+        dialog.querySelector('.preview-slot')!.appendChild(img);
+      });
+      document.body.appendChild(dialog);
+    });
+
+    const outcome = await fillReplyComposer({
+      postId: '1800000000000000001',
+      text: '检测报告见附图',
+      blob: new Blob(['img'], { type: 'image/png' }),
+      wait: noWait,
+    });
+
+    expect(outcome).toEqual({ ok: true });
+    expect(names).toEqual(['ai-flavor.png']);
+    expect(inputEvents).toEqual(['检测报告见附图']);
+    expect(document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')!.value).toBe(
+      '检测报告见附图',
+    );
+    expect(submitClicks).toBe(0);
+  });
+
+  it('原生 textarea 已有 value 时 draftIsEmpty 返回 false，拒绝覆盖且不上传', async () => {
+    document.body.appendChild(tweet('991'));
+    let uploaded = false;
+    document.querySelector('[data-testid="reply"]')!.addEventListener('click', () => {
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      const textarea = document.createElement('textarea');
+      textarea.setAttribute('aria-multiline', 'true');
+      textarea.setAttribute('placeholder', 'Post your reply');
+      textarea.value = '我正在打字';
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/png';
+      input.addEventListener('change', () => {
+        uploaded = true;
+      });
+      dialog.append(textarea, input);
+      document.body.appendChild(dialog);
+    });
+
+    const outcome = await fillReplyComposer({
+      postId: '991',
+      text: '不应写入',
+      blob: new Blob(['img'], { type: 'image/png' }),
+      wait: noWait,
+    });
+
+    const ta = document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')!;
+    expect(draftIsEmpty(ta)).toBe(false);
+    expect(outcome).toEqual({ ok: false, reason: 'draft_not_empty' });
+    expect(ta.value).toBe('我正在打字');
+    expect(uploaded).toBe(false);
+  });
+
+  it('严格排除搜索框、侧栏与文章标题框 textarea[data-article-part="title"]', async () => {
+    window.history.pushState({}, '', '/farm/status/992');
+    document.body.innerHTML = `
+      <form role="search"><textarea aria-multiline="true"></textarea></form>
+      <aside><textarea aria-multiline="true"></textarea></aside>
+      <main>
+        <article data-testid="tweet">
+          <div data-testid="User-Name"><a href="/farm">Farm</a></div>
+          <a href="/farm/status/992">1h</a>
+          <button data-testid="reply">reply</button>
+        </article>
+        <textarea aria-multiline="true" data-article-part="title" placeholder="Add a title"></textarea>
+      </main>`;
+
+    try {
+      const outcome = await fillReplyComposer({
+        postId: '992',
+        blob: new Blob(['img'], { type: 'image/png' }),
+        wait: noWait,
+        waitMs: 1,
+      });
+      expect(outcome).toEqual({ ok: false, reason: 'no_editor' });
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
+  it('详情页折叠态只有 <span>Post your reply</span> 占位时自动展开为 textarea 并填入，不点发送', async () => {
+    window.history.pushState({}, '', '/sample_user/status/1800000000000000001');
+    document.body.innerHTML = `
+      <main>
+        <div role="link">${REDESIGN_TWEET_HTML}</div>
+        <div class="collapsed-reply">
+          <span class="placeholder">Post your reply</span>
+          <button type="submit" class="send-btn">Reply</button>
+        </div>
+      </main>`;
+
+    let sendClicks = 0;
+    const names: string[] = [];
+    document.querySelector('.send-btn')!.addEventListener('click', () => {
+      sendClicks += 1;
+    });
+    document
+      .querySelector<HTMLAnchorElement>('[data-engagement-action="reply"] a')!
+      .addEventListener('click', (event) => event.preventDefault());
+
+    const container = document.querySelector<HTMLElement>('.collapsed-reply')!;
+    container.querySelector('.placeholder')!.addEventListener('click', () => {
+      container.innerHTML = `
+        <textarea aria-multiline="true" placeholder="Post your reply"></textarea>
+        <div class="preview-slot"></div>
+        <input type="file" class="sr-only" accept="image/png" />
+        <button type="submit" class="send-btn">Reply</button>`;
+      container.querySelector('.send-btn')!.addEventListener('click', () => {
+        sendClicks += 1;
+      });
+      container.querySelector('input')!.addEventListener('change', (ev) => {
+        const file = (ev.target as HTMLInputElement).files?.[0];
+        if (!file) return;
+        names.push(file.name);
+        const img = document.createElement('img');
+        img.src = 'blob:https://x.com/detail-preview';
+        container.querySelector('.preview-slot')!.appendChild(img);
+      });
+    });
+
+    try {
+      const outcome = await fillReplyComposer({
+        postId: '1800000000000000001',
+        text: '测试回复文本',
+        blob: new Blob(['img'], { type: 'image/png' }),
+        wait: noWait,
+        waitMs: 100,
+      });
+      expect(outcome).toEqual({ ok: true });
+      expect(names).toEqual(['ai-flavor.png']);
+      expect(container.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('测试回复文本');
+      expect(sendClicks).toBe(0);
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
+  it('setComposerText 同时兼容原生 textarea 与旧版 Draft.js contenteditable', () => {
+    const textarea = document.createElement('textarea');
+    let inputFired = false;
+    textarea.addEventListener('input', () => {
+      inputFired = true;
+    });
+    document.body.appendChild(textarea);
+    expect(setComposerText(textarea, 'hello x-web')).toBe(true);
+    expect(textarea.value).toBe('hello x-web');
+    expect(inputFired).toBe(true);
+
+    const editable = document.createElement('div');
+    editable.contentEditable = 'true';
+    let pastedText = '';
+    editable.addEventListener('paste', (event) => {
+      pastedText = event.clipboardData?.getData('text/plain') ?? '';
+      editable.textContent = pastedText;
+    });
+    document.body.appendChild(editable);
+    expect(setComposerText(editable, 'hello draft')).toBe(true);
+    expect(pastedText).toBe('hello draft');
+    expect(editable.textContent).toBe('hello draft');
+  });
 });

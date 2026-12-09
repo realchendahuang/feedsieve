@@ -13,7 +13,7 @@
  * 不替你点「发布」，内容不离开本机。
  */
 import type { UiLanguage } from '../platform/i18n';
-import { articleToMarkdown } from './article-export';
+import { articleToMarkdown, articleToPlainText, readArticleBlocks } from './article-export';
 import { insertLocalImages, readImageSlots } from './article-images';
 import {
   htmlHasStructure,
@@ -24,9 +24,13 @@ import {
 import { saveBackup } from './schedule-store';
 
 const EDITOR_SELECTOR =
-  ':is([data-testid="composer"], .DraftEditor-editorContainer [contenteditable="true"], [role="textbox"][contenteditable="true"])';
+  ':is([data-article-part="body"][contenteditable="true"], [data-article-part="body"] [contenteditable="true"], [data-testid="composer"], .DraftEditor-editorContainer [contenteditable="true"], [role="textbox"][contenteditable="true"])';
 const TITLE_SELECTOR =
-  'textarea[name="文章标题"], textarea[name="Article title"], [data-testid="twitter-article-title"] textarea';
+  'textarea[data-article-part="title"], textarea[name="文章标题"], textarea[name="Article title"], [data-testid="twitter-article-title"] textarea';
+const nativeTextareaDescriptor = Object.getOwnPropertyDescriptor(
+  HTMLTextAreaElement.prototype,
+  'value',
+);
 const PANEL_ID = 'feedsieve-article-panel';
 const STYLE_ID = 'feedsieve-article-styles';
 const TOAST_ID = 'feedsieve-article-toast';
@@ -87,13 +91,16 @@ export function pasteHtml(editor: Element, html: string, text: string): void {
   );
 }
 
-/** 编辑器里的小标题（X 的「标题」是 h1，「副标题」是 h2）。 */
+/** 编辑器里的小标题（兼容 Draft.js `h1/h2[data-block="true"]` 与 2026-12 x-web Lexical `h1/h2/h3`）。 */
 export function readOutline(
   editor: Element,
-): Array<{ level: 1 | 2; text: string; element: Element }> {
-  return [...editor.querySelectorAll('h1[data-block="true"], h2[data-block="true"]')]
+): Array<{ level: 1 | 2 | 3; text: string; element: Element }> {
+  return readArticleBlocks(editor)
+    .filter(
+      (element) => element.tagName === 'H1' || element.tagName === 'H2' || element.tagName === 'H3',
+    )
     .map((element) => {
-      const level: 1 | 2 = element.tagName === 'H1' ? 1 : 2;
+      const level: 1 | 2 | 3 = element.tagName === 'H1' ? 1 : element.tagName === 'H2' ? 2 : 3;
       return {
         level,
         text: (element.textContent ?? '').trim(),
@@ -104,9 +111,7 @@ export function readOutline(
 }
 
 function editorText(editor: Element): string {
-  return [...editor.querySelectorAll('[data-block="true"]')]
-    .map((b) => b.textContent ?? '')
-    .join('\n');
+  return articleToPlainText(editor);
 }
 
 function ensureArticleStyles(): void {
@@ -139,6 +144,7 @@ function ensureArticleStyles(): void {
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: inherit;
     }
     #${PANEL_ID} li.fs-ap-l2 button { padding-left: 18px; color: rgba(127, 127, 127, 1); }
+    #${PANEL_ID} li.fs-ap-l3 button { padding-left: 30px; color: rgba(127, 127, 127, 1); }
     #${PANEL_ID} .fs-ap-image-row { padding: 0 6px 6px; }
     #${PANEL_ID} .fs-ap-image-row button {
       display: flex; align-items: center; justify-content: flex-start; gap: 6px;
@@ -158,15 +164,60 @@ function ensureArticleStyles(): void {
   (document.head ?? document.documentElement).append(style);
 }
 
-const ICONS = {
-  // lucide file-down / chevron-down / chevron-up（ISC License）
-  // lucide copy（ISC License）
-  copy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`,
-  import: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg>`,
-  image: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>`,
-  down: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
-  up: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`,
-};
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+type SvgShape =
+  | { tag: 'path'; attrs: Record<string, string> }
+  | { tag: 'rect'; attrs: Record<string, string> }
+  | { tag: 'circle'; attrs: Record<string, string> };
+
+const ICON_SHAPES = {
+  // lucide copy / file-down / image / chevron-down / chevron-up（ISC License）
+  copy: [
+    { tag: 'rect', attrs: { width: '14', height: '14', x: '8', y: '8', rx: '2' } },
+    {
+      tag: 'path',
+      attrs: { d: 'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2' },
+    },
+  ],
+  import: [
+    {
+      tag: 'path',
+      attrs: { d: 'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z' },
+    },
+    { tag: 'path', attrs: { d: 'M14 2v4a2 2 0 0 0 2 2h4' } },
+    { tag: 'path', attrs: { d: 'M12 18v-6' } },
+    { tag: 'path', attrs: { d: 'm9 15 3 3 3-3' } },
+  ],
+  image: [
+    { tag: 'rect', attrs: { width: '18', height: '18', x: '3', y: '3', rx: '2', ry: '2' } },
+    { tag: 'circle', attrs: { cx: '9', cy: '9', r: '2' } },
+    { tag: 'path', attrs: { d: 'm21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21' } },
+  ],
+  down: [{ tag: 'path', attrs: { d: 'm6 9 6 6 6-6' } }],
+  up: [{ tag: 'path', attrs: { d: 'm18 15-6-6-6 6' } }],
+} as const satisfies Record<string, readonly SvgShape[]>;
+
+type IconName = keyof typeof ICON_SHAPES;
+
+function createIcon(name: IconName): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const shape of ICON_SHAPES[name]) {
+    const child = document.createElementNS(SVG_NS, shape.tag);
+    for (const [key, value] of Object.entries(shape.attrs)) {
+      child.setAttribute(key, value);
+    }
+    svg.append(child);
+  }
+  return svg;
+}
 
 export interface ArticleHelperDeps {
   getLanguage: () => UiLanguage;
@@ -187,9 +238,15 @@ function fillTitle(title: string, editorEl: Element): void {
   if (!input || input.value.trim() !== '') return;
   input.focus();
   input.select();
-  // execCommand 走浏览器原生输入，X 的受控组件能收到
-  const ok = document.execCommand('insertText', false, title);
-  if (!ok) input.value = title;
+  // execCommand 走浏览器原生输入，X 的受控组件能收到；失败时走原生 value setter + input 事件
+  const ok =
+    typeof document.execCommand === 'function' && document.execCommand('insertText', false, title);
+  if (!ok || input.value !== title) {
+    if (nativeTextareaDescriptor?.set) nativeTextareaDescriptor.set.call(input, title);
+    else input.value = title;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
   (editorEl as HTMLElement).focus();
 }
 
@@ -204,17 +261,17 @@ function convertAndPaste(editorEl: Element, markdown: string): number {
   return result.images.length;
 }
 
-/** 光标放到正文最后（Draft 靠 selectionchange 同步选区，等一下再粘贴）。 */
+/** 光标放到正文最后（Draft / Lexical 靠 selectionchange 同步选区，等一下再粘贴）。 */
 async function caretToEnd(editorEl: HTMLElement): Promise<void> {
   editorEl.focus();
-  const texts = editorEl.querySelectorAll('[data-text="true"]');
+  const texts = editorEl.querySelectorAll('[data-text="true"], [data-lexical-text="true"]');
   const last = texts[texts.length - 1];
   const selection = getSelection();
   if (!selection) return;
   const range = document.createRange();
   if (last?.firstChild) range.setStart(last.firstChild, last.firstChild.textContent?.length ?? 0);
   else {
-    const blocks = editorEl.querySelectorAll('[data-block="true"]');
+    const blocks = readArticleBlocks(editorEl);
     const node = blocks[blocks.length - 1] ?? editorEl;
     range.selectNodeContents(node);
     range.collapse(false);
@@ -225,11 +282,49 @@ async function caretToEnd(editorEl: HTMLElement): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 60));
 }
 
+function parseOpaqueRgb(bg: string): [number, number, number] | null {
+  const trimmed = bg.trim().toLowerCase();
+  if (!trimmed || trimmed === 'transparent') return null;
+  const match =
+    /^rgba?\(\s*(\d+(?:\.\d+)?)\s*[, ]\s*(\d+(?:\.\d+)?)\s*[, ]\s*(\d+(?:\.\d+)?)(?:\s*[,/]\s*(\d*(?:\.\d+)?%?))?\s*\)$/.exec(
+      trimmed,
+    );
+  if (!match) return null;
+  const rawAlpha = match[4];
+  if (rawAlpha !== undefined) {
+    const alpha = rawAlpha.endsWith('%') ? parseFloat(rawAlpha) / 100 : parseFloat(rawAlpha);
+    if (!Number.isFinite(alpha) || alpha === 0) return null;
+  }
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+/**
+ * 探测文章页当前明暗主题：
+ * 1. 优先读 html / body 的 `data-theme`（light / dark）；
+ * 2. 遍历 `[document.body, document.documentElement]` 背景色并跳过 alpha === 0 的透明色；
+ * 3. 最后回退 `matchMedia('(prefers-color-scheme: dark)')`。
+ */
+export function detectArticleTheme(): 'light' | 'dark' {
+  for (const el of [document.documentElement, document.body]) {
+    const attr = el?.getAttribute('data-theme')?.trim().toLowerCase();
+    if (attr === 'light') return 'light';
+    if (attr === 'dark' || attr === 'dim') return 'dark';
+  }
+  for (const el of [document.body, document.documentElement]) {
+    if (!el) continue;
+    const rgb = parseOpaqueRgb(getComputedStyle(el).backgroundColor);
+    if (!rgb) continue;
+    const [r, g, b] = rgb;
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5 ? 'dark' : 'light';
+  }
+  if (typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return 'light';
+}
+
 function themeColors(panel: HTMLElement): void {
-  // 跟着 X 的主题：取页面背景色，浅色主题下用浅底深字
-  const bg = getComputedStyle(document.body).backgroundColor;
-  const match = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(bg);
-  const light = match ? Number(match[1]) + Number(match[2]) + Number(match[3]) > 382 : false;
+  const light = detectArticleTheme() === 'light';
   panel.style.setProperty(
     '--fs-article-bg',
     light ? 'rgba(255, 255, 255, 0.97)' : 'rgba(21, 24, 28, 0.96)',
@@ -319,7 +414,7 @@ export function createArticleHelper(deps: ArticleHelperDeps) {
         .text()
         .then(async (text) => {
           await caretToEnd(editorEl);
-          const blocks = editorEl.querySelectorAll('[data-block="true"]');
+          const blocks = readArticleBlocks(editorEl);
           // 最后一段有字：先回车起一个新段落，否则导入的第一段会并进去
           if ((blocks[blocks.length - 1]?.textContent ?? '').trim() !== '') {
             editorEl.dispatchEvent(
@@ -397,6 +492,7 @@ export function createArticleHelper(deps: ArticleHelperDeps) {
     }
     const c = copy();
     const panel = ensurePanel();
+    themeColors(panel);
     panel.classList.toggle('is-collapsed', collapsed);
     const stats = textStats(editorText(editorEl));
     const outline = readOutline(editorEl);
@@ -416,20 +512,20 @@ export function createArticleHelper(deps: ArticleHelperDeps) {
     importButton.type = 'button';
     importButton.title = c.importMd;
     importButton.setAttribute('aria-label', c.importMd);
-    importButton.innerHTML = ICONS.import;
+    importButton.append(createIcon('import'));
     importButton.addEventListener('click', importFile);
     const copyButton = document.createElement('button');
     copyButton.type = 'button';
     copyButton.title = c.copyMd;
     copyButton.setAttribute('aria-label', c.copyMd);
-    copyButton.innerHTML = ICONS.copy;
+    copyButton.append(createIcon('copy'));
     copyButton.addEventListener('click', copyMarkdown);
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.title = collapsed ? c.expand : c.collapse;
     toggle.setAttribute('aria-label', toggle.title);
     toggle.setAttribute('aria-expanded', String(!collapsed));
-    toggle.innerHTML = collapsed ? ICONS.up : ICONS.down;
+    toggle.append(createIcon(collapsed ? 'up' : 'down'));
     toggle.addEventListener('click', () => {
       collapsed = !collapsed;
       render();
@@ -439,7 +535,7 @@ export function createArticleHelper(deps: ArticleHelperDeps) {
     const list = document.createElement('ol');
     for (const item of outline) {
       const li = document.createElement('li');
-      li.className = item.level === 1 ? 'fs-ap-l1' : 'fs-ap-l2';
+      li.className = `fs-ap-l${item.level}`;
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = item.text;
@@ -460,8 +556,8 @@ export function createArticleHelper(deps: ArticleHelperDeps) {
       button.type = 'button';
       button.title = c.insertImages(imageSlots.length);
       button.setAttribute('aria-label', c.insertImages(imageSlots.length));
-      button.innerHTML = ICONS.image;
       button.append(
+        createIcon('image'),
         Object.assign(document.createElement('span'), {
           textContent: c.insertImages(imageSlots.length),
         }),
