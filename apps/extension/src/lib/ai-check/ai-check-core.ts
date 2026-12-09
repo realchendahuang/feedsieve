@@ -182,6 +182,41 @@ function visibleTabText(elNode: Element): string {
   return parts.join('').replace(/\s+/g, ' ').trim();
 }
 
+function hasDirectNonEmptyText(node: Element): boolean {
+  for (const child of node.childNodes) {
+    if (child.nodeType === 3 && (child.textContent ?? '').trim().length > 0) return true;
+  }
+  return false;
+}
+
+/** 递归替换 .invisible 占位容器内的文本节点，兼容含嵌套元素的 2026-12 x-web Tab。 */
+function syncInvisiblePlaceholders(tab: Element, expectedText: string): void {
+  const containers = [...tab.querySelectorAll('.invisible')].filter(
+    (node) => !node.parentElement?.closest('.invisible'),
+  );
+  for (const container of containers) {
+    const textNodes: Text[] = [];
+    const walk = (node: Node): void => {
+      if (node.nodeType === 3) {
+        if ((node.textContent ?? '').trim().length > 0) textNodes.push(node as Text);
+        return;
+      }
+      if (node.nodeType === 1) {
+        const elem = node as Element;
+        if (elem.hasAttribute('data-tab-underline')) return;
+        for (const child of elem.childNodes) walk(child);
+      }
+    };
+    walk(container);
+    if (textNodes.length > 0) {
+      if (textNodes[0]!.textContent !== expectedText) textNodes[0]!.textContent = expectedText;
+      for (let i = 1; i < textNodes.length; i += 1) textNodes[i]!.textContent = '';
+    } else if (container.textContent !== expectedText) {
+      container.textContent = expectedText;
+    }
+  }
+}
+
 function repliesTab(handle: string): HTMLElement | null {
   const target = `/${handle.toLowerCase()}/with_replies`;
   const root = document.querySelector('[data-testid="primaryColumn"]') ?? document;
@@ -611,6 +646,11 @@ export function createAiCheckCore(deps: AiCheckCoreDeps) {
     let tab = tabList.querySelector<HTMLElement>(`[${TAB_ATTR}]`);
     if (!tab) {
       const template =
+        tabList.querySelector('a[role="tab"][aria-selected="false"]:not([aria-haspopup="menu"])') ??
+        tabList.querySelector(
+          'button[role="tab"][aria-selected="false"]:not([aria-haspopup="menu"])',
+        ) ??
+        (!replies.matches('[aria-haspopup="menu"]') ? replies : null) ??
         tabList.querySelector('a[role="tab"][aria-selected="false"]') ??
         tabList.querySelector('button[role="tab"][aria-selected="false"]') ??
         replies;
@@ -619,6 +659,12 @@ export function createAiCheckCore(deps: AiCheckCoreDeps) {
       tab.setAttribute(TAB_ATTR, handle);
       tab.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
       tab.removeAttribute('id');
+      tab.querySelectorAll('svg').forEach((n) => n.remove());
+      for (const node of [tab, ...tab.querySelectorAll('[aria-haspopup]')]) {
+        node.removeAttribute('aria-haspopup');
+        node.removeAttribute('aria-expanded');
+        node.removeAttribute('aria-controls');
+      }
       const roleTab = tab.matches('[role="tab"]')
         ? tab
         : tab.querySelector<HTMLElement>('[role="tab"]');
@@ -639,25 +685,34 @@ export function createAiCheckCore(deps: AiCheckCoreDeps) {
       );
       tabList.appendChild(tab);
     }
-    // 2026-12 x-web 的 Tab 内同时存在一个 .invisible 占位 span 和一个可见文案 span：
-    // 仅改第一个会命中隐藏占位、导致可见文案仍显示「回复 / Replies」。需同步更新所有非下划线叶子文案 span。
+    const expectedText = tabLabel(handle)
+      .map((n) => n.textContent)
+      .join('');
+    // 2026-12 x-web 的 Tab 内同时存在 .invisible 占位容器和可见文案 span：
+    // 先递归替换 .invisible 内的文本节点，再同步更新所有可见非下划线文案 span。
+    syncInvisiblePlaceholders(tab, expectedText);
     const labels = [...tab.querySelectorAll('span')].filter(
       (sp) =>
+        !sp.closest('.invisible') &&
         !sp.hasAttribute('data-tab-underline') &&
         !sp.classList.contains('fs-ai-tab-pct') &&
         (sp.hasAttribute('data-fs-ai-label') ||
+          hasDirectNonEmptyText(sp) ||
           (sp.childElementCount === 0 && (sp.textContent ?? '').trim().length > 0)),
     );
     const fallbackLabel =
       labels.length > 0
         ? labels
         : [...tab.querySelectorAll('span')]
-            .filter((sp) => !sp.hasAttribute('data-tab-underline') && sp.childElementCount === 0)
+            .filter(
+              (sp) =>
+                !sp.closest('.invisible') &&
+                !sp.hasAttribute('data-tab-underline') &&
+                sp.childElementCount === 0,
+            )
             .slice(0, 1);
-    const expectedText = tabLabel(handle)
-      .map((n) => n.textContent)
-      .join('');
     for (const label of fallbackLabel) {
+      if (!label.isConnected) continue;
       label.setAttribute('data-fs-ai-label', '');
       if (label.textContent !== expectedText) {
         label.replaceChildren(...tabLabel(handle));

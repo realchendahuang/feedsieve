@@ -31,9 +31,12 @@ import { createSearchChannelsBar } from './search-channels-bar';
 
 const SEARCH_FORM_SELECTORS = [
   '[data-testid="sidebarColumn"] form[role="search"]',
+  'aside form[role="search"]',
+  '[role="complementary"] form[role="search"]',
   'form[role="search"]',
 ] as const;
 
+const XDS_COMBOBOX_GROUP_SELECTOR = '[data-slot="xds-combobox-input-group"]';
 const SEARCH_LABEL_SELECTOR = '[data-testid="SearchBox_Search_Input_label"]';
 
 export type SearchAssistDialogFactory = (
@@ -92,6 +95,7 @@ function findSearchForm(): HTMLFormElement | null {
 
 function findSearchSlot(form: HTMLFormElement): HTMLElement | null {
   return (
+    form.querySelector<HTMLElement>(XDS_COMBOBOX_GROUP_SELECTOR) ??
     form.querySelector<HTMLElement>(SEARCH_LABEL_SELECTOR) ??
     form.querySelector<HTMLElement>('label') ??
     form.querySelector<HTMLInputElement>('input')?.parentElement ??
@@ -290,13 +294,18 @@ export function createSearchAssistTrigger(deps: SearchAssistTriggerDeps): Search
       return;
     }
     const form = findSearchForm();
-    const label = form ? findSearchSlot(form) : null;
-    if (!form || !label) {
+    const slot = form ? findSearchSlot(form) : null;
+    if (!form || !slot) {
       trigger?.remove();
       trigger = null;
     } else {
       if (!trigger) trigger = buildTrigger();
-      if (trigger.parentElement !== label) label.appendChild(trigger);
+      if (
+        trigger.parentElement !== slot ||
+        (slot.matches(XDS_COMBOBOX_GROUP_SELECTOR) && slot.lastElementChild !== trigger)
+      ) {
+        slot.appendChild(trigger);
+      }
       if (renderedLanguage !== deps.getLanguage()) {
         const c = copy();
         trigger.setAttribute('aria-label', c.trigger);

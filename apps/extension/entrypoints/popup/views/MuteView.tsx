@@ -61,8 +61,22 @@ interface PendingWrite {
   run: () => Promise<void>;
 }
 
+const X_MUTED_KEYWORDS_URL = 'https://x.com/settings/muted_keywords';
+
+const SIGNER_UNAVAILABLE_COPY: Record<UiLanguage, { message: string; openSettings: string }> = {
+  zh: {
+    message: '新版 X 暂不支持插件直连静音词',
+    openSettings: '打开 X 静音词设置',
+  },
+  en: {
+    message: 'Direct muted-words sync is unavailable on the new X',
+    openSettings: 'Open X muted words',
+  },
+};
+
 export default function MuteView({ language, notify, sendToXPage }: MuteViewProps) {
   const t = MUTE_COPY[language];
+  const signerCopy = SIGNER_UNAVAILABLE_COPY[language];
   const [settings, setSettings] = useState<MuteSettings | null>(null);
   const settingsRef = useRef<MuteSettings | null>(null);
   const [tab, setTab] = useState<'mine' | 'library'>('mine');
@@ -156,6 +170,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
       return t.invalid;
     if (code === 'daily_limit') return t.dailyLimit;
     if (code === 'no_tab') return t.noTab;
+    if (code === 'signer_unavailable') return signerCopy.message;
     if (code === 'auth_required' || code === 'missing_csrf') return t.authRequired;
     if (code === 'rate_limited') return t.rateLimited;
     if (code === 'consent_required') return t.noTab;
@@ -185,6 +200,9 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
       if (reply.code === 'consent_required') {
         setPendingWrite({ run: async () => void (await createWord(normalized)) });
         return false;
+      }
+      if (reply.code === 'signer_unavailable') {
+        setLoadState({ status: 'error', code: 'signer_unavailable' });
       }
       notify(errorText(reply.code ?? 'native_unavailable'));
       return false;
@@ -227,7 +245,13 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
     if (!current) return false;
     // 读不到 X（弹窗不在 x.com 页面 / 接口不可用）时先给提示，别让用户以为词加上了
     if (loadState.status === 'error') {
-      notify(loadState.code === 'no_tab' ? t.noTab : t.loadFailed);
+      notify(
+        loadState.code === 'no_tab'
+          ? t.noTab
+          : loadState.code === 'signer_unavailable'
+            ? signerCopy.message
+            : t.loadFailed,
+      );
       return false;
     }
     if (!current.consented) {
@@ -280,6 +304,9 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
     const removed = await callTab({ type: 'feedsieve:mute-destroy', ids: [rule.nativeId] });
     if (!removed.ok) {
       setBusy(null);
+      if (removed.code === 'signer_unavailable') {
+        setLoadState({ status: 'error', code: 'signer_unavailable' });
+      }
       notify(errorText(removed.code ?? 'native_unavailable'));
       return;
     }
@@ -311,6 +338,9 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
     const reply = await callTab({ type: 'feedsieve:mute-destroy', ids: [rule.nativeId] });
     if (!reply.ok) {
       setBusy(null);
+      if (reply.code === 'signer_unavailable') {
+        setLoadState({ status: 'error', code: 'signer_unavailable' });
+      }
       notify(errorText(reply.code ?? 'native_unavailable'));
       return;
     }
@@ -444,10 +474,25 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
 
         {loadState.status === 'error' ? (
           <p className="alert" role="status">
-            {loadState.code === 'no_tab' ? t.noTab : t.loadFailed}
-            <button type="button" className="text-button" onClick={() => void refresh(true)}>
-              {t.retry}
-            </button>
+            {loadState.code === 'no_tab'
+              ? t.noTab
+              : loadState.code === 'signer_unavailable'
+                ? signerCopy.message
+                : t.loadFailed}
+            {loadState.code === 'signer_unavailable' ? (
+              <a
+                className="text-button"
+                href={X_MUTED_KEYWORDS_URL}
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                {signerCopy.openSettings}
+              </a>
+            ) : (
+              <button type="button" className="text-button" onClick={() => void refresh(true)}>
+                {t.retry}
+              </button>
+            )}
           </p>
         ) : null}
 

@@ -419,6 +419,46 @@ describe('createShareMenu', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('2026-12 x-web Sprite 菜单 SVG 带 fill="none" 时重置 viewBox/fill 并移除 stroke，4 个注入图标均可见', () => {
+    history.replaceState(null, '', '/sample_user/status/1800000000000000001');
+    try {
+      document.body.innerHTML = REDESIGN_TWEET_HTML;
+      const article = document.querySelector('article')!;
+      const xdsMenu = document.createElement('div');
+      xdsMenu.setAttribute('data-slot', 'xds-menu-content');
+      xdsMenu.innerHTML = `
+        <div role="menuitem" class="xds-item">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 20 20"><use href="#icon-link"></use></svg>
+          <span>Copy link</span>
+        </div>`;
+      document.body.appendChild(xdsMenu);
+
+      const loadTweetCard = vi.fn(async () => () => ({
+        open: vi.fn(async () => new Blob()),
+        setClipboardOutcome: vi.fn(),
+        close: vi.fn(),
+        dispose: vi.fn(),
+      }));
+      const menu = createShareMenu({ getLanguage: () => 'zh', loadTweetCard });
+      menu.inject(xdsMenu, article);
+
+      const injected = [...xdsMenu.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)];
+      expect(injected).toHaveLength(4);
+      for (const item of injected) {
+        const svg = item.querySelector('svg');
+        expect(svg).not.toBeNull();
+        expect(svg!.getAttribute('viewBox')).toBe('0 0 24 24');
+        expect(svg!.getAttribute('fill')).toBe('currentColor');
+        expect(svg!.hasAttribute('stroke')).toBe(false);
+        expect(svg!.querySelector('use')).toBeNull();
+        expect(svg!.querySelector('path')?.getAttribute('d')).toBeTruthy();
+      }
+      menu.dispose();
+    } finally {
+      history.replaceState(null, '', '/');
+    }
+  });
 });
 
 describe('scrollToPost', () => {

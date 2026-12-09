@@ -488,7 +488,7 @@ export const UI_COPY = {
     cleanMetricsHint:
       '隐藏 X 的浏览量、点赞/转发/回复数、粉丝数、通知红点，以及福滤娃的流速与量级标签；水军标黄、AI 味检测与拉黑等功能照常保留。',
     cleanFont: '系统字体',
-    cleanFontHint: 'X 的 Chirp 字体不含中文字形，开启后中文改用 PingFang SC 等系统字体。',
+    cleanFontHint: 'X 的 Chirp / XVF 字体不含中文字形，开启后中文改用 PingFang SC 等系统字体。',
     moduleCompose: '发帖辅助',
     moduleComposeHint: '发帖框排期、发帖节奏和文章编辑增强。',
     cadence: '发帖节奏',
@@ -1046,7 +1046,7 @@ export const UI_COPY = {
       'Hides view, like, repost, reply and follower counts, notification badges, plus FeedSieve velocity and tier badges. Spam highlights, AI checks and blocking stay active.',
     cleanFont: 'System font',
     cleanFontHint:
-      'Chirp has no Chinese glyphs. Use PingFang SC and other system fonts for Chinese text.',
+      'Chirp and XVF have no Chinese glyphs. Use PingFang SC and other system fonts for Chinese text.',
     moduleCompose: 'Composer helpers',
     moduleComposeHint: 'Composer scheduling, posting cadence, and the article editor.',
     cadence: 'Posting cadence',

@@ -10,16 +10,48 @@ import { MARK_ATTRIBUTE } from './page-state';
 const STYLE_ELEMENT_ID = 'feedsieve-mark-styles';
 const THEME_ATTRIBUTE = 'data-feedsieve-theme';
 
+function parseOpaqueRgb(color: string): [number, number, number] | null {
+  const trimmed = color.trim().toLowerCase();
+  if (!trimmed || trimmed === 'transparent') return null;
+  const match =
+    /^rgba?\(\s*(\d+(?:\.\d+)?|\.\d+)[,\s]+(\d+(?:\.\d+)?|\.\d+)[,\s]+(\d+(?:\.\d+)?|\.\d+)(?:\s*[,/]\s*(\d+(?:\.\d+)?|\.\d+)(%?))?\s*\)$/.exec(
+      trimmed,
+    );
+  if (!match) return null;
+  if (match[4] !== undefined) {
+    const rawAlpha = Number(match[4]);
+    const alpha = match[5] === '%' ? rawAlpha / 100 : rawAlpha;
+    if (!Number.isFinite(alpha) || alpha === 0) return null;
+  }
+  const r = Number(match[1]);
+  const g = Number(match[2]);
+  const b = Number(match[3]);
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return null;
+  return [r, g, b];
+}
+
 /**
- * X 有 Default / Dim / Lights out 三档主题，和系统主题是独立的两套设置，
- * 所以注入 UI 不能跟 prefers-color-scheme，只能读页面背景的亮度。
+ * X 的主题与系统主题可独立设置：
+ * 1. 新版 x-web 直接在 <html>/<body> 标 data-theme="light" | "dark"，优先读取；
+ * 2. 再依次检查 body / html 的非透明 backgroundColor 亮度（跳过 rgba(0, 0, 0, 0) / transparent）；
+ * 3. 若两者均透明，最后回退 matchMedia('(prefers-color-scheme: dark)')。
  */
 export function detectPageTheme(): 'light' | 'dark' {
-  const bg = getComputedStyle(document.body).backgroundColor;
-  const parts = bg.match(/\d+/g);
-  if (!parts || parts.length < 3) return 'light';
-  const [r = 0, g = 0, b = 0] = parts.slice(0, 3).map(Number);
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5 ? 'dark' : 'light';
+  for (const node of [document.documentElement, document.body]) {
+    const explicit = node?.getAttribute('data-theme')?.trim().toLowerCase();
+    if (explicit === 'dark' || explicit === 'light') return explicit;
+  }
+  for (const node of [document.body, document.documentElement]) {
+    if (!node) continue;
+    const rgb = parseOpaqueRgb(getComputedStyle(node).backgroundColor);
+    if (!rgb) continue;
+    const [r, g, b] = rgb;
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5 ? 'dark' : 'light';
+  }
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return 'light';
 }
 
 /** 把当前 X 主题写进 <html>，样式表用属性选择器切换两套颜色。 */

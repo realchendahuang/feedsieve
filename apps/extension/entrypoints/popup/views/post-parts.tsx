@@ -7,7 +7,7 @@ import { iconParts, TIER_ICONS, type IconName } from '../../../src/lib/insight/i
 import type { UiLanguage } from '../../../src/lib/platform/i18n';
 import { UI_COPY } from '../../../src/lib/platform/i18n';
 
-type Tier = 1 | 2 | 3 | 4 | 5 | 6;
+type Tier = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
 export interface PostCounts {
   replies?: number;

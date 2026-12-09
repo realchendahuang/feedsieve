@@ -170,6 +170,9 @@ function buildShareItem(
   if (svg) {
     const path = document.createElementNS(SVG_NS, 'path');
     path.setAttribute('d', iconPath);
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'currentColor');
+    svg.removeAttribute('stroke');
     svg.replaceChildren(path);
   }
   // 文字放进第一个 span；同层的其他文本节点清空（X 的原生项只有一行文字）

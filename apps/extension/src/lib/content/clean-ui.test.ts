@@ -1271,4 +1271,50 @@ describe('clean-ui 选择器', () => {
       clean.stop();
     }
   });
+
+  it('静心模式：关注/粉丝数字 CSS 覆盖 span.font-semibold 且多语言浏览量纯 permalink 链接全部隐藏', async () => {
+    vi.useFakeTimers();
+    stubBrowser({ hideMetrics: true });
+    document.body.innerHTML = `
+      <main>
+        <a id="semi-followers" href="/alice/followers">
+          <span class="font-semibold">4.2K</span>
+          <span>关注者</span>
+        </a>
+        <article id="multi-locale-views">
+          <div class="meta">
+            <a id="ml-time" href="/alice/status/2130311619834237048"><time datetime="2026-12-08T10:00:00Z">10:00</time></a>
+            <span id="dot-1" aria-hidden="true">·</span>
+            <a id="v-zh-times" href="/alice/status/2130311619834237048">1.2万 次查看</a>
+            <a id="v-zh-watch" href="/alice/status/2130311619834237048">3.4K 观看</a>
+            <a id="v-tw-watch" href="/alice/status/2130311619834237048">5.6萬 觀看</a>
+            <a id="v-tw-times" href="/alice/status/2130311619834237048">7,890 次觀看</a>
+            <a id="v-tw-browse" href="/alice/status/2130311619834237048">9.1K 瀏覽</a>
+            <a id="v-ja-views" href="/alice/status/2130311619834237048">1.5万 表示回数</a>
+          </div>
+        </article>
+      </main>`;
+
+    const clean = createCleanUi();
+    clean.start();
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      const css = document.getElementById('feedsieve-clean-ui-styles')?.textContent ?? '';
+      expect(css).toContain(':is(span.font-bold, span.font-semibold)');
+      expect(document.getElementById('ml-time')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('dot-1')!.getAttribute('data-fs-clean')).toBe('metric');
+      for (const id of [
+        'v-zh-times',
+        'v-zh-watch',
+        'v-tw-watch',
+        'v-tw-times',
+        'v-tw-browse',
+        'v-ja-views',
+      ]) {
+        expect(document.getElementById(id)!.getAttribute('data-fs-clean')).toBe('metric');
+      }
+    } finally {
+      clean.stop();
+    }
+  });
 });

@@ -124,7 +124,7 @@ export default defineConfig({
       manifest.web_accessible_resources = [
         ...existing,
         {
-          resources: ['chunks/*.js'],
+          resources: ['chunks/lazy-*.js'],
           matches: ['https://x.com/*'],
         },
       ] as typeof manifest.web_accessible_resources;

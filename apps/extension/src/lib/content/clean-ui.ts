@@ -61,8 +61,9 @@ const COMPACT_METRIC_NUMBER_RE = /^[\d,.]+\s*[KMBkmb万亿]?$/;
 /** 个人主页吸顶帖数与趋势帖数文案 */
 const POST_COUNT_TEXT_RE =
   /^[\d,.]+\s*[KMBkmb万亿]?\s*(?:帖子|贴文|推文|posts?|tweets?|件のポスト)$/i;
-/** 详情页无链接时的纯文本浏览量（如「10K 查看」「1.2K Views」） */
-const VIEW_COUNT_TEXT_RE = /^[\d,.]+\s*[KMBkmb万亿]?\s*(?:查看|次观看|浏览|views?)$/i;
+/** 详情页无链接时的纯文本浏览量（如「10K 查看」「1.2K Views」「1.2萬 次觀看」「1,234 表示回数」） */
+const VIEW_COUNT_TEXT_RE =
+  /^[\d,.]+\s*[KMBkmb万亿萬億]?\s*(?:次?查看|次?观看|次?觀看|浏览|瀏覽|表示回数|views?)$/i;
 /** 投票百分比与纯票数文案 */
 const POLL_PERCENT_RE = /^\d+(?:\.\d+)?%$/;
 const POLL_VOTES_ONLY_RE = /^[\d,.]+\s*[KMBkmb万亿]?\s*(?:票|人投票|votes?)$/i;
@@ -168,7 +169,7 @@ const CLEAN_UI_CSS = `
     [href$="/followers"],
     [href$="/verified_followers"],
     [href$="/followers_you_follow"]
-  ):not(nav *, [role="tablist"] *, article *) span.font-bold {
+  ):not(nav *, [role="tablist"] *, article *) :is(span.font-bold, span.font-semibold) {
     display: none !important;
   }
   html[data-fs-clean-metrics] :is(#layers, [data-testid="primaryColumn"], [data-testid="HoverCard"]) a:is(

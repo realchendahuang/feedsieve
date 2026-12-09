@@ -16,6 +16,7 @@ interface FakeX {
   nextId: number;
   calls: string[];
   fail: boolean;
+  errorCode?: string;
 }
 
 function fakeX(words: NativeMute[] = []): FakeX {
@@ -37,6 +38,7 @@ function sendFor(x: FakeX) {
           : call,
     );
     if (x.fail) throw new Error('no x.com receiver');
+    if (x.errorCode) return { ok: false, code: x.errorCode };
     if (message.type === 'feedsieve:mute-list') return { ok: true, data: x.words };
     if (message.type === 'feedsieve:mute-create') {
       const created = mute(String(x.nextId++), message.keyword ?? '');
@@ -298,5 +300,31 @@ describe('关键词页（只管理 X 原生静音词）', () => {
     expect(x.calls.some((call) => call.startsWith('create:'))).toBe(true);
     expect(saved().rules).toHaveLength(1);
     expect(word.length).toBeGreaterThan(0);
+  });
+
+  it('新版 X 返回 signer_unavailable 时显示精炼提示与 X 静音词设置直达链接（中英文）', async () => {
+    const x = fakeX();
+    x.errorCode = 'signer_unavailable';
+    await render(x, 'zh');
+
+    const alert = container.querySelector('.alert');
+    expect(alert?.textContent).toContain('新版 X 暂不支持插件直连静音词');
+    expect(alert?.querySelector('button')).toBeNull();
+    const link = alert?.querySelector<HTMLAnchorElement>('a');
+    expect(link?.getAttribute('href')).toBe('https://x.com/settings/muted_keywords');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.textContent).toBe('打开 X 静音词设置');
+
+    await submitAdd('加微信');
+    expect(notified).toContain('新版 X 暂不支持插件直连静音词');
+    expect(saved().rules).toEqual([]);
+
+    // 英文界面对应精炼文案与链接
+    await render(x, 'en');
+    const enAlert = container.querySelector('.alert');
+    expect(enAlert?.textContent).toContain('Direct muted-words sync is unavailable on the new X');
+    const enLink = enAlert?.querySelector<HTMLAnchorElement>('a');
+    expect(enLink?.getAttribute('href')).toBe('https://x.com/settings/muted_keywords');
+    expect(enLink?.textContent).toBe('Open X muted words');
   });
 });

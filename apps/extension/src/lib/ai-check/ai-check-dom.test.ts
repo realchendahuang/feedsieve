@@ -852,3 +852,103 @@ it('2026-12 x-web 主页 button[role="tab"] 带隐藏占位 span 时：正确识
   expect(tab.querySelector('[data-tab-underline]')?.textContent).toBe('');
   ai.stop();
 });
+
+it('2026-12 x-web 克隆模板 Tab 时优先排除 [aria-haspopup="menu"]（Posts 下拉菜单 Tab）', async () => {
+  const { ai, tick } = setup(
+    '/Alice/with_replies',
+    `<main><div role="tablist">
+      <button role="tab" id="posts-dropdown" aria-selected="false" aria-haspopup="menu" aria-expanded="false">
+        <span aria-hidden="true" class="invisible"><span>Posts</span><svg><use href="#icon-chevron"></use></svg></span>
+        <span class="visible-label">Posts<svg><use href="#icon-chevron"></use></svg></span>
+        <span data-tab-underline=""></span>
+      </button>
+      <a role="tab" id="replies-tab" aria-selected="true" data-active="" href="/Alice/with_replies">
+        <span aria-hidden="true" class="invisible">Replies</span>
+        <span class="visible-label">Replies</span>
+        <span data-tab-underline=""></span>
+      </a>
+      <a role="tab" id="media-tab" aria-selected="false" href="/Alice/media">
+        <span aria-hidden="true" class="invisible">Media</span>
+        <span class="visible-label">Media</span>
+        <span data-tab-underline=""></span>
+      </a>
+    </div></main>`,
+    {
+      remote: {
+        handle: 'alice',
+        verdict: 'ai',
+        score: 0.93,
+        reply_count: 12,
+        rhythm: null,
+        judged_at: 1,
+        expires_at: 9e12,
+        expired: false,
+        public: true,
+        votes: { ai_count: 2, human_count: 0, listed: false },
+      },
+      myVote: null,
+      mine: null,
+    },
+  );
+  tick();
+  const tab = document.querySelector<HTMLElement>('[data-fs-ai-tab]')!;
+  expect(tab).not.toBeNull();
+  // 应跳过 Posts dropdown，克隆干净的 Media <a> Tab
+  expect(tab.tagName).toBe('A');
+  expect(tab.hasAttribute('aria-haspopup')).toBe(false);
+  expect(tab.querySelector('svg')).toBeNull();
+  await vi.waitFor(() => {
+    expect(tab.querySelector('.visible-label')?.textContent).toBe('AI 味95%');
+    expect(tab.querySelector('.invisible')?.textContent).toBe('AI 味95%');
+  });
+  ai.stop();
+});
+
+it('不得不克隆带 aria-haspopup="menu" 与嵌套 .invisible 容器的 Tab 时，剥离 chevron SVG、aria-haspopup 并递归替换占位文本', async () => {
+  const { ai, tick } = setup(
+    '/Alice',
+    `<main><div role="tablist">
+      <button role="tab" id="only-menu-tab" aria-selected="false" aria-haspopup="menu" aria-expanded="false" aria-controls="radix-menu-1">
+        <span aria-hidden="true" class="invisible">
+          <span class="inner-wrap">Replies<span class="icon-box"><svg><use href="#icon-chevron-down"></use></svg></span></span>
+        </span>
+        <span class="visible-wrap">
+          <span class="inner-wrap">Replies<span class="icon-box"><svg><use href="#icon-chevron-down"></use></svg></span></span>
+        </span>
+        <span data-tab-underline=""></span>
+      </button>
+    </div></main>`,
+    {
+      remote: {
+        handle: 'alice',
+        verdict: 'ai',
+        score: 0.93,
+        reply_count: 12,
+        rhythm: null,
+        judged_at: 1,
+        expires_at: 9e12,
+        expired: false,
+        public: true,
+        votes: { ai_count: 2, human_count: 0, listed: false },
+      },
+      myVote: null,
+      mine: null,
+    },
+  );
+  tick();
+  const tab = document.querySelector<HTMLElement>('[data-fs-ai-tab]')!;
+  expect(tab).not.toBeNull();
+  expect(tab.hasAttribute('aria-haspopup')).toBe(false);
+  expect(tab.hasAttribute('aria-expanded')).toBe(false);
+  expect(tab.hasAttribute('aria-controls')).toBe(false);
+  expect(tab.querySelector('svg')).toBeNull();
+  expect(tab.querySelector('.invisible')?.textContent?.trim()).toBe('AI 味');
+  expect(tab.querySelector('.visible-wrap')?.textContent?.trim()).toBe('AI 味');
+
+  await vi.waitFor(() => {
+    expect(tab.querySelector('.invisible')?.textContent?.trim()).toBe('AI 味95%');
+    expect(tab.querySelector('.visible-wrap')?.textContent?.trim()).toBe('AI 味95%');
+  });
+  expect(tab.querySelector('[data-tab-underline]')?.textContent).toBe('');
+  ai.stop();
+});
