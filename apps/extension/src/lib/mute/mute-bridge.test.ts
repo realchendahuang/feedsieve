@@ -161,4 +161,33 @@ describe('mute-bridge (MAIN world transaction signer)', () => {
     expect(res).toEqual({ id: 'xweb1', error: 'signer_unavailable' });
     expect(elapsed).toBeLessThan(200);
   });
+
+  it('does not invoke unrelated 1-arg exports in req.c when resolving signer', async () => {
+    const doc = document.implementation.createHTMLDocument('t5');
+    let unrelatedCalled = 0;
+    const { chunks } = createMockRuntime({
+      cached: {
+        '100001': {
+          exports: {
+            dangerousEvalHelper: (_code: string) => {
+              unrelatedCalled += 1;
+              return false;
+            },
+          },
+        },
+        '265390': {
+          exports: {
+            _E: (host: string) => host.endsWith('x.com'),
+            kc: async (_site: string, path: string, method: string) => `clean:${method}:${path}`,
+          },
+        },
+      },
+    });
+    const win: MuteBridgeWindow = { webpackChunk_twitter_responsive_web: chunks };
+    installMuteBridge({ window: win, document: doc, retryDelayMs: 5, maxRetries: 2 });
+
+    const res = await sendBridgeRequest(doc, 'csp1', '/1.1/mutes/keywords/list.json', 'GET');
+    expect(res).toEqual({ id: 'csp1', tid: 'clean:GET:/1.1/mutes/keywords/list.json' });
+    expect(unrelatedCalled).toBe(0);
+  });
 });

@@ -56,9 +56,9 @@ export function signerFromExports(exports: Record<string, unknown> | undefined):
   const fns = Object.values(exports).filter(
     (value): value is (...args: unknown[]) => unknown => typeof value === 'function',
   );
-  if (!fns.some(isHostValidator)) return null;
   const threeArgFns = fns.filter((fn) => fn.length === 3);
-  return threeArgFns.length === 1 ? (threeArgFns[0] as unknown as Signer) : null;
+  if (threeArgFns.length !== 1) return null;
+  return fns.some(isHostValidator) ? (threeArgFns[0] as unknown as Signer) : null;
 }
 
 function isTransactionFactory(factory: unknown): boolean {
@@ -118,13 +118,15 @@ export function installMuteBridge(options: InstallMuteBridgeOptions): void {
     try {
       const req = getRequire();
       if (!req) return null;
+      // 1. 优先零副作用命中：直接检查已缓存模块的已知导出键，避免误调无关模块的 1 参函数触发页面 CSP 告警
       for (const mod of Object.values(req.c ?? {})) {
-        const hit = signerFromExports(mod?.exports);
-        if (hit) {
-          signer = hit;
+        const exp = mod?.exports;
+        if (exp && typeof exp.kc === 'function' && typeof exp._E === 'function') {
+          signer = exp.kc as Signer;
           return signer;
         }
       }
+      // 2. 次选按模块工厂源码特征定位（不执行无关模块），只对命中的单一签名模块做导出探测
       for (const [rawId, factory] of Object.entries(req.m ?? {})) {
         if (!isTransactionFactory(factory)) continue;
         const numericId = Number(rawId);
@@ -132,6 +134,14 @@ export function installMuteBridge(options: InstallMuteBridgeOptions): void {
           | Record<string, unknown>
           | undefined;
         const hit = signerFromExports(loaded);
+        if (hit) {
+          signer = hit;
+          return signer;
+        }
+      }
+      // 3. 最后兜底：仅当模块恰好存在唯一 3 参函数时再探测 host 校验函数
+      for (const mod of Object.values(req.c ?? {})) {
+        const hit = signerFromExports(mod?.exports);
         if (hit) {
           signer = hit;
           return signer;
