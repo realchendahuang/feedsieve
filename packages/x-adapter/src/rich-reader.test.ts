@@ -210,4 +210,33 @@ describe('extractRichTweet', () => {
       { url: 'https://pbs.twimg.com/ext_tw_video_thumb/9/pu/img/thumb.jpg', isVideo: true },
     ]);
   });
+
+  it('兼容 2026-12 x-web 的 SVG symbol 金标/灰标与 generic 浏览量按钮兜底', () => {
+    document.body.innerHTML = `
+      <article class="flex flex-col gap-1">
+        <div class="flex flex-col gap-0.5">
+          <div class="x-middot-group">
+            <div>
+              <a href="/biz_org"><div class="x-avatar"><img alt="@biz_org" src="https://pbs.twimg.com/profile_images/1/biz.jpg" /></div></a>
+              <a href="/biz_org"><div class="font-semibold">Biz Org</div></a>
+              <span aria-label="Verified account" role="button"><svg><use href="#icon-verified-business-color"></use></svg></span>
+              <a href="/biz_org"><span>@biz_org</span></a>
+            </div>
+            <span><a href="/biz_org/status/2130298670801178770">11h</a></span>
+          </div>
+          <div class="whitespace-pre-wrap letterforms-chirp wrap-anywhere"><span>Gold badge x-web post</span></div>
+        </div>
+        <div role="group">
+          <div data-engagement-action="reply"><button aria-label="8 Replies. Reply"></button></div>
+          <div data-engagement-action="like"><button aria-label="116 Likes. Like"></button></div>
+          <div data-engagement-action="generic">
+            <button aria-label="View count"><span class="x-engagement-pill"><span class="x-animated-count-visual">16K</span></span></button>
+          </div>
+        </div>
+      </article>`;
+    const rich = extractRichTweet(document.querySelector('article')!);
+    expect(rich?.verifiedKind).toBe('gold');
+    expect(rich?.avatarUrl).toBe('https://pbs.twimg.com/profile_images/1/biz.jpg');
+    expect(rich?.metrics).toEqual({ replies: 8, likes: 116, views: 16000 });
+  });
 });

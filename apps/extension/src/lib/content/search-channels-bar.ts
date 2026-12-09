@@ -64,9 +64,9 @@ function findSidebarRoot(): HTMLElement | null {
   const legacy = document.querySelector<HTMLElement>('[data-testid="sidebarColumn"]');
   if (legacy && !isHiddenElement(legacy)) return legacy;
 
-  const asides = [...document.querySelectorAll<HTMLElement>('aside')].filter(
-    (aside) => !aside.closest(PRIMARY_OR_CHROME_SELECTOR) && !isHiddenElement(aside),
-  );
+  const asides = [
+    ...document.querySelectorAll<HTMLElement>('aside, [role="complementary"]'),
+  ].filter((aside) => !aside.closest(PRIMARY_OR_CHROME_SELECTOR) && !isHiddenElement(aside));
   if (asides.length === 0) return null;
   return (
     asides.find((aside) =>

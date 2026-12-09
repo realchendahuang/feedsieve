@@ -63,13 +63,22 @@ export type BridgeSend = (this: XMLHttpRequest, ...args: unknown[]) => unknown;
 export interface MainWorldBridgeWindow {
   fetch: BridgeFetch;
   XMLHttpRequest?: { prototype: { send: BridgeSend } };
+  __INITIAL_DATA__?: unknown;
+  $_TSR?: unknown;
+  setTimeout?: (fn: () => void, ms: number) => number;
+  clearTimeout?: (id: number) => void;
   [key: string]: unknown;
 }
 
 export interface MainWorldBridgeDocument {
+  readyState?: string;
   addEventListener(type: string, listener: EventListener): void;
   removeEventListener(type: string, listener: EventListener): void;
   dispatchEvent(event: Event): boolean;
+  querySelectorAll?(selector: string): ArrayLike<{
+    textContent?: string | null;
+    hasAttribute?(name: string): boolean;
+  }>;
 }
 
 export interface MainWorldBridgeState {
@@ -97,6 +106,25 @@ export interface MainWorldBridgeOptions {
   now?: () => number;
   maxBodyBytes?: number;
   maxInflightParses?: number;
+}
+
+const SSR_RESULT_OK_RE = /kind:"Result\.Ok",value:"((?:\\.|[^"\\])*)"/g;
+const SSR_MAX_SCRIPTS = 40;
+const SSR_MAX_PAYLOADS_PER_SCRIPT = 20;
+const SSR_FOLLOWUP_DELAY_MS = 800;
+const SSR_SYNTHETIC_URL = 'https://x.com/graphql';
+
+function operationNameFromRequestBody(requestBody: unknown): string | null {
+  if (typeof requestBody !== 'string' || !requestBody) return null;
+  if (!requestBody.includes('operationName')) return null;
+  try {
+    const parsed = JSON.parse(requestBody) as { operationName?: unknown };
+    return typeof parsed.operationName === 'string' && /^[A-Za-z]+$/.test(parsed.operationName)
+      ? parsed.operationName
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 function isJsonContentType(contentType: string): boolean {
@@ -128,6 +156,8 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     lastErrorAt: null,
   };
   const recent: string[] = [];
+  const ssrPending: string[] = [];
+  let replayRequested = false;
   let inflight = 0;
   let detached = false;
 
@@ -146,12 +176,17 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     }
   };
 
-  const emit = (payload: Record<string, unknown>): void => {
+  const emit = (payload: Record<string, unknown>, fromSsr = false): void => {
     let detail: string;
     try {
       detail = JSON.stringify(payload);
-      recent.push(JSON.stringify({ ...payload, replay: true }));
-      if (recent.length > RECENT_MAX) recent.shift();
+      if (fromSsr && !replayRequested) {
+        ssrPending.push(detail);
+        if (ssrPending.length > RECENT_MAX) ssrPending.shift();
+      } else {
+        recent.push(JSON.stringify({ ...payload, replay: true }));
+        if (recent.length > RECENT_MAX) recent.shift();
+      }
     } catch {
       noteError();
       return;
@@ -159,8 +194,26 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     dispatch(XHR_ITEMS_EVENT, detail);
   };
 
+  let harvestSsrPayloads: (() => void) | null = null;
+
   const replayListener: EventListener = () => {
+    replayRequested = true;
     for (const detail of recent) dispatch(XHR_ITEMS_EVENT, detail);
+    // 内容脚本在 document_idle 才挂上监听：把此前 DOMContentLoaded 阶段提前摘到的 SSR 首屏数据
+    // 以非 replay 的首达事件补交一次（只交一次，不重复计流速），并再扫一遍新流出的 Suspense 脚本块。
+    while (ssrPending.length > 0) {
+      const detail = ssrPending.shift()!;
+      try {
+        recent.push(
+          JSON.stringify({ ...(JSON.parse(detail) as Record<string, unknown>), replay: true }),
+        );
+        if (recent.length > RECENT_MAX) recent.shift();
+      } catch {
+        noteError();
+      }
+      dispatch(XHR_ITEMS_EVENT, detail);
+    }
+    harvestSsrPayloads?.();
   };
   try {
     doc.addEventListener(XHR_REPLAY_EVENT, replayListener);
@@ -170,9 +223,15 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
 
   // ---------- 解析 ----------
 
-  const inspectScheduled = (url: string, requestBody: unknown, body: unknown): void => {
+  const inspectScheduled = (
+    url: string,
+    requestBody: unknown,
+    body: unknown,
+    resolvedOperation?: string | null,
+  ): void => {
     try {
-      const operation = graphqlOperation(url);
+      const operation =
+        resolvedOperation ?? graphqlOperation(url) ?? operationNameFromRequestBody(requestBody);
       if (!isScheduledOperation(operation)) return;
       let event: ScheduledEvent | null = null;
       if (operation === 'FetchScheduledTweets') {
@@ -191,13 +250,13 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     }
   };
 
-  const inspectTimeline = (url: string, body: unknown): void => {
+  const inspectTimeline = (url: string, body: unknown, fromSsr = false): void => {
     try {
       const parsed = parseXApiResponse(url, body);
       if (parsed.matchedEndpoints.length === 0) return;
       // 只有真正解析过才 mark，否则节流窗口永不解除
       parseThrottle.mark(url);
-      emit({ ...parsed, sourceUrl: url });
+      emit({ ...parsed, sourceUrl: url }, fromSsr);
     } catch {
       noteError();
     }
@@ -276,13 +335,13 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     readBody: (onBody: (body: unknown) => void) => void,
   ): void => {
     if (!url) return;
-    const operation = graphqlOperation(url);
+    const operation = graphqlOperation(url) ?? operationNameFromRequestBody(requestBody);
     const wantsScheduled = isScheduledOperation(operation);
     // 节流放在 clone 之前：被节流掉的时间线轮询连 body 都不读
     const wantsTimeline = mayMatchEndpoint(url) && parseThrottle.allow(url);
     if (!wantsScheduled && !wantsTimeline) return;
     readBody((body) => {
-      if (wantsScheduled) inspectScheduled(url, requestBody, body);
+      if (wantsScheduled) inspectScheduled(url, requestBody, body, operation);
       if (wantsTimeline) inspectTimeline(url, body);
     });
   };
@@ -349,7 +408,7 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
         state.skipped += 1;
         return;
       }
-      const operation = graphqlOperation(url);
+      const operation = graphqlOperation(url) ?? operationNameFromRequestBody(requestBody);
       const wantsScheduled = isScheduledOperation(operation);
       const wantsTimeline = mayMatchEndpoint(url) && parseThrottle.allow(url);
       if (!wantsScheduled && !wantsTimeline) return;
@@ -380,7 +439,7 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
         state.skipped += 1;
         return;
       }
-      if (wantsScheduled) inspectScheduled(url, requestBody, body);
+      if (wantsScheduled) inspectScheduled(url, requestBody, body, operation);
       if (wantsTimeline) inspectTimeline(url, body);
     } catch {
       noteError();
@@ -410,11 +469,96 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     noteError();
   }
 
+  // ---------- 2026-12 x-web 流式 SSR 首屏数据只读提取 ----------
+  // 新版 x-web 首屏由 TanStack Router + Relay 经内联 <script> 流式送入
+  // `kind:"Result.Ok",value:"{\"data\":...}"`，首屏不发浏览器 fetch/XHR。
+  // 这里仅只读扫描内联 script 文本，绝不触碰或修改 window.$_TSR / $R 运行时。
+
+  const seenSsrScripts = new WeakSet<object>();
+  let ssrFollowupTimer: number | undefined;
+  let domLoadedListener: EventListener | null = null;
+
+  harvestSsrPayloads = (): void => {
+    if (detached) return;
+    try {
+      if (typeof doc.querySelectorAll !== 'function') return;
+      const scripts = doc.querySelectorAll('script');
+      let scanned = 0;
+      for (let i = 0; i < scripts.length && scanned < SSR_MAX_SCRIPTS; i += 1) {
+        const script = scripts[i];
+        if (!script || seenSsrScripts.has(script)) continue;
+        if (script.hasAttribute?.('src')) continue;
+        scanned += 1;
+        seenSsrScripts.add(script);
+        const text = script.textContent;
+        if (!text || text.length > maxBodyBytes || !text.includes('Result.Ok')) continue;
+        SSR_RESULT_OK_RE.lastIndex = 0;
+        let count = 0;
+        let match: RegExpExecArray | null;
+        while (
+          (match = SSR_RESULT_OK_RE.exec(text)) !== null &&
+          count < SSR_MAX_PAYLOADS_PER_SCRIPT
+        ) {
+          count += 1;
+          try {
+            const decoded = JSON.parse(`"${match[1]!}"`) as string;
+            const body = JSON.parse(decoded) as unknown;
+            state.parsed += 1;
+            inspectTimeline(SSR_SYNTHETIC_URL, body, true);
+          } catch {
+            state.skipped += 1;
+          }
+        }
+      }
+    } catch {
+      noteError();
+    }
+  };
+
+  try {
+    const scheduleSsr = (): void => {
+      harvestSsrPayloads?.();
+      const setTimer = win.setTimeout ?? globalThis.setTimeout;
+      if (!detached && typeof setTimer === 'function') {
+        ssrFollowupTimer = setTimer(() => {
+          ssrFollowupTimer = undefined;
+          harvestSsrPayloads?.();
+        }, SSR_FOLLOWUP_DELAY_MS);
+      }
+    };
+    if (typeof doc.querySelectorAll === 'function') {
+      if (doc.readyState === 'loading') {
+        domLoadedListener = () => {
+          domLoadedListener = null;
+          scheduleSsr();
+        };
+        doc.addEventListener('DOMContentLoaded', domLoadedListener);
+      } else {
+        scheduleSsr();
+      }
+    }
+  } catch {
+    noteError();
+  }
+
   // ---------- 收尾 ----------
 
   const detach = (): void => {
     if (detached) return;
     detached = true;
+    try {
+      if (ssrFollowupTimer !== undefined) {
+        const clearTimer = win.clearTimeout ?? globalThis.clearTimeout;
+        clearTimer?.(ssrFollowupTimer);
+        ssrFollowupTimer = undefined;
+      }
+      if (domLoadedListener) {
+        doc.removeEventListener('DOMContentLoaded', domLoadedListener);
+        domLoadedListener = null;
+      }
+    } catch {
+      noteError();
+    }
     try {
       if (patchedFetch && originalFetch && win.fetch === patchedFetch) {
         win.fetch = originalFetch;

@@ -24,12 +24,15 @@ const STYLE_ID = 'feedsieve-clean-ui-styles';
 const MARK_ATTR = 'data-fs-clean';
 const FOR_YOU = ['为你推荐', 'For you'];
 const FOLLOWING = ['正在关注', 'Following'];
-const WHO_TO_FOLLOW = ['推荐关注', 'Who to follow'];
+const WHO_TO_FOLLOW = ['推荐关注', 'Who to follow', '你可能喜欢', 'You might like'];
 const TRENDS_PREFIXES = [
   '当前趋势',
   '有什么新鲜事',
+  '今日新闻',
   'What’s happening',
   "What's happening",
+  'Today’s News',
+  "Today's News",
   'Trending now',
   'Trending',
 ];
@@ -82,7 +85,15 @@ const FOLLOW_METRIC_LINK_SELECTOR =
   'a[href$="/following"], a[href$="/followers"], a[href$="/verified_followers"], a[href$="/followers_you_follow"]';
 
 const CLEAN_UI_CSS = `
-  /* Chirp 不含中文字形，中文回退到系统字体 */
+  /* Chirp / XVF 不含中文字形，覆盖新版 x-web 的字体变量并回退到系统字体 */
+  html[data-fs-clean-font] {
+    --x-font-brand: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+      "Microsoft YaHei", "Segoe UI", system-ui, sans-serif !important;
+    --x-font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+      "Microsoft YaHei", "Segoe UI", system-ui, sans-serif !important;
+    --default-font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+      "Microsoft YaHei", "Segoe UI", system-ui, sans-serif !important;
+  }
   html[data-fs-clean-font] body,
   html[data-fs-clean-font] button,
   html[data-fs-clean-font] input,
@@ -125,14 +136,23 @@ const CLEAN_UI_CSS = `
     [data-engagement-action="unretweet"],
     [data-engagement-action="like"],
     [data-engagement-action="unlike"],
+    [data-engagement-action="generic"],
     [data-engagement-action="bookmark"],
     [data-engagement-action="removeBookmark"]
   ) :is(.x-engagement-pill > span:has(.x-animated-count-visual), .x-animated-count-visual) {
     display: none !important;
   }
-  /* 动作栏 / 空互动栏（xweb 省略 role="group"） / 图片灯箱内的浏览量格子，及详情页浏览量前孤立中点 */
+  /* 动作栏 / 空互动栏（xweb 省略 role="group"） / 2026-12 x-web 浏览量 generic 槽位 / 图片灯箱内的浏览量格子，及详情页浏览量前孤立中点 */
   html[data-fs-clean-metrics] :is(article, [aria-modal="true"]) [role="group"] > div:has(> a[href$="/analytics"]),
   html[data-fs-clean-metrics] :is(article, [aria-modal="true"]) div:has(> a.x-engagement-button[href$="/analytics"]),
+  html[data-fs-clean-metrics] :is(article, [aria-modal="true"]) [data-engagement-action="generic"]:has(
+    > button[aria-label*="view" i],
+    > button[aria-label*="查看"],
+    > button[aria-label*="观看"],
+    > button[aria-label*="觀看"],
+    > button[aria-label*="浏览"],
+    > button[aria-label*="表示回数"]
+  ),
   html[data-fs-clean-metrics] article [aria-hidden="true"]:not([data-testid="tweetText"] *, .whitespace-pre-wrap *, [data-testid="card.wrapper"] *, blockquote *):has(+ a[href*="/status/"][href$="/analytics"]) {
     display: none !important;
   }
@@ -194,12 +214,32 @@ function textOf(el: Element | null): string {
   return (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
+/** 2026-12 x-web 的 Tab 内部同时有 aria-hidden="true" 的等宽占位 span 与可见文案 span，取文案时跳过占位节点。 */
+function visibleTextOf(el: Element | null): string {
+  if (!el) return '';
+  if (!el.querySelector('[aria-hidden="true"]')) return textOf(el);
+  const parts: string[] = [];
+  const walk = (node: Node): void => {
+    if (node.nodeType === 3) {
+      if (node.textContent) parts.push(node.textContent);
+      return;
+    }
+    if (node.nodeType === 1) {
+      const elem = node as Element;
+      if (elem.getAttribute('aria-hidden') === 'true') return;
+      for (const child of elem.childNodes) walk(child);
+    }
+  };
+  walk(el);
+  return parts.join('').replace(/\s+/g, ' ').trim();
+}
+
 export function isForYouTab(el: Element): boolean {
-  return el.getAttribute('role') === 'tab' && FOR_YOU.includes(textOf(el));
+  return el.getAttribute('role') === 'tab' && FOR_YOU.includes(visibleTextOf(el));
 }
 
 export function isFollowingTab(el: Element): boolean {
-  return el.getAttribute('role') === 'tab' && FOLLOWING.includes(textOf(el));
+  return el.getAttribute('role') === 'tab' && FOLLOWING.includes(visibleTextOf(el));
 }
 
 export function isWhoToFollowHeading(el: Element): boolean {
@@ -238,16 +278,18 @@ function isSingleSidebarCard(
   return prefixes.some((prefix) => text.startsWith(prefix));
 }
 
+const SIDEBAR_FALLBACK_SELECTOR = 'aside, [role="complementary"]';
+
 function climbSidebarCard(
   heading: Element,
   isOwnHeading: (el: Element) => boolean,
   prefixes: readonly string[],
 ): Element | null {
   const column = heading.closest('[data-testid="sidebarColumn"]');
-  if (!column && !heading.closest('aside')) return null;
+  if (!column && !heading.closest(SIDEBAR_FALLBACK_SELECTOR)) return null;
   let node: Element | null = heading;
   let best: Element | null = null;
-  while (node && (column ? node !== column : Boolean(node.closest('aside')))) {
+  while (node && (column ? node !== column : Boolean(node.closest(SIDEBAR_FALLBACK_SELECTOR)))) {
     if (!isSingleSidebarCard(node, heading, isOwnHeading, prefixes)) break;
     best = node;
     node = node.parentElement;
@@ -256,23 +298,23 @@ function climbSidebarCard(
 }
 
 /**
- * 「推荐关注」标题所属的模块卡片：从标题上溯到「只含这一类标题且不含搜索框/其它模块」的最大容器。
+ * 「推荐关注 / 你可能喜欢」标题所属的模块卡片：从标题上溯到「只含这一类标题且不含搜索框/其它模块」的最大容器。
  *
- * 兼容旧版 [data-testid="sidebarColumn"] 与新版右侧栏 <aside>（无论单模块独立 <aside>
- * 还是整栏共用单个外层 <aside>），防止把顶部搜索框或相邻模块连坐隐藏。
+ * 兼容旧版 [data-testid="sidebarColumn"] 与新版右侧栏 <aside> / [role="complementary"]
+ * （无论单模块独立容器还是整栏共用单个外层容器），防止把顶部搜索框或相邻模块连坐隐藏。
  */
 export function whoToFollowCard(heading: Element): Element | null {
   return climbSidebarCard(heading, isWhoToFollowHeading, WHO_TO_FOLLOW);
 }
 
-/** 「有什么新鲜事 / 当前趋势」标题所属的侧栏模块卡片，不连坐共用 <aside> 内的搜索框或其它模块。 */
+/** 「有什么新鲜事 / 当前趋势 / 今日新闻」标题所属的侧栏模块卡片，不连坐共用侧栏内的搜索框或其它模块。 */
 export function trendsCard(heading: Element): Element | null {
   const column = heading.closest('[data-testid="sidebarColumn"]');
-  if (!column && !heading.closest('aside')) return null;
+  if (!column && !heading.closest(SIDEBAR_FALLBACK_SELECTOR)) return null;
   const section = heading.closest('section[role="region"]');
   if (
     section &&
-    (column ? column.contains(section) : Boolean(section.closest('aside'))) &&
+    (column ? column.contains(section) : Boolean(section.closest(SIDEBAR_FALLBACK_SELECTOR))) &&
     isSingleSidebarCard(section, heading, isTrendHeading, TRENDS_PREFIXES)
   ) {
     return section;
@@ -523,7 +565,11 @@ function markTweetMetrics(): void {
     for (const link of container.querySelectorAll('a[href*="/status/"]')) {
       if (isArticle && isEmbeddedOrBodyNode(link, container)) continue;
       const href = link.getAttribute('href') ?? '';
-      if (!METRIC_STATUS_LINK_RE.test(href)) continue;
+      const isMetricSubLink = METRIC_STATUS_LINK_RE.test(href);
+      // 2026-12 x-web 详情页主帖浏览量链接直接复用主帖 permalink（不含 /analytics、不含 <time>），靠文本精确识别
+      const isPlainViewsLink =
+        !isMetricSubLink && !link.querySelector('time') && VIEW_COUNT_TEXT_RE.test(textOf(link));
+      if (!isMetricSubLink && !isPlainViewsLink) continue;
       const group = link.closest(tweetSelectors.actionGroup);
       if (group) {
         if (/\/analytics(?:[/?#].*)?$/i.test(href)) {
@@ -578,7 +624,7 @@ function markFollowerCounts(): void {
 /** 个人主页顶部吸顶栏里的发帖总数（如「1,234 帖子」「12.5K posts」），不碰博主名称与返回按钮。 */
 function markProfileHeaderPostCount(): void {
   const headerRoots = document.querySelectorAll(
-    '[data-testid="primaryColumn"] > div > div:first-of-type, main > div > div:first-of-type, header[data-page-header]',
+    '[data-testid="primaryColumn"] > div > div:first-of-type, main > div > div:first-of-type, main > div.sticky, main > div:nth-of-type(-n+3), header[data-page-header]',
   );
   for (const root of headerRoots) {
     for (const el of root.querySelectorAll('div, span')) {
@@ -654,7 +700,7 @@ function markPollAndTrendMetrics(hideTrends: boolean): void {
 
   if (!hideTrends) {
     for (const scope of document.querySelectorAll(
-      '[data-testid="trend"], [data-testid="sidebarColumn"], aside',
+      '[data-testid="trend"], [data-testid="sidebarColumn"], aside, [role="complementary"]',
     )) {
       if (scope.closest('article, nav')) continue;
       for (const span of scope.querySelectorAll('span')) {
@@ -719,6 +765,13 @@ export function createCleanUi() {
       for (const link of document.querySelectorAll('nav a[href="/i/grok"]')) {
         mark(link, 'grok');
       }
+      // 2026-12 x-web 个人主页吸顶顶栏右侧的 Grok 按钮（排除推文正文与菜单）
+      for (const button of document.querySelectorAll(
+        'main > div.sticky button[aria-label="Grok"], main > div:nth-of-type(-n+3) button[aria-label="Grok"]',
+      )) {
+        if (button.closest('article, [role="menu"]')) continue;
+        mark(button, 'grok');
+      }
       // 帖子头部的 Grok 操作按钮：旧版挂 aria-label="Grok 操作"，新版挂 aria-label="解释这个帖子"。
       // 正文、引用卡片、底部动作栏和菜单里的同名字样不碰。
       for (const article of document.querySelectorAll(tweetSelectors.article)) {
@@ -748,7 +801,11 @@ export function createCleanUi() {
       const following = tabs.find(isFollowingTab) ?? null;
       // 当前选中的 Tab 绝不隐藏：藏掉的是自己正在看的那个，标签栏会像 X 坏了。
       // 停在「为你推荐」时先切到「正在关注」，切过去之后下一轮扫描再隐藏。
-      if (forYou?.getAttribute('aria-selected') === 'true') {
+      if (
+        forYou &&
+        (forYou.getAttribute('aria-selected') === 'true' ||
+          (forYou.hasAttribute('data-active') && forYou.getAttribute('data-active') !== 'false'))
+      ) {
         if (!switchedToFollowing) {
           switchedToFollowing = true;
           (following as HTMLElement | null)?.click();
@@ -776,7 +833,7 @@ export function createCleanUi() {
         }
       } else {
         for (const heading of document.querySelectorAll(
-          'aside h1, aside h2, aside h3, aside [role="heading"]',
+          'aside h1, aside h2, aside h3, aside [role="heading"], [role="complementary"] h1, [role="complementary"] h2, [role="complementary"] h3, [role="complementary"] [role="heading"]',
         )) {
           if (!isTrendHeading(heading) || heading.closest('[data-testid="primaryColumn"], article'))
             continue;
@@ -789,7 +846,9 @@ export function createCleanUi() {
       const sidebar = document.querySelector('[data-testid="sidebarColumn"]');
       const headings = sidebar
         ? sidebar.querySelectorAll(SIDEBAR_HEADING_SELECTOR)
-        : document.querySelectorAll('aside h1, aside h2, aside h3, aside [role="heading"]');
+        : document.querySelectorAll(
+            'aside h1, aside h2, aside h3, aside [role="heading"], [role="complementary"] h1, [role="complementary"] h2, [role="complementary"] h3, [role="complementary"] [role="heading"]',
+          );
       for (const heading of headings) {
         if (
           !isWhoToFollowHeading(heading) ||

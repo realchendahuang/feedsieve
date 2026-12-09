@@ -27,6 +27,24 @@ describe('resolveUserIdByHandle', () => {
     expect(headers['X-Twitter-Auth-Type']).toBe('OAuth2Session');
   });
 
+  it('also accepts 2026-12 x-web data.user_result_by_screen_name shape', async () => {
+    document.cookie = 'ct0=csrf-token-123';
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: {
+          user_result_by_screen_name: {
+            result: { __typename: 'User', rest_id: '2606432720' },
+          },
+        },
+      }),
+    });
+    expect(await resolveUserIdByHandle('design_lead', fetchMock)).toEqual({
+      ok: true,
+      xUserId: '2606432720',
+    });
+  });
+
   it('账号已注销/被封（UserUnavailable）-> no_user，与解析失败分开', async () => {
     document.cookie = 'ct0=csrf-token-123';
     const fetchMock = vi.fn().mockResolvedValue({

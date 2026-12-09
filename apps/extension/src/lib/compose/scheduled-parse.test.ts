@@ -140,10 +140,20 @@ describe('X 预排期接口解析', () => {
 
   it('内容脚本侧再校验一遍', () => {
     expect(asScheduledEvent({ kind: 'delete', id: '<x>' })).toBeNull();
+    // 2026-11 X 放开单帖最多 20 项媒体：20 合法，21 超限归 0
     expect(
       asScheduledEvent({
         kind: 'upsert',
-        post: { id: '1', executeAt: 1793500000000, text: 't', media: 9 },
+        post: { id: '1', executeAt: 1793500000000, text: 't', media: 20 },
+      }),
+    ).toEqual({
+      kind: 'upsert',
+      post: { id: '1', executeAt: 1793500000000, text: 't', media: 20 },
+    });
+    expect(
+      asScheduledEvent({
+        kind: 'upsert',
+        post: { id: '1', executeAt: 1793500000000, text: 't', media: 21 },
       }),
     ).toEqual({ kind: 'upsert', post: { id: '1', executeAt: 1793500000000, text: 't', media: 0 } });
   });

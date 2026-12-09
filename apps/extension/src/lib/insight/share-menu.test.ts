@@ -88,6 +88,29 @@ describe('isShareButton', () => {
     // 原生分享按钮仍然认得出来（回归：别一起排除了）
     expect(isShareButton(article.querySelector('.share')!)).toBe(true);
   });
+
+  it('2026-12 x-web 省略 role="group" 或省略 data-engagement-action="share" 时仍能准确识别分享按钮', () => {
+    document.body.innerHTML = `
+      <article>
+        <div class="flex items-center justify-between">
+          <div data-engagement-action="reply"><button id="r-btn" aria-label="Reply"></button></div>
+          <div data-engagement-action="like"><button id="l-btn" aria-label="Like"></button></div>
+          <div data-engagement-action="share"><button id="s-btn" aria-label="Share"></button></div>
+        </div>
+      </article>
+      <article>
+        <div role="group">
+          <div data-engagement-action="reply"><button id="r2-btn" aria-label="Reply"></button></div>
+          <button id="xds-share" data-slot="xds-menu-trigger" aria-label="Share post"></button>
+          <button id="xds-other" data-slot="xds-menu-trigger" aria-label="More"></button>
+        </div>
+      </article>`;
+    expect(isShareButton(document.getElementById('s-btn')!)).toBe(true);
+    expect(isShareButton(document.getElementById('r-btn')!)).toBe(false);
+    expect(isShareButton(document.getElementById('l-btn')!)).toBe(false);
+    expect(isShareButton(document.getElementById('xds-share')!)).toBe(true);
+    expect(isShareButton(document.getElementById('xds-other')!)).toBe(false);
+  });
 });
 
 describe('createShareMenu', () => {

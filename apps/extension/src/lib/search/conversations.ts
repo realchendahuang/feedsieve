@@ -67,14 +67,37 @@ export function conversationSearchUrl(
   return xSearchUrl(query, 'live');
 }
 
+const NAV_PROFILE_LINK_SELECTOR = [
+  '[data-testid="AppTabBar_Profile_Link"]',
+  'nav a[aria-label="Profile"]',
+  'nav a[aria-label="个人资料"]',
+  'nav a[aria-label="個人資料"]',
+  'nav a[aria-label="プロフィール"]',
+].join(', ');
+
 /**
  * 被动 DOM 兜底读取当前登录账号（仅当 /account/settings.json 尚未到达时的本页内存态兜底，
- * 绝不写回权威存储 xSelfHandleV1）。
+ * 绝不写回权威存储 xSelfHandleV1）。兼容旧版 rweb 与 2026-12 无 testid 的新版 x-web。
  */
 export function readDomSelfHandle(doc: Document = document): string | null {
-  const link = doc.querySelector<HTMLAnchorElement>('[data-testid="AppTabBar_Profile_Link"]');
-  const href = link?.getAttribute('href');
-  if (!href) return null;
-  const extracted = extractHandleFromPath(href);
-  return extracted ? normalizeStrictHandle(extracted) : null;
+  for (const link of doc.querySelectorAll<HTMLAnchorElement>(NAV_PROFILE_LINK_SELECTOR)) {
+    if (link.closest('main, article, aside, [data-testid="sidebarColumn"]')) continue;
+    const href = link.getAttribute('href');
+    if (!href) continue;
+    const extracted = extractHandleFromPath(href);
+    const normalized = extracted ? normalizeStrictHandle(extracted) : null;
+    if (normalized) return normalized;
+  }
+  // 新版 x-web 左下角账号切换按钮：含 .x-avatar 与 @handle 文本（排除主栏、推文与右侧栏）
+  for (const btn of doc.querySelectorAll<HTMLElement>(
+    'button:has(.x-avatar), [data-testid="SideNav_AccountSwitcher_Button"]',
+  )) {
+    if (btn.closest('main, article, aside, [data-testid="sidebarColumn"]')) continue;
+    const match = /@([a-z0-9_]{1,15})\b/i.exec(btn.textContent ?? '');
+    if (match?.[1]) {
+      const normalized = normalizeStrictHandle(match[1]);
+      if (normalized) return normalized;
+    }
+  }
+  return null;
 }

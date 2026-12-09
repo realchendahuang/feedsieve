@@ -162,7 +162,27 @@ function entrySlotOf(
   return row ? { parent: row, before: row.firstChild } : null;
 }
 
-function repliesTab(handle: string): HTMLAnchorElement | null {
+const REPLIES_TAB_LABEL_RE = /^(?:回复|回覆|replies|返信)$/i;
+
+function visibleTabText(elNode: Element): string {
+  if (!elNode.querySelector('[aria-hidden="true"]')) return (elNode.textContent ?? '').trim();
+  const parts: string[] = [];
+  const walk = (node: Node): void => {
+    if (node.nodeType === 3) {
+      if (node.textContent) parts.push(node.textContent);
+      return;
+    }
+    if (node.nodeType === 1) {
+      const elem = node as Element;
+      if (elem.getAttribute('aria-hidden') === 'true') return;
+      for (const child of elem.childNodes) walk(child);
+    }
+  };
+  walk(elNode);
+  return parts.join('').replace(/\s+/g, ' ').trim();
+}
+
+function repliesTab(handle: string): HTMLElement | null {
   const target = `/${handle.toLowerCase()}/with_replies`;
   const root = document.querySelector('[data-testid="primaryColumn"]') ?? document;
   for (const a of root.querySelectorAll<HTMLAnchorElement>(
@@ -176,6 +196,12 @@ function repliesTab(handle: string): HTMLAnchorElement | null {
       continue;
     }
     if (pathname.replace(/\/+$/, '').toLowerCase() === target) return a;
+  }
+  for (const btn of root.querySelectorAll<HTMLButtonElement>(
+    '[role="tablist"] button[role="tab"]',
+  )) {
+    if (btn.hasAttribute(TAB_ATTR) || btn.closest(`[${TAB_ATTR}]`)) continue;
+    if (REPLIES_TAB_LABEL_RE.test(visibleTabText(btn))) return btn;
   }
   return null;
 }
@@ -584,11 +610,21 @@ export function createAiCheckCore(deps: AiCheckCoreDeps) {
     if (!replies || !tabList) return;
     let tab = tabList.querySelector<HTMLElement>(`[${TAB_ATTR}]`);
     if (!tab) {
-      const template = tabList.querySelector('a[role="tab"][aria-selected="false"]') ?? replies;
+      const template =
+        tabList.querySelector('a[role="tab"][aria-selected="false"]') ??
+        tabList.querySelector('button[role="tab"][aria-selected="false"]') ??
+        replies;
       const item = template.closest('[role="presentation"]') ?? template;
       tab = item.cloneNode(true) as HTMLElement;
       tab.setAttribute(TAB_ATTR, handle);
       tab.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+      tab.removeAttribute('id');
+      const roleTab = tab.matches('[role="tab"]')
+        ? tab
+        : tab.querySelector<HTMLElement>('[role="tab"]');
+      roleTab?.removeAttribute('data-active');
+      roleTab?.removeAttribute('data-composite-item-active');
+      roleTab?.setAttribute('aria-selected', 'false');
       const anchor = tab.matches('a') ? tab : tab.querySelector('a');
       anchor?.setAttribute('href', `/${handle}/with_replies`);
       anchor?.setAttribute('aria-selected', 'false');
@@ -603,14 +639,28 @@ export function createAiCheckCore(deps: AiCheckCoreDeps) {
       );
       tabList.appendChild(tab);
     }
-    const label = [...tab.querySelectorAll('span')].find(
-      (sp) => sp.childElementCount === 0 || sp.hasAttribute('data-fs-ai-label'),
+    // 2026-12 x-web 的 Tab 内同时存在一个 .invisible 占位 span 和一个可见文案 span：
+    // 仅改第一个会命中隐藏占位、导致可见文案仍显示「回复 / Replies」。需同步更新所有非下划线叶子文案 span。
+    const labels = [...tab.querySelectorAll('span')].filter(
+      (sp) =>
+        !sp.hasAttribute('data-tab-underline') &&
+        !sp.classList.contains('fs-ai-tab-pct') &&
+        (sp.hasAttribute('data-fs-ai-label') ||
+          (sp.childElementCount === 0 && (sp.textContent ?? '').trim().length > 0)),
     );
-    if (label) {
+    const fallbackLabel =
+      labels.length > 0
+        ? labels
+        : [...tab.querySelectorAll('span')]
+            .filter((sp) => !sp.hasAttribute('data-tab-underline') && sp.childElementCount === 0)
+            .slice(0, 1);
+    const expectedText = tabLabel(handle)
+      .map((n) => n.textContent)
+      .join('');
+    for (const label of fallbackLabel) {
       label.setAttribute('data-fs-ai-label', '');
-      const next = tabLabel(handle);
-      if (label.textContent !== next.map((n) => n.textContent).join('')) {
-        label.replaceChildren(...next);
+      if (label.textContent !== expectedText) {
+        label.replaceChildren(...tabLabel(handle));
       }
     }
   }

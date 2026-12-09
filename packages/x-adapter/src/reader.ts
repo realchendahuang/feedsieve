@@ -238,7 +238,21 @@ function authorAnchor(article: Element): HTMLAnchorElement | null {
 /** 动作 / 菜单必须属于本帖，不能落在嵌套引用帖上。 */
 export function findTweetActionGroup(article: Element): Element | null {
   for (const anchor of article.querySelectorAll(tweetSelectors.actionAnchor)) {
-    if (!isQuotedContent(anchor, article)) return anchor.closest(tweetSelectors.actionGroup);
+    if (isQuotedContent(anchor, article)) continue;
+    const explicit = anchor.closest(tweetSelectors.actionGroup);
+    if (explicit && article.contains(explicit)) return explicit;
+    // 新版 x-web 在部分空互动栏会省略 role="group"：向内上溯到包含 ≥2 个本帖动作的最近容器
+    for (
+      let node: Element | null = anchor.parentElement;
+      node && node !== article;
+      node = node.parentElement
+    ) {
+      if (isQuotedContent(node, article)) break;
+      const ownActions = [...node.querySelectorAll(tweetSelectors.engagementAction)].filter(
+        (el) => !isQuotedContent(el, article),
+      );
+      if (ownActions.length >= 2) return node;
+    }
   }
   return null;
 }
@@ -251,7 +265,7 @@ export function findTweetMenuButton(article: Element): Element | null {
   );
 }
 
-/** 本帖作者头像 img（排除引用帖与正文里的表情/配图）。 */
+/** 本帖作者头像 img（排除引用帖与正文里的表情/配图；兼容 2026-12 x-web 把 .x-avatar 迁入 .x-middot-group 内）。 */
 export function findTweetAvatarImg(article: Element): HTMLImageElement | null {
   const legacy = [
     ...article.querySelectorAll<HTMLImageElement>(`${tweetSelectors.avatarContainer} img`),
@@ -262,16 +276,28 @@ export function findTweetAvatarImg(article: Element): HTMLImageElement | null {
   if (!handle) return null;
   const nameArea = findTweetAuthorArea(article);
   const expectedPath = `/${handle.toLowerCase()}`;
-  for (const link of article.querySelectorAll<HTMLAnchorElement>(tweetSelectors.profileLink)) {
-    if (isQuotedContent(link, article) || nameArea?.contains(link)) continue;
+  const matchingLinks = [
+    ...article.querySelectorAll<HTMLAnchorElement>(tweetSelectors.profileLink),
+  ].filter((link) => {
+    if (isQuotedContent(link, article) || link.closest(tweetSelectors.text)) return false;
     let pathname: string;
     try {
       pathname = new URL(link.getAttribute('href') ?? '', location.origin).pathname;
     } catch {
-      continue;
+      return false;
     }
-    if (pathname.replace(/\/+$/, '').toLowerCase() !== expectedPath) continue;
-    const img = link.querySelector<HTMLImageElement>('img');
+    return pathname.replace(/\/+$/, '').toLowerCase() === expectedPath;
+  });
+  // 优先认显式 .x-avatar 容器内的头像（2026-12 x-web 已将其移入 .x-middot-group 悬停锚点内）
+  for (const link of matchingLinks) {
+    const img = link.querySelector<HTMLImageElement>(
+      '.x-avatar img, [data-testid^="UserAvatar"] img',
+    );
+    if (img) return img;
+  }
+  for (const link of matchingLinks) {
+    if (nameArea?.contains(link)) continue;
+    const img = link.querySelector<HTMLImageElement>('img:not([src*="/emoji/"])');
     if (img) return img;
   }
   return null;

@@ -1180,4 +1180,95 @@ describe('clean-ui 选择器', () => {
       cleanAside.stop();
     }
   });
+
+  it('2026-12 x-web 改版适配：XVF 字体变量覆写、双 span Tab 识别、侧栏「你可能喜欢 / 今日新闻」、吸顶 Grok 与新版静心指标', async () => {
+    vi.useFakeTimers();
+    stubBrowser();
+    window.history.pushState({}, '', '/benjitaylor/status/2130311619834237047');
+    document.body.innerHTML = `
+      <main>
+        <div id="mobile-header"></div>
+        <div class="sticky" id="desktop-sticky-header">
+          <h2>Benji</h2>
+          <div id="xweb-post-count">1,629 posts</div>
+          <button id="sticky-grok" aria-label="Grok">Grok</button>
+        </div>
+        <div role="tablist">
+          <button role="tab" id="xweb-foryou" data-active="">
+            <span aria-hidden="true" class="invisible">For you</span>
+            <span>For you</span>
+            <span data-tab-underline=""></span>
+          </button>
+          <button role="tab" id="xweb-following">
+            <span aria-hidden="true" class="invisible">Following</span>
+            <span>Following</span>
+            <span data-tab-underline=""></span>
+          </button>
+        </div>
+        <article id="xweb-focal">
+          <div class="meta">
+            <a id="xweb-time" href="/benjitaylor/status/2130311619834237047"><time datetime="2026-12-08T10:00:00Z">10:00 AM</time></a>
+            <span id="xweb-dot" aria-hidden="true">·</span>
+            <a id="xweb-views" href="/benjitaylor/status/2130311619834237047">9,253 Views</a>
+          </div>
+          <div>
+            <div data-engagement-action="generic">
+              <button aria-label="9,253 views. View post analytics">
+                <span class="x-animated-count-visual">9.2K</span>
+              </button>
+            </div>
+          </div>
+        </article>
+      </main>
+      <div role="complementary" id="xweb-rail">
+        <form role="search" id="xweb-search"><input type="search" /></form>
+        <div id="xweb-news"><h2 role="heading">Today’s News</h2><div>Top story</div></div>
+        <div id="xweb-yml"><h2 role="heading">You might like</h2><div>@suggested</div></div>
+        <div id="xweb-yml-zh"><h2 role="heading">你可能喜欢</h2><div>@cn_suggested</div></div>
+        <div id="xweb-news-zh"><h2 role="heading">今日新闻</h2><div>热点</div></div>
+      </div>`;
+
+    const followingClicked = vi.fn(() => {
+      document.getElementById('xweb-foryou')!.removeAttribute('data-active');
+      document.getElementById('xweb-following')!.setAttribute('data-active', '');
+    });
+    document.getElementById('xweb-following')!.addEventListener('click', followingClicked);
+
+    const clean = createCleanUi();
+    clean.start();
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      // 1. XVF 字体变量覆写与 [data-engagement-action="generic"] 浏览量静心规则
+      const css = document.getElementById('feedsieve-clean-ui-styles')?.textContent ?? '';
+      expect(css).toContain('--x-font-brand');
+      expect(css).toContain('--x-font-sans');
+      expect(css).toContain('[data-engagement-action="generic"]');
+
+      // 2. 双 span Tab 正确识别 For you / Following 并触发切换
+      expect(isForYouTab(document.getElementById('xweb-foryou')!)).toBe(true);
+      expect(isFollowingTab(document.getElementById('xweb-following')!)).toBe(true);
+      expect(followingClicked).toHaveBeenCalledTimes(1);
+
+      // 3. 侧栏 [role="complementary"] 下的 You might like / 你可能喜欢 / Today's News / 今日新闻精确隐藏，搜索框保留
+      expect(document.getElementById('xweb-rail')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('xweb-search')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('xweb-news')!.getAttribute('data-fs-clean')).toBe('trends');
+      expect(document.getElementById('xweb-news-zh')!.getAttribute('data-fs-clean')).toBe('trends');
+      expect(document.getElementById('xweb-yml')!.getAttribute('data-fs-clean')).toBe('follow');
+      expect(document.getElementById('xweb-yml-zh')!.getAttribute('data-fs-clean')).toBe('follow');
+
+      // 4. 吸顶顶栏 Grok 按钮与第 2 个子容器内的帖数被隐藏
+      expect(document.getElementById('sticky-grok')!.getAttribute('data-fs-clean')).toBe('grok');
+      expect(document.getElementById('xweb-post-count')!.getAttribute('data-fs-clean')).toBe(
+        'metric',
+      );
+
+      // 5. 详情页主帖复用原帖链接的 9,253 Views 与前导 · 隐藏，时间戳保留
+      expect(document.getElementById('xweb-time')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('xweb-dot')!.getAttribute('data-fs-clean')).toBe('metric');
+      expect(document.getElementById('xweb-views')!.getAttribute('data-fs-clean')).toBe('metric');
+    } finally {
+      clean.stop();
+    }
+  });
 });

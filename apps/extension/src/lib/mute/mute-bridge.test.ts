@@ -148,4 +148,17 @@ describe('mute-bridge (MAIN world transaction signer)', () => {
     const errToken = await sendBridgeRequest(doc, 'c2', '/1.1/mutes/keywords/destroy.json', 'POST');
     expect(errToken).toEqual({ id: 'c2', error: 'signer_failed' });
   });
+
+  it('fails fast with signer_unavailable on Vite/Rolldown x-web without waiting for webpack retries', async () => {
+    const doc = document.implementation.createHTMLDocument('t4');
+    const win: MuteBridgeWindow = { __INITIAL_DATA__: {} };
+    installMuteBridge({ window: win, document: doc, retryDelayMs: 500, maxRetries: 6 });
+
+    const start = Date.now();
+    const res = await sendBridgeRequest(doc, 'xweb1', '/1.1/mutes/keywords/list.json', 'GET');
+    const elapsed = Date.now() - start;
+
+    expect(res).toEqual({ id: 'xweb1', error: 'signer_unavailable' });
+    expect(elapsed).toBeLessThan(200);
+  });
 });

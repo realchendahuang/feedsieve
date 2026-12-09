@@ -5,6 +5,7 @@ import {
   extractFeedItem,
   extractTweetIdentity,
   extractTweetTime,
+  findTweetActionGroup,
   findTweetAvatarImg,
 } from './reader';
 import { menuSelectors, tweetSelectors } from './selectors/selectors';
@@ -301,5 +302,53 @@ describe('2026-11 X redesign without data-testid', () => {
       links: [],
       context: 'reply',
     });
+  });
+
+  it('finds author avatar when 2026-12 x-web nests .x-avatar inside .x-middot-group and falls back when role=group is omitted', () => {
+    document.body.innerHTML = `
+      <article class="flex flex-col gap-1">
+        <div class="flex gap-2">
+          <div class="w-10"><div data-post-avatar="true"><div class="size-10"></div></div></div>
+          <div class="flex flex-1 flex-col gap-3">
+            <div class="flex flex-col gap-0.5">
+              <div class="@container/post flex items-start justify-between gap-2">
+                <div class="x-middot-group min-w-0">
+                  <div class="-ms-12 -mb-5 flex items-start gap-2" data-anchor-to-hovered-child="">
+                    <div>
+                      <a class="x-link" href="/nested_user">
+                        <div class="x-avatar"><img alt="@nested_user" src="https://pbs.twimg.com/profile_images/206/nested_normal.jpg" /></div>
+                      </a>
+                    </div>
+                    <div class="flex items-center gap-1">
+                      <span><a class="x-link" href="/nested_user"><div class="font-semibold">Nested User</div></a></span>
+                      <span><a class="x-link" href="/nested_user"><span>@nested_user</span></a></span>
+                    </div>
+                  </div>
+                  <span><a class="x-link" href="/nested_user/status/2130298670801178770">11h</a></span>
+                </div>
+                <div><button data-slot="xds-menu-trigger" aria-label="More"></button></div>
+              </div>
+              <div class="whitespace-pre-wrap letterforms-chirp wrap-anywhere" dir="auto"><span>Dec 2026 x-web body</span></div>
+            </div>
+            <div class="no-role-group-bar">
+              <div data-engagement-action="reply"><button aria-label="Reply"></button></div>
+              <div data-engagement-action="like"><button aria-label="Like"></button></div>
+              <button data-engagement-action="share" data-slot="xds-menu-trigger" aria-label="Share"></button>
+            </div>
+          </div>
+        </div>
+      </article>`;
+    const article = document.querySelector(tweetSelectors.article)!;
+    expect(article).not.toBeNull();
+    expect(extractFeedItem(article, 'timeline')).toEqual({
+      source: 'x',
+      postId: '2130298670801178770',
+      author: { handle: 'nested_user', displayName: 'Nested User' },
+      text: 'Dec 2026 x-web body',
+      links: [],
+      context: 'timeline',
+    });
+    expect(findTweetAvatarImg(article)?.getAttribute('src')).toContain('nested_normal.jpg');
+    expect(findTweetActionGroup(article)?.className).toBe('no-role-group-bar');
   });
 });

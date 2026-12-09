@@ -147,9 +147,18 @@ function toCount(value: unknown): number | undefined {
   return undefined;
 }
 
-/** X 的时间格式 `Thu Oct 29 15:34:15 +0000 2026` → Unix 毫秒。 */
+/**
+ * X 的时间格式 `Thu Oct 29 15:34:15 +0000 2026` 或新版 x-web 的 Unix 毫秒数字 `created_at_ms` → Unix 毫秒。
+ */
 function toTimestamp(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return Math.round(value < 1e12 ? value * 1000 : value);
+  }
   if (typeof value !== 'string') return undefined;
+  if (/^\d{10,16}$/.test(value)) {
+    const num = Number(value);
+    if (Number.isFinite(num) && num > 0) return Math.round(num < 1e12 ? num * 1000 : num);
+  }
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? ms : undefined;
 }
@@ -159,9 +168,11 @@ function parseUserStats(result: Json): ParsedUserStats {
   const followers = toCount(result?.relationship_counts?.followers ?? legacy?.followers_count);
   const followingCount = toCount(result?.relationship_counts?.following ?? legacy?.friends_count);
   const tweets = toCount(result?.tweet_counts?.tweets ?? legacy?.statuses_count);
-  const createdAt = toTimestamp(result?.core?.created_at ?? legacy?.created_at);
+  const createdAt = toTimestamp(
+    result?.core?.created_at_ms ?? result?.core?.created_at ?? legacy?.created_at,
+  );
   const isProtected = result?.privacy?.protected ?? legacy?.protected;
-  const isBlueVerified = result?.is_blue_verified;
+  const isBlueVerified = result?.is_blue_verified ?? result?.verification?.is_blue_verified;
   return {
     ...(followers !== undefined ? { followers } : {}),
     ...(followingCount !== undefined ? { followingCount } : {}),
@@ -172,8 +183,16 @@ function parseUserStats(result: Json): ParsedUserStats {
   };
 }
 
-function parseMediaKind(legacy: Json): ParsedMediaKind {
-  const media: Json[] = legacy?.extended_entities?.media ?? [];
+function mediaEntitiesOf(result: Json): Json[] {
+  const legacyMedia = result?.legacy?.extended_entities?.media;
+  if (Array.isArray(legacyMedia) && legacyMedia.length > 0) return legacyMedia;
+  const xwebMedia = result?.media_entities2;
+  if (Array.isArray(xwebMedia) && xwebMedia.length > 0) return xwebMedia;
+  return [];
+}
+
+function parseMediaKind(result: Json): ParsedMediaKind {
+  const media = mediaEntitiesOf(result);
   const kinds = new Set<ParsedMediaKind>();
   for (const item of media) {
     if (item?.type === 'photo') kinds.add('photo');
@@ -186,8 +205,8 @@ function parseMediaKind(legacy: Json): ParsedMediaKind {
 }
 
 /** 第一个媒体的图片地址：照片是原图，视频 / GIF 是封面。 */
-function firstMediaUrl(legacy: Json): string | undefined {
-  const url = legacy?.extended_entities?.media?.[0]?.media_url_https;
+function firstMediaUrl(result: Json): string | undefined {
+  const url = mediaEntitiesOf(result)[0]?.media_url_https;
   return typeof url === 'string' && url ? url : undefined;
 }
 
@@ -200,13 +219,14 @@ function noteTweetText(result: any): string | undefined {
 
 function parseTweetMetrics(result: Json): ParsedTweetMetrics {
   const legacy = result?.legacy;
+  const counts = result?.counts;
   const entries: [keyof ParsedTweetMetrics, unknown][] = [
     ['views', result?.views?.count],
-    ['likes', legacy?.favorite_count],
-    ['retweets', legacy?.retweet_count],
-    ['replies', legacy?.reply_count],
-    ['quotes', legacy?.quote_count],
-    ['bookmarks', legacy?.bookmark_count],
+    ['likes', counts?.favorite_count ?? legacy?.favorite_count],
+    ['retweets', counts?.retweet_count ?? legacy?.retweet_count],
+    ['replies', counts?.reply_count ?? legacy?.reply_count],
+    ['quotes', counts?.quote_count ?? legacy?.quote_count],
+    ['bookmarks', counts?.bookmark_count ?? legacy?.bookmark_count],
   ];
   const metrics: ParsedTweetMetrics = {};
   for (const [key, raw] of entries) {
@@ -248,26 +268,53 @@ function emptyWith(matchedEndpoints: string[]): ParsedApiData {
   return { ...emptyData(), matchedEndpoints };
 }
 
-/** 单条 tweet result -> ParsedTweet。转推解包到内层（作者/文本取原推）。 */
+/** 单条 tweet result -> ParsedTweet。转推解包到内层（作者/文本取原推）。兼容旧版 legacy 与 2026-12 x-web Relay 结构。 */
 function parseTweetResult(result: Json, isPromoted = false): ParsedTweet | null {
   try {
     if (result?.__typename === 'TweetWithVisibilityResults') {
       result = result.tweet;
     }
     let isRetweet = false;
-    if (result?.legacy?.retweeted_status_result?.result) {
+    const retweeted =
+      result?.legacy?.retweeted_status_result?.result ?? result?.retweeted_status_results?.result;
+    if (retweeted) {
       isRetweet = true;
-      result = result.legacy.retweeted_status_result.result;
+      result = retweeted;
       if (result?.__typename === 'TweetWithVisibilityResults') {
         result = result.tweet;
       }
     }
     const legacy = result?.legacy;
+    const details = result?.details;
     const user = parseUserResult(result?.core?.user_results?.result);
     if (!user) {
       return null;
     }
-    const createdAt = toTimestamp(legacy?.created_at);
+    const createdAt = toTimestamp(details?.created_at_ms ?? legacy?.created_at);
+    const mediaUrl = firstMediaUrl(result);
+    const inReplyToId =
+      typeof legacy?.in_reply_to_status_id_str === 'string' && legacy.in_reply_to_status_id_str
+        ? (legacy.in_reply_to_status_id_str as string)
+        : typeof result?.reply_to_results?.rest_id === 'string' && result.reply_to_results.rest_id
+          ? (result.reply_to_results.rest_id as string)
+          : undefined;
+    const rawReplyHandle =
+      typeof legacy?.in_reply_to_screen_name === 'string' && legacy.in_reply_to_screen_name
+        ? legacy.in_reply_to_screen_name
+        : (result?.reply_to_user_results?.result?.core?.screen_name ??
+          result?.reply_to_user_results?.result?.legacy?.screen_name);
+    const inReplyToHandle =
+      typeof rawReplyHandle === 'string' && rawReplyHandle ? rawReplyHandle : undefined;
+    const isQuote =
+      legacy?.is_quote_status === true ||
+      Boolean(
+        result?.quoted_tweet_results?.result ||
+        result?.quoted_tweet_results?.rest_id ||
+        result?.quoted_status_result?.result ||
+        legacy?.quoted_status_permalink,
+      );
+    const possiblySensitive =
+      legacy?.possibly_sensitive === true || result?.possibly_sensitive === true;
     return {
       postId: result?.rest_id,
       author: {
@@ -281,32 +328,33 @@ function parseTweetResult(result: Json, isPromoted = false): ParsedTweet | null 
         ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
       },
       // 长帖（Premium 的 note tweet）：full_text 只有前 280 字加一个 t.co 链接，全文在 note_tweet 里
-      text: noteTweetText(result) ?? legacy?.full_text ?? '',
+      text: noteTweetText(result) ?? details?.full_text ?? legacy?.full_text ?? '',
       isRetweet,
       isPromoted,
       ...(createdAt !== undefined ? { createdAt } : {}),
       metrics: parseTweetMetrics(result),
-      media: parseMediaKind(legacy),
-      ...(firstMediaUrl(legacy) ? { mediaUrl: firstMediaUrl(legacy) } : {}),
-      isReply: typeof legacy?.in_reply_to_status_id_str === 'string',
-      ...(typeof legacy?.in_reply_to_status_id_str === 'string'
-        ? { inReplyToId: legacy.in_reply_to_status_id_str as string }
-        : {}),
-      ...(typeof legacy?.in_reply_to_screen_name === 'string'
-        ? { inReplyToHandle: legacy.in_reply_to_screen_name as string }
-        : {}),
-      isQuote: legacy?.is_quote_status === true,
-      ...(legacy?.possibly_sensitive === true ? { possiblySensitive: true } : {}),
+      media: parseMediaKind(result),
+      ...(mediaUrl ? { mediaUrl } : {}),
+      isReply: inReplyToId !== undefined,
+      ...(inReplyToId !== undefined ? { inReplyToId } : {}),
+      ...(inReplyToHandle !== undefined ? { inReplyToHandle } : {}),
+      isQuote,
+      ...(possiblySensitive ? { possiblySensitive: true } : {}),
     };
   } catch {
     return null;
   }
 }
 
+function instructionType(instruction: Json): string {
+  return String(instruction?.type ?? instruction?.__typename ?? '');
+}
+
 /**
  * 时间线的条目分散在多条 instruction 里：TweetDetail / UserOriginalsTimeline 的
  * 第一条是 TimelineClearCache，条目在后面的 TimelineAddEntries；个人主页置顶在
- * TimelinePinEntry.entry。只读 instructions[0] 会漏掉全部条目（2026-10-29 抓包确认）。
+ * TimelinePinEntry.entry。只读 instructions[0] 会漏掉全部条目（2026-10-29 抓包确认；
+ * 2026-12 x-web Relay 响应使用 __typename 代替 type）。
  */
 function instructionEntries(instructions: Json): { entry: Json; pinned: boolean }[] {
   const out: { entry: Json; pinned: boolean }[] = [];
@@ -314,7 +362,7 @@ function instructionEntries(instructions: Json): { entry: Json; pinned: boolean 
     for (const entry of instruction?.entries ?? []) {
       out.push({ entry, pinned: false });
     }
-    if (instruction?.type === 'TimelinePinEntry' && instruction.entry) {
+    if (instructionType(instruction) === 'TimelinePinEntry' && instruction.entry) {
       out.push({ entry: instruction.entry, pinned: true });
     }
   }
@@ -331,14 +379,16 @@ function collectTimelineTweets(instructions: Json): ParsedTweet[] {
     }
   };
   for (const { entry, pinned } of instructionEntries(instructions)) {
-    const entryId: string = entry?.entryId ?? '';
-    const result = entry?.content?.itemContent?.tweet_results?.result;
+    const entryId: string = entry?.entryId ?? entry?.entry_id ?? '';
+    const itemContent = entry?.content?.itemContent ?? entry?.content?.content;
+    const result = itemContent?.tweet_results?.result;
     const items = entry?.content?.items;
     if (Array.isArray(items)) {
       // conversationthread-（详情页回复）、home-conversation-（首页对话）等模块条目；
       // who-to-follow 之类的用户模块没有 tweet_results，会在 parseTweetResult 里被跳过。
       for (const item of items) {
-        push(item?.item?.itemContent?.tweet_results?.result, false, false);
+        const subContent = item?.item?.itemContent ?? item?.item?.content;
+        push(subContent?.tweet_results?.result, false, false);
       }
     } else if (result) {
       push(result, entryId.startsWith('promoted-tweet'), pinned);
@@ -351,6 +401,13 @@ function parseTweetDetail(body: Json): ParsedApiData {
   const instructions = body?.data?.threaded_conversation_with_injections_v2?.instructions;
   const data = emptyWith(['TweetDetail']);
   data.tweets = collectTimelineTweets(instructions);
+  const focalResult = body?.data?.tweet_result_by_rest_id?.result;
+  if (focalResult) {
+    const focal = parseTweetResult(focalResult, false);
+    if (focal && (!focal.postId || !data.tweets.some((t) => t.postId === focal.postId))) {
+      data.tweets.push(focal);
+    }
+  }
   return data;
 }
 
@@ -400,10 +457,27 @@ const USER_TIMELINE_OPERATIONS = [
   'UserMedia',
 ] as const;
 
-function parseUserTimeline(body: Json): ParsedApiData {
-  const result = body?.data?.user?.result;
-  const instructions =
+function userResultFromBody(body: Json): Json {
+  return body?.data?.user?.result ?? body?.data?.user_result_by_screen_name?.result;
+}
+
+function profileTimelineInstructions(result: Json): Json {
+  const legacy =
     result?.timeline?.timeline?.instructions ?? result?.timeline_v2?.timeline?.instructions;
+  if (Array.isArray(legacy)) return legacy;
+  if (result && typeof result === 'object') {
+    for (const [key, value] of Object.entries(result as Record<string, Json>)) {
+      if (key.endsWith('_timeline') && Array.isArray(value?.timeline?.instructions)) {
+        return value.timeline.instructions;
+      }
+    }
+  }
+  return undefined;
+}
+
+function parseUserTimeline(body: Json): ParsedApiData {
+  const result = userResultFromBody(body);
+  const instructions = profileTimelineInstructions(result);
   const all = collectTimelineTweets(instructions);
   const data = emptyWith(['UserTimeline']);
   data.tweets = all.filter((t) => !t.isPromoted);
@@ -413,7 +487,7 @@ function parseUserTimeline(body: Json): ParsedApiData {
 
 function parseUserByScreenName(body: Json): ParsedApiData {
   const data = emptyWith(['UserByScreenName']);
-  const user = parseUserResult(body?.data?.user?.result);
+  const user = parseUserResult(userResultFromBody(body));
   if (user) {
     data.users.push({
       handle: user.handle,
@@ -432,14 +506,16 @@ function parseUserByScreenName(body: Json): ParsedApiData {
 function parseListMembers(body: Json): ParsedApiData {
   const data = emptyWith(['ListMembers']);
   for (const instruction of body?.data?.list?.members_timeline?.timeline?.instructions ?? []) {
-    if (instruction?.type !== 'TimelineAddEntries') {
+    if (instructionType(instruction) !== 'TimelineAddEntries') {
       continue;
     }
     for (const entry of instruction?.entries ?? []) {
-      if (!String(entry?.entryId ?? '').startsWith('user-')) {
+      const entryId = String(entry?.entryId ?? entry?.entry_id ?? '');
+      if (!entryId.startsWith('user-')) {
         continue;
       }
-      const user = parseUserResult(entry?.content?.itemContent?.user_results?.result);
+      const itemContent = entry?.content?.itemContent ?? entry?.content?.content;
+      const user = parseUserResult(itemContent?.user_results?.result);
       if (user?.xUserId) {
         data.listMembers.push({
           xUserId: user.xUserId,
@@ -454,12 +530,16 @@ function parseListMembers(body: Json): ParsedApiData {
 
 function parseFollowing(body: Json): ParsedApiData {
   const data = emptyWith(['Following']);
-  for (const instruction of body?.data?.user?.result?.timeline?.timeline?.instructions ?? []) {
-    if (instruction?.type !== 'TimelineAddEntries') {
+  const userResult = userResultFromBody(body);
+  const instructions =
+    userResult?.timeline?.timeline?.instructions ?? profileTimelineInstructions(userResult) ?? [];
+  for (const instruction of instructions) {
+    if (instructionType(instruction) !== 'TimelineAddEntries') {
       continue;
     }
     for (const entry of instruction?.entries ?? []) {
-      const user = parseUserResult(entry?.content?.itemContent?.user_results?.result);
+      const itemContent = entry?.content?.itemContent ?? entry?.content?.content;
+      const user = parseUserResult(itemContent?.user_results?.result);
       if (user) {
         data.following.push({
           handle: user.handle,
@@ -467,8 +547,10 @@ function parseFollowing(body: Json): ParsedApiData {
         });
         continue;
       }
-      const cursorType = String(entry?.content?.cursorType ?? '').toLowerCase();
-      const entryId = String(entry?.entryId ?? '').toLowerCase();
+      const cursorType = String(
+        entry?.content?.cursorType ?? entry?.content?.cursor_type ?? '',
+      ).toLowerCase();
+      const entryId = String(entry?.entryId ?? entry?.entry_id ?? '').toLowerCase();
       const cursor = entry?.content?.value;
       if (
         typeof cursor === 'string' &&
@@ -491,6 +573,47 @@ function parseAccountSettings(body: Json): ParsedApiData {
 }
 
 /**
+ * 新版 x-web Relay 可能直接请求无操作名后缀的 `/graphql` 或 `/i/api/graphql`（如 POST 持久化查询）；
+ * 必须排除 `/1.1/graphql/*.json` 遥测上报，避免把日志请求当业务响应克隆。
+ */
+const BARE_GRAPHQL_PATH_RE = /^\/(?:i\/api\/)?graphql\/?$/;
+
+function isBareGraphqlUrl(url: string): boolean {
+  try {
+    const pathname = new URL(url, 'https://x.com').pathname;
+    return BARE_GRAPHQL_PATH_RE.test(pathname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 当请求 URL 不含操作名（如 Relay `POST /graphql` 或 SSR 流式预取 payload）时，按 `data` 顶层形状分发。
+ */
+function parseGraphqlByShape(body: Json): ParsedApiData {
+  const data = body?.data;
+  if (typeof data !== 'object' || data === null) return emptyData();
+  if (data.home?.home_timeline_urt?.instructions) return parseHomeTimeline(body);
+  if (
+    data.threaded_conversation_with_injections_v2?.instructions ||
+    data.tweet_result_by_rest_id?.result
+  ) {
+    return parseTweetDetail(body);
+  }
+  if (data.search_by_raw_query?.search_timeline?.timeline?.instructions) {
+    return parseSearchTimeline(body);
+  }
+  if (data.list?.tweets_timeline?.timeline?.instructions) return parseListTimeline(body);
+  if (data.list?.members_timeline?.timeline?.instructions) return parseListMembers(body);
+  const userResult = userResultFromBody(body);
+  if (userResult) {
+    if (profileTimelineInstructions(userResult)) return parseUserTimeline(body);
+    if (parseUserResult(userResult)) return parseUserByScreenName(body);
+  }
+  return emptyData();
+}
+
+/**
  * 网络桥的 URL 预过滤：与 parseXApiResponse 的分发特征保持一致。
  * 未命中的响应（私信/通知轮询等大体积 JSON）不值得 clone 后整包 JSON.parse。
  */
@@ -508,11 +631,12 @@ const ENDPOINT_URL_KEYS = [
 ] as const;
 
 export function mayMatchEndpoint(url: string): boolean {
-  return ENDPOINT_URL_KEYS.some((key) => url.includes(key));
+  return ENDPOINT_URL_KEYS.some((key) => url.includes(key)) || isBareGraphqlUrl(url);
 }
 
 /**
- * 主入口：按 URL 特征分发（与 PureTwitter hijackXHR 相同的端点特征集）。
+ * 主入口：按 URL 特征分发（与 PureTwitter hijackXHR 相同的端点特征集），
+ * 并在新版 Relay 无操作名 `/graphql` 路径下回退到响应体顶层形状分发。
  * 未识别的 URL 返回 matchedEndpoints: [] 的空结果。
  */
 export function parseXApiResponse(url: string, body: Json): ParsedApiData {
@@ -546,6 +670,9 @@ export function parseXApiResponse(url: string, body: Json): ParsedApiData {
     }
     if (url.includes('/account/settings.json')) {
       return parseAccountSettings(body);
+    }
+    if (isBareGraphqlUrl(url)) {
+      return parseGraphqlByShape(body);
     }
   } catch {
     return emptyData();

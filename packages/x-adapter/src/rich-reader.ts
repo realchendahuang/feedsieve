@@ -416,6 +416,7 @@ function detectVerifiedKind(article: Element): VerifiedKind | undefined {
   if (
     label.includes('business') ||
     label.includes('企业') ||
+    markup.includes('verified-business') ||
     markup.includes('lineargradient') ||
     markup.includes('#e8a800') ||
     markup.includes('#f4af00') ||
@@ -427,6 +428,7 @@ function detectVerifiedKind(article: Element): VerifiedKind | undefined {
   if (
     label.includes('government') ||
     label.includes('政府') ||
+    markup.includes('verified-government') ||
     markup.includes('#829aab') ||
     markup.includes('rgb(130')
   ) {
@@ -662,10 +664,16 @@ export function parseDomMetrics(article: Element): RichTweetMetrics {
     }
   }
 
-  // 兜底：新版 analytics 链接内部可见数字
+  // 兜底：新版 analytics 链接或 2026-12 x-web data-engagement-action="generic"（View count 按钮）内可见数字
   if (metrics.views === undefined) {
     const analytics = group.querySelector('a[href*="/analytics"]');
-    const numText = analytics?.textContent?.trim();
+    const genericView = group.querySelector(
+      '[data-engagement-action="generic"] button[aria-label*="view" i], [data-engagement-action="generic"] button[aria-label*="查看"], [data-engagement-action="generic"] button[aria-label*="观看"], [data-engagement-action="generic"] button[aria-label*="觀看"], [data-engagement-action="generic"] button[aria-label*="浏览"]',
+    );
+    const numText =
+      analytics?.textContent?.trim() ??
+      genericView?.querySelector('.x-animated-count-visual')?.textContent?.trim() ??
+      genericView?.textContent?.trim();
     if (numText) {
       const value = parseCompactCount(numText);
       if (value !== undefined) metrics.views = value;

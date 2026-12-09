@@ -58,7 +58,7 @@ export interface AiCheckRunnerHost {
   lookup: (handle: string) => Promise<Known | null>;
   getKnown: (handle: string) => Known | null | undefined;
   setKnown: (handle: string, entry: Known) => void;
-  repliesTab: (handle: string) => HTMLAnchorElement | null;
+  repliesTab: (handle: string) => HTMLElement | null;
   ensureTab: () => void;
   openInNewTab: (handle: string, force: boolean, postId?: string) => void;
 }

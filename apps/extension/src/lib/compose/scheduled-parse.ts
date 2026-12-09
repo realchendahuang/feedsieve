@@ -30,6 +30,9 @@ export type ScheduledEvent =
 
 const TEXT_MAX = 280;
 const ID_RE = /^\d{1,25}$/;
+/** 2026-11 起 X 将单条帖子媒体附件上限由 4 提升至 20；缩略图预览仍最多保留 4 张以保持列表紧凑。 */
+const MAX_MEDIA_COUNT = 20;
+const MAX_MEDIA_PREVIEW_URLS = 4;
 
 /** `/i/api/graphql/<queryId>/<Operation>` → Operation */
 export function graphqlOperation(url: string): string | null {
@@ -70,7 +73,9 @@ function cleanText(value: unknown): string {
 }
 
 function mediaCount(...sources: unknown[]): number {
-  for (const source of sources) if (Array.isArray(source)) return Math.min(source.length, 4);
+  for (const source of sources) {
+    if (Array.isArray(source)) return Math.min(source.length, MAX_MEDIA_COUNT);
+  }
   return 0;
 }
 
@@ -102,7 +107,7 @@ function mediaUrls(source: unknown): string[] | undefined {
       isMediaUrl(info?.media_url_https) ??
       isMediaUrl(info?.media_url);
     if (url && !out.includes(url)) out.push(url);
-    if (out.length >= 4) break;
+    if (out.length >= MAX_MEDIA_PREVIEW_URLS) break;
   }
   return out.length ? out : undefined;
 }
@@ -224,13 +229,13 @@ export function asScheduledEvent(value: unknown): ScheduledEvent | null {
       ? p.mediaUrls
           .map(isMediaUrl)
           .filter((url): url is string => url !== null)
-          .slice(0, 4)
+          .slice(0, MAX_MEDIA_PREVIEW_URLS)
       : [];
     return {
       id,
       executeAt,
       text: cleanText(p.text),
-      media: Number.isInteger(media) && media >= 0 && media <= 4 ? media : 0,
+      media: Number.isInteger(media) && media >= 0 && media <= MAX_MEDIA_COUNT ? media : 0,
       ...(urls.length ? { mediaUrls: urls } : {}),
     };
   };

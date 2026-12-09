@@ -801,3 +801,54 @@ it('X 重渲染清掉 .fs-ai-mark 但保留标记属性时，下轮装饰自动�
   expect(document.querySelector('.fs-ai-mark')).not.toBeNull();
   ai.stop();
 });
+
+it('2026-12 x-web 主页 button[role="tab"] 带隐藏占位 span 时：正确识别回复 Tab 并同步更新隐藏与可见文案，清空 id 与激活态', async () => {
+  const { ai, tick } = setup(
+    '/Alice',
+    `<main><div role="tablist">
+      <button role="tab" id="xweb-tab-posts" aria-selected="true" data-active="" data-composite-item-active="">
+        <span aria-hidden="true" class="invisible">Posts</span>
+        <span class="visible-label">Posts</span>
+        <span data-tab-underline=""></span>
+      </button>
+      <button role="tab" id="xweb-tab-replies" aria-selected="false">
+        <span aria-hidden="true" class="invisible">Replies</span>
+        <span class="visible-label">Replies</span>
+        <span data-tab-underline=""></span>
+      </button>
+    </div></main>`,
+    {
+      remote: {
+        handle: 'alice',
+        verdict: 'ai',
+        score: 0.93,
+        reply_count: 12,
+        rhythm: null,
+        judged_at: 1,
+        expires_at: 9e12,
+        expired: false,
+        public: true,
+        votes: { ai_count: 2, human_count: 0, listed: false },
+      },
+      myVote: null,
+      mine: null,
+    },
+  );
+  tick();
+  const tab = document.querySelector<HTMLElement>('[data-fs-ai-tab]')!;
+  expect(tab).not.toBeNull();
+  expect(tab.hasAttribute('id')).toBe(false);
+  expect(tab.hasAttribute('data-active')).toBe(false);
+  expect(tab.hasAttribute('data-composite-item-active')).toBe(false);
+  expect(tab.getAttribute('aria-selected')).toBe('false');
+  expect(tab.querySelector('.invisible')?.textContent).toBe('AI 味');
+  expect(tab.querySelector('.visible-label')?.textContent).toBe('AI 味');
+  expect(tab.querySelector('[data-tab-underline]')?.textContent).toBe('');
+
+  await vi.waitFor(() => {
+    expect(tab.querySelector('.visible-label')?.textContent).toBe('AI 味95%');
+    expect(tab.querySelector('.invisible')?.textContent).toBe('AI 味95%');
+  });
+  expect(tab.querySelector('[data-tab-underline]')?.textContent).toBe('');
+  ai.stop();
+});

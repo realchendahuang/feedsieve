@@ -386,4 +386,128 @@ describe('installMainWorldBridge', () => {
     expect(reinstalled).not.toBe(bridge);
     expect(win.fetch).not.toBe(fetchImpl);
   });
+
+  it('2026-12 x-web 裸 /graphql POST：按请求体 operationName 识别预排期，按响应结构识别资料与推文', async () => {
+    const scheduledRes = jsonResponse({ data: { viewer: { scheduled_tweet_list: [] } } });
+    const profileRes = jsonResponse({
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            rest_id: '777',
+            core: { screen_name: 'benjitaylor', name: 'Benji', created_at_ms: 1700000000000 },
+            relationship_counts: { followers: 1200, following: 50 },
+            tweet_counts: { tweets: 30 },
+            verification: { is_blue_verified: true },
+          },
+        },
+      },
+    });
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const body = typeof init?.body === 'string' ? init.body : '';
+      return body.includes('FetchScheduledTweets') ? scheduledRes : profileRes;
+    });
+    const { win, target } = install({
+      fetchImpl: fetchImpl as unknown as BridgeFetch,
+    });
+    const scheduled = collect(target, SCHEDULED_EVENT);
+    const items = collect(target, XHR_ITEMS_EVENT);
+
+    await win.fetch('https://api.x.com/graphql', {
+      method: 'POST',
+      body: JSON.stringify({ operationName: 'FetchScheduledTweets', variables: {} }),
+    });
+    await win.fetch('https://x.com/graphql', {
+      method: 'POST',
+      body: JSON.stringify({
+        operationName: 'UserByScreenName',
+        variables: { screen_name: 'benjitaylor' },
+      }),
+    });
+    await flush();
+
+    expect(scheduled).toHaveLength(1);
+    expect((JSON.parse(scheduled[0]!) as { kind: string }).kind).toBe('list');
+    expect(items).toHaveLength(1);
+    const parsed = JSON.parse(items[0]!) as {
+      matchedEndpoints: string[];
+      users: Array<{ handle: string }>;
+    };
+    expect(parsed.matchedEndpoints).toEqual(['UserByScreenName']);
+    expect(parsed.users[0]?.handle).toBe('benjitaylor');
+  });
+
+  it('2026-12 x-web 流式 SSR：只读提取内联 script 的 Result.Ok，首达补发为非 replay 且二次补发转 replay', () => {
+    const target = new EventTarget();
+    const ssrJson = JSON.stringify({
+      data: {
+        tweet_result_by_rest_id: {
+          result: {
+            __typename: 'Tweet',
+            rest_id: '2130311619834237047',
+            core: {
+              user_results: {
+                result: {
+                  rest_id: '42',
+                  core: { screen_name: 'benjitaylor', name: 'Benji' },
+                  verification: { is_blue_verified: true },
+                },
+              },
+            },
+            details: { full_text: 'x-web streaming SSR payload', created_at_ms: 1796800000000 },
+            counts: { favorite_count: 123, reply_count: 4, retweet_count: 5, quote_count: 2 },
+            views: { count: '9876' },
+          },
+        },
+      },
+    });
+    const encoded = JSON.stringify(ssrJson); // 带引号与转义，模拟内联 JS 字符串字面量
+    const inlineScript = {
+      textContent: `self.$R=$R;({kind:"Result.Ok",value:${encoded}})`,
+      hasAttribute: () => false,
+    };
+    const externalScript = {
+      textContent: `({kind:"Result.Ok",value:${encoded}})`,
+      hasAttribute: (name: string) => name === 'src',
+    };
+    const doc: MainWorldBridgeDocument = {
+      readyState: 'loading',
+      addEventListener: target.addEventListener.bind(target),
+      removeEventListener: target.removeEventListener.bind(target),
+      dispatchEvent: target.dispatchEvent.bind(target),
+      querySelectorAll: (selector: string) =>
+        selector === 'script' ? [externalScript, inlineScript] : [],
+    };
+    const fetchImpl = (async () => jsonResponse({})) as unknown as BridgeFetch;
+    const XhrClass = createXhrClass();
+    const win = createWindow(fetchImpl, XhrClass);
+    const bridge = installMainWorldBridge({ window: win, document: doc });
+
+    try {
+      // 内容脚本尚未挂载监听前，DOMContentLoaded 已完成 SSR 提取并暂存到 ssrPending
+      target.dispatchEvent(new Event('DOMContentLoaded'));
+      const details = collect(target, XHR_ITEMS_EVENT);
+      expect(details).toHaveLength(0);
+
+      // 内容脚本挂上监听后发出首次 XHR_REPLAY_EVENT：以非 replay 首达事件补交一次
+      target.dispatchEvent(new CustomEvent(XHR_REPLAY_EVENT));
+      expect(details).toHaveLength(1);
+      const first = JSON.parse(details[0]!) as {
+        replay?: boolean;
+        matchedEndpoints: string[];
+        tweets: Array<{ postId: string; author: { handle: string }; metrics: { likes?: number } }>;
+      };
+      expect(first.replay).toBeUndefined();
+      expect(first.matchedEndpoints).toEqual(['TweetDetail']);
+      expect(first.tweets[0]?.postId).toBe('2130311619834237047');
+      expect(first.tweets[0]?.author.handle).toBe('benjitaylor');
+      expect(first.tweets[0]?.metrics.likes).toBe(123);
+
+      // 二次补发变为 replay: true，不再重复作为首达事件
+      target.dispatchEvent(new CustomEvent(XHR_REPLAY_EVENT));
+      expect(details).toHaveLength(2);
+      expect((JSON.parse(details[1]!) as { replay?: boolean }).replay).toBe(true);
+    } finally {
+      bridge.detach();
+    }
+  });
 });

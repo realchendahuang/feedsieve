@@ -46,7 +46,12 @@ function watchPageTheme(): void {
   };
   const observer = new MutationObserver(schedule);
   for (const target of [document.documentElement, document.body]) {
-    if (target) observer.observe(target, { attributes: true, attributeFilter: ['style', 'class'] });
+    if (target) {
+      observer.observe(target, {
+        attributes: true,
+        attributeFilter: ['style', 'class', 'data-theme'],
+      });
+    }
   }
   // X 切主题时也可能只改 <meta name="theme-color"> 或系统主题，兜一层。
   const media = window.matchMedia('(prefers-color-scheme: dark)');

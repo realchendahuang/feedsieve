@@ -56,4 +56,24 @@ describe('conversations search builder', () => {
     document.body.replaceChildren();
     expect(readDomSelfHandle()).toBeNull();
   });
+
+  it('reads self handle passively on 2026-12 x-web without data-testid', () => {
+    // 1. 左侧导航 aria-label 兜底（同时忽略主栏和推文中的同名链接）
+    document.body.innerHTML = `
+      <header><nav><a aria-label="Profile" href="/XWeb_User">Profile</a></nav></header>
+      <main><article><a aria-label="Profile" href="/other_user">Profile</a></article></main>`;
+    expect(readDomSelfHandle()).toBe('xweb_user');
+
+    // 2. 中文导航「个人资料」
+    document.body.innerHTML = `<header><nav><a aria-label="个人资料" href="/Zh_User">个人资料</a></nav></header>`;
+    expect(readDomSelfHandle()).toBe('zh_user');
+
+    // 3. 左下角账号切换按钮（含 .x-avatar 与 @handle），不误读推文内的头像按钮
+    document.body.innerHTML = `
+      <main><article><button><div class="x-avatar"></div><span>@tweet_author</span></button></article></main>
+      <header><button><div class="x-avatar"></div><span>Display Name</span><span>@Switch_Me</span></button></header>`;
+    expect(readDomSelfHandle()).toBe('switch_me');
+
+    document.body.replaceChildren();
+  });
 });

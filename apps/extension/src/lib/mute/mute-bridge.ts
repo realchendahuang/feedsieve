@@ -29,6 +29,8 @@ interface WebpackRequire {
 export interface MuteBridgeWindow {
   __fsMuteBridge?: boolean;
   webpackChunk_twitter_responsive_web?: Array<[unknown, unknown, (req: unknown) => void]>;
+  /** 2026-12 新版 x-web（Vite/Rolldown ESM，无 webpack 运行时）挂出的初始化数据标记。 */
+  __INITIAL_DATA__?: unknown;
 }
 
 const COLD_START_RETRIES = 8;
@@ -144,6 +146,13 @@ export function installMuteBridge(options: InstallMuteBridgeOptions): void {
   async function resolveSignerWithRetry(): Promise<Signer | null> {
     const immediate = getSigner();
     if (immediate) return immediate;
+    // 新版 Vite/Rolldown x-web 没有 webpack 运行时，无需空等 2 秒冷启动重试
+    if (
+      !Array.isArray(win.webpackChunk_twitter_responsive_web) &&
+      win.__INITIAL_DATA__ !== undefined
+    ) {
+      return null;
+    }
     for (let attempt = 0; attempt < maxRetries; attempt += 1) {
       await new Promise<void>((resolve) => setTimeout(resolve, retryDelayMs));
       const next = getSigner();

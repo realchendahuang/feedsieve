@@ -94,7 +94,10 @@ export async function resolveUserIdByHandle(
     }
     const body = (await response.json()) as {
       errors?: Array<{ code?: number; message?: string }>;
-      data?: { user?: { result?: { __typename?: string; rest_id?: string } } };
+      data?: {
+        user?: { result?: { __typename?: string; rest_id?: string } };
+        user_result_by_screen_name?: { result?: { __typename?: string; rest_id?: string } };
+      };
     };
     // X 偶尔用 200 承载失败（限流 errors code 88 等）；其余 errors 按契约异常处理
     if (Array.isArray(body.errors) && body.errors.length > 0) {
@@ -108,7 +111,7 @@ export async function resolveUserIdByHandle(
       noteResolveTrace('parse');
       return { ok: false, code: 'parse' };
     }
-    const user = body.data?.user;
+    const user = body.data?.user ?? body.data?.user_result_by_screen_name;
     if (!user || user.result?.__typename === 'UserUnavailable') {
       // 查无此人 = 解析流程正常工作的确定结论（不算失败）
       noteResolveTrace('unavailable');

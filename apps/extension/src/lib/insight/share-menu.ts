@@ -15,6 +15,7 @@ import {
   extractRichTweet,
   extractTweetIdentity,
   extractTweetTime,
+  findTweetActionGroup,
   KNOWN_ACTION_TEST_IDS,
   menuSelectors,
   tweetSelectors,
@@ -57,17 +58,25 @@ const CARD_ICON =
 const THREAD_ICON =
   'M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v9h1.5v2l2.5-2h10V6H5zm2 2h10v1.5H7V8zm0 3h7v1.5H7V11z';
 
+const SHARE_ARIA_LABEL_RE = /^(?:share(?:\s+post)?|分享(?:帖子)?|共有|partager|compartir)$/i;
+
 /** 动作栏里没有 data-testid 的按钮就是分享按钮（见 KNOWN_ACTION_TEST_IDS）。 */
 export function isShareButton(button: Element): boolean {
-  if (!button.closest(tweetSelectors.actionGroup)) return false;
+  const article = button.closest('article');
+  const group =
+    button.closest(tweetSelectors.actionGroup) ?? (article ? findTweetActionGroup(article) : null);
+  if (!group || !group.contains(button)) return false;
   // 我们自己注入的按钮同样没有 X 的 data-testid：不先排除，点「AI 检查」「拉黑」
   // 也会去等分享菜单，把自定义项塞进随后出现的任意 Dropdown。
   if (button.closest(OWN_ACTION_SELECTOR)) return false;
   const engagement = button.closest(tweetSelectors.engagementAction);
   if (engagement) return engagement.getAttribute('data-engagement-action') === 'share';
-  // 新版 analytics 等没有 action 标记，但也不是分享；不能再套用旧版的排除法。
-  if (button.closest(tweetSelectors.actionGroup)?.querySelector(tweetSelectors.engagementAction))
-    return false;
+  // 新版 analytics / generic 等没有 share 标记，但若 XDS 去掉了 data-engagement-action="share"，
+  // 允许带 xds-menu-trigger + 明确分享 aria-label 的按钮作为安全兜底。
+  if (group.querySelector(tweetSelectors.engagementAction)) {
+    const label = button.getAttribute('aria-label')?.trim() ?? '';
+    return button.matches('[data-slot="xds-menu-trigger"]') && SHARE_ARIA_LABEL_RE.test(label);
+  }
   const testId = button.getAttribute('data-testid');
   return !testId || !(KNOWN_ACTION_TEST_IDS as readonly string[]).includes(testId);
 }
