@@ -239,4 +239,81 @@ describe('extractRichTweet', () => {
     expect(rich?.avatarUrl).toBe('https://pbs.twimg.com/profile_images/1/biz.jpg');
     expect(rich?.metrics).toEqual({ replies: 8, likes: 116, views: 16000 });
   });
+
+  it('支持日文「表示回数」浏览量解析与无 aria-label 的 SVG sprite 灰标识别', () => {
+    document.body.innerHTML = `
+      <article class="flex flex-col gap-1">
+        <div class="flex flex-col gap-0.5">
+          <div class="x-middot-group">
+            <a href="/jp_gov"><div class="font-semibold">JP Gov</div></a>
+            <svg><use href="#icon-verified-government-color"></use></svg>
+            <a href="/jp_gov"><span>@jp_gov</span></a>
+            <a href="/jp_gov/status/2130298670801178770">3時間</a>
+          </div>
+          <div class="whitespace-pre-wrap wrap-anywhere"><span>日本語ポスト</span></div>
+        </div>
+        <div role="group" aria-label="12 件の返信、1.2万 表示回数">
+          <div data-engagement-action="like"><button aria-label="10 Likes"></button></div>
+        </div>
+      </article>`;
+    const rich = extractRichTweet(document.querySelector('article')!);
+    expect(rich?.verifiedKind).toBe('gray');
+    expect(rich?.metrics).toEqual({ likes: 10, views: 12000 });
+
+    // 2026-12 x-web generic 浏览量按钮日文 aria-label="表示回数"
+    document.body.innerHTML = `
+      <article class="flex flex-col gap-1">
+        <div class="x-middot-group">
+          <a href="/jp_user"><span>JP User</span></a>
+          <a href="/jp_user"><span>@jp_user</span></a>
+          <a href="/jp_user/status/2130298670801178771">1時間</a>
+        </div>
+        <div role="group">
+          <div data-engagement-action="like"><button aria-label="5 Likes"></button></div>
+          <div data-engagement-action="generic">
+            <button aria-label="表示回数"><span class="x-animated-count-visual">3.4万</span></button>
+          </div>
+        </div>
+      </article>`;
+    expect(parseDomMetrics(document.querySelector('article')!)).toEqual({
+      likes: 5,
+      views: 34000,
+    });
+  });
+
+  it('从 2026-12 x-web [data-slot="embedded-tweet-frame"] 嵌套引用 <article> 正确隔离主文与引用卡', () => {
+    document.body.innerHTML = `
+      <article class="flex flex-col gap-1">
+        <div class="flex flex-col gap-0.5">
+          <div class="x-middot-group">
+            <a href="/outer_op"><span>Outer OP</span></a>
+            <a href="/outer_op"><span>@outer_op</span></a>
+            <a href="/outer_op/status/2130300000000000001">2h</a>
+          </div>
+          <div class="whitespace-pre-wrap wrap-anywhere"><span>外层评论正文</span></div>
+        </div>
+        <div role="link" data-slot="embedded-tweet-frame">
+          <a aria-hidden="true" href="/quoted_op/status/2130100000000000002"></a>
+          <article>
+            <div class="x-middot-group">
+              <a href="/quoted_op"><span>Quoted OP</span></a>
+              <a href="/quoted_op"><span>@quoted_op</span></a>
+            </div>
+            <div class="whitespace-pre-wrap wrap-anywhere"><span>被引用帖内容</span></div>
+          </article>
+        </div>
+        <div role="group">
+          <div data-engagement-action="like"><button aria-label="10 Likes"></button></div>
+        </div>
+      </article>`;
+    const rich = extractRichTweet(document.querySelector('article')!);
+    expect(rich?.handle).toBe('outer_op');
+    expect(rich?.plainText).toBe('外层评论正文');
+    expect(rich?.quote).toMatchObject({
+      postId: '2130100000000000002',
+      handle: 'quoted_op',
+      displayName: 'Quoted OP',
+      text: '被引用帖内容',
+    });
+  });
 });

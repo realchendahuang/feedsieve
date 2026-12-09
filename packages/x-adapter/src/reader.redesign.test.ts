@@ -7,6 +7,7 @@ import {
   extractTweetTime,
   findTweetActionGroup,
   findTweetAvatarImg,
+  findTweetMenuButton,
 } from './reader';
 import { menuSelectors, tweetSelectors } from './selectors/selectors';
 
@@ -43,8 +44,10 @@ describe('2026-11 X redesign without data-testid', () => {
       postId: '1800000000000000001',
       author: { handle: 'sample_user' },
     });
-    // The capture has no machine-readable timestamp: do not invent one from "1小时".
-    expect(extractTweetTime(article)).toBeUndefined();
+    // 无 <time datetime> 时按本帖 postId 用 Twitter Snowflake 公式反推毫秒时间戳
+    expect(extractTweetTime(article)).toBe(
+      Number((BigInt('1800000000000000001') >> 22n) + 1288834974657n),
+    );
   });
 
   it('keeps the parent author/body/links when a quoted post occurs first', () => {
@@ -350,5 +353,91 @@ describe('2026-11 X redesign without data-testid', () => {
     });
     expect(findTweetAvatarImg(article)?.getAttribute('src')).toContain('nested_normal.jpg');
     expect(findTweetActionGroup(article)?.className).toBe('no-role-group-bar');
+    expect(findTweetMenuButton(article)?.getAttribute('aria-label')).toBe('More');
+  });
+
+  it('excludes engagement-bar xds-menu-trigger buttons when caret is missing and role=group is omitted', () => {
+    document.body.innerHTML = `
+      <article>
+        <div class="x-middot-group">
+          <a href="/alice"><span>Alice</span></a>
+          <a href="/alice"><span>@alice</span></a>
+          <a href="/alice/status/2130298670801178770">1h</a>
+        </div>
+        <div class="bar-without-role-group">
+          <div data-engagement-action="retweet">
+            <button data-slot="xds-menu-trigger" aria-label="Repost"></button>
+          </div>
+          <div data-engagement-action="like"><button aria-label="Like"></button></div>
+          <button data-engagement-action="share" data-slot="xds-menu-trigger" aria-label="Share"></button>
+        </div>
+      </article>`;
+    const article = document.querySelector(tweetSelectors.article)!;
+    expect(findTweetMenuButton(article)).toBeNull();
+  });
+
+  it('matches 2026-12 verified badge sprite SVG without aria-label, timelineCell data-navigation-stop, and isolates embedded-tweet-frame quotes', () => {
+    document.body.innerHTML = `
+      <div id="outer-cell" data-navigation-stop="">
+        <a aria-hidden="true" href="/outer_author/status/2130300000000000001"></a>
+        <article id="outer-article">
+          <div class="flex flex-col">
+            <div class="x-middot-group">
+              <a href="/outer_author"><span>Outer Author</span></a>
+              <svg id="sprite-badge"><use href="#icon-verified-business-color"></use></svg>
+              <a href="/outer_author"><span>@outer_author</span></a>
+              <a href="/outer_author/status/2130300000000000001">2h</a>
+            </div>
+            <div class="whitespace-pre-wrap wrap-anywhere"><span>Outer body text</span></div>
+          </div>
+          <div id="quote-frame" role="link" data-slot="embedded-tweet-frame" data-navigation-stop="">
+            <a aria-hidden="true" href="/quoted_spam/status/2130100000000000002"></a>
+            <article id="nested-quoted-article">
+              <div class="flex flex-col">
+                <div class="x-middot-group">
+                  <a href="/quoted_spam"><span>Quoted Spam</span></a>
+                  <a href="/quoted_spam"><span>@quoted_spam</span></a>
+                  <a href="/quoted_spam/status/2130100000000000002">5h</a>
+                </div>
+                <div class="whitespace-pre-wrap wrap-anywhere"><span>Quoted giveaway spam</span></div>
+              </div>
+            </article>
+          </div>
+          <div role="group">
+            <div data-engagement-action="like"><button aria-label="Like"></button></div>
+          </div>
+        </article>
+      </div>`;
+
+    // 仅命中外层推文，嵌套在 [data-slot="embedded-tweet-frame"] 内的引用 <article> 不被重复扫描/打标
+    const matchedArticles = [...document.querySelectorAll(tweetSelectors.article)].map(
+      (el) => el.id,
+    );
+    expect(matchedArticles).toEqual(['outer-article']);
+
+    const outer = document.getElementById('outer-article')!;
+    const quoteFrame = document.getElementById('quote-frame')!;
+    const nested = document.getElementById('nested-quoted-article')!;
+    expect(outer.closest(tweetSelectors.timelineCell)?.id).toBe('outer-cell');
+    expect(quoteFrame.matches(tweetSelectors.timelineCell)).toBe(false);
+    // 即使直接对嵌套引用 <article> 调用提取器，也绝不产出独立推文身份（防重复打标）
+    expect(extractFeedItem(nested, 'timeline')).toBeNull();
+    expect(extractTweetIdentity(nested)).toBeNull();
+
+    // 语言无关认证徽标
+    expect(outer.querySelector(tweetSelectors.verifiedBadge)?.id).toBe('sprite-badge');
+
+    // 外层身份、正文、时间戳均不被引用帖污染
+    expect(extractFeedItem(outer, 'timeline')).toEqual({
+      source: 'x',
+      postId: '2130300000000000001',
+      author: { handle: 'outer_author', displayName: 'Outer Author' },
+      text: 'Outer body text',
+      links: [],
+      context: 'timeline',
+    });
+    expect(extractTweetTime(outer)).toBe(
+      Number((BigInt('2130300000000000001') >> 22n) + 1288834974657n),
+    );
   });
 });

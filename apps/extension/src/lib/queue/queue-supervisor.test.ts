@@ -76,7 +76,7 @@ describe('applyResumeMutations（纯变更）', () => {
     expect(state.tasks[1]?.retryAfterMs).toBeUndefined();
   });
 
-  it('retryable failed 放回 pending 并清失败标记；非 retryable failed 保留终态', () => {
+  it('retryable failed 放回 pending 并清失败标记（含 no_csrf）；非 retryable failed 保留终态', () => {
     const state = makeState({
       tasks: [
         {
@@ -86,14 +86,23 @@ describe('applyResumeMutations（纯变更）', () => {
           failureCode: 'rate_limited',
           retryAt: 1,
         },
+        {
+          handle: 'c',
+          category: 'bot_spam',
+          status: 'failed',
+          failureCode: 'no_csrf',
+          retryAt: 2,
+        },
         { handle: 'b', category: 'bot_spam', status: 'failed', failureCode: 'user' },
       ],
     });
     applyResumeMutations(state);
     expect(state.tasks[0]?.status).toBe('pending');
     expect(state.tasks[0]?.failureCode).toBeUndefined();
-    expect(state.tasks[1]?.status).toBe('failed');
-    expect(state.tasks[1]?.failureCode).toBe('user');
+    expect(state.tasks[1]?.status).toBe('pending');
+    expect(state.tasks[1]?.failureCode).toBeUndefined();
+    expect(state.tasks[2]?.status).toBe('failed');
+    expect(state.tasks[2]?.failureCode).toBe('user');
   });
 });
 

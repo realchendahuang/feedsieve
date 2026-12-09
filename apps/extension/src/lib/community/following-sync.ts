@@ -15,6 +15,7 @@ import {
   X_WEB_BEARER,
   type ParsedApiData,
 } from '@feedsieve/x-adapter';
+import { readDomSelfHandle } from '../search/conversations';
 import {
   clearFollowingSyncDraft,
   getFollowingSyncDraft,
@@ -23,6 +24,7 @@ import {
   replaceFollowingAccounts,
   setFollowingSyncDraft,
   setFollowingSyncState,
+  upsertFollowingAccounts,
 } from './following-allowlist';
 
 export interface FollowingSyncDeps {
@@ -32,6 +34,8 @@ export interface FollowingSyncDeps {
   fetchPage?: (sourceUrl: string, cursor: string) => Promise<ParsedApiData>;
   /** 跳转到自己的关注页（默认 location.assign）。 */
   navigate?: (url: string) => void;
+  /** 被动 DOM 兜底读取当前登录账号（仅内存态，绝不写回 xSelfHandleV1；默认 readDomSelfHandle）。 */
+  readSelfHandle?: () => string | null;
   /** 分页安全上限（防 cursor 环导致的无限循环）。 */
   maxPages?: number;
   /** 相邻分页请求间隔。 */
@@ -49,24 +53,41 @@ export type FollowingSyncStartResult =
 const defaultSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
+function hasQueryVariables(sourceUrl: string): boolean {
+  try {
+    return Boolean(new URL(sourceUrl).searchParams.get('variables'));
+  } catch {
+    return false;
+  }
+}
+
 export function createFollowingSync(deps: FollowingSyncDeps = {}) {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? defaultSleep;
   const navigate = deps.navigate ?? ((url: string) => location.assign(url));
+  const readSelfHandle =
+    deps.readSelfHandle ??
+    (() => (typeof document !== 'undefined' ? readDomSelfHandle(document) : null));
   const maxPages = deps.maxPages ?? 1000;
   const pageIntervalMs = deps.pageIntervalMs ?? 650;
   const interruptionWindowMs = deps.interruptionWindowMs ?? 60_000;
   const retryBackoffMs = deps.retryBackoffMs ?? 1200;
   /** 同页重入保护：分页循环进行中，后续同一页/重复响应直接并入现有 Promise。 */
   let running: Promise<void> | null = null;
+  /** 被动滚动降级模式的连续空页计数（按 sync 会话 startedAt 隔离）。 */
+  let passiveSessionStartedAt: number | undefined;
+  let passiveEmptyPages = 0;
 
   /** popup「同步关注」入口：写 waiting 状态并跳转，交给页面触发首页 GraphQL。 */
   async function start(): Promise<FollowingSyncStartResult> {
-    const selfHandle = await getSelfHandle();
+    const rawSelfHandle = (await getSelfHandle()) ?? readSelfHandle();
+    const selfHandle = rawSelfHandle?.trim().replace(/^@+/, '').toLowerCase() || null;
     if (!selfHandle) {
       return { status: 'error', error: 'self_handle_unknown' };
     }
     const startedAt = now();
+    passiveSessionStartedAt = startedAt;
+    passiveEmptyPages = 0;
     await clearFollowingSyncDraft();
     await setFollowingSyncState({
       status: 'waiting',
@@ -123,10 +144,15 @@ export function createFollowingSync(deps: FollowingSyncDeps = {}) {
     };
 
     try {
+      if (passiveSessionStartedAt !== startedAt) {
+        passiveSessionStartedAt = startedAt;
+        passiveEmptyPages = 0;
+      }
       let page = firstPage;
       let sourceUrl = page.sourceUrl;
       const seenCursors = new Set<string>();
-      let consecutivePagesWithoutNewAccounts = 0;
+      const startsPassive = !deps.fetchPage && Boolean(sourceUrl && !hasQueryVariables(sourceUrl));
+      let consecutivePagesWithoutNewAccounts = startsPassive ? passiveEmptyPages : 0;
       let reachedSafetyLimit = true;
       for (let pageNumber = 0; pageNumber < maxPages; pageNumber++) {
         const added = addPage(page);
@@ -153,8 +179,20 @@ export function createFollowingSync(deps: FollowingSyncDeps = {}) {
           reachedSafetyLimit = false;
           break;
         }
-        if (!sourceUrl || seenCursors.has(cursor)) {
-          throw new Error(!sourceUrl ? 'following_source_url_missing' : 'following_cursor_loop');
+        if (!sourceUrl) {
+          throw new Error('following_source_url_missing');
+        }
+        // 新版 2026-12 x-web 使用裸 POST /graphql（无 GET ?variables=）：
+        // 无法由扩展代发 GET 翻页，优雅降级为跟随用户滚动被动累加，绝不抛 following_variables_missing。
+        if (!deps.fetchPage && !hasQueryVariables(sourceUrl)) {
+          passiveEmptyPages = consecutivePagesWithoutNewAccounts;
+          if (added > 0) {
+            await upsertFollowingAccounts(page.following ?? [], 'observed');
+          }
+          return;
+        }
+        if (seenCursors.has(cursor)) {
+          throw new Error('following_cursor_loop');
         }
         seenCursors.add(cursor);
         await sleep(pageIntervalMs);
@@ -166,6 +204,7 @@ export function createFollowingSync(deps: FollowingSyncDeps = {}) {
         throw new Error('following_page_limit_reached');
       }
 
+      passiveEmptyPages = 0;
       const complete = [...byHandle.values()];
       await replaceFollowingAccounts(complete);
       await clearFollowingSyncDraft();
@@ -176,6 +215,7 @@ export function createFollowingSync(deps: FollowingSyncDeps = {}) {
         updatedAt: now(),
       });
     } catch (error) {
+      passiveEmptyPages = 0;
       await setFollowingSyncState({
         status: 'error',
         collected: byHandle.size,
@@ -218,7 +258,7 @@ export function createFollowingSync(deps: FollowingSyncDeps = {}) {
           }
           throw new Error(`following_http_${response.status}`);
         }
-        const page = parseXApiResponse(url.toString(), await response.json());
+        const page = parseXApiResponse(url.toString(), await response.json(), 'Following');
         return { ...page, sourceUrl: url.toString() };
       } catch (error) {
         if (attempt === 0 && (error as { name?: string })?.name === 'AbortError') {

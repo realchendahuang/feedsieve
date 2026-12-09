@@ -58,8 +58,7 @@ export interface MetricsConfig {
   coldStartFollowerCap: number;
   coldStartMaxAgeHours: number;
   coldStartImpressions: number;
-  /** 量级档位的粉丝数下限：第 2..6 档（第 1 档为其余）。 */
-  /** 粉丝量级阈值；档位数 = 阈值数 + 1。 */
+  /** 量级档位的粉丝数下限：第 2..10 档（第 1 档为其余；档位数 = 阈值数 + 1）。 */
   tierFollowerFloors: readonly number[];
   /** 互关号：关注数 ≥ 此值且关注/粉丝落在区间内。 */
   mutualFarmMinFollowing: number;

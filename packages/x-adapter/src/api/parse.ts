@@ -172,7 +172,18 @@ function parseUserStats(result: Json): ParsedUserStats {
     result?.core?.created_at_ms ?? result?.core?.created_at ?? legacy?.created_at,
   );
   const isProtected = result?.privacy?.protected ?? legacy?.protected;
-  const isBlueVerified = result?.is_blue_verified ?? result?.verification?.is_blue_verified;
+  const rawBlueVerified = result?.is_blue_verified ?? result?.verification?.is_blue_verified;
+  const verifiedType = result?.verification?.verified_type ?? result?.verified_type;
+  const hasVerifiedType =
+    typeof verifiedType === 'string' &&
+    verifiedType.trim().length > 0 &&
+    verifiedType.trim().toLowerCase() !== 'none';
+  const isBlueVerified =
+    rawBlueVerified === true || hasVerifiedType
+      ? true
+      : typeof rawBlueVerified === 'boolean'
+        ? rawBlueVerified
+        : undefined;
   return {
     ...(followers !== undefined ? { followers } : {}),
     ...(followingCount !== undefined ? { followingCount } : {}),
@@ -305,6 +316,12 @@ function parseTweetResult(result: Json, isPromoted = false): ParsedTweet | null 
           result?.reply_to_user_results?.result?.legacy?.screen_name);
     const inReplyToHandle =
       typeof rawReplyHandle === 'string' && rawReplyHandle ? rawReplyHandle : undefined;
+    const isReply =
+      inReplyToId !== undefined ||
+      inReplyToHandle !== undefined ||
+      Boolean(result?.reply_to_user_results?.result || result?.reply_to_user_results?.rest_id) ||
+      (typeof legacy?.in_reply_to_user_id_str === 'string' &&
+        legacy.in_reply_to_user_id_str.length > 0);
     const isQuote =
       legacy?.is_quote_status === true ||
       Boolean(
@@ -335,7 +352,7 @@ function parseTweetResult(result: Json, isPromoted = false): ParsedTweet | null 
       metrics: parseTweetMetrics(result),
       media: parseMediaKind(result),
       ...(mediaUrl ? { mediaUrl } : {}),
-      isReply: inReplyToId !== undefined,
+      isReply,
       ...(inReplyToId !== undefined ? { inReplyToId } : {}),
       ...(inReplyToHandle !== undefined ? { inReplyToHandle } : {}),
       isQuote,
@@ -369,7 +386,20 @@ function instructionEntries(instructions: Json): { entry: Json; pinned: boolean 
   return out;
 }
 
-/** 所有带推文的时间线（详情、首页、列表、搜索、个人主页）共用遍历。 */
+function isPromotedItem(entryId: string, itemContent: Json, container?: Json): boolean {
+  return (
+    entryId.startsWith('promoted-tweet') ||
+    entryId.includes('promoted-tweet') ||
+    Boolean(
+      itemContent?.promotedMetadata ||
+      itemContent?.promoted_metadata ||
+      container?.promotedMetadata ||
+      container?.promoted_metadata,
+    )
+  );
+}
+
+/** 所有带推文的时间线（详情、首页、列表、搜索、书签、个人主页）共用遍历。 */
 function collectTimelineTweets(instructions: Json): ParsedTweet[] {
   const tweets: ParsedTweet[] = [];
   const push = (result: Json, isPromoted: boolean, isPinned: boolean): void => {
@@ -387,11 +417,15 @@ function collectTimelineTweets(instructions: Json): ParsedTweet[] {
       // conversationthread-（详情页回复）、home-conversation-（首页对话）等模块条目；
       // who-to-follow 之类的用户模块没有 tweet_results，会在 parseTweetResult 里被跳过。
       for (const item of items) {
+        const subEntryId = String(item?.entryId ?? item?.entry_id ?? '');
         const subContent = item?.item?.itemContent ?? item?.item?.content;
-        push(subContent?.tweet_results?.result, false, false);
+        const promoted =
+          isPromotedItem(subEntryId, subContent, item?.item) ||
+          isPromotedItem(entryId, itemContent, entry?.content);
+        push(subContent?.tweet_results?.result, promoted, false);
       }
     } else if (result) {
-      push(result, entryId.startsWith('promoted-tweet'), pinned);
+      push(result, isPromotedItem(entryId, itemContent, entry?.content), pinned);
     }
   }
   return tweets;
@@ -400,8 +434,11 @@ function collectTimelineTweets(instructions: Json): ParsedTweet[] {
 function parseTweetDetail(body: Json): ParsedApiData {
   const instructions = body?.data?.threaded_conversation_with_injections_v2?.instructions;
   const data = emptyWith(['TweetDetail']);
-  data.tweets = collectTimelineTweets(instructions);
-  const focalResult = body?.data?.tweet_result_by_rest_id?.result;
+  const all = collectTimelineTweets(instructions);
+  data.tweets = all.filter((t) => !t.isPromoted);
+  data.promoted = all.filter((t) => t.isPromoted);
+  const focalResult =
+    body?.data?.tweet_result_by_rest_id?.result ?? body?.data?.tweetResult?.result;
   if (focalResult) {
     const focal = parseTweetResult(focalResult, false);
     if (focal && (!focal.postId || !data.tweets.some((t) => t.postId === focal.postId))) {
@@ -419,8 +456,12 @@ function parseHomeTimeline(body: Json): ParsedApiData {
   return data;
 }
 
+function listFromBody(body: Json): Json {
+  return body?.data?.list ?? body?.data?.list_by_rest_id_v2;
+}
+
 function parseListTimeline(body: Json): ParsedApiData {
-  const all = collectTimelineTweets(body?.data?.list?.tweets_timeline?.timeline?.instructions);
+  const all = collectTimelineTweets(listFromBody(body)?.tweets_timeline?.timeline?.instructions);
   const data = emptyWith(['ListLatestTweetsTimeline']);
   data.tweets = all.filter((t) => !t.isPromoted);
   data.promoted = all.filter((t) => t.isPromoted);
@@ -436,18 +477,44 @@ function parseSearchTimeline(body: Json): ParsedApiData {
   return data;
 }
 
+function parseBookmarkTimeline(body: Json): ParsedApiData {
+  const instructions =
+    body?.data?.bookmark_timeline_v2?.timeline?.instructions ??
+    body?.data?.bookmark_timeline_v2?.instructions;
+  const all = collectTimelineTweets(instructions);
+  const data = emptyWith(['BookmarkTimeline']);
+  data.tweets = all.filter((t) => !t.isPromoted);
+  data.promoted = all.filter((t) => t.isPromoted);
+  return data;
+}
+
 /**
- * 个人主页时间线，各 Tab 的响应形状相同（data.user.result.timeline.timeline）。
- * 2026-10-31 在真实主页上抓包确认的端点名：
- * 帖子 UserOriginalsTimeline、回复 UserRepliesTimeline、转帖 UserRepostsTimeline、
- * 视频 UserVideoTimeline、文章 UserArticlesTweets、亮点 UserHighlightsTweets、
- * 订阅 UserSuperFollowTweets。旧名 UserTweets / UserTweetsAndReplies / UserMedia 一并兼容。
- * 转帖 Tab 里是别人的帖子，解析时按原帖作者归属，不会算进主页主人的帖子。
+ * 个人主页时间线，各 Tab 的响应形状相同（data.user.result.timeline.timeline 或 2026-12 x-web 的
+ * user_result_by_screen_name / user_result_by_rest_id 下各 *_timeline / favorites_by_time_timeline_v2）。
+ * 转帖 / 喜欢 Tab 里包含别人的帖子，解析时按原帖作者归属，不会算进主页主人的帖子。
  */
+const TWEET_DETAIL_OPERATIONS = [
+  'TweetDetail',
+  'CachedFocalTweetQuery',
+  'TweetResultById',
+  'TweetResultByRestId',
+] as const;
+
+const HOME_TIMELINE_OPERATIONS = [
+  'HomeTimeline',
+  'HomeLatestTimeline',
+  'HomeLatestTimelineQuery',
+] as const;
+
+const LIST_TIMELINE_OPERATIONS = ['ListLatestTweetsTimeline', 'ListTimeline'] as const;
+
+const SEARCH_TIMELINE_OPERATIONS = ['SearchTimeline', 'SearchByRawQuery'] as const;
+
 const USER_TIMELINE_OPERATIONS = [
   'UserOriginalsTimeline',
   'UserRepliesTimeline',
   'UserRepostsTimeline',
+  'UserPhotoTimeline',
   'UserVideoTimeline',
   'UserArticlesTweets',
   'UserHighlightsTweets',
@@ -455,24 +522,110 @@ const USER_TIMELINE_OPERATIONS = [
   'UserTweetsAndReplies',
   'UserTweets',
   'UserMedia',
+  'likesQuery',
 ] as const;
 
+const USER_PROFILE_OPERATIONS = [
+  'UserByScreenName',
+  'userHoverCardBodyQuery',
+  'userHoverCardCachedQuery',
+] as const;
+
+const LIST_MEMBERS_OPERATIONS = ['ListMembers', 'listMembersQuery'] as const;
+
+const FOLLOWING_OPERATIONS = ['Following', 'followingQuery'] as const;
+
+const BOOKMARK_TIMELINE_OPERATIONS = ['BookmarkTimeline'] as const;
+
+/** 用户列表类 timeline（非推文时间线）：禁止误入个人主页推文解析。 */
+const USER_LIST_TIMELINE_KEYS = new Set([
+  'following_timeline',
+  'followers_timeline',
+  'blue_verified_followers_timeline',
+  'friends_following_timeline',
+  'business_profile_team_timeline',
+]);
+
 function userResultFromBody(body: Json): Json {
-  return body?.data?.user?.result ?? body?.data?.user_result_by_screen_name?.result;
+  return (
+    body?.data?.user?.result ??
+    body?.data?.user_result_by_screen_name?.result ??
+    body?.data?.user_result_by_rest_id?.result
+  );
+}
+
+function parseProfileUser(result: Json): ParsedProfileUser | null {
+  const user = parseUserResult(result);
+  if (!user) return null;
+  return {
+    handle: user.handle,
+    ...(user.xUserId ? { xUserId: user.xUserId } : {}),
+    ...(user.displayName ? { displayName: user.displayName } : {}),
+    ...(typeof user.bio === 'string' ? { bio: user.bio } : {}),
+    ...(typeof user.following === 'boolean' ? { following: user.following } : {}),
+    ...(typeof user.blocking === 'boolean' ? { blocking: user.blocking } : {}),
+    ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
+    stats: user.stats,
+  };
 }
 
 function profileTimelineInstructions(result: Json): Json {
-  const legacy =
-    result?.timeline?.timeline?.instructions ?? result?.timeline_v2?.timeline?.instructions;
-  if (Array.isArray(legacy)) return legacy;
+  const direct =
+    result?.timeline?.timeline?.instructions ??
+    result?.timeline_v2?.timeline?.instructions ??
+    result?.favorites_by_time_timeline_v2?.timeline?.instructions;
+  if (Array.isArray(direct)) return direct;
   if (result && typeof result === 'object') {
     for (const [key, value] of Object.entries(result as Record<string, Json>)) {
-      if (key.endsWith('_timeline') && Array.isArray(value?.timeline?.instructions)) {
+      if (
+        USER_LIST_TIMELINE_KEYS.has(key) ||
+        USER_LIST_TIMELINE_KEYS.has(key.replace(/_v2$/, ''))
+      ) {
+        continue;
+      }
+      if (
+        (key.endsWith('_timeline') || key.endsWith('_timeline_v2')) &&
+        Array.isArray(value?.timeline?.instructions)
+      ) {
         return value.timeline.instructions;
       }
     }
   }
   return undefined;
+}
+
+function followingTimelineInstructions(result: Json): Json {
+  const candidates = [
+    result?.following_timeline?.timeline?.instructions,
+    result?.timeline?.timeline?.instructions,
+    result?.timeline_v2?.timeline?.instructions,
+  ];
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) return candidate;
+  }
+  return undefined;
+}
+
+/** 识别扁平用户列表型 instructions（如旧版裸 POST Following 的 user-* 条目，排除含推文的 timeline）。 */
+function hasDirectUserEntries(instructions: Json): boolean {
+  let hasUser = false;
+  for (const { entry } of instructionEntries(instructions)) {
+    const entryId = String(entry?.entryId ?? entry?.entry_id ?? '');
+    const itemContent = entry?.content?.itemContent ?? entry?.content?.content;
+    if (itemContent?.tweet_results?.result) return false;
+    if (entryId.startsWith('user-') || itemContent?.user_results?.result) {
+      hasUser = true;
+    }
+  }
+  return hasUser;
+}
+
+function attachScreenNameUser(body: Json, parsed: ParsedApiData): ParsedApiData {
+  if (parsed.users.length === 0 && body?.data?.user_result_by_screen_name?.result) {
+    const profileUser = parseProfileUser(body.data.user_result_by_screen_name.result);
+    if (profileUser) parsed.users.push(profileUser);
+  }
+  return parsed;
 }
 
 function parseUserTimeline(body: Json): ParsedApiData {
@@ -482,30 +635,25 @@ function parseUserTimeline(body: Json): ParsedApiData {
   const data = emptyWith(['UserTimeline']);
   data.tweets = all.filter((t) => !t.isPromoted);
   data.promoted = all.filter((t) => t.isPromoted);
+  const profileUser = parseProfileUser(result);
+  if (profileUser) {
+    data.users.push(profileUser);
+  }
   return data;
 }
 
 function parseUserByScreenName(body: Json): ParsedApiData {
   const data = emptyWith(['UserByScreenName']);
-  const user = parseUserResult(userResultFromBody(body));
-  if (user) {
-    data.users.push({
-      handle: user.handle,
-      ...(user.xUserId ? { xUserId: user.xUserId } : {}),
-      ...(user.displayName ? { displayName: user.displayName } : {}),
-      ...(typeof user.bio === 'string' ? { bio: user.bio } : {}),
-      ...(typeof user.following === 'boolean' ? { following: user.following } : {}),
-      ...(typeof user.blocking === 'boolean' ? { blocking: user.blocking } : {}),
-      ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
-      stats: user.stats,
-    });
+  const profileUser = parseProfileUser(userResultFromBody(body));
+  if (profileUser) {
+    data.users.push(profileUser);
   }
   return data;
 }
 
 function parseListMembers(body: Json): ParsedApiData {
   const data = emptyWith(['ListMembers']);
-  for (const instruction of body?.data?.list?.members_timeline?.timeline?.instructions ?? []) {
+  for (const instruction of listFromBody(body)?.members_timeline?.timeline?.instructions ?? []) {
     if (instructionType(instruction) !== 'TimelineAddEntries') {
       continue;
     }
@@ -531,8 +679,7 @@ function parseListMembers(body: Json): ParsedApiData {
 function parseFollowing(body: Json): ParsedApiData {
   const data = emptyWith(['Following']);
   const userResult = userResultFromBody(body);
-  const instructions =
-    userResult?.timeline?.timeline?.instructions ?? profileTimelineInstructions(userResult) ?? [];
+  const instructions = followingTimelineInstructions(userResult) ?? [];
   for (const instruction of instructions) {
     if (instructionType(instruction) !== 'TimelineAddEntries') {
       continue;
@@ -574,40 +721,117 @@ function parseAccountSettings(body: Json): ParsedApiData {
 
 /**
  * 新版 x-web Relay 可能直接请求无操作名后缀的 `/graphql` 或 `/i/api/graphql`（如 POST 持久化查询）；
- * 必须排除 `/1.1/graphql/*.json` 遥测上报，避免把日志请求当业务响应克隆。
+ * 必须限定 X 官方域名并排除 `/1.1/graphql/*.json` 遥测上报，避免把非 X 或日志请求当业务响应克隆。
  */
 const BARE_GRAPHQL_PATH_RE = /^\/(?:i\/api\/)?graphql\/?$/;
+const X_GRAPHQL_HOSTS = new Set(['x.com', 'api.x.com', 'twitter.com', 'api.twitter.com']);
 
 function isBareGraphqlUrl(url: string): boolean {
   try {
-    const pathname = new URL(url, 'https://x.com').pathname;
-    return BARE_GRAPHQL_PATH_RE.test(pathname);
+    const parsed = new URL(url, 'https://x.com');
+    if (parsed.protocol !== 'https:') return false;
+    if (!X_GRAPHQL_HOSTS.has(parsed.hostname.toLowerCase())) return false;
+    return BARE_GRAPHQL_PATH_RE.test(parsed.pathname);
   } catch {
     return false;
   }
 }
 
+function dispatchByOperation(operation: string, body: Json): ParsedApiData | null {
+  if ((TWEET_DETAIL_OPERATIONS as readonly string[]).includes(operation)) {
+    return parseTweetDetail(body);
+  }
+  if (
+    (HOME_TIMELINE_OPERATIONS as readonly string[]).includes(operation) ||
+    operation.startsWith('HomeLatestTimeline')
+  ) {
+    return parseHomeTimeline(body);
+  }
+  if ((LIST_TIMELINE_OPERATIONS as readonly string[]).includes(operation)) {
+    return parseListTimeline(body);
+  }
+  if ((SEARCH_TIMELINE_OPERATIONS as readonly string[]).includes(operation)) {
+    return parseSearchTimeline(body);
+  }
+  if ((USER_TIMELINE_OPERATIONS as readonly string[]).includes(operation)) {
+    return parseUserTimeline(body);
+  }
+  if ((USER_PROFILE_OPERATIONS as readonly string[]).includes(operation)) {
+    return parseUserByScreenName(body);
+  }
+  if ((LIST_MEMBERS_OPERATIONS as readonly string[]).includes(operation)) {
+    return parseListMembers(body);
+  }
+  if ((FOLLOWING_OPERATIONS as readonly string[]).includes(operation)) {
+    return parseFollowing(body);
+  }
+  if ((BOOKMARK_TIMELINE_OPERATIONS as readonly string[]).includes(operation)) {
+    return parseBookmarkTimeline(body);
+  }
+  return null;
+}
+
+/**
+ * 裸 `/graphql` 透传了明确的非 Following 操作名（如 `Followers` / `BlueVerifiedFollowers` /
+ * `VerifiedFollowers` / `FollowersYouKnow` 等）时，禁止按通用 `user-*` 形状回落成 `Following`，
+ * 避免粉丝列表污染关注保护白名单。
+ */
+const FOLLOWING_OP_FALLBACK_RE = /^(?:Following|followingQuery)(?:$|_|\d)/i;
+
+function allowsFollowingByShape(operationName?: string | null): boolean {
+  return !operationName || FOLLOWING_OP_FALLBACK_RE.test(operationName);
+}
+
 /**
  * 当请求 URL 不含操作名（如 Relay `POST /graphql` 或 SSR 流式预取 payload）时，按 `data` 顶层形状分发。
  */
-function parseGraphqlByShape(body: Json): ParsedApiData {
+function parseGraphqlByShape(body: Json, operationName?: string | null): ParsedApiData {
   const data = body?.data;
   if (typeof data !== 'object' || data === null) return emptyData();
-  if (data.home?.home_timeline_urt?.instructions) return parseHomeTimeline(body);
+  if (data.home?.home_timeline_urt?.instructions) {
+    return attachScreenNameUser(body, parseHomeTimeline(body));
+  }
   if (
     data.threaded_conversation_with_injections_v2?.instructions ||
-    data.tweet_result_by_rest_id?.result
+    data.tweet_result_by_rest_id?.result ||
+    data.tweetResult?.result
   ) {
-    return parseTweetDetail(body);
+    return attachScreenNameUser(body, parseTweetDetail(body));
   }
   if (data.search_by_raw_query?.search_timeline?.timeline?.instructions) {
-    return parseSearchTimeline(body);
+    return attachScreenNameUser(body, parseSearchTimeline(body));
   }
-  if (data.list?.tweets_timeline?.timeline?.instructions) return parseListTimeline(body);
-  if (data.list?.members_timeline?.timeline?.instructions) return parseListMembers(body);
+  if (
+    data.bookmark_timeline_v2?.timeline?.instructions ||
+    data.bookmark_timeline_v2?.instructions
+  ) {
+    return attachScreenNameUser(body, parseBookmarkTimeline(body));
+  }
+  const list = listFromBody(body);
+  if (list?.tweets_timeline?.timeline?.instructions) {
+    return attachScreenNameUser(body, parseListTimeline(body));
+  }
+  if (list?.members_timeline?.timeline?.instructions) {
+    return attachScreenNameUser(body, parseListMembers(body));
+  }
   const userResult = userResultFromBody(body);
   if (userResult) {
-    if (profileTimelineInstructions(userResult)) return parseUserTimeline(body);
+    const canBeFollowing = allowsFollowingByShape(operationName);
+    // 先判 following_timeline / 扁平用户条目，避免 Following 载荷误派发给推文时间线；
+    // 若已明确透传非 Following 操作名（如 Followers），严禁误归类为 Following。
+    if (canBeFollowing && Array.isArray(userResult?.following_timeline?.timeline?.instructions)) {
+      return attachScreenNameUser(body, parseFollowing(body));
+    }
+    const timelineInstructions = profileTimelineInstructions(userResult);
+    if (timelineInstructions) {
+      if (hasDirectUserEntries(timelineInstructions)) {
+        if (canBeFollowing) {
+          return attachScreenNameUser(body, parseFollowing(body));
+        }
+        return parseUserResult(userResult) ? parseUserByScreenName(body) : emptyData();
+      }
+      return parseUserTimeline(body);
+    }
     if (parseUserResult(userResult)) return parseUserByScreenName(body);
   }
   return emptyData();
@@ -619,14 +843,20 @@ function parseGraphqlByShape(body: Json): ParsedApiData {
  */
 const ENDPOINT_URL_KEYS = [
   'TweetDetail',
+  '/CachedFocalTweetQuery',
+  '/TweetResultById',
+  '/TweetResultByRestId',
   'HomeTimeline',
   'HomeLatestTimeline',
   'ListLatestTweetsTimeline',
+  '/ListTimeline',
   'SearchTimeline',
+  '/SearchByRawQuery',
   ...USER_TIMELINE_OPERATIONS.map((op) => `/${op}`),
-  '/UserByScreenName',
-  '/ListMembers',
-  '/Following',
+  ...USER_PROFILE_OPERATIONS.map((op) => `/${op}`),
+  ...LIST_MEMBERS_OPERATIONS.map((op) => `/${op}`),
+  ...FOLLOWING_OPERATIONS.map((op) => `/${op}`),
+  ...BOOKMARK_TIMELINE_OPERATIONS.map((op) => `/${op}`),
   '/account/settings.json',
 ] as const;
 
@@ -636,43 +866,59 @@ export function mayMatchEndpoint(url: string): boolean {
 
 /**
  * 主入口：按 URL 特征分发（与 PureTwitter hijackXHR 相同的端点特征集），
- * 并在新版 Relay 无操作名 `/graphql` 路径下回退到响应体顶层形状分发。
+ * 并在新版 Relay 无操作名 `/graphql` 路径下优先按透传 `operationName`、否则回退到响应体顶层形状分发。
  * 未识别的 URL 返回 matchedEndpoints: [] 的空结果。
  */
-export function parseXApiResponse(url: string, body: Json): ParsedApiData {
+export function parseXApiResponse(
+  url: string,
+  body: Json,
+  operationName?: string | null,
+): ParsedApiData {
   try {
     if (typeof body !== 'object' || body === null) {
       return emptyData();
     }
-    if (url.includes('TweetDetail')) {
+    if (
+      url.includes('TweetDetail') ||
+      url.includes('/CachedFocalTweetQuery') ||
+      url.includes('/TweetResultById') ||
+      url.includes('/TweetResultByRestId')
+    ) {
       return parseTweetDetail(body);
     }
     if (url.includes('HomeTimeline') || url.includes('HomeLatestTimeline')) {
       return parseHomeTimeline(body);
     }
-    if (url.includes('ListLatestTweetsTimeline')) {
+    if (url.includes('ListLatestTweetsTimeline') || url.includes('/ListTimeline')) {
       return parseListTimeline(body);
     }
-    if (url.includes('SearchTimeline')) {
+    if (url.includes('SearchTimeline') || url.includes('/SearchByRawQuery')) {
       return parseSearchTimeline(body);
     }
     if (USER_TIMELINE_OPERATIONS.some((op) => url.includes(`/${op}`))) {
       return parseUserTimeline(body);
     }
-    if (url.includes('/UserByScreenName')) {
+    if (USER_PROFILE_OPERATIONS.some((op) => url.includes(`/${op}`))) {
       return parseUserByScreenName(body);
     }
-    if (url.includes('/ListMembers')) {
+    if (LIST_MEMBERS_OPERATIONS.some((op) => url.includes(`/${op}`))) {
       return parseListMembers(body);
     }
-    if (url.includes('/Following')) {
+    if (FOLLOWING_OPERATIONS.some((op) => url.includes(`/${op}`))) {
       return parseFollowing(body);
+    }
+    if (BOOKMARK_TIMELINE_OPERATIONS.some((op) => url.includes(`/${op}`))) {
+      return parseBookmarkTimeline(body);
     }
     if (url.includes('/account/settings.json')) {
       return parseAccountSettings(body);
     }
     if (isBareGraphqlUrl(url)) {
-      return parseGraphqlByShape(body);
+      if (typeof operationName === 'string' && operationName) {
+        const byOperation = dispatchByOperation(operationName, body);
+        if (byOperation) return attachScreenNameUser(body, byOperation);
+      }
+      return parseGraphqlByShape(body, operationName);
     }
   } catch {
     return emptyData();

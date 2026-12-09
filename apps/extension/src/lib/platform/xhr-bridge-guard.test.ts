@@ -229,16 +229,53 @@ describe('主页洞察需要的字段', () => {
       { handle: 'bob', followers: 5 },
     ]);
   });
+  it('资料端点即使缺计数也保留 xUserId、bio 与 following，不丢弃身份信息', () => {
+    const out = sanitizeBridgePayload(
+      validPayload({
+        matchedEndpoints: ['UserByScreenName'],
+        tweets: [],
+        users: [
+          {
+            handle: 'SsrProfile',
+            xUserId: '88001122',
+            bio: 'SSR first chunk bio',
+            following: true,
+            stats: {},
+          },
+          {
+            handle: 'bad_id_user',
+            xUserId: 'not-numeric',
+            bio: 'valid bio only',
+            following: false,
+          },
+        ],
+      }),
+    );
+    expect(out?.idEntries).toEqual([{ handle: 'ssrprofile', xUserId: '88001122' }]);
+    expect(out?.followedEntries).toEqual([{ handle: 'ssrprofile', xUserId: '88001122' }]);
+    expect(out?.bios).toEqual([
+      { handle: 'ssrprofile', bio: 'SSR first chunk bio' },
+      { handle: 'bad_id_user', bio: 'valid bio only' },
+    ]);
+    expect(out?.authorStats).toEqual([]);
+  });
 });
 
 describe('timelineParseThrottleKey', () => {
-  it('只命中两个首页时间线端点；其它端点（含 Following / TweetDetail）不节流', () => {
+  it('只命中两个首页时间线端点；支持裸 /graphql 通过 operationName 命中，其它端点不节流', () => {
     expect(timelineParseThrottleKey('https://x.com/i/api/graphql/x/HomeTimeline?variables=1')).toBe(
       'HomeTimeline',
     );
     expect(
       timelineParseThrottleKey('https://x.com/i/api/graphql/x/HomeLatestTimeline?variables=1'),
     ).toBe('HomeLatestTimeline');
+    expect(timelineParseThrottleKey('https://api.x.com/graphql', 'HomeTimeline')).toBe(
+      'HomeTimeline',
+    );
+    expect(timelineParseThrottleKey('https://api.x.com/graphql', 'HomeLatestTimelineQuery')).toBe(
+      'HomeLatestTimeline',
+    );
+    expect(timelineParseThrottleKey('https://api.x.com/graphql', 'Following')).toBeNull();
     expect(
       timelineParseThrottleKey('https://x.com/i/api/graphql/x/Following?variables=1'),
     ).toBeNull();
@@ -297,6 +334,23 @@ describe('createParseThrottle', () => {
     // 没调 mark（比如解析抛错）：时钟推进后仍放行
     clock = TIMELINE_PARSE_THROTTLE_MS - 1;
     expect(throttle.allow(url)).toBe(true);
+  });
+
+  it('裸 /graphql 通过 operationName 走 1000ms 节流且兼容显式时间戳参数', () => {
+    let clock = 0;
+    const throttle = createParseThrottle({ now: () => clock });
+    const bareUrl = 'https://api.x.com/graphql';
+    expect(throttle.allow(bareUrl, 'HomeTimeline')).toBe(true);
+    throttle.mark(bareUrl, 'HomeTimeline');
+    clock = TIMELINE_PARSE_THROTTLE_MS - 1;
+    expect(throttle.allow(bareUrl, 'HomeTimeline')).toBe(false);
+    expect(throttle.allow(bareUrl, 'Following')).toBe(true);
+    clock = TIMELINE_PARSE_THROTTLE_MS;
+    expect(throttle.allow(bareUrl, 'HomeTimeline')).toBe(true);
+    // 兼容显式 (url, at) 双参调用
+    throttle.mark('https://x.com/i/api/graphql/x/HomeLatestTimeline', 2000);
+    expect(throttle.allow('https://x.com/i/api/graphql/x/HomeLatestTimeline', 2500)).toBe(false);
+    expect(throttle.allow('https://x.com/i/api/graphql/x/HomeLatestTimeline', 3000)).toBe(true);
   });
 });
 

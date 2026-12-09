@@ -4,6 +4,14 @@ import type { FeedContext, FeedItem } from './types';
 
 const POST_ID_RE = /\/status\/(\d+)/;
 const IN_REPLY_TO_RE = /[?&]in_reply_to=(\d+)/;
+const TWITTER_EPOCH = 1288834974657n;
+const EMBEDDED_TWEET_FRAME_SELECTOR = '[data-slot="embedded-tweet-frame"]';
+
+function snowflakeTimeFromPostId(postId: string | undefined): number | undefined {
+  if (!postId || !/^\d{1,20}$/.test(postId)) return undefined;
+  const ms = Number((BigInt(postId) >> 22n) + TWITTER_EPOCH);
+  return ms > Number(TWITTER_EPOCH) ? ms : undefined;
+}
 
 function statusId(anchor: Element): string | undefined {
   return POST_ID_RE.exec(anchor.getAttribute('href') ?? '')?.[1];
@@ -13,6 +21,7 @@ function statusId(anchor: Element): string | undefined {
 function isQuotedContent(element: Element, article: Element): boolean {
   for (let node: Element | null = element; node && node !== article; node = node.parentElement) {
     if (node.tagName === 'ARTICLE') return true;
+    if (node.matches(EMBEDDED_TWEET_FRAME_SELECTOR)) return true;
     if (node.matches(QUOTE_CARD_SELECTOR) && node.querySelector(tweetSelectors.statusLink))
       return true;
   }
@@ -176,6 +185,7 @@ function findFocalAuthorArea(article: Element, postId: string | undefined): Elem
 
 /** 新版作者区需同时有本帖固定链接及相同 handle 的用户链接；推广帖无时间戳链接时按昵称+@handle成对校验。 */
 export function findTweetAuthorArea(article: Element): Element | null {
+  if (article.closest(EMBEDDED_TWEET_FRAME_SELECTOR)) return null;
   const postId = extractPostId(article);
   const candidates = [...article.querySelectorAll(tweetSelectors.authorNameArea)].filter(
     (area) => !isQuotedContent(area, article),
@@ -260,7 +270,10 @@ export function findTweetActionGroup(article: Element): Element | null {
 export function findTweetMenuButton(article: Element): Element | null {
   return (
     [...article.querySelectorAll(menuSelectors.caretButton)].find(
-      (button) => !isQuotedContent(button, article),
+      (button) =>
+        !isQuotedContent(button, article) &&
+        (button.matches('[data-testid="caret"]') ||
+          !button.closest('[role="group"], [data-engagement-action]')),
     ) ?? null
   );
 }
@@ -360,6 +373,9 @@ function isInsideQuotedPost(element: Element, article: Element, articlePostId?: 
   }
   let current = element.parentElement;
   while (current && current !== article) {
+    if (current.matches(EMBEDDED_TWEET_FRAME_SELECTOR)) {
+      return true;
+    }
     if (current.matches('a[href*="/status/"], [role="link"]')) {
       const statusAnchor = current.matches('a[href*="/status/"]')
         ? current
@@ -400,7 +416,7 @@ export function findTweetOwnTextElements(
         if (
           nameArea.contains(textEl) ||
           textEl.closest(
-            'a, button, [role="button"], [role="radiogroup"], [role="link"], [role="group"], [role="menu"], [data-slot="xds-menu-content"], [data-slot="xds-context-menu-trigger"], [data-testid="card.wrapper"], [data-testid="birdwatch-pivot"], aside, blockquote',
+            'a, button, [role="button"], [role="radiogroup"], [role="link"], [data-slot="embedded-tweet-frame"], [role="group"], [role="menu"], [data-slot="xds-menu-content"], [data-slot="xds-context-menu-trigger"], [data-testid="card.wrapper"], [data-testid="birdwatch-pivot"], aside, blockquote',
           ) ||
           (focalPermalink &&
             Boolean(
@@ -485,14 +501,14 @@ export function extractTweetIdentity(
   return { ...(postId ? { postId } : {}), author: { handle } };
 }
 
-/** 本推文的发布时间（Unix 毫秒）：取引用卡片之外的 <time datetime>。 */
+/** 本推文的发布时间（Unix 毫秒）：优先引用卡片之外的 <time datetime>，2026-12 x-web 无 <time> 时按 postId 用 Snowflake 反推。 */
 export function extractTweetTime(article: Element): number | undefined {
   for (const time of article.querySelectorAll('time[datetime]')) {
     if (isQuotedContent(time, article)) continue;
     const ms = Date.parse(time.getAttribute('datetime') ?? '');
     if (Number.isFinite(ms)) return ms;
   }
-  return undefined;
+  return snowflakeTimeFromPostId(extractPostId(article));
 }
 
 export function extractFeedItem(article: Element, context: FeedContext = 'other'): FeedItem | null {

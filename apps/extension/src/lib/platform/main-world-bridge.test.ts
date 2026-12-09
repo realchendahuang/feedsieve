@@ -510,4 +510,391 @@ describe('installMainWorldBridge', () => {
       bridge.detach();
     }
   });
+
+  it('2026-12 x-web 流式 SSR：内联 script 自删后 DOMContentLoaded 为空，靠 document_start MutationObserver 即时捕获并在延迟窗口后断开', () => {
+    const target = new EventTarget();
+    const ssrJson = JSON.stringify({
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            __typename: 'User',
+            rest_id: '9001',
+            core: { screen_name: 'stream_ssr_user', name: 'Stream SSR' },
+            profile_bio: { description: 'self-removing script payload' },
+          },
+        },
+      },
+    });
+    const encoded = JSON.stringify(ssrJson);
+    const observerCallbacks: Array<
+      (records: ReadonlyArray<{ addedNodes?: ArrayLike<unknown> }>) => void
+    > = [];
+    let observedTarget: unknown = null;
+    let observedOptions: MutationObserverInit | null = null;
+    let disconnected = 0;
+
+    class FakeMutationObserver {
+      constructor(cb: (records: ReadonlyArray<{ addedNodes?: ArrayLike<unknown> }>) => void) {
+        observerCallbacks.push(cb);
+      }
+      observe(node: unknown, opts: MutationObserverInit): void {
+        observedTarget = node;
+        observedOptions = opts;
+      }
+      disconnect(): void {
+        disconnected += 1;
+      }
+    }
+
+    const scheduledTimers: Array<() => void> = [];
+    const doc: MainWorldBridgeDocument = {
+      readyState: 'loading',
+      nodeType: 9,
+      addEventListener: target.addEventListener.bind(target),
+      removeEventListener: target.removeEventListener.bind(target),
+      dispatchEvent: target.dispatchEvent.bind(target),
+      // 模拟真实 Chromium：所有内联 script 末尾已执行 document.currentScript.remove()
+      querySelectorAll: () => [],
+    };
+    const win: MainWorldBridgeWindow = {
+      fetch: async () => jsonResponse({}),
+      XMLHttpRequest: createXhrClass(),
+      MutationObserver: FakeMutationObserver,
+      setTimeout: (fn) => {
+        scheduledTimers.push(fn);
+        return scheduledTimers.length;
+      },
+      clearTimeout: () => undefined,
+    };
+
+    const bridge = installMainWorldBridge({ window: win, document: doc });
+    try {
+      expect(observedTarget).toBe(doc);
+      expect(observedOptions).toEqual({ childList: true, subtree: true });
+      expect(disconnected).toBe(0);
+
+      // 模拟 HTML 解析期插入带 src 的外部脚本（忽略）与自删内联脚本（捕获）
+      const extScript = {
+        nodeName: 'SCRIPT',
+        textContent: `({kind:"Result.Ok",value:${encoded}})`,
+        hasAttribute: (name: string) => name === 'src',
+      };
+      const selfRemovingScript = {
+        nodeName: 'SCRIPT',
+        textContent: `self.$R=$R;({kind:"Result.Ok",value:${encoded}});document.currentScript.remove()`,
+        hasAttribute: () => false,
+      };
+      expect(observerCallbacks).toHaveLength(1);
+      observerCallbacks[0]!([{ addedNodes: [extScript, selfRemovingScript] }]);
+
+      // DOMContentLoaded 触发兜底扫描（此时 DOM 已无脚本）并安排延迟断开观察器
+      target.dispatchEvent(new Event('DOMContentLoaded'));
+      expect(disconnected).toBe(0);
+      expect(scheduledTimers).toHaveLength(1);
+      scheduledTimers[0]!();
+      expect(disconnected).toBe(1);
+
+      // 内容脚本挂上监听后请求补发：能收到此前通过 MutationObserver 捕获的首屏数据
+      const details = collect(target, XHR_ITEMS_EVENT);
+      target.dispatchEvent(new CustomEvent(XHR_REPLAY_EVENT));
+      expect(details).toHaveLength(1);
+      const first = JSON.parse(details[0]!) as {
+        replay?: boolean;
+        matchedEndpoints: string[];
+        users: Array<{ handle: string; xUserId?: string; bio?: string }>;
+      };
+      expect(first.replay).toBeUndefined();
+      expect(first.matchedEndpoints).toEqual(['UserByScreenName']);
+      expect(first.users).toEqual([
+        {
+          handle: 'stream_ssr_user',
+          xUserId: '9001',
+          displayName: 'Stream SSR',
+          bio: 'self-removing script payload',
+          stats: {},
+        },
+      ]);
+      expect(bridge.state.errors).toBe(0);
+    } finally {
+      bridge.detach();
+    }
+  });
+
+  it('detach() 会立即断开仍在监听的 SSR MutationObserver', () => {
+    const target = new EventTarget();
+    let disconnected = 0;
+    class FakeMutationObserver {
+      observe(): void {}
+      disconnect(): void {
+        disconnected += 1;
+      }
+    }
+    const doc: MainWorldBridgeDocument = {
+      readyState: 'loading',
+      nodeType: 9,
+      addEventListener: target.addEventListener.bind(target),
+      removeEventListener: target.removeEventListener.bind(target),
+      dispatchEvent: target.dispatchEvent.bind(target),
+      querySelectorAll: () => [],
+    };
+    const win: MainWorldBridgeWindow = {
+      fetch: async () => jsonResponse({}),
+      XMLHttpRequest: createXhrClass(),
+      MutationObserver: FakeMutationObserver,
+    };
+    const bridge = installMainWorldBridge({ window: win, document: doc });
+    expect(disconnected).toBe(0);
+    bridge.detach();
+    expect(disconnected).toBe(1);
+  });
+
+  it('fetch(new Request) POST /graphql 无 init.body 时安全 clone().text() 提取 operationName 并透传解析与节流', async () => {
+    let clock = 5_000_000;
+    const emptyFollowingRes = () =>
+      jsonResponse({
+        data: {
+          user: {
+            result: {
+              timeline: {
+                timeline: { instructions: [{ type: 'TimelineAddEntries', entries: [] }] },
+              },
+            },
+          },
+        },
+      });
+    const homeRes = () =>
+      jsonResponse({
+        data: { home: { home_timeline_urt: { instructions: [] } } },
+      });
+
+    const receivedBodies: string[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const reqText = input instanceof Request ? await input.text() : '';
+      receivedBodies.push(reqText);
+      return reqText.includes('Following') ? emptyFollowingRes() : homeRes();
+    });
+
+    const { bridge, win, target } = install({
+      fetchImpl: fetchImpl as unknown as BridgeFetch,
+      now: () => clock,
+    });
+    const items = collect(target, XHR_ITEMS_EVENT);
+
+    // 1. fetch(new Request(...)) 裸 POST /graphql + operationName=Following（空末页也靠透传 operationName 命中）
+    const followingReq = new Request('https://api.x.com/graphql', {
+      method: 'POST',
+      body: JSON.stringify({ operationName: 'Following', variables: {} }),
+    });
+    await win.fetch(followingReq);
+    await flush();
+    expect(receivedBodies[0]).toContain('Following');
+    expect(items).toHaveLength(1);
+    expect((JSON.parse(items[0]!) as { matchedEndpoints: string[] }).matchedEndpoints).toEqual([
+      'Following',
+    ]);
+
+    // 2. 裸 POST /graphql + operationName=HomeTimeline 受 1000ms 节流（窗口内不重复解析）
+    const homeReq1 = new Request('https://api.x.com/graphql', {
+      method: 'POST',
+      body: JSON.stringify({ operationName: 'HomeTimeline', variables: {} }),
+    });
+    await win.fetch(homeReq1);
+    await flush();
+    expect(items).toHaveLength(2);
+
+    clock += 200;
+    const homeReq2 = new Request('https://api.x.com/graphql', {
+      method: 'POST',
+      body: JSON.stringify({ operationName: 'HomeTimeline', variables: {} }),
+    });
+    await win.fetch(homeReq2);
+    await flush();
+    expect(items).toHaveLength(2);
+
+    clock += 1000;
+    await win.fetch('https://api.x.com/graphql', {
+      method: 'POST',
+      body: JSON.stringify({ operationName: 'HomeTimeline', variables: {} }),
+    });
+    await flush();
+    expect(items).toHaveLength(3);
+
+    // 3. 含数字/下划线的 operationName（如 HomeLatestTimeline_2）不会因正则被拒
+    await win.fetch('https://api.x.com/graphql', {
+      method: 'POST',
+      body: JSON.stringify({ operationName: 'HomeLatestTimeline_2', variables: {} }),
+    });
+    await flush();
+    expect(items).toHaveLength(4);
+    expect(bridge.state.errors).toBe(0);
+  });
+
+  it('2026-12 x-web 预排期列表操作名 scheduledPostsQuery / scheduledTweetComposerQuery 走 list 分支', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({
+        data: {
+          viewer_v2: {
+            scheduled_tweet_list: [
+              {
+                rest_id: '42001',
+                scheduling_info: { execute_at: 1800000000 },
+                tweet_create_request: { status: 'x-web scheduled draft' },
+              },
+            ],
+          },
+        },
+      }),
+    );
+    const { win, target } = install({
+      fetchImpl: fetchImpl as unknown as BridgeFetch,
+    });
+    const scheduled = collect(target, SCHEDULED_EVENT);
+
+    await win.fetch('https://api.x.com/graphql/qid1/scheduledPostsQuery?variables=%7B%7D');
+    await win.fetch('https://api.x.com/graphql/qid2/scheduledTweetComposerQuery?variables=%7B%7D');
+    await flush();
+
+    expect(scheduled).toHaveLength(2);
+    for (const raw of scheduled) {
+      expect(JSON.parse(raw)).toEqual({
+        kind: 'list',
+        posts: [
+          {
+            id: '42001',
+            executeAt: 1800000000000,
+            text: 'x-web scheduled draft',
+            media: 0,
+          },
+        ],
+      });
+    }
+  });
+
+  it('2026-12 x-web 流式大 <script> 分片追加多个 Text 节点：增量续扫不丢包且不重复派发', () => {
+    const target = new EventTarget();
+    const payload1 = JSON.stringify({
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            rest_id: '1001',
+            core: { screen_name: 'chunk_user_1', name: 'Chunk 1' },
+          },
+        },
+      },
+    });
+    const payload2 = JSON.stringify({
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            rest_id: '1002',
+            core: { screen_name: 'chunk_user_2', name: 'Chunk 2' },
+          },
+        },
+      },
+    });
+    const partA = `self.$R=$R;({kind:"Result.Ok",value:${JSON.stringify(payload1)}})`;
+    const partB = `;({kind:"Result.Ok",value:${JSON.stringify(payload2)}});document.currentScript.remove()`;
+    const full = partA + partB;
+    // 人为在 payload1 内部和 "Result.Ok" 关键字中间切分，模拟 Chromium 多分片 Text 追加
+    const cut1 = Math.floor(partA.length / 2);
+    const cut2 = partA.length + 12; // 落在 "Result.Ok" 中间
+
+    const observerCallbacks: Array<
+      (records: ReadonlyArray<{ addedNodes?: ArrayLike<unknown>; target?: unknown }>) => void
+    > = [];
+    class FakeMutationObserver {
+      constructor(
+        cb: (records: ReadonlyArray<{ addedNodes?: ArrayLike<unknown>; target?: unknown }>) => void,
+      ) {
+        observerCallbacks.push(cb);
+      }
+      observe(): void {}
+      disconnect(): void {}
+    }
+
+    const chunkedScript = {
+      nodeName: 'SCRIPT',
+      textContent: full.slice(0, cut1),
+      hasAttribute: () => false,
+    };
+    const doc: MainWorldBridgeDocument = {
+      readyState: 'loading',
+      nodeType: 9,
+      addEventListener: target.addEventListener.bind(target),
+      removeEventListener: target.removeEventListener.bind(target),
+      dispatchEvent: target.dispatchEvent.bind(target),
+      querySelectorAll: () => [chunkedScript],
+    };
+    const win: MainWorldBridgeWindow = {
+      fetch: async () => jsonResponse({}),
+      XMLHttpRequest: createXhrClass(),
+      MutationObserver: FakeMutationObserver,
+    };
+
+    const bridge = installMainWorldBridge({ window: win, document: doc });
+    try {
+      const details = collect(target, XHR_ITEMS_EVENT);
+      // 先触发首次 replay，便于直接观测实时增量派发条数
+      target.dispatchEvent(new CustomEvent(XHR_REPLAY_EVENT));
+      expect(details).toHaveLength(0);
+
+      // 分片 1：payload1 尚未闭合，不应丢失后续分片
+      observerCallbacks[0]!([{ addedNodes: [chunkedScript] }]);
+      expect(details).toHaveLength(0);
+
+      // 分片 2：payload1 闭合、payload2 在 "Result.Ok" 中间截断
+      chunkedScript.textContent = full.slice(0, cut2);
+      observerCallbacks[0]!([{ target: chunkedScript }]);
+      expect(details).toHaveLength(1);
+      expect(
+        (JSON.parse(details[0]!) as { users: Array<{ handle: string }> }).users[0]?.handle,
+      ).toBe('chunk_user_1');
+
+      // 分片 3：payload2 闭合；仅派发 payload2，不重复派发 payload1
+      chunkedScript.textContent = full;
+      observerCallbacks[0]!([{ target: chunkedScript }]);
+      expect(details).toHaveLength(2);
+      expect(
+        (JSON.parse(details[1]!) as { users: Array<{ handle: string }> }).users[0]?.handle,
+      ).toBe('chunk_user_2');
+
+      // DOMContentLoaded 兜底扫描长度未变，绝不重复派发
+      target.dispatchEvent(new Event('DOMContentLoaded'));
+      expect(details).toHaveLength(2);
+      expect(bridge.state.errors).toBe(0);
+    } finally {
+      bridge.detach();
+    }
+  });
+
+  it('fetch(new Request) 预克隆响应在 readResponseJson 提前跳过（非 JSON / 超大）时会 cancel 流避免泄漏', async () => {
+    const cancel = vi.fn(async () => undefined);
+    const clonedFake = {
+      type: 'basic',
+      body: { cancel },
+      headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
+      json: vi.fn(async () => ({})),
+    } as unknown as Response;
+    const response = {
+      type: 'basic',
+      body: {},
+      headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
+      clone: () => clonedFake,
+      url: 'https://api.x.com/graphql',
+    } as unknown as Response;
+
+    const { bridge, win } = install({
+      fetchImpl: (async () => response) as unknown as BridgeFetch,
+    });
+    const req = new Request('https://api.x.com/graphql', {
+      method: 'POST',
+      body: JSON.stringify({ operationName: 'HomeTimeline', variables: {} }),
+    });
+    await win.fetch(req);
+    await flush();
+
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(bridge.state.skipped).toBe(1);
+    expect(bridge.state.errors).toBe(0);
+  });
 });

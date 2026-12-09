@@ -161,6 +161,7 @@ function resolveImgSrc(img: HTMLImageElement | null | undefined): string {
 function isInsideQuotedBox(element: Element, article: Element): boolean {
   for (let node: Element | null = element; node && node !== article; node = node.parentElement) {
     if (node.tagName === 'ARTICLE') return true;
+    if (node.matches('[data-slot="embedded-tweet-frame"]')) return true;
     if (node.matches(QUOTE_CARD_SELECTOR) && node.querySelector(tweetSelectors.statusLink)) {
       return true;
     }
@@ -649,7 +650,10 @@ export function parseDomMetrics(article: Element): RichTweetMetrics {
     ],
     ['likes', /(\d[\d,.]*(?:\s*[kmb万亿億])?)\s*(?:like(?:s)?|次?点赞|次?喜欢|個喜歡|个喜欢)/i],
     ['bookmarks', /(\d[\d,.]*(?:\s*[kmb万亿億])?)\s*(?:bookmark(?:s)?|次?书签|次?收藏|個書籤)/i],
-    ['views', /(\d[\d,.]*(?:\s*[kmb万亿億])?)\s*(?:view(?:s)?|次?观看|次?查看|次?浏览|次觀看)/i],
+    [
+      'views',
+      /(\d[\d,.]*(?:\s*[kmb万亿億])?)\s*(?:view(?:s)?|次?观看|次?查看|次?浏览|次?觀看|次?瀏覽|件の?表示|表示回数)/i,
+    ],
   ];
 
   for (const label of labels) {
@@ -668,7 +672,7 @@ export function parseDomMetrics(article: Element): RichTweetMetrics {
   if (metrics.views === undefined) {
     const analytics = group.querySelector('a[href*="/analytics"]');
     const genericView = group.querySelector(
-      '[data-engagement-action="generic"] button[aria-label*="view" i], [data-engagement-action="generic"] button[aria-label*="查看"], [data-engagement-action="generic"] button[aria-label*="观看"], [data-engagement-action="generic"] button[aria-label*="觀看"], [data-engagement-action="generic"] button[aria-label*="浏览"]',
+      '[data-engagement-action="generic"] button[aria-label*="view" i], [data-engagement-action="generic"] button[aria-label*="查看"], [data-engagement-action="generic"] button[aria-label*="观看"], [data-engagement-action="generic"] button[aria-label*="觀看"], [data-engagement-action="generic"] button[aria-label*="浏览"], [data-engagement-action="generic"] button[aria-label*="瀏覽"], [data-engagement-action="generic"] button[aria-label*="表示回数"]',
     );
     const numText =
       analytics?.textContent?.trim() ??

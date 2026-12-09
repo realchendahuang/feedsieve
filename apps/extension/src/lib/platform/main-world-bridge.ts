@@ -30,6 +30,7 @@
 import { mayMatchEndpoint, parseXApiResponse } from '@feedsieve/x-adapter';
 import {
   graphqlOperation,
+  isScheduledListOperation,
   isScheduledOperation,
   parseScheduledList,
   parseScheduledMutation,
@@ -60,9 +61,32 @@ export type BridgeFetch = (input: RequestInfo | URL, init?: RequestInit) => Prom
 /** XHR.send 的最小形状（只关心透传，参数原样交回原生实现）。 */
 export type BridgeSend = (this: XMLHttpRequest, ...args: unknown[]) => unknown;
 
+export interface SsrScriptLike {
+  nodeName?: string;
+  tagName?: string;
+  textContent?: string | null;
+  hasAttribute?(name: string): boolean;
+  querySelectorAll?(selector: string): ArrayLike<SsrScriptLike>;
+}
+
+export interface SsrMutationRecord {
+  addedNodes?: ArrayLike<unknown>;
+  target?: unknown;
+}
+
+export interface SsrMutationObserver {
+  observe(target: unknown, options: MutationObserverInit): void;
+  disconnect(): void;
+}
+
+export type SsrMutationObserverCtor = new (
+  callback: (records: ReadonlyArray<SsrMutationRecord>) => void,
+) => SsrMutationObserver;
+
 export interface MainWorldBridgeWindow {
   fetch: BridgeFetch;
   XMLHttpRequest?: { prototype: { send: BridgeSend } };
+  MutationObserver?: SsrMutationObserverCtor;
   __INITIAL_DATA__?: unknown;
   $_TSR?: unknown;
   setTimeout?: (fn: () => void, ms: number) => number;
@@ -72,13 +96,11 @@ export interface MainWorldBridgeWindow {
 
 export interface MainWorldBridgeDocument {
   readyState?: string;
+  nodeType?: number;
   addEventListener(type: string, listener: EventListener): void;
   removeEventListener(type: string, listener: EventListener): void;
   dispatchEvent(event: Event): boolean;
-  querySelectorAll?(selector: string): ArrayLike<{
-    textContent?: string | null;
-    hasAttribute?(name: string): boolean;
-  }>;
+  querySelectorAll?(selector: string): ArrayLike<SsrScriptLike>;
 }
 
 export interface MainWorldBridgeState {
@@ -110,16 +132,44 @@ export interface MainWorldBridgeOptions {
 
 const SSR_RESULT_OK_RE = /kind:"Result\.Ok",value:"((?:\\.|[^"\\])*)"/g;
 const SSR_MAX_SCRIPTS = 40;
+const SSR_MAX_OBSERVER_SCRIPTS = 120;
 const SSR_MAX_PAYLOADS_PER_SCRIPT = 20;
 const SSR_FOLLOWUP_DELAY_MS = 800;
 const SSR_SYNTHETIC_URL = 'https://x.com/graphql';
+const X_GRAPHQL_HOSTS = new Set(['x.com', 'api.x.com', 'twitter.com', 'api.twitter.com']);
+const X_GRAPHQL_POST_PATH_RE = /^\/(?:i\/api\/)?graphql(?:\/|$)/;
+
+interface PendingRequestBody {
+  settled: boolean;
+  value: string | null;
+  promise: Promise<string | null>;
+}
+
+function isGraphqlPostUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url, 'https://x.com');
+    if (parsed.protocol !== 'https:') return false;
+    if (!X_GRAPHQL_HOSTS.has(parsed.hostname.toLowerCase())) return false;
+    return X_GRAPHQL_POST_PATH_RE.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function isScriptNode(node: unknown): node is SsrScriptLike {
+  if (!node || typeof node !== 'object') return false;
+  const candidate = node as SsrScriptLike;
+  const name = (candidate.nodeName ?? candidate.tagName ?? '').toUpperCase();
+  return name === 'SCRIPT';
+}
 
 function operationNameFromRequestBody(requestBody: unknown): string | null {
   if (typeof requestBody !== 'string' || !requestBody) return null;
   if (!requestBody.includes('operationName')) return null;
   try {
     const parsed = JSON.parse(requestBody) as { operationName?: unknown };
-    return typeof parsed.operationName === 'string' && /^[A-Za-z]+$/.test(parsed.operationName)
+    return typeof parsed.operationName === 'string' &&
+      /^[A-Za-z][A-Za-z0-9_]*$/.test(parsed.operationName)
       ? parsed.operationName
       : null;
   } catch {
@@ -130,6 +180,14 @@ function operationNameFromRequestBody(requestBody: unknown): string | null {
 function isJsonContentType(contentType: string): boolean {
   const lower = contentType.toLowerCase();
   return lower.includes('json') || lower.includes('text/plain');
+}
+
+function cancelResponseBody(response: Response | null | undefined): void {
+  try {
+    void response?.body?.cancel?.().catch(() => undefined);
+  } catch {
+    // 流已锁定或环境未实现 cancel 时静默
+  }
 }
 
 /**
@@ -234,7 +292,7 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
         resolvedOperation ?? graphqlOperation(url) ?? operationNameFromRequestBody(requestBody);
       if (!isScheduledOperation(operation)) return;
       let event: ScheduledEvent | null = null;
-      if (operation === 'FetchScheduledTweets') {
+      if (isScheduledListOperation(operation)) {
         const posts = parseScheduledList(body);
         event = posts ? { kind: 'list', posts } : null;
       } else {
@@ -250,32 +308,45 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     }
   };
 
-  const inspectTimeline = (url: string, body: unknown, fromSsr = false): void => {
+  const inspectTimeline = (
+    url: string,
+    body: unknown,
+    fromSsr = false,
+    operation?: string | null,
+  ): void => {
     try {
-      const parsed = parseXApiResponse(url, body);
+      const parsed = parseXApiResponse(url, body, operation);
       if (parsed.matchedEndpoints.length === 0) return;
       // 只有真正解析过才 mark，否则节流窗口永不解除
-      parseThrottle.mark(url);
+      if (!fromSsr) parseThrottle.mark(url, operation);
       emit({ ...parsed, sourceUrl: url }, fromSsr);
     } catch {
       noteError();
     }
   };
 
-  /** 只读一次 body：两条解析链路共用同一个克隆；任何不满足条件的响应直接跳过。 */
-  const readResponseJson = (response: Response, onBody: (body: unknown) => void): void => {
+  /** 只读一次 body：两条解析链路共用同一个克隆；任何不满足条件的响应直接跳过（已预克隆的流必须 cancel 防止 tee 缓冲泄漏）。 */
+  const readResponseJson = (
+    response: Response,
+    onBody: (body: unknown) => void,
+    alreadyCloned = false,
+  ): void => {
     let counted = false;
+    const skip = (): void => {
+      if (alreadyCloned) cancelResponseBody(response);
+      state.skipped += 1;
+    };
     try {
       if (!response) {
-        state.skipped += 1;
+        skip();
         return;
       }
       if (response.type === 'opaque' || response.type === 'opaqueredirect') {
-        state.skipped += 1;
+        skip();
         return;
       }
       if (!response.body) {
-        state.skipped += 1;
+        skip();
         return;
       }
       let contentType = '';
@@ -285,7 +356,7 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
         // 读不到 header（跨域 / 被冻结）时按 JSON 试一次
       }
       if (contentType && !isJsonContentType(contentType)) {
-        state.skipped += 1;
+        skip();
         return;
       }
       let declared = Number.NaN;
@@ -295,14 +366,14 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
         // 没有 content-length 时不做体积判断
       }
       if (Number.isFinite(declared) && declared > maxBodyBytes) {
-        state.skipped += 1;
+        skip();
         return;
       }
       if (inflight >= maxInflight) {
-        state.skipped += 1;
+        skip();
         return;
       }
-      const clone = response.clone();
+      const clone = alreadyCloned ? response : response.clone();
       counted = true;
       inflight += 1;
       state.parsed += 1;
@@ -323,7 +394,11 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
           inflight = Math.max(0, inflight - 1);
         });
     } catch {
-      if (counted) inflight = Math.max(0, inflight - 1);
+      if (counted) {
+        inflight = Math.max(0, inflight - 1);
+      } else if (alreadyCloned) {
+        cancelResponseBody(response);
+      }
       noteError();
     }
   };
@@ -338,11 +413,11 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     const operation = graphqlOperation(url) ?? operationNameFromRequestBody(requestBody);
     const wantsScheduled = isScheduledOperation(operation);
     // 节流放在 clone 之前：被节流掉的时间线轮询连 body 都不读
-    const wantsTimeline = mayMatchEndpoint(url) && parseThrottle.allow(url);
+    const wantsTimeline = mayMatchEndpoint(url) && parseThrottle.allow(url, operation);
     if (!wantsScheduled && !wantsTimeline) return;
     readBody((body) => {
       if (wantsScheduled) inspectScheduled(url, requestBody, body, operation);
-      if (wantsTimeline) inspectTimeline(url, body);
+      if (wantsTimeline) inspectTimeline(url, body, false, operation);
     });
   };
 
@@ -351,7 +426,49 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
   let originalFetch: BridgeFetch | null = null;
   let patchedFetch: BridgeFetch | null = null;
 
-  const inspectFetchResponse = (response: Response, args: Parameters<BridgeFetch>): void => {
+  /** 在原生 fetch 消费 Request body 之前安全克隆并读取 POST /graphql 请求体。 */
+  const captureFetchRequestBody = (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ): string | PendingRequestBody | null => {
+    if (typeof init?.body === 'string') return init.body;
+    if (init?.body !== undefined && init.body !== null) return null;
+    if (typeof Request === 'undefined' || !(input instanceof Request)) return null;
+    try {
+      const method = (init?.method ?? input.method ?? 'GET').toUpperCase();
+      if (method !== 'POST') return null;
+      if (!isGraphqlPostUrl(input.url) || input.bodyUsed) return null;
+      const cloned = input.clone();
+      const box: PendingRequestBody = {
+        settled: false,
+        value: null,
+        promise: Promise.resolve(null),
+      };
+      box.promise = cloned
+        .text()
+        .then((text) => {
+          const value = text.length <= maxBodyBytes ? text : null;
+          box.settled = true;
+          box.value = value;
+          return value;
+        })
+        .catch(() => {
+          box.settled = true;
+          box.value = null;
+          return null;
+        });
+      return box;
+    } catch {
+      noteError();
+      return null;
+    }
+  };
+
+  const inspectFetchResponse = (
+    response: Response,
+    args: Parameters<BridgeFetch>,
+    capturedBody: string | PendingRequestBody | null,
+  ): void => {
     try {
       const input = args[0];
       const url =
@@ -362,9 +479,39 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
             : input instanceof Request
               ? input.url
               : (response?.url ?? '');
-      const init = args[1];
-      const requestBody = typeof init?.body === 'string' ? init.body : null;
-      inspectUrl(url, requestBody, (onBody) => readResponseJson(response, onBody));
+      if (capturedBody === null || typeof capturedBody === 'string') {
+        inspectUrl(url, capturedBody, (onBody) => readResponseJson(response, onBody));
+        return;
+      }
+      if (capturedBody.settled) {
+        inspectUrl(url, capturedBody.value, (onBody) => readResponseJson(response, onBody));
+        return;
+      }
+      if (
+        !response ||
+        response.type === 'opaque' ||
+        response.type === 'opaqueredirect' ||
+        !response.body
+      ) {
+        state.skipped += 1;
+        return;
+      }
+      const preCloned = response.clone();
+      void capturedBody.promise.then((requestBody) => {
+        let handedOff = false;
+        try {
+          inspectUrl(url, requestBody, (onBody) => {
+            handedOff = true;
+            readResponseJson(preCloned, onBody, true);
+          });
+          if (!handedOff) {
+            cancelResponseBody(preCloned);
+          }
+        } catch {
+          if (!handedOff) cancelResponseBody(preCloned);
+          noteError();
+        }
+      });
     } catch {
       noteError();
     }
@@ -378,11 +525,12 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
         this: unknown,
         ...args: Parameters<BridgeFetch>
       ) {
+        const capturedBody = captureFetchRequestBody(args[0], args[1]);
         const pending = current.apply(this ?? win, args);
         // 原生 fetch 恒为 Promise；页面/其它扩展换成 thenable 也按 Promise 语义处理
         if (!pending || typeof pending.then !== 'function') return pending;
         return pending.then((response: Response) => {
-          inspectFetchResponse(response, args);
+          inspectFetchResponse(response, args, capturedBody);
           return response;
         });
       };
@@ -410,7 +558,7 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
       }
       const operation = graphqlOperation(url) ?? operationNameFromRequestBody(requestBody);
       const wantsScheduled = isScheduledOperation(operation);
-      const wantsTimeline = mayMatchEndpoint(url) && parseThrottle.allow(url);
+      const wantsTimeline = mayMatchEndpoint(url) && parseThrottle.allow(url, operation);
       if (!wantsScheduled && !wantsTimeline) return;
       let contentType = '';
       try {
@@ -440,7 +588,7 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
         return;
       }
       if (wantsScheduled) inspectScheduled(url, requestBody, body, operation);
-      if (wantsTimeline) inspectTimeline(url, body);
+      if (wantsTimeline) inspectTimeline(url, body, false, operation);
     } catch {
       noteError();
     }
@@ -471,12 +619,96 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
 
   // ---------- 2026-12 x-web 流式 SSR 首屏数据只读提取 ----------
   // 新版 x-web 首屏由 TanStack Router + Relay 经内联 <script> 流式送入
-  // `kind:"Result.Ok",value:"{\"data\":...}"`，首屏不发浏览器 fetch/XHR。
-  // 这里仅只读扫描内联 script 文本，绝不触碰或修改 window.$_TSR / $R 运行时。
+  // `kind:"Result.Ok",value:"{\"data\":...}"`，并在脚本末尾同步执行 document.currentScript.remove()；
+  // 必须从 document_start 挂载只读 MutationObserver 即时读取 addedNodes 中的无 src <script> 文本，
+  // 严禁触碰 window.$_TSR / $R 运行时或修改 DOM，同时保留 DOMContentLoaded 兜底扫描并在延迟窗口后断开观察器。
 
-  const seenSsrScripts = new WeakSet<object>();
+  interface SsrScriptCursor {
+    length: number;
+    lastMatchEnd: number;
+    payloads: number;
+  }
+
+  const seenSsrScripts = new WeakMap<object, SsrScriptCursor>();
+  let ssrObserver: SsrMutationObserver | null = null;
+  let ssrObserverScriptsScanned = 0;
   let ssrFollowupTimer: number | undefined;
   let domLoadedListener: EventListener | null = null;
+
+  const disconnectSsrObserver = (): void => {
+    if (!ssrObserver) return;
+    try {
+      ssrObserver.disconnect();
+    } catch {
+      noteError();
+    }
+    ssrObserver = null;
+  };
+
+  /**
+   * 增量扫描内联 <script>：大脚本在 HTML 流式解析期会分片追加多个 Text 节点，
+   * 按脚本维度记录已扫描长度与正则偏移，文本增长时续扫未闭合的后续分片，
+   * 不重复派发已解析载荷，也不重复累加脚本扫描上限计数。
+   */
+  const scanSsrScript = (script: SsrScriptLike | null | undefined): 'new' | 'updated' | 'skip' => {
+    if (!script || detached) return 'skip';
+    if (script.hasAttribute?.('src')) return 'skip';
+    const text = script.textContent;
+    if (!text) return 'skip';
+    let cursor = seenSsrScripts.get(script);
+    const isNew = cursor === undefined;
+    if (!cursor) {
+      cursor = { length: 0, lastMatchEnd: 0, payloads: 0 };
+      seenSsrScripts.set(script, cursor);
+    }
+    if (text.length <= cursor.length) return 'skip';
+    cursor.length = text.length;
+    if (cursor.payloads >= SSR_MAX_PAYLOADS_PER_SCRIPT || text.length > maxBodyBytes) {
+      return isNew ? 'new' : 'updated';
+    }
+    if (text.indexOf('Result.Ok', cursor.lastMatchEnd) === -1) {
+      return isNew ? 'new' : 'updated';
+    }
+    const re = new RegExp(SSR_RESULT_OK_RE.source, 'g');
+    re.lastIndex = cursor.lastMatchEnd;
+    let match: RegExpExecArray | null;
+    while (cursor.payloads < SSR_MAX_PAYLOADS_PER_SCRIPT && (match = re.exec(text)) !== null) {
+      cursor.payloads += 1;
+      cursor.lastMatchEnd = re.lastIndex;
+      try {
+        const decoded = JSON.parse(`"${match[1]!}"`) as string;
+        const body = JSON.parse(decoded) as unknown;
+        state.parsed += 1;
+        inspectTimeline(SSR_SYNTHETIC_URL, body, true);
+      } catch {
+        state.skipped += 1;
+      }
+    }
+    return isNew ? 'new' : 'updated';
+  };
+
+  const inspectSsrNode = (node: unknown): void => {
+    if (detached || !node || typeof node !== 'object') return;
+    if (isScriptNode(node)) {
+      if (!seenSsrScripts.has(node) && ssrObserverScriptsScanned >= SSR_MAX_OBSERVER_SCRIPTS) {
+        return;
+      }
+      if (scanSsrScript(node) === 'new') ssrObserverScriptsScanned += 1;
+      return;
+    }
+    if (ssrObserverScriptsScanned >= SSR_MAX_OBSERVER_SCRIPTS) return;
+    const container = node as SsrScriptLike;
+    if (typeof container.querySelectorAll !== 'function') return;
+    const scripts = container.querySelectorAll('script');
+    for (let i = 0; i < scripts.length; i += 1) {
+      const script = scripts[i];
+      if (!script) continue;
+      if (!seenSsrScripts.has(script) && ssrObserverScriptsScanned >= SSR_MAX_OBSERVER_SCRIPTS) {
+        break;
+      }
+      if (scanSsrScript(script) === 'new') ssrObserverScriptsScanned += 1;
+    }
+  };
 
   harvestSsrPayloads = (): void => {
     if (detached) return;
@@ -485,35 +717,46 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
       const scripts = doc.querySelectorAll('script');
       let scanned = 0;
       for (let i = 0; i < scripts.length && scanned < SSR_MAX_SCRIPTS; i += 1) {
-        const script = scripts[i];
-        if (!script || seenSsrScripts.has(script)) continue;
-        if (script.hasAttribute?.('src')) continue;
-        scanned += 1;
-        seenSsrScripts.add(script);
-        const text = script.textContent;
-        if (!text || text.length > maxBodyBytes || !text.includes('Result.Ok')) continue;
-        SSR_RESULT_OK_RE.lastIndex = 0;
-        let count = 0;
-        let match: RegExpExecArray | null;
-        while (
-          (match = SSR_RESULT_OK_RE.exec(text)) !== null &&
-          count < SSR_MAX_PAYLOADS_PER_SCRIPT
-        ) {
-          count += 1;
-          try {
-            const decoded = JSON.parse(`"${match[1]!}"`) as string;
-            const body = JSON.parse(decoded) as unknown;
-            state.parsed += 1;
-            inspectTimeline(SSR_SYNTHETIC_URL, body, true);
-          } catch {
-            state.skipped += 1;
-          }
-        }
+        if (scanSsrScript(scripts[i]) === 'new') scanned += 1;
       }
     } catch {
       noteError();
     }
   };
+
+  try {
+    const ObserverCtor =
+      win.MutationObserver ??
+      (typeof globalThis.MutationObserver === 'function' ? globalThis.MutationObserver : undefined);
+    const canObserveDoc =
+      typeof ObserverCtor === 'function' &&
+      (typeof win.MutationObserver === 'function' || typeof doc.nodeType === 'number');
+    if (canObserveDoc) {
+      const observer = new ObserverCtor((records) => {
+        if (detached) return;
+        try {
+          for (let i = 0; i < records.length; i += 1) {
+            const record = records[i];
+            const added = record?.addedNodes;
+            if (added) {
+              for (let j = 0; j < added.length; j += 1) {
+                inspectSsrNode(added[j]);
+              }
+            }
+            if (record?.target && isScriptNode(record.target)) {
+              inspectSsrNode(record.target);
+            }
+          }
+        } catch {
+          noteError();
+        }
+      });
+      observer.observe(doc, { childList: true, subtree: true });
+      ssrObserver = observer;
+    }
+  } catch {
+    noteError();
+  }
 
   try {
     const scheduleSsr = (): void => {
@@ -523,10 +766,13 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
         ssrFollowupTimer = setTimer(() => {
           ssrFollowupTimer = undefined;
           harvestSsrPayloads?.();
+          disconnectSsrObserver();
         }, SSR_FOLLOWUP_DELAY_MS);
+      } else {
+        disconnectSsrObserver();
       }
     };
-    if (typeof doc.querySelectorAll === 'function') {
+    if (ssrObserver || typeof doc.querySelectorAll === 'function') {
       if (doc.readyState === 'loading') {
         domLoadedListener = () => {
           domLoadedListener = null;
@@ -547,6 +793,7 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     if (detached) return;
     detached = true;
     try {
+      disconnectSsrObserver();
       if (ssrFollowupTimer !== undefined) {
         const clearTimer = win.clearTimeout ?? globalThis.clearTimeout;
         clearTimer?.(ssrFollowupTimer);

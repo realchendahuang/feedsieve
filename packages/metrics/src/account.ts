@@ -9,7 +9,7 @@ export type AccountTier = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export const TIER_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 export const TIER_MAX: AccountTier = 10;
 
-/** 按粉丝数分 L1–L6；粉丝数缺失时返回 null。 */
+/** 按粉丝数分 L1–L10；粉丝数缺失时返回 null。 */
 export function accountTier(
   followers: number | undefined,
   overrides?: Partial<MetricsConfig>,

@@ -660,7 +660,479 @@ describe('parseXApiResponse', () => {
     // 裸 Relay GraphQL 路径放行，但 1.1 遥测端点和无关操作名继续跳过
     expect(mayMatchEndpoint('https://api.x.com/graphql')).toBe(true);
     expect(mayMatchEndpoint('https://x.com/i/api/graphql')).toBe(true);
+    expect(mayMatchEndpoint('https://twitter.com/i/api/graphql')).toBe(true);
+    expect(mayMatchEndpoint('https://api.twitter.com/graphql')).toBe(true);
+    expect(mayMatchEndpoint('https://evil.example/graphql')).toBe(false);
+    expect(mayMatchEndpoint('https://sub.x.com/graphql')).toBe(false);
+    expect(mayMatchEndpoint('http://x.com/graphql')).toBe(false);
     expect(mayMatchEndpoint('https://x.com/i/api/1.1/graphql/viewer_context.json')).toBe(false);
     expect(mayMatchEndpoint('https://api.x.com/graphql/abc/NotificationsTimeline')).toBe(false);
+  });
+
+  it('supports all 2026-12 x-web GraphQL operation names and response paths', () => {
+    const newOps = [
+      'SearchByRawQuery',
+      'ListTimeline',
+      'listMembersQuery',
+      'followingQuery',
+      'UserRepliesTimeline',
+      'UserRepostsTimeline',
+      'UserPhotoTimeline',
+      'UserVideoTimeline',
+      'UserArticlesTweets',
+      'likesQuery',
+      'userHoverCardBodyQuery',
+      'userHoverCardCachedQuery',
+      'CachedFocalTweetQuery',
+      'TweetResultById',
+      'TweetResultByRestId',
+      'BookmarkTimeline',
+    ];
+    for (const op of newOps) {
+      expect(mayMatchEndpoint(`https://api.x.com/graphql/qid/${op}?variables=%7B%7D`)).toBe(true);
+    }
+
+    // SearchByRawQuery
+    const search = parseXApiResponse('https://api.x.com/graphql/qid/SearchByRawQuery?variables=', {
+      data: {
+        search_by_raw_query: {
+          search_timeline: {
+            timeline: { instructions: [{ entries: [entry('tweet-1', tweetResult())] }] },
+          },
+        },
+      },
+    });
+    expect(search.matchedEndpoints).toEqual(['SearchTimeline']);
+    expect(search.tweets).toHaveLength(1);
+
+    // ListTimeline & listMembersQuery with list_by_rest_id_v2
+    const listTweets = parseXApiResponse('https://api.x.com/graphql/qid/ListTimeline?variables=', {
+      data: {
+        list_by_rest_id_v2: {
+          tweets_timeline: {
+            timeline: { instructions: [{ entries: [entry('tweet-1', tweetResult())] }] },
+          },
+        },
+      },
+    });
+    expect(listTweets.matchedEndpoints).toEqual(['ListLatestTweetsTimeline']);
+    expect(listTweets.tweets).toHaveLength(1);
+
+    const listMembersBody = {
+      data: {
+        list_by_rest_id_v2: {
+          members_timeline: {
+            timeline: {
+              instructions: [
+                {
+                  __typename: 'TimelineAddEntries',
+                  entries: [
+                    {
+                      entry_id: 'user-900',
+                      content: {
+                        content: {
+                          user_results: {
+                            result: {
+                              rest_id: '900',
+                              core: { screen_name: 'list_member' },
+                              relationship_perspectives: { blocking: true },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const listMembers = parseXApiResponse(
+      'https://api.x.com/graphql/qid/listMembersQuery?variables=',
+      listMembersBody,
+    );
+    expect(listMembers.matchedEndpoints).toEqual(['ListMembers']);
+    expect(listMembers.listMembers).toEqual([
+      { xUserId: '900', handle: 'list_member', blocking: true },
+    ]);
+    expect(parseXApiResponse('https://api.x.com/graphql', listMembersBody).listMembers).toEqual([
+      { xUserId: '900', handle: 'list_member', blocking: true },
+    ]);
+
+    // followingQuery (both URL and bare /graphql shape)
+    const followingBody = {
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            following_timeline: {
+              timeline: {
+                instructions: [
+                  {
+                    __typename: 'TimelineAddEntries',
+                    entries: [
+                      {
+                        entry_id: 'user-555',
+                        content: {
+                          content: {
+                            user_results: {
+                              result: {
+                                rest_id: '555',
+                                core: { screen_name: 'friend_x' },
+                              },
+                            },
+                          },
+                        },
+                      },
+                      {
+                        entry_id: 'cursor-bottom-1',
+                        content: { cursor_type: 'Bottom', value: 'cur-next' },
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    };
+    const followingByUrl = parseXApiResponse(
+      'https://api.x.com/graphql/qid/followingQuery?variables=',
+      followingBody,
+    );
+    expect(followingByUrl.matchedEndpoints).toEqual(['Following']);
+    expect(followingByUrl.following).toEqual([{ handle: 'friend_x', xUserId: '555' }]);
+    expect(followingByUrl.followingCursor).toBe('cur-next');
+
+    const followingByShape = parseXApiResponse('https://api.x.com/graphql', followingBody);
+    expect(followingByShape.matchedEndpoints).toEqual(['Following']);
+    expect(followingByShape.following).toEqual([{ handle: 'friend_x', xUserId: '555' }]);
+
+    // likesQuery (data.user_result_by_rest_id.result.favorites_by_time_timeline_v2)
+    const likesBody = {
+      data: {
+        user_result_by_rest_id: {
+          result: {
+            favorites_by_time_timeline_v2: {
+              timeline: { instructions: [{ entries: [entry('tweet-1', tweetResult())] }] },
+            },
+          },
+        },
+      },
+    };
+    expect(
+      parseXApiResponse('https://api.x.com/graphql/qid/likesQuery?variables=', likesBody).tweets,
+    ).toHaveLength(1);
+    expect(parseXApiResponse('https://api.x.com/graphql', likesBody).matchedEndpoints).toEqual([
+      'UserTimeline',
+    ]);
+
+    // userHoverCardBodyQuery / userHoverCardCachedQuery
+    const hoverBody = {
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            rest_id: '303',
+            core: { screen_name: 'hover_user', name: 'Hover User' },
+            profile_bio: { description: 'hover bio' },
+            relationship_perspectives: { following: true },
+          },
+        },
+      },
+    };
+    for (const op of ['userHoverCardBodyQuery', 'userHoverCardCachedQuery']) {
+      const parsed = parseXApiResponse(`https://api.x.com/graphql/qid/${op}`, hoverBody);
+      expect(parsed.matchedEndpoints).toEqual(['UserByScreenName']);
+      expect(parsed.users[0]).toMatchObject({
+        handle: 'hover_user',
+        xUserId: '303',
+        bio: 'hover bio',
+        following: true,
+      });
+    }
+
+    // CachedFocalTweetQuery / TweetResultById / TweetResultByRestId
+    const focalBody = {
+      data: { tweet_result_by_rest_id: { result: tweetResult({ rest_id: '888' }) } },
+    };
+    for (const op of ['CachedFocalTweetQuery', 'TweetResultById', 'TweetResultByRestId']) {
+      const parsed = parseXApiResponse(`https://api.x.com/graphql/qid/${op}`, focalBody);
+      expect(parsed.matchedEndpoints).toEqual(['TweetDetail']);
+      expect(parsed.tweets[0]?.postId).toBe('888');
+    }
+
+    // BookmarkTimeline (bookmark_timeline_v2)
+    const bookmarksBody = {
+      data: {
+        bookmark_timeline_v2: {
+          timeline: { instructions: [{ entries: [entry('tweet-1', tweetResult())] }] },
+        },
+      },
+    };
+    expect(
+      parseXApiResponse('https://api.x.com/graphql/qid/BookmarkTimeline', bookmarksBody)
+        .matchedEndpoints,
+    ).toEqual(['BookmarkTimeline']);
+    expect(parseXApiResponse('https://api.x.com/graphql', bookmarksBody).tweets).toHaveLength(1);
+  });
+
+  it('dispatches bare /graphql by operationName and isolates user-list timelines from UserTimeline', () => {
+    // 透传 operationName：即使空末页没有 user- 条目，也按 Following 分发
+    const emptyFollowing = {
+      data: {
+        user: {
+          result: {
+            timeline: { timeline: { instructions: [{ type: 'TimelineAddEntries', entries: [] }] } },
+          },
+        },
+      },
+    };
+    expect(
+      parseXApiResponse('https://api.x.com/graphql', emptyFollowing, 'Following').matchedEndpoints,
+    ).toEqual(['Following']);
+    // 非 X 域名即使带 operationName 也必须拒绝
+    expect(
+      parseXApiResponse('https://evil.example/graphql', emptyFollowing, 'Following')
+        .matchedEndpoints,
+    ).toEqual([]);
+
+    // 无 operationName 时按扁平 user- 条目形状识别旧版 Following
+    const legacyFollowing = {
+      data: {
+        user: {
+          result: {
+            timeline: {
+              timeline: {
+                instructions: [
+                  {
+                    type: 'TimelineAddEntries',
+                    entries: [
+                      {
+                        entryId: 'user-77',
+                        content: {
+                          itemContent: {
+                            user_results: {
+                              result: { rest_id: '77', legacy: { screen_name: 'legacy_f' } },
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    };
+    const parsedLegacy = parseXApiResponse('https://x.com/graphql', legacyFollowing);
+    expect(parsedLegacy.matchedEndpoints).toEqual(['Following']);
+    expect(parsedLegacy.following).toEqual([{ handle: 'legacy_f', xUserId: '77' }]);
+
+    // 裸 /graphql 透传 Followers 等非关注操作名时，即便响应是旧版 data.user.result.timeline + user-*，也绝不误判为 Following
+    for (const op of [
+      'Followers',
+      'BlueVerifiedFollowers',
+      'VerifiedFollowers',
+      'FollowersYouKnow',
+    ]) {
+      const parsedFollower = parseXApiResponse('https://api.x.com/graphql', legacyFollowing, op);
+      expect(parsedFollower.matchedEndpoints).toEqual([]);
+      expect(parsedFollower.following).toEqual([]);
+      expect(parsedFollower.tweets).toEqual([]);
+    }
+
+    // followers_timeline 等用户列表 timeline 不得被 profileTimelineInstructions 误判为推文或 Following
+    for (const key of [
+      'followers_timeline',
+      'blue_verified_followers_timeline',
+      'friends_following_timeline',
+      'business_profile_team_timeline',
+    ]) {
+      const nonFollowing = {
+        data: {
+          user_result_by_screen_name: {
+            result: {
+              __typename: 'User',
+              [key]: {
+                timeline: {
+                  instructions: [
+                    {
+                      __typename: 'TimelineAddEntries',
+                      entries: [
+                        {
+                          entry_id: 'user-1',
+                          content: {
+                            content: {
+                              user_results: {
+                                result: { rest_id: '1', core: { screen_name: 'follower_only' } },
+                              },
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      };
+      const parsed = parseXApiResponse('https://api.x.com/graphql', nonFollowing);
+      expect(parsed.matchedEndpoints).toEqual([]);
+      expect(parsed.following).toEqual([]);
+      expect(parsed.tweets).toEqual([]);
+    }
+
+    // 载荷同时含 user_result_by_screen_name 资料与 *_timeline 时一并填充 data.users 与 data.tweets
+    const combined = parseXApiResponse('https://api.x.com/graphql', {
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            __typename: 'User',
+            rest_id: '2606432720',
+            core: { screen_name: 'design_lead', name: 'Design Lead' },
+            profile_bio: { description: 'combined bio' },
+            relationship_perspectives: { following: true },
+            profile_user_originals_timeline: {
+              timeline: { instructions: [{ entries: [entry('tweet-1', tweetResult())] }] },
+            },
+          },
+        },
+      },
+    });
+    expect(combined.matchedEndpoints).toEqual(['UserTimeline']);
+    expect(combined.tweets).toHaveLength(1);
+    expect(combined.users).toEqual([
+      {
+        handle: 'design_lead',
+        xUserId: '2606432720',
+        displayName: 'Design Lead',
+        bio: 'combined bio',
+        following: true,
+        stats: {},
+      },
+    ]);
+  });
+
+  it('handles verification.verified_type, reply_to_user_results, and promoted module sub-items', () => {
+    // verification.verified_type（金/灰标无 is_blue_verified）
+    const bizUser = parseXApiResponse('https://api.x.com/graphql/qid/UserByScreenName', {
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            rest_id: '10',
+            core: { screen_name: 'biz_corp' },
+            verification: { verified_type: 'Business' },
+          },
+        },
+      },
+    });
+    expect(bizUser.users[0]?.stats.isBlueVerified).toBe(true);
+
+    const noneUser = parseXApiResponse('https://api.x.com/graphql/qid/UserByScreenName', {
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            rest_id: '11',
+            core: { screen_name: 'plain_user' },
+            verification: { verified_type: 'None' },
+          },
+        },
+      },
+    });
+    expect(noneUser.users[0]?.stats.isBlueVerified).toBeUndefined();
+
+    // 回复已删帖：无 reply_to_results，仅剩 reply_to_user_results 时 isReply 为 true；空对象保持 false
+    const detail = parseXApiResponse('https://api.x.com/graphql/qid/TweetDetail', {
+      data: {
+        threaded_conversation_with_injections_v2: {
+          instructions: [
+            {
+              __typename: 'TimelineAddEntries',
+              entries: [
+                {
+                  entry_id: 'conversationthread-1',
+                  content: {
+                    items: [
+                      {
+                        entry_id: 'conversationthread-1-tweet-1',
+                        item: {
+                          content: {
+                            tweet_results: {
+                              result: tweetResult({
+                                rest_id: '1001',
+                                legacy: { full_text: 'reply to deleted', lang: 'en' },
+                                reply_to_user_results: {
+                                  result: { core: { screen_name: 'deleted_op' } },
+                                },
+                              }),
+                            },
+                          },
+                        },
+                      },
+                      {
+                        entry_id: 'conversationthread-1-tweet-2',
+                        item: {
+                          content: {
+                            tweet_results: {
+                              result: tweetResult({
+                                rest_id: '1002',
+                                legacy: { full_text: 'normal post', lang: 'en' },
+                                reply_to_user_results: {},
+                              }),
+                            },
+                          },
+                        },
+                      },
+                      {
+                        entry_id: 'conversationthread-1-tweet-3',
+                        item: {
+                          content: {
+                            promoted_metadata: { impressionId: 'ad-1' },
+                            tweet_results: {
+                              result: tweetResult({
+                                rest_id: '1003',
+                                legacy: { full_text: 'sponsored reply', lang: 'en' },
+                              }),
+                            },
+                          },
+                        },
+                      },
+                      {
+                        entry_id: 'conversationthread-1-tweet-4',
+                        item: {
+                          itemContent: {
+                            promotedMetadata: { impressionId: 'ad-2' },
+                            tweet_results: {
+                              result: tweetResult({
+                                rest_id: '1004',
+                                legacy: { full_text: 'sponsored reply 2', lang: 'en' },
+                              }),
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    expect(detail.tweets.map((t) => [t.postId, t.isReply, t.inReplyToHandle])).toEqual([
+      ['1001', true, 'deleted_op'],
+      ['1002', false, undefined],
+    ]);
+    expect(detail.promoted.map((t) => [t.postId, t.isPromoted])).toEqual([
+      ['1003', true],
+      ['1004', true],
+    ]);
   });
 });

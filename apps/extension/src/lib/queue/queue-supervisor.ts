@@ -30,6 +30,7 @@ const RESUME_RETRYABLE_FAILURE_CODES = [
   'auth_required',
   'challenge',
   'missing_csrf',
+  'no_csrf',
   'network_error',
   'kill_switch',
 ];

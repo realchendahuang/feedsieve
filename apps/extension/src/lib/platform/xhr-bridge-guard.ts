@@ -51,19 +51,40 @@ const THROTTLED_TIMELINE_ENDPOINTS = ['HomeTimeline', 'HomeLatestTimeline'] as c
 /** 同一端点两次解析的最小间隔（ms）。 */
 export const TIMELINE_PARSE_THROTTLE_MS = 1000;
 
-/** 该 URL 是否属于被节流的时间线端点；返回节流键（端点名）或 null（不节流）。 */
-export function timelineParseThrottleKey(url: string): string | null {
+/** 该 URL 或操作名是否属于被节流的时间线端点；返回节流键（端点名）或 null（不节流）。 */
+export function timelineParseThrottleKey(
+  url: string,
+  operationName?: string | null,
+): string | null {
   for (const key of THROTTLED_TIMELINE_ENDPOINTS) {
     if (url.includes(key)) return key;
+  }
+  if (typeof operationName === 'string' && operationName) {
+    for (const key of THROTTLED_TIMELINE_ENDPOINTS) {
+      if (operationName === key || operationName.startsWith(key)) return key;
+    }
   }
   return null;
 }
 
 export interface ParseThrottle {
   /** 该响应是否应被解析（节流窗口外 / 非时间线端点恒为 true）。 */
+  allow(url: string, operationName?: string | null, at?: number): boolean;
   allow(url: string, at?: number): boolean;
   /** 记录一次实际解析（只有真正解析过才 mark，否则节流永远不解除）。 */
+  mark(url: string, operationName?: string | null, at?: number): void;
   mark(url: string, at?: number): void;
+}
+
+function resolveThrottleArgs(
+  operationOrAt: string | null | number | undefined,
+  maybeAt: number | undefined,
+  now: () => number,
+): { operationName: string | null | undefined; at: number } {
+  if (typeof operationOrAt === 'number') {
+    return { operationName: undefined, at: operationOrAt };
+  }
+  return { operationName: operationOrAt, at: maybeAt ?? now() };
 }
 
 /** 按端点名的解析节流器；now 可注入便于单测。 */
@@ -74,14 +95,16 @@ export function createParseThrottle(
   const now = options.now ?? (() => Date.now());
   const lastParseAt = new Map<string, number>();
   return {
-    allow(url: string, at: number = now()): boolean {
-      const key = timelineParseThrottleKey(url);
+    allow(url: string, operationOrAt?: string | null | number, maybeAt?: number): boolean {
+      const { operationName, at } = resolveThrottleArgs(operationOrAt, maybeAt, now);
+      const key = timelineParseThrottleKey(url, operationName);
       if (!key) return true;
       const last = lastParseAt.get(key);
       return last === undefined || at - last >= intervalMs;
     },
-    mark(url: string, at: number = now()): void {
-      const key = timelineParseThrottleKey(url);
+    mark(url: string, operationOrAt?: string | null | number, maybeAt?: number): void {
+      const { operationName, at } = resolveThrottleArgs(operationOrAt, maybeAt, now);
+      const key = timelineParseThrottleKey(url, operationName);
       if (!key) return;
       lastParseAt.set(key, at);
     },
@@ -220,8 +243,8 @@ function sanitizeAuthorStat(
   raw: unknown,
   profile: Record<string, unknown> | null = null,
 ): SanitizedAuthorStat | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const stats = raw as Record<string, unknown>;
+  if ((!raw || typeof raw !== 'object') && !profile) return null;
+  const stats = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const picked = pickDefined({
     followers: sanitizeCount(stats.followers),
     followingCount: sanitizeCount(stats.followingCount),
@@ -349,12 +372,23 @@ export function sanitizeBridgePayload(raw: unknown): SanitizedBridgeData | null 
     if (authorStat) authorStats.push(authorStat);
   }
 
-  // 资料端点（UserByScreenName）：只取公开统计
+  // 资料端点（UserByScreenName / 悬停卡 / SSR 预取）：提取身份、bio、关注态与公开统计（缺计数也不丢弃）
   const users = Array.isArray(data.users) ? data.users : [];
   for (const user of users) {
     const userObj = user && typeof user === 'object' ? (user as Record<string, unknown>) : {};
     const handle = normalizeStrictHandle(userObj.handle);
     if (!handle) continue;
+    const xUserId = sanitizeXUserId(userObj.xUserId);
+    if (xUserId) {
+      idEntries.push({ handle, xUserId });
+    }
+    if (userObj.following === true) {
+      followedEntries.push({ handle, ...(xUserId ? { xUserId } : {}) });
+    }
+    if (typeof userObj.bio === 'string' && userObj.bio && !seenBios.has(handle)) {
+      seenBios.add(handle);
+      bios.push({ handle, bio: userObj.bio });
+    }
     const authorStat = sanitizeAuthorStat(handle, userObj.stats, userObj);
     if (authorStat) authorStats.push(authorStat);
   }
