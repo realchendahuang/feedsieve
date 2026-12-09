@@ -95,6 +95,9 @@ EOF
 echo "==> Chromium MV3 离线冷启动与恢复验收"
 node scripts/smoke-extension-runtime.mjs
 
+echo "==> Chromium 2026-12 新版 x-web 全链路回归验收"
+node scripts/smoke-redesign-e2e.mjs
+
 echo "==> SHA-256"
 (cd "$OUT" && shasum -a 256 "feedsieve-${VERSION}-chrome.zip") |
   tee "$OUT/feedsieve-${VERSION}-chrome.zip.sha256"

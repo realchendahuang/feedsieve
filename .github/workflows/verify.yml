@@ -53,3 +53,4 @@ jobs:
       # 发版走的是同一个脚本（pack-store.sh），CI 在这里提前拦住回归。
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm smoke:extension
+      - run: pnpm smoke:redesign

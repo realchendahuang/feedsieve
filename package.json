@@ -32,6 +32,7 @@
     "zip:extension:firefox": "pnpm --filter @feedsieve/extension zip:firefox",
     "verify": "sh scripts/verify.sh",
     "smoke:extension": "node scripts/smoke-extension-runtime.mjs",
+    "smoke:redesign": "node scripts/smoke-redesign-e2e.mjs",
     "release": "sh scripts/release.sh",
     "variant-tables:build": "node scripts/build-variant-tables.mjs"
   },
