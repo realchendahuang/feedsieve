@@ -1,5 +1,5 @@
 /**
- * 指标参数。依据见 docs/03-X推荐算法与指标设计.md（xai-org/x-algorithm @ 9081b33，2026-11-18）。
+ * 指标参数。依据见 docs/03-X推荐算法与指标设计.md（xai-org/x-algorithm @ c0101e4，2026-12-08）。
  *
  * 调用方可以整体或部分覆盖：计算函数都接受 `Partial<MetricsConfig>`，缺省字段回落到这里。
  */
@@ -36,7 +36,7 @@ export interface MetricsConfig {
   heatBreakoutWeight: number;
   heatBreakoutLogCap: number;
   /**
-   * 爆帖指数的互动加权，取自 X 排序模型的动作权重（home-mixer/params/param.rs）：
+   * 爆帖指数的互动加权，取自 X 排序模型的动作权重（vm-ranker/params.rs & home-mixer/params/param.rs）：
    * 点赞 0.708、回复 5、转发 1、引用 5。X 用它乘「预测概率」，我们用它乘「实际发生率」，
    * 只借用相对重要性。
    */
