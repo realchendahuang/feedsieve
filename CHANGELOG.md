@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [0.20.0] — 2026-12-09
+
 ### 新增
 
 - **「我和 TA 的历史对话（Conversations）」与本地私密账号备注（轻 CRM）**：
@@ -16,11 +18,50 @@
 - **推文精美卡片图（分享菜单一键出图）**：
   - **纯本地 Canvas 2D 卡片引擎（2× Retina）**：在 X 分享菜单「复制为 Markdown」旁新增「生成推文卡片图」，点击同步帧即向剪贴板注册 `ClipboardItem({ 'image/png': Promise<Blob> })`（兼容 Chrome 与 Firefox 140+ MV3，零新增权限），支持 6 套精选衬底（纯白 / 暗夜 / 晨曦 / 冰蓝 / 暮紫 / 暖砂，带双层柔光阴影与微噪点防色带）、富文本多段折行（粗斜体、`@/#`/链接蓝高亮、内联 72×72 Twemoji 位图）、1–4 图网格与视频角标、外链预览卡、引用帖、三色认证标，以及定比画幅（`自适应` / `3:4` 小红书 / `4:5` / `1:1`）防蚂蚁字裁剪。
   - **按需懒加载与 Shadow DOM 即时微调浮条**：引擎与浮条整体拆包至 `chunks/lazy-tweet-card.js`，不点卡片菜单零加载；生成后右下角弹出可点击放大预览的微调浮条，切换衬底、画幅与「隐藏互动 / 隐藏配图 / 隐藏引用 / 角标」复用内存位图 `<20ms` 同步重绘并自动回写剪贴板，首次自动联动 X 亮暗主题与「静心模式」，支持一键下载 PNG 与 `Esc` 局部关闭。
-  - **富推文提取器与个人备份接入**：`@feedsieve/x-adapter` 新增 `extractRichTweet`（兼容旧版 `rweb` 与 2026-11 新版 XDS、过滤隐藏链接前缀、与内存 GraphQL 缓存自动补全截断长帖），卡片样式偏好（`shareCardPrefsV1`）纳入个人配置导入/导出备份，零新增扩展权限与主机权限。
+  - **富推文提取器与个人备份接入**：`@feedsieve/x-adapter` 新增 `extractRichTweet`（兼容旧版 `rweb` 与新版 XDS、过滤隐藏链接前缀、与内存 GraphQL 缓存自动补全截断长帖），卡片样式偏好（`shareCardPrefsV1`）纳入个人配置导入/导出备份，零新增扩展权限与主机权限。
 - **分享链接去追踪与预览代理切换**：
-  - **原生「复制链接」无感去追踪**：采用单次武装（点击原生菜单项瞬间武装、调用或同帧即刻还原）机制，兼容旧版 `rweb`（同步 `copy` 事件）与新版 `xweb`/XDS（`navigator.clipboard.writeText`），按 ClearURLs 规则剥离 `?s=`、`&t=`、`ref_src` 等追踪参数（保留 `/search?q=...` 功能参数与 `/i/redirect` 例外），不常驻修改剪贴板，原生菜单正常关闭并保留 X 原生提示；也可按偏好设为直接转为预览域名。
+  - **原生「复制链接」无感去追踪**：采用单次武装（点击原生菜单项瞬间武装、调用或同帧即刻还原）机制，兼容旧版 `rweb`（同步 `copy` 事件）与新版 `x-web`/XDS（`navigator.clipboard.writeText`），按 ClearURLs 规则剥离 `?s=`、`&t=`、`ref_src` 等追踪参数（保留 `/search?q=...` 功能参数与 `/i/redirect` 例外），不常驻修改剪贴板，原生菜单正常关闭并保留 X 原生提示；也可按偏好设为直接转为预览域名。
   - **分享菜单一键复制预览链接**：在 X 分享菜单新增预览链接项（支持在「调校 › 通用」一键切换 `fixupx` / `fxtwitter` / `vxtwitter` 或关闭），改善 Discord / Telegram / Slack 展图与视频播放；使用 `fixupx` / `fxtwitter` 时按住 `Alt`（Option）点击可追加 `/zh`（英文界面 `/en`）生成内联翻译预览卡片。
   - **纳入个人配置备份**：`shareSettingsV1` 纳入个人偏好导入/导出（v2 可选段），零新增扩展权限与主机权限。
+- **高级搜索常驻频道（Saved Searches）与右侧栏一键切换**：
+  - 新增 `savedSearchesV1` 本地频道存储（串行写入、最多 50 个频道、8 色标签、3 个中英文示范模板）与 `filter:follows` / `within_time:` 滚动时间窗纯函数构建。
+  - 在 `/home` 与 `/search` 右侧栏挂载轻量常驻频道条，支持 SPA 无刷新切换、中键/修饰键新标签打开与悬停完整 Query 预览；高级搜索弹窗新增顶部频道与模板条、`/search` 反向导入、实时查询预览与复制、内联保存、编辑排序、二次确认删除与分层 `Esc`。
+  - 高级搜索与「阅人」模块解耦，「搜索框高级搜索」与新子开关「右侧栏常驻频道」迁入「调校 › 通用」，接入个人配置 v2 备份与界面净化豁免。
+- **隐藏全站数字（静心模式）**：
+  - 在「降噪 › 水军设置 › 界面净化」下新增默认关闭的「隐藏全站数字（静心模式）」开关，同时兼容旧版 `rweb` 与 2026-12 新版 `x-web`：隐藏赞/转/评/藏计数、浏览量（含图片灯箱与详情页主帖浏览量及孤立中点）、主页与悬停卡关注/粉丝数（保留文字链接可点击）、主页吸顶帖数、导航红点/聊天抽屉角标以及投票百分比/趋势帖数。
+  - 仅在外观层联动隐藏福滤娃流速、爆款倍数、量级、主页人气行与悬停数字卡，完整保留水军标黄、AI 味检测与拉黑按钮等核心筛选功能；无损兼容老用户界面净化勾选并纳入个人偏好备份。
+- **手动拉黑居中确认弹窗、徽章二次确认与保护账号入口隐藏**：
+  - 推文右下角手动拉黑由贴边即时触发浮层升级为居中模态确认弹窗：展示目标账号昵称、`@handle` 与推文摘录，必选拉黑原因（或仅拉黑不参与社区）后解锁提交按钮，焦点默认不落提交项，支持取消、遮罩与 `Esc` 关闭，并防御虚拟列表复用拉错账号。
+  - 标黄推文徽章「拉黑」按钮改为原地二次确认（首次点击变为「确认拉黑？」，3 秒无操作自动复原）；已关注与个人白名单账号不再显示手动拉黑按钮，账号加入保护或 DOM 复用后主动摘除旧入口。
+- **全量纯偏好个人配置导入/导出与主页人气行快捷开关**：
+  - 「调校 › 数据与隐私」个人配置备份（v2）覆盖全部纯偏好设置（自定义关键词、官方词库开关、界面语言、社区显示偏好、界面净化、模块总开关、发帖节奏/编辑器、高级搜索与常驻频道、主页展示、备注显示偏好、AI 味显示偏好、分享链接与推文卡片偏好），严格排除登录态、安装 ID、黑白名单、关注保护、私密备注正文、本地互动记忆等敏感或重数据。
+  - 「阅人」面板新增「主页人气行」一键开启开关。
+
+### 修复
+
+- **全面适配 2026-12 新版 X（`x-web`）全链路（Relay 接口、流式 SSR、排期与编辑器、UI 交互与降级）**：
+  - **Relay 新端点与裸 `/graphql` 识别**：兼容 `api.x.com/graphql/<id>/<Op>` 与裸 `POST /graphql` 按结构分派，补全 2026-12 新版 GraphQL 字段与操作名（`counts` / `details.created_at_ms` / `media_entities2` / `user_result_by_screen_name` / `profile_user_*_timeline` / `SearchByRawQuery` / `ListTimeline` / `listMembersQuery` / `followingQuery` / `UserRepliesTimeline` / `UserRepostsTimeline` / `UserPhotoTimeline` / `UserVideoTimeline` / `UserArticlesTweets` / `likesQuery` / `userHoverCardBodyQuery` / `userHoverCardCachedQuery` / `CachedFocalTweetQuery` / `TweetResultById` / `TweetResultByRestId` / `BookmarkTimeline`）；严格限定裸 `/graphql` 主机白名单（`x.com` / `api.x.com` / `twitter.com` / `api.twitter.com`）与节流，补全 `UserByScreenName` / SSR 主页载荷的 `xUserId` / `bio` / `following` 提取、`Following` 裸 `/graphql` 优雅降级为滚动被动采集与自账号 DOM 兜底，以及认证类型 / 回复 / 推广模块子项边界。
+  - **自毁式流式 SSR 首屏即时提取**：针对 2026-12 `x-web` 流式 SSR 内联 `<script>` 执行末尾同步调用 `document.currentScript.remove()` 导致 `DOMContentLoaded` 漏抓的问题，在 `document_start` 挂载只读 `MutationObserver` 即时解析新增无 `src` `<script>` 中的 `Result.Ok` 首屏公开载荷（不执行脚本、不触碰 `window.$_TSR`/`$R`、不修改 DOM，页面就绪后自动断开观察器），同时保留原有延迟兜底扫描。
+  - **预排期协议与 Base UI 排期弹窗适配**：放宽预排期 URL 匹配以兼容 `api.x.com/graphql/<id>/<Op>`，补全 `scheduledPostsQuery` / `scheduledTweetComposerQuery` / `scheduleTweetCreateMutation` / `scheduleTweetUpdateMutation` / `deleteScheduledTweetMutation` 与 `viewer_v2` / `media_entities_results` / `post_tweet_request` / 20 媒体上限；兼容新版 Base UI Popover 排期选择器（日历网格 + 时间输入 + Schedule/Update），保留旧版原生 `<select>` 弹窗零回退且绝不误点发帖。
+  - **原生 `<textarea>` 回复框与 Lexical 长文编辑器适配**：AI 味报告卡「填入回复框」兼容新版原生 `textarea[aria-multiline="true"]` 受控输入（仍只填不发）；长文编辑器适配新版 Lexical 架构（`textarea[data-article-part="title"]` 与 `[data-article-part="body"] [contenteditable="true"]` 语义块级节点），恢复字数统计、大纲跳转、Markdown 导出与本地图片插入。
+  - **分享图标、浅色主题、新版 DOM 与静心模式修复**：
+    - 修复克隆 2026-12 XDS Sprite `<svg fill="none">` 导致分享菜单注入图标隐身的问题，并避开隐藏第三方菜单误注入、加固新版 X 复制链接去参。
+    - 修复页面与长文编辑器主题探测将透明 `rgba(0, 0, 0, 0)` 背景误判为暗色的问题，优先读取 `html` / `body` 的 `data-theme`。
+    - 适配头像移入 `.x-middot-group`、`data-navigation-stop` 推文容器、`embedded-tweet-frame` 嵌套引用帖隔离、空互动栏下 `caret` 排除转推/分享按钮、SVG `<use href="#icon-verified...">` 多语言三色认证标、无 `<time>` 推文按 Snowflake ID 还原时间与日文/繁中浏览量解析。
+    - 适配双 `<span>` Tab 克隆（跳过 `Posts` 下拉菜单 chevron）与首页「隐藏为你推荐」、XVF 字体变量覆写、侧栏「你可能喜欢 / 今日新闻」隐藏、搜索框 `xds-combobox-input-group` 锚点，以及静心模式 `font-semibold` 粉丝数首屏防闪烁与繁/日浏览量词形。
+  - **新版 X 原生静音词优雅降级与队列细节**：针对 2026-12 Vite/Rolldown `x-web` 移除 webpack 签名器导致原生静音词接口不可用的情况，签名桥快速失败不阻塞，弹窗「降噪 › 禁语」展示明确降级状态并提供直达 `https://x.com/settings/muted_keywords` 的打开入口；补齐拉黑队列可重试失败码 `no_csrf` 与 10 档 `Tier` 类型定义。
+
+### 工程
+
+- **性能重构与按需拆包**：
+  - 社区名单与词库快照改为在扩展后台集中解析并按命中批查条目，降低 X 标签页初始化耗时与内存占用。
+  - 将文章编辑、高级搜索、AI 味检测、推文卡片图、本地备注编辑 5 个重模块拆分为按需加载的本地随包 ESM 块（`chunks/lazy-*.js`），首屏未触发时不加载。
+- **商店审核加固**：
+  - 收窄 `web_accessible_resources` 至 `['chunks/lazy-*.js']`（仅暴露 5 个随包懒加载模块给 `https://x.com/*`），并在 `lazy-chunk.ts` 增加固定 5 文件闭集白名单校验，零远程代码；不新增 `api.x.com` 主机权限，避免触发 Chrome 升级停用。
+  - 将文章编辑器静态 SVG 图标改为 `createElementNS` 创建，消除 Firefox AMO `web-ext lint` 对应告警。
+- **算法口径对齐 `x-algorithm @ c0101e4`**：逐行核对 `xai-org/x-algorithm` 至 `c0101e4`（2026-12-08）并同步文档与代码注释（`vm-ranker`、用户去偏、互动诱导扣头、`NotInterestedWeight`、冷启动语言匹配等），核实 FeedSieve 使用的 4 项公开互动权重（`0.708 / 5 / 1 / 5`）、8h 半衰期热门池公式、48h 有效期与冷启动阈值均未变动，同步修正 L1–L10 注释。
+- **工具链与代码清理**：全仓迁移至 Oxc（`oxlint` / `oxfmt`）与 `tsrs` 类型检查工具链；移除未启用的周刊死代码与对应样式文案。
+- **隐私政策与发布文档同步**：对齐 `PRIVACY.md` 中英文口径（§8 主页帖子库无粉丝门槛与本人主页独立会话、§1.2 原生静音词仅镜像机制、§9.1/Server stores 清除旧模型名并补模型锐评与维护者审计收录，以及 2026-12 流式 SSR 只读提取说明），同步更新 `README.md`、AMO/Firefox 审核说明与发版脚本文案。
 
 ## [0.19.4] — 2026-11-18
 
@@ -767,7 +808,8 @@
 - 首个可用版本：黄框标注（内置名单 + 启发式，带理由）、顺手拉黑、待拉黑列表、一键批量拉黑（持久队列）、一键撤销、本地统计。
 - WXT + React 19 + MV3 最小权限架构；X DOM fixtures 锁定 reader→detector 契约；95 个单元测试；pre-push 本地质量门禁。
 
-[Unreleased]: https://github.com/realchendahuang/feedsieve/compare/v0.19.4...HEAD
+[Unreleased]: https://github.com/realchendahuang/feedsieve/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/realchendahuang/feedsieve/compare/v0.19.4...v0.20.0
 [0.19.4]: https://github.com/realchendahuang/feedsieve/compare/v0.19.3...v0.19.4
 [0.19.3]: https://github.com/realchendahuang/feedsieve/compare/v0.19.2...v0.19.3
 [0.19.2]: https://github.com/realchendahuang/feedsieve/compare/v0.19.1...v0.19.2

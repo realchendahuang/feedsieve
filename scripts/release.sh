@@ -128,7 +128,7 @@ cat >> "$NOTES" <<EOF
 EOF
 if [ "$FIREFOX" -eq 1 ]; then
   cat >> "$NOTES" <<EOF
-- Firefox：官方 AMO 条目提交审核中；离线包见下方 \`feedsieve-$VERSION-firefox.zip\`。
+- Firefox 附加组件：https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve-fuluwa/ （离线包见下方 \`feedsieve-$VERSION-firefox.zip\`，请认准官方条目「FeedSieve 福滤娃」）
 - AMO 审核用源码包：\`feedsieve-$VERSION-firefox-source.zip\`。
 EOF
 fi

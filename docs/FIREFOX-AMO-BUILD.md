@@ -36,16 +36,40 @@ configuration are not included.
 
 ## Runtime notes for reviewers
 
-- The extension makes no remote code requests. All JavaScript is bundled in the
-  submitted package.
-- It reads only pages on `x.com` (host permission `https://x.com/*`).
+- Zero remote code: all JavaScript is built from this source archive and bundled
+  inside the submitted zip. Heavy content-script UI modules are split into 5
+  self-contained local ES module chunks loaded on demand via
+  `browser.runtime.getURL('/chunks/<file>')` in
+  `apps/extension/src/lib/content/lazy-chunk.ts`, enforced by a strict closed
+  5-file allowlist (unknown filenames are rejected):
+  - `chunks/lazy-ai-check.js`
+  - `chunks/lazy-article-editor.js`
+  - `chunks/lazy-note-editor.js`
+  - `chunks/lazy-search-assist.js`
+  - `chunks/lazy-tweet-card.js`
+- `web_accessible_resources` is narrowed strictly to `["chunks/lazy-*.js"]` for
+  `https://x.com/*` only, solely to allow those 5 bundled chunks to be
+  dynamically imported by the content script. Popup bundles and unrelated chunks
+  are not exposed.
+- The extension only runs on `x.com` (host permission `https://x.com/*`). It
+  does not request host permissions for `api.x.com` or `api.feedsieve.win`.
+- On 2026-12 `x-web`, initial viewport payloads arrive inside streaming SSR
+  inline `<script>` tags. The MAIN world read-only bridge extracts
+  already-loaded public metrics and basic author metadata solely through
+  read-only DOM observation and `JSON.parse` — it never executes scripts,
+  mutates page runtime state, or makes extra requests to X.
 - It talks to the project's own API at `https://api.feedsieve.win` with ordinary
   CORS requests; no host permission is requested for it.
 - The AI-flavor check (only after an explicit click) sends up to 20 public
   replies of one account to the project's API, which forwards the text once to a
   third-party language-model service for scoring. Full details are in
   `PRIVACY.md`.
-- Scheduling and article editing happen locally; the extension never confirms or
-  publishes on the user's behalf.
+- Scheduling (supporting both legacy dropdowns and 2026-12 `x-web` schedule
+  popovers), article editing (Draft.js and Lexical), tweet image card rendering
+  (local Canvas 2D; static avatars/media/Twemoji loaded directly from
+  `pbs.twimg.com` / `abs.twimg.com` / `abs-0.twimg.com` without cookies),
+  one-shot copy-link tracking cleanup, saved search channels, local private
+  account notes, and passive interaction memory all run locally; the extension
+  never confirms, posts, or publishes on the user's behalf.
 
 Contact: https://github.com/realchendahuang/feedsieve/issues
