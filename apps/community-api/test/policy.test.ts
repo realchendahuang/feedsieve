@@ -31,7 +31,9 @@ describe('policy yaml ↔ code constants', () => {
     expect(yaml).toContain(`daily_min: ${POLICY.minDailyLimit}`);
     expect(yaml).toContain(`max_batch: ${POLICY.maxBatch}`);
     expect(yaml).toContain(`daily_ip_report_limit: ${POLICY.dailyIpReportLimit}`);
+    expect(yaml).toContain(`daily_ip_rescue_limit: ${POLICY.dailyIpRescueLimit}`);
     expect(yaml).toContain(`daily_alias_cap: ${POLICY.aliasesPerDay}`);
+    expect(yaml).toContain(`max_aliases_per_account: ${POLICY.maxAliasesPerAccount}`);
   });
 
   it('trust values match', () => {
@@ -52,6 +54,8 @@ describe('policy yaml ↔ code constants', () => {
   it('listing independence and corroboration match', () => {
     expect(yaml).toContain(`version: ${LISTING_POLICY.version}`);
     expect(yaml).toContain(`min_distinct_days: ${LISTING_POLICY.minDistinctDays}`);
+    expect(yaml).toContain(`min_temporal_span_seconds: ${LISTING_POLICY.minTemporalSpanSeconds}`);
+    expect(yaml).toContain(`min_distinct_networks: ${LISTING_POLICY.minDistinctNetworks}`);
     expect(yaml).toContain(`unconditional_net_votes: ${LISTING_POLICY.unconditionalNetVotes}`);
     expect(yaml).toContain(`min_net_votes: ${RULE_HIT_POLICY.corroboratedMinNet}`);
     expect(yaml).toContain(`min_rule_hit_networks_7d: ${RULE_HIT_POLICY.corroboratedMinNets}`);

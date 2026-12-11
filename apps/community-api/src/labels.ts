@@ -1,15 +1,15 @@
-import { and, count, countDistinct, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, countDistinct, eq, inArray, sql } from 'drizzle-orm';
 import { inferCategory, type CategoryVoteRow } from './category-inference';
 import { syncConsensusEvents, type ConsensusTransition } from './consensus-events';
 import { getDb, retryOnConflict } from './db/client';
-import { accounts, activeLabels, installations, reports } from './db/schema';
+import { accountAliasClaims, accounts, activeLabels, installations, reports } from './db/schema';
 import {
   computeConsensusV2,
   EMPTY_CONSENSUS_V2_INPUT,
   loadConsensusV2InputsByHandles,
 } from './lib/consensus-v2';
 import { hashInstallationId } from './lib/hash';
-import { compareText } from './lib/sql';
+import { collateC, compareText } from './lib/sql';
 import { validateRescue } from './lib/validate';
 import { deriveStatus } from './rating';
 
@@ -237,8 +237,8 @@ export async function processRetractionBatch(
     }
   }
 
-  // 归一化两阶段：直查命中主键索引（IN 点读）→ 未命中的才走别名展开
-  // （aliases 是 JSON 数组、无索引，扫一次总比每 handle 扫一次强）。
+  // 归一化三阶段：直查主键索引 → 已晋升别名展开 → 本安装提交的待共识别名声明
+  // （避免换号别名尚未凑齐多网段共识时，上报者无法按新 handle 撤回自己刚投出的票）。
   const canonicalByHandle = new Map<string, string>();
   if (validatedHandles.length > 0) {
     const direct = await db
@@ -256,6 +256,43 @@ export async function processRetractionBatch(
         WHERE je.alias IN ${unresolved}`);
       for (const row of aliased) {
         if (!canonicalByHandle.has(row.alias)) canonicalByHandle.set(row.alias, row.handle);
+      }
+    }
+    const stillUnresolved = validatedHandles.filter((handle) => !canonicalByHandle.has(handle));
+    if (stillUnresolved.length > 0) {
+      const ownClaims = await db
+        .select({
+          aliasHandle: accountAliasClaims.aliasHandle,
+          xUserId: accountAliasClaims.xUserId,
+        })
+        .from(accountAliasClaims)
+        .where(
+          and(
+            eq(accountAliasClaims.installationId, identity.hash),
+            inArray(accountAliasClaims.aliasHandle, stillUnresolved),
+          ),
+        )
+        .orderBy(asc(accountAliasClaims.createdAt), asc(collateC(accountAliasClaims.xUserId)));
+      const claimXIds = [...new Set(ownClaims.map((row) => row.xUserId))];
+      if (claimXIds.length > 0) {
+        const canonicalAccounts = await db
+          .selectDistinctOn([accounts.xUserId], {
+            xUserId: accounts.xUserId,
+            handle: accounts.handle,
+          })
+          .from(accounts)
+          .where(inArray(accounts.xUserId, claimXIds))
+          .orderBy(accounts.xUserId, asc(accounts.firstReportAt), asc(collateC(accounts.handle)));
+        const handleByXId = new Map<string, string>();
+        for (const row of canonicalAccounts) {
+          if (row.xUserId) handleByXId.set(row.xUserId, row.handle);
+        }
+        for (const claim of ownClaims) {
+          const canonical = handleByXId.get(claim.xUserId);
+          if (canonical && !canonicalByHandle.has(claim.aliasHandle)) {
+            canonicalByHandle.set(claim.aliasHandle, canonical);
+          }
+        }
       }
     }
   }

@@ -15,7 +15,7 @@ import { getDb } from '../db/client';
 import { aiAccountVerdicts, aiAccountVotes } from '../db/schema';
 import { parseRhythm, type VerdictRhythm } from './check';
 import type { AiVerdict } from './evidence';
-import { AI_LIST_MIN_VOTES, tallyVotes, type AiVoteTally } from './vote';
+import { AI_LIST_MIN_VOTES, AI_VOTE_MIN_NETS, tallyVotesWithNets, type AiVoteTally } from './vote';
 
 const HANDLE = /^[a-z0-9_]{1,15}$/;
 /** 旧后台队列的「真人票」阈值；公开结果已不再依赖维护者复核 */
@@ -68,15 +68,14 @@ export async function lookupAiAccount(
       })
       .from(aiAccountVerdicts)
       .where(eq(aiAccountVerdicts.handle, handle)),
-    tallyVotes(env, handle),
+    tallyVotesWithNets(env, handle),
   ]);
   const nowS = Math.floor(now / 1000);
-  const aiWin = tally.ai_count >= AI_LIST_MIN_VOTES && tally.ai_count > tally.human_count;
-  const humanWin = tally.human_count >= AI_LIST_MIN_VOTES && tally.human_count > tally.ai_count;
-  const contested =
-    tally.ai_count >= AI_LIST_MIN_VOTES &&
-    tally.human_count >= AI_LIST_MIN_VOTES &&
-    tally.ai_count === tally.human_count;
+  const aiEffective = tally.ai_count >= AI_LIST_MIN_VOTES && tally.ai_net_ok;
+  const humanEffective = tally.human_count >= AI_LIST_MIN_VOTES && tally.human_net_ok;
+  const aiWin = aiEffective && (!humanEffective || tally.ai_count > tally.human_count);
+  const humanWin = humanEffective && (!aiEffective || tally.human_count > tally.ai_count);
+  const contested = aiEffective && humanEffective && tally.ai_count === tally.human_count;
   /**
    * 判定过期即不再是可公开结论（与 /v1/ai-accounts/list、广场 square.ts 同源）：
    * 过期是「有人再遇到就重判」的信号，旧分数不该继续对外展示，否则同一个号
@@ -132,11 +131,41 @@ export async function listAiAccounts(
     .select({
       handle: aiAccountVotes.handle,
       ai: sql<number>`count(*) filter (where ${aiAccountVotes.vote} = 'ai')`.as('ai'),
+      ai_tagged:
+        sql<number>`count(${aiAccountVotes.ipNet}) filter (where ${aiAccountVotes.vote} = 'ai')`.as(
+          'ai_tagged',
+        ),
+      ai_nets:
+        sql<number>`count(distinct ${aiAccountVotes.ipNet}) filter (where ${aiAccountVotes.vote} = 'ai')`.as(
+          'ai_nets',
+        ),
       human: sql<number>`count(*) filter (where ${aiAccountVotes.vote} = 'human')`.as('human'),
+      human_tagged:
+        sql<number>`count(${aiAccountVotes.ipNet}) filter (where ${aiAccountVotes.vote} = 'human')`.as(
+          'human_tagged',
+        ),
+      human_nets:
+        sql<number>`count(distinct ${aiAccountVotes.ipNet}) filter (where ${aiAccountVotes.vote} = 'human')`.as(
+          'human_nets',
+        ),
     })
     .from(aiAccountVotes)
     .groupBy(aiAccountVotes.handle)
     .as('t');
+  const aiNetOk = sql`(
+    coalesce(t.ai_tagged, 0) = 0
+    or coalesce(t.ai_nets, 0) >= ${AI_VOTE_MIN_NETS}
+    or coalesce(t.ai, 0) - coalesce(t.ai_tagged, 0) >= ${AI_VOTE_MIN_NETS}
+  )`;
+  const humanNetOk = sql`(
+    coalesce(t.human_tagged, 0) = 0
+    or coalesce(t.human_nets, 0) >= ${AI_VOTE_MIN_NETS}
+    or coalesce(t.human, 0) - coalesce(t.human_tagged, 0) >= ${AI_VOTE_MIN_NETS}
+  )`;
+  const aiEffective = sql`(coalesce(t.ai, 0) >= ${AI_LIST_MIN_VOTES} and ${aiNetOk})`;
+  const humanEffective = sql`(coalesce(t.human, 0) >= ${AI_LIST_MIN_VOTES} and ${humanNetOk})`;
+  const aiWin = sql`(${aiEffective} and (not ${humanEffective} or coalesce(t.ai, 0) > coalesce(t.human, 0)))`;
+  const humanExcluded = sql`(${humanEffective} and (not ${aiEffective} or coalesce(t.human, 0) >= coalesce(t.ai, 0)))`;
   const rows = await db.execute<{
     handle: string;
     score: number | null;
@@ -144,15 +173,15 @@ export async function listAiAccounts(
   }>(sql`
     select coalesce(v.handle, t.handle) as handle,
            case when v.verdict in ('ai', 'suspect') and v.expires_at > ${nowS} then v.score end as score,
-           coalesce(t.ai, 0) >= ${AI_LIST_MIN_VOTES} and coalesce(t.ai, 0) > coalesce(t.human, 0) as listed
+           ${aiWin} as listed
     from ${aiAccountVerdicts} v
     full outer join ${tallies} on t.handle = v.handle
     where
-      -- 真人票 ≥ 3 且不落后：社区认为真人（或争议），不进 AI 名单
-      not (coalesce(t.human, 0) >= ${AI_LIST_MIN_VOTES} and coalesce(t.human, 0) >= coalesce(t.ai, 0))
+      -- 有效真人阵营（≥ 3 且满足多网段独立性）胜出或与有效 AI 阵营持平（争议）：不进 AI 名单
+      not ${humanExcluded}
       and (
         (v.verdict in ('ai', 'suspect') and v.expires_at > ${nowS} and v.confirmed = 1)
-        or (coalesce(t.ai, 0) >= ${AI_LIST_MIN_VOTES} and coalesce(t.ai, 0) > coalesce(t.human, 0))
+        or ${aiWin}
       )
     order by coalesce(v.handle, t.handle) collate "C"
   `);

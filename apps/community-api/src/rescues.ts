@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { getDb, retryOnConflict } from './db/client';
 import { accounts, activeLabels, installations, rescues } from './db/schema';
 import { installationHash, refreshAccountsFromLabels, type AccountLabel } from './labels';
+import { hashIp, optionalIpNetHash } from './lib/hash';
 import { collateC, compareText, stripNul } from './lib/sql';
 import { nowSeconds, utcToday } from './lib/time';
 import { validateRescue } from './lib/validate';
@@ -34,6 +35,7 @@ export type ProcessRescueResult =
 export async function processRescueBatch(
   env: Cloudflare.Env,
   body: unknown,
+  clientIp?: string | null,
 ): Promise<ProcessRescueResult> {
   if (typeof body !== 'object' || body === null) {
     return { ok: false, httpStatus: 400, error: 'invalid_json_body' };
@@ -91,7 +93,11 @@ export async function processRescueBatch(
   }
 
   const db = getDb(env);
-  const identity = await installationHash(env, installationId);
+  const trimmedIp = clientIp?.trim() || null;
+  const [identity, clientNet] = await Promise.all([
+    installationHash(env, installationId),
+    optionalIpNetHash(env.INSTALLATION_SALT, trimmedIp),
+  ]);
   const installHash = identity.hash;
   const today = utcToday();
   const now = nowSeconds();
@@ -103,7 +109,6 @@ export async function processRescueBatch(
   const uniqueHandles = [...new Set(valid.map(({ rescue }) => rescue.handle))];
   interface KnownAccount {
     handle: string;
-    aliases: string;
   }
   const xUserIds = [
     ...new Set(valid.map(({ rescue }) => rescue.xUserId).filter((id): id is string => id !== null)),
@@ -123,7 +128,6 @@ export async function processRescueBatch(
           .selectDistinctOn([accounts.xUserId], {
             xUserId: accounts.xUserId,
             handle: accounts.handle,
-            aliases: accounts.aliases,
           })
           .from(accounts)
           .where(inArray(accounts.xUserId, xUserIds))
@@ -144,41 +148,62 @@ export async function processRescueBatch(
   // 才消耗每日抢救额度；重试保持幂等，不会把瞬时失败变成额度锁死。
   const quotaUnits = uniqueHandles.filter((handle) => labelState.get(handle) !== 'allowed').length;
 
-  // 原子预留本批额度：条件 UPSERT 本身即门禁，杜绝并发请求同时通过限额检查。
+  // 原子预留本批额度（IP 日限额 + 安装日限额合成单条 CTE）：
+  // 条件 UPSERT 本身即门禁，杜绝并发请求或换随机 UUID 绕过限额。
   if (quotaUnits > 0) {
     // 限额 = max(下限, round(基数 × trust))；按 numeric 取整（四舍五入，与原 SQLite ROUND 一致）。
     const usedToday = sql`(CASE WHEN ${installations.rescuesDay} = excluded.rescues_day THEN ${installations.rescuesToday} ELSE 0 END)`;
-    const reserved = await db
-      .insert(installations)
-      .values({
-        id: installHash,
-        firstSeenAt: now,
-        lastSeenAt: now,
-        rescuesDay: today,
-        rescuesToday: quotaUnits,
-      })
-      .onConflictDoUpdate({
-        target: installations.id,
-        set: {
-          lastSeenAt: sql`excluded.last_seen_at`,
-          rescuesDay: sql`excluded.rescues_day`,
-          rescuesToday: sql`${usedToday} + excluded.rescues_today`,
-        },
-        setWhere: sql`${usedToday} + excluded.rescues_today <= GREATEST(${POLICY.minDailyLimit}::numeric, ROUND((${POLICY.rescueDailyLimit}::int * ${installations.trust})::numeric))`,
-      })
-      .returning({ id: installations.id });
+    const dailyCap = sql`GREATEST(${POLICY.minDailyLimit}::numeric, ROUND((${POLICY.rescueDailyLimit}::int * ${installations.trust})::numeric))`;
+    const installUpsert = sql`
+      INSERT INTO ${installations} (id, first_seen_at, last_seen_at, rescues_day, rescues_today)
+      SELECT ${installHash}::text, ${now}::bigint, ${now}::bigint, ${today}::text, ${quotaUnits}::int
+      ${trimmedIp ? sql`WHERE EXISTS (SELECT 1 FROM ip)` : sql``}
+      ON CONFLICT (id) DO UPDATE SET
+        last_seen_at = excluded.last_seen_at,
+        rescues_day = excluded.rescues_day,
+        rescues_today = CASE
+          WHEN ${installations.rescuesDay} = excluded.rescues_day
+            THEN ${installations.rescuesToday} + excluded.rescues_today
+          ELSE excluded.rescues_today
+        END
+      WHERE ${usedToday} + excluded.rescues_today <= ${dailyCap}
+      RETURNING id`;
+
+    let statement = installUpsert;
+    if (trimmedIp) {
+      const ipHash = await hashIp(env.INSTALLATION_SALT, trimmedIp);
+      statement = sql`
+        WITH ip AS (
+          INSERT INTO ip_usage (ip_hash, day, reports_today, rescues_day, rescues_today)
+          VALUES (${ipHash}::text, ''::text, 0::int, ${today}::text, ${quotaUnits}::int)
+          ON CONFLICT (ip_hash) DO UPDATE SET
+            rescues_day = excluded.rescues_day,
+            rescues_today = CASE
+              WHEN ip_usage.rescues_day = excluded.rescues_day
+                THEN ip_usage.rescues_today + excluded.rescues_today
+              ELSE excluded.rescues_today
+            END
+          WHERE (
+            CASE WHEN ip_usage.rescues_day = excluded.rescues_day THEN ip_usage.rescues_today ELSE 0 END
+            + excluded.rescues_today
+          ) <= ${POLICY.dailyIpRescueLimit}
+          RETURNING 1
+        )
+        ${installUpsert}`;
+    }
+    const reserved = await db.execute(statement);
     if (reserved.length === 0) {
       return { ok: false, httpStatus: 429, error: 'rate_limited' };
     }
   }
 
   // 批处理（与逐条执行行为一致，仅合并数据库往返）：
-  //   1) 换号追踪的正主、当前标签已在上面并发读出，同 x_user_id 共享内存镜像；
+  //   1) 换号追踪的正主、当前标签已在上面并发读出；
   //   2) 是否变化按条目顺序内存推演 —— 批内同 canonical 的后续条目与逐条执行一样得到 duplicate；
   //   3) rescues 与 active_labels 的写入合成一条 CTE 语句，一次往返、整体原子；
   //      批内同 canonical 的 rescues 行先在内存里折叠成最终值（与逐条 UPSERT 的
   //      COALESCE 叠加结果一致），避免一条语句里同一行被更新两次；
-  //   4) 别名写入路径保持逐条：直接追加（无配额），且频率低，属冷路径。
+  //   4) 抢救路径严禁向 accounts.aliases 追加别名（防单请求投毒/DoS 官方快照）。
 
   // 正主归一（纯内存计算，不依赖任何写入）。
   const canonicalByResultIndex = new Map<number, string>();
@@ -212,31 +237,12 @@ export async function processRescueBatch(
 
   const rescueRows = new Map<string, typeof rescues.$inferInsert>();
   const labelRows: (typeof activeLabels.$inferInsert)[] = [];
-  // 别名镜像：同 x_user_id 的后续条目要与逐条执行一样看到前面已追加的别名。
-  const aliasMirror = new Map<string, string[]>();
   // 先记下需要刷新计数的账号，批量收敛（逐账号刷新会把往返放大 N×10 倍）。
   const refreshingHandles: string[] = [];
   const existsCheckIndexes = new Map<number, string>();
   for (const item of valid) {
     const r = item.rescue;
     const canonical = canonicalByResultIndex.get(item.resultIndex)!;
-
-    const xUserId = r.xUserId;
-    const known = xUserId ? (knownByXUserId.get(xUserId) ?? null) : null;
-    if (xUserId && known && known.handle !== r.handle) {
-      let aliases = aliasMirror.get(xUserId);
-      if (!aliases) {
-        aliases = JSON.parse(known.aliases) as string[];
-        aliasMirror.set(xUserId, aliases);
-      }
-      if (!aliases.includes(r.handle)) {
-        aliases.push(r.handle);
-        await db
-          .update(accounts)
-          .set({ aliases: JSON.stringify(aliases) })
-          .where(eq(accounts.handle, known.handle));
-      }
-    }
 
     // 同一 (installation_id, handle) 的后续条目叠加在前一条之上：
     // client_version / created_at 取后者，其余字段 COALESCE(后者, 前者)。
@@ -250,6 +256,7 @@ export async function processRescueBatch(
       detectionSource: r.detectionSource,
       ruleId: r.ruleId,
       detectionReason: r.detectionReason,
+      ipNet: clientNet,
     };
     const previous = rescueRows.get(canonical);
     rescueRows.set(
@@ -262,6 +269,7 @@ export async function processRescueBatch(
             detectionSource: incoming.detectionSource ?? previous.detectionSource ?? null,
             ruleId: incoming.ruleId ?? previous.ruleId ?? null,
             detectionReason: incoming.detectionReason ?? previous.detectionReason ?? null,
+            ipNet: incoming.ipNet ?? previous.ipNet ?? null,
           }
         : incoming,
     );
@@ -301,6 +309,7 @@ export async function processRescueBatch(
         detectionSource: sql`COALESCE(excluded.detection_source, ${rescues.detectionSource})`,
         ruleId: sql`COALESCE(excluded.rule_id, ${rescues.ruleId})`,
         detectionReason: sql`COALESCE(excluded.detection_reason, ${rescues.detectionReason})`,
+        ipNet: sql`COALESCE(excluded.ip_net, ${rescues.ipNet})`,
       },
     });
   if (labelRows.length === 0) {

@@ -4,14 +4,23 @@ import { getDb } from '../src/db/client';
 import worker from '../src/index';
 import { upsertMaintainerWhitelist } from '../src/maintainer-whitelist';
 import { generateSnapshot } from '../src/snapshot';
+import { spreadLatestReport } from './vote-days';
 
 const ORIGIN = 'https://api.example.com';
 
-async function report(installationId: string, handle: string, extra: Record<string, unknown> = {}) {
+async function report(
+  installationId: string,
+  handle: string,
+  extra: Record<string, unknown> = {},
+  ip?: string,
+) {
   const res = await worker.fetch(
     new Request(`${ORIGIN}/v1/reports`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(ip ? { 'cf-connecting-ip': ip } : {}),
+      },
       body: JSON.stringify({
         installation_id: installationId,
         reports: [{ handle, reason: 'bot_spam', ...extra }],
@@ -20,6 +29,7 @@ async function report(installationId: string, handle: string, extra: Record<stri
     env,
   );
   expect(res.status).toBe(200);
+  await spreadLatestReport();
 }
 
 async function rescue(installationId: string, handle: string) {

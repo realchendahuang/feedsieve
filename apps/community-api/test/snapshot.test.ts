@@ -1,13 +1,16 @@
 import {
   buildSigningMessage,
+  parseSnapshotBody,
   TRUSTED_KEYS,
   verifyManifestSignature,
 } from '@feedsieve/community-lists';
 import { env } from 'cloudflare:workers';
+import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { getDb } from '../src/db/client';
-import { maintainerBlocklist, maintainerWhitelist, snapshots } from '../src/db/schema';
+import { accounts, maintainerBlocklist, maintainerWhitelist, snapshots } from '../src/db/schema';
 import worker from '../src/index';
+import { hashInstallationId } from '../src/lib/hash';
 import {
   generateSnapshot,
   buildKillSwitch,
@@ -19,11 +22,19 @@ import { spreadLatestReport } from './vote-days';
 
 const ORIGIN = 'https://api.example.com';
 
-async function report(installationId: string, handle: string, extra: Record<string, unknown> = {}) {
+async function report(
+  installationId: string,
+  handle: string,
+  extra: Record<string, unknown> = {},
+  ip?: string,
+) {
   const res = await worker.fetch(
     new Request(`${ORIGIN}/v1/reports`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(ip ? { 'cf-connecting-ip': ip } : {}),
+      },
       body: JSON.stringify({
         installation_id: installationId,
         reports: [{ handle, reason: 'bot_spam', ...extra }],
@@ -35,11 +46,14 @@ async function report(installationId: string, handle: string, extra: Record<stri
   await spreadLatestReport();
 }
 
-async function rescue(installationId: string, handle: string) {
+async function rescue(installationId: string, handle: string, ip?: string) {
   const res = await worker.fetch(
     new Request(`${ORIGIN}/v1/rescues`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(ip ? { 'cf-connecting-ip': ip } : {}),
+      },
       body: JSON.stringify({
         installation_id: installationId,
         rescues: [{ handle }],
@@ -492,25 +506,24 @@ describe('snapshot pipeline', () => {
     });
   });
 
-  it('维护者黑名单条目让位 verified：同 handle 只出现在 verified，不进 entries', async () => {
-    // dual_role_user：1 拉黑 + 4 个独立安装抢救 → 抢救净票 3，满足 verified 公式；
-    // 同时被维护者收录为黑名单条目。verified 是抢救成功的正常账号，黑名单让位 ——
-    // 客户端对 handle 同时出现在 entries 与 verified 会整份拒绝（duplicate_snapshot_handle）。
-    await report('dddddddd-6001-4601-8601-dddddddddddd', 'dual_role_user');
-    for (const id of [
+  it('维护者黑名单不再被社区 verified 静默洗白：保留在 entries、排除出 verified 且快照通过校验', async () => {
+    // 攻击场景：维护者已封禁 dual_role_user，攻击者用 1 次 report 建档 + 4 次随机 UUID rescue
+    //（即使来自多网段或单网段）试图将其洗进 verified 并踢出黑名单。
+    await report('dddddddd-6001-4601-8601-dddddddddddd', 'dual_role_user', {}, '203.0.113.10');
+    for (const [idx, id] of [
       'dddddddd-6002-4602-8602-dddddddddddd',
       'dddddddd-6003-4603-8603-dddddddddddd',
       'dddddddd-6004-4604-8604-dddddddddddd',
       'dddddddd-6005-4605-8605-dddddddddddd',
-    ]) {
-      await rescue(id, 'dual_role_user');
+    ].entries()) {
+      await rescue(id, 'dual_role_user', `203.0.113.${20 + idx}`);
     }
     await getDb(env)
       .insert(maintainerBlocklist)
       .values({
         handle: 'dual_role_user',
         category: 'bot_spam',
-        reason: '测试条目：既是维护者收录又满足 verified 公式',
+        reason: '维护者封禁条目：不得被社区抢救票静默洗白',
         createdAt: Math.floor(Date.now() / 1000),
         updatedAt: Math.floor(Date.now() / 1000),
       });
@@ -529,12 +542,153 @@ describe('snapshot pipeline', () => {
       env,
     );
     expect(res.status).toBe(200);
-    const body = JSON.parse(await res.text()) as {
-      entries: { handle: string }[];
+    const bodyText = await res.text();
+    // 必须通过扩展端 parseSnapshotBody 完整校验（entries 与 verified 严格互斥，无 duplicate_snapshot_handle）
+    expect(parseSnapshotBody(bodyText).ok).toBe(true);
+
+    const body = JSON.parse(bodyText) as {
+      entries: { handle: string; sources: string[]; rescue_count: number }[];
       verified?: { handle: string }[];
     };
+    expect(body.entries.map((entry) => entry.handle)).toContain('dual_role_user');
+    expect(body.entries.find((entry) => entry.handle === 'dual_role_user')).toMatchObject({
+      sources: ['maintainer'],
+      rescue_count: 4,
+    });
+    expect(body.verified?.map((entry) => entry.handle)).not.toContain('dual_role_user');
+  });
 
-    expect(body.verified?.map((entry) => entry.handle)).toContain('dual_role_user');
-    expect(body.entries.map((entry) => entry.handle)).not.toContain('dual_role_user');
+  it('verified 晋升要求多网段独立性：单网段多 UUID 抢救票被拦截，跨网段抢救票正常晋升', async () => {
+    // 单网段（203.0.113.x）4 个随机 UUID 抢救 single_net_res：不得进 verified
+    await report('eeeeeeee-7000-4700-8700-eeeeeeeeeeee', 'single_net_res', {}, '198.51.100.1');
+    for (const [idx, id] of [
+      'eeeeeeee-7001-4701-8701-eeeeeeeeeeee',
+      'eeeeeeee-7002-4702-8702-eeeeeeeeeeee',
+      'eeeeeeee-7003-4703-8703-eeeeeeeeeeee',
+      'eeeeeeee-7004-4704-8704-eeeeeeeeeeee',
+    ].entries()) {
+      await rescue(id, 'single_net_res', `203.0.113.${10 + idx}`);
+    }
+
+    // 跨网段 4 个独立安装抢救 multi_net_res：正常进 verified
+    await report('eeeeeeee-7100-4700-8700-eeeeeeeeeeee', 'multi_net_res', {}, '198.51.100.1');
+    for (const [idx, id] of [
+      'eeeeeeee-7101-4701-8701-eeeeeeeeeeee',
+      'eeeeeeee-7102-4702-8702-eeeeeeeeeeee',
+      'eeeeeeee-7103-4703-8703-eeeeeeeeeeee',
+      'eeeeeeee-7104-4704-8704-eeeeeeeeeeee',
+    ].entries()) {
+      await rescue(id, 'multi_net_res', `198.51.${10 + idx}.5`);
+    }
+
+    const published = await generateSnapshot(env, 0, { bypassDailyOnce: true });
+    const body = JSON.parse(published.files[SNAPSHOT_PACK]!.body) as {
+      verified?: { handle: string }[];
+    };
+    expect(body.verified?.map((entry) => entry.handle)).not.toContain('single_net_res');
+    expect(body.verified?.map((entry) => entry.handle)).toContain('multi_net_res');
+  });
+
+  it('白名单与 verified 互斥裁剪同时清洗黑名单条目的 aliases，并保证排序确定性与上限', async () => {
+    // 给已在黑名单的 cand_user 注入混合脏 aliases（含推荐白名单、verified 账号、重复项、自身及超量别名）
+    await getDb(env)
+      .update(accounts)
+      .set({
+        aliases: JSON.stringify([
+          'vouched_user', // 在 whitelist
+          'verified_user', // 在 verified
+          'cand_user', // 自身
+          'z_alias',
+          'a_alias',
+          'a_alias', // 重复
+          'b_alias',
+          'c_alias',
+          'd_alias',
+          'e_alias',
+          'f_alias',
+          'g_alias',
+          'h_alias',
+          'i_alias',
+          'j_alias',
+        ]),
+      })
+      .where(sql`${accounts.handle} = 'cand_user'`);
+
+    const published = await generateSnapshot(env, 0, { bypassDailyOnce: true });
+    const bodyText = published.files[SNAPSHOT_PACK]!.body;
+    expect(parseSnapshotBody(bodyText).ok).toBe(true);
+    const body = JSON.parse(bodyText) as {
+      entries: { handle: string; aliases: string[] }[];
+    };
+    const cand = body.entries.find((entry) => entry.handle === 'cand_user')!;
+    expect(cand.aliases).not.toContain('vouched_user');
+    expect(cand.aliases).not.toContain('verified_user');
+    expect(cand.aliases).not.toContain('cand_user');
+    expect(cand.aliases).toHaveLength(10);
+    expect(cand.aliases).toEqual([...cand.aliases].toSorted());
+    expect(cand.aliases[0]).toBe('a_alias');
+  });
+
+  it('net >= 5 单网段刷票与纯新安装均被拦截；跨网段 + 含成熟安装才允许免跨天上榜', async () => {
+    const rawReport = async (installationId: string, handle: string, ip: string) => {
+      const res = await worker.fetch(
+        new Request(`${ORIGIN}/v1/reports`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
+          body: JSON.stringify({
+            installation_id: installationId,
+            reports: [{ handle, reason: 'bot_spam' }],
+          }),
+        }),
+        env,
+      );
+      expect(res.status).toBe(200);
+    };
+
+    // 1) 单网段 5 票（哪怕全部是成熟安装）→ 被网段独立性拦截
+    const singleNetIds = Array.from({ length: 5 }, (_, i) => `snet000${i}-4000-8000-aaaaaaaaaaaa`);
+    for (let i = 0; i < 5; i += 1) {
+      await rawReport(singleNetIds[i]!, 'single_net_5', `203.0.113.${50 + i}`);
+    }
+    const oldTs = Math.floor(Date.now() / 1000) - 10 * 86_400;
+    for (const id of singleNetIds) {
+      const h = await hashInstallationId(env.INSTALLATION_SALT, id);
+      await getDb(env).execute(
+        sql`UPDATE installations SET first_seen_at = ${oldTs} WHERE id = ${h}`,
+      );
+    }
+
+    // 2) 多网段但纯新安装（<7 天）5 票 → 不可绕过观察期
+    for (let i = 0; i < 5; i += 1) {
+      await rawReport(`fnew000${i}-4000-8000-bbbbbbbbbbbb`, 'fresh_multi_5', `198.51.${30 + i}.1`);
+    }
+
+    // 3) 多网段 + 至少 1 个成熟安装的 5 票 → 允许上榜
+    const legitIds = Array.from({ length: 5 }, (_, i) => `lmat000${i}-4000-8000-cccccccccccc`);
+    for (let i = 0; i < 5; i += 1) {
+      await rawReport(legitIds[i]!, 'mature_multi_5', `198.51.${40 + i}.1`);
+    }
+    const matureHash = await hashInstallationId(env.INSTALLATION_SALT, legitIds[0]!);
+    await getDb(env).execute(
+      sql`UPDATE installations SET first_seen_at = ${oldTs} WHERE id = ${matureHash}`,
+    );
+
+    const published = await generateSnapshot(env, 0, { bypassDailyOnce: true });
+    const handles = (
+      JSON.parse(published.files[SNAPSHOT_PACK]!.body) as { entries: { handle: string }[] }
+    ).entries.map((entry) => entry.handle);
+    expect(handles).not.toContain('single_net_5');
+    expect(handles).not.toContain('fresh_multi_5');
+    expect(handles).toContain('mature_multi_5');
+
+    // 单调性：历史已上榜黑名单账号（cand_user，旧票 ip_net IS NULL）再收到同网段 2 张正向拉黑票，
+    // 绝不可被反向洗白踢出黑名单
+    await rawReport('mono0001-4000-8000-dddddddddddd', 'cand_user', '203.0.113.201');
+    await rawReport('mono0002-4000-8000-dddddddddddd', 'cand_user', '203.0.113.202');
+    const afterMono = await generateSnapshot(env, 0, { bypassDailyOnce: true });
+    const monoHandles = (
+      JSON.parse(afterMono.files[SNAPSHOT_PACK]!.body) as { entries: { handle: string }[] }
+    ).entries.map((entry) => entry.handle);
+    expect(monoHandles).toContain('cand_user');
   });
 });

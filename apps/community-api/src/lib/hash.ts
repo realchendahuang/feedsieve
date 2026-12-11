@@ -35,3 +35,50 @@ export async function hashIp(salt: string, ip: string): Promise<string> {
   }
   return sha256Hex(`ip:${salt}:${ip}`);
 }
+
+function expandIpv6(ip: string): string[] | null {
+  const halves = ip.toLowerCase().split('::');
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(':') : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const groups = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill('0'), ...tail];
+  if (!groups.every((group) => /^[0-9a-f]{1,4}$/.test(group))) return null;
+  return groups.map((group) => String(parseInt(group, 16)));
+}
+
+/**
+ * IP 段：IPv4 取前 3 段（/24），IPv6 取前 3 组（/48）；IPv4 映射的 IPv6（::ffff:1.2.3.4）按 IPv4 算。
+ * 同一家庭宽带、同一台机器换安装/会话还是同一段。
+ */
+export function ipNet(ip: string): string {
+  const trimmed = ip.trim();
+  const v4 = /^(?:::ffff:)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/i.exec(trimmed);
+  if (v4) return `${v4[1]}.${v4[2]}.${v4[3]}`;
+  const groups = expandIpv6(trimmed);
+  return groups ? `v6:${groups.slice(0, 3).join(':')}` : `raw:${trimmed}`;
+}
+
+/**
+ * IP 网段加盐截断哈希（16 位 hex）：用于跨天投票/抢救/别名共识/AI 确认的多网段独立性校验。
+ * - 仅保留网段级粒度（丢失 IPv4 主机位 / IPv6 后 80 位），绝不存原始或完整 IP；
+ * - 独立域前缀 `ipnet:`，与安装哈希、完整 IP 限流哈希及热榜/规则命中日盐哈希严格域分离；
+ * - 跨天保持稳定，防止单 IP 跨 UTC 午夜伪装成两个网段。
+ */
+export async function hashIpNet(salt: string, ip: string): Promise<string> {
+  if (!isUsableSalt(salt)) {
+    throw new Error('installation_salt_missing');
+  }
+  return (await sha256Hex(`ipnet:${salt}:${ipNet(ip)}`)).slice(0, 16);
+}
+
+/** 从可选客户端 IP 计算网段哈希；空串或未提供时返回 null。 */
+export async function optionalIpNetHash(
+  salt: string,
+  ip: string | null | undefined,
+): Promise<string | null> {
+  const trimmed = ip?.trim();
+  if (!trimmed) return null;
+  return hashIpNet(salt, trimmed);
+}

@@ -97,6 +97,27 @@ describe('computeConsensusV2（纯函数）', () => {
     expect(result.status).toBe('new');
   });
 
+  it('UTC 23:59 + 00:01 两分钟跨自然日（span < 86400s）不满足时间独立性', () => {
+    const bypass = computeConsensusV2({
+      blockedWeights: [1, 1, 1],
+      allowedWeights: [],
+      distinctDays: 2,
+      spanSeconds: 120,
+      evidenceIndependent: false,
+    });
+    expect(bypass.status).toBe('new');
+    expect(bypass.reasons).toContain('lacks_temporal_or_evidence_independence');
+
+    const realSpan = computeConsensusV2({
+      blockedWeights: [1, 1, 1],
+      allowedWeights: [],
+      distinctDays: 2,
+      spanSeconds: 86_400,
+      evidenceIndependent: false,
+    });
+    expect(realSpan.status).toBe('strong');
+  });
+
   it('老安装抢救票压过新安装拉黑票（净加权为负）', () => {
     const result = computeConsensusV2({
       blockedWeights: [0.15, 0.15, 0.15, 0.15],
@@ -194,5 +215,53 @@ describe('consensus v2 影子接入（集成）', () => {
       report_count: 4,
       rescue_count: 1,
     });
+  });
+
+  it('集成：老安装跨 UTC 零点仅隔 2 分钟投票，status_v2 仍为 new；满 24h 后晋升 strong', async () => {
+    const installs = [
+      'yyyyyyyy-3001-4001-8000-yyyyyyyyyyyy',
+      'yyyyyyyy-3002-4002-8000-yyyyyyyyyyyy',
+      'yyyyyyyy-3003-4003-8000-yyyyyyyyyyyy',
+    ];
+    for (const id of installs) {
+      expect(
+        (
+          await post({
+            installation_id: id,
+            reports: [{ handle: 'utc_midnight', reason: 'bot_spam' }],
+          })
+        ).status,
+      ).toBe(200);
+    }
+    const tenDaysAgo = Math.floor(Date.now() / 1000) - 10 * 86_400;
+    const hashes = await Promise.all(
+      installs.map((id) => hashInstallationId(env.INSTALLATION_SALT, id)),
+    );
+    for (const h of hashes) {
+      await getDb(env).execute(
+        sql`UPDATE installations SET first_seen_at = ${tenDaysAgo} WHERE id = ${h}`,
+      );
+    }
+    // 2026-10-30 23:59:00 UTC 与 2026-10-31 00:01:00 UTC：不同 UTC 自然日但真实间隔仅 120 秒
+    const beforeMidnight = Math.floor(Date.parse('2026-10-30T23:59:00Z') / 1000);
+    const afterMidnight = Math.floor(Date.parse('2026-10-31T00:01:00Z') / 1000);
+    await getDb(env).execute(
+      sql`UPDATE reports SET created_at = ${beforeMidnight}
+          WHERE installation_id = ${hashes[0]!} AND handle = 'utc_midnight'`,
+    );
+    await getDb(env).execute(
+      sql`UPDATE reports SET created_at = ${afterMidnight}
+          WHERE installation_id IN (${hashes[1]!}, ${hashes[2]!}) AND handle = 'utc_midnight'`,
+    );
+    await refreshAccountsFromLabels(env, ['utc_midnight']);
+    expect((await account('utc_midnight'))?.status_v2).toBe('new');
+
+    // 拉开到真实 24 小时后，status_v2 晋升 strong
+    await getDb(env).execute(
+      sql`UPDATE reports SET created_at = ${beforeMidnight + 86_400}
+          WHERE installation_id = ${hashes[2]!} AND handle = 'utc_midnight'`,
+    );
+    await refreshAccountsFromLabels(env, ['utc_midnight']);
+    expect((await account('utc_midnight'))?.status_v2).toBe('strong');
   });
 });

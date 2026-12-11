@@ -1,12 +1,15 @@
-import { and, asc, desc, gte, ilike, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, ilike, inArray, sql, type SQL } from 'drizzle-orm';
 import { getDb } from './db/client';
-import { accounts } from './db/schema';
+import { accounts, activeLabels, maintainerBlocklist, rescues } from './db/schema';
+import { hasNetworkIndependence } from './lib/listing';
 import { collateC, escapeLike } from './lib/sql';
 /**
  * 社区白名单（verified，只读）：被社区验证为「误标正常」的账号。
  *
- * 入榜公式与黑名单严格镜像：rescue_count - report_count >= communityNetThreshold(3)，
- * 与快照里的 verified 节同配方（快照是 write-once 发布物，这里是实时复核视图）。
+ * 入榜公式与快照 verified 节同配方：
+ * - rescue_count - report_count >= communityNetThreshold(3)
+ * - 抢救票满足多网段独立性（至少 ≥ 2 个不同 IP 网段，平滑兼容历史无 ip_net 旧票）
+ * - 不在活跃的维护者黑名单（maintainer_blocklist）中
  * 读写边界同候选池：只读浏览，不提供改写入口。
  */
 import { POLICY } from './reports';
@@ -34,7 +37,8 @@ export async function listVerifiedAccounts(
   }
 
   const limit = Math.min(Math.max(Math.trunc(options.limit ?? 500) || 500, 1), 1000);
-  const rows = await getDb(env)
+  const db = getDb(env);
+  const rows = await db
     .select({
       handle: accounts.handle,
       x_user_id: accounts.xUserId,
@@ -45,11 +49,50 @@ export async function listVerifiedAccounts(
     })
     .from(accounts)
     .where(and(...where))
-    .orderBy(desc(netVotes), asc(collateC(accounts.handle)))
-    .limit(limit);
+    .orderBy(desc(netVotes), asc(collateC(accounts.handle)));
+
+  if (rows.length === 0) return { entries: [] };
+  const handles = rows.map((row) => row.handle);
+  const [maintainedRows, rescueNetRows] = await Promise.all([
+    db
+      .select({ handle: maintainerBlocklist.handle })
+      .from(maintainerBlocklist)
+      .where(and(eq(maintainerBlocklist.active, 1), inArray(maintainerBlocklist.handle, handles))),
+    db
+      .select({
+        handle: activeLabels.handle,
+        total: sql<number>`count(*)`.mapWith(Number),
+        tagged: sql<number>`count(${rescues.ipNet})`.mapWith(Number),
+        distinctNets: sql<number>`count(distinct ${rescues.ipNet})`.mapWith(Number),
+      })
+      .from(activeLabels)
+      .leftJoin(
+        rescues,
+        and(
+          eq(rescues.installationId, activeLabels.installationId),
+          eq(rescues.handle, activeLabels.handle),
+        ),
+      )
+      .where(and(eq(activeLabels.label, 'allowed'), inArray(activeLabels.handle, handles)))
+      .groupBy(activeLabels.handle),
+  ]);
+  const maintainedHandles = new Set(maintainedRows.map((row) => row.handle));
+  const netByHandle = new Map(rescueNetRows.map((row) => [row.handle, row] as const));
+
+  const filtered = rows
+    .filter((row) => {
+      if (maintainedHandles.has(row.handle)) return false;
+      const net = netByHandle.get(row.handle);
+      return hasNetworkIndependence({
+        distinctNets: net?.distinctNets ?? 0,
+        taggedVotes: net?.tagged ?? 0,
+        totalVotes: net?.total ?? row.rescue_count,
+      });
+    })
+    .slice(0, limit);
 
   return {
-    entries: rows.map((row) => ({
+    entries: filtered.map((row) => ({
       ...row,
       net_votes: row.rescue_count - row.report_count,
     })),

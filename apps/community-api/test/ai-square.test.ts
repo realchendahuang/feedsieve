@@ -412,4 +412,52 @@ describe('AI 号广场：维护者审计收录', () => {
     expect((await listAiSquare(env, NOW)).entries).toEqual([]);
     expect(await getAiSquareDetail(env, 'retiredaudit', NOW)).toBeNull();
   });
+
+  it('单 IP 刷 human 票不得隐藏维护者审计收录，也不得推翻已确认模型判定；跨网段 3 票才生效', async () => {
+    const { voteAiAccount } = await import('../src/ai-accounts/vote');
+    await seedAudit('audited_target');
+    await seedVerdict('model_target', 'ai', { score: 0.92 });
+
+    // 单 /24 网段 4 个随机 UUID 刷 human 票
+    for (let i = 1; i <= 4; i += 1) {
+      await voteAiAccount(
+        env,
+        { installation_id: `sq-sybil-a00${i}`, handle: 'audited_target', vote: 'human' },
+        `203.0.113.${10 + i}`,
+        NOW,
+      );
+      await voteAiAccount(
+        env,
+        { installation_id: `sq-sybil-m00${i}`, handle: 'model_target', vote: 'human' },
+        `203.0.113.${20 + i}`,
+        NOW,
+      );
+    }
+    const stillVisible = await listAiSquare(env, NOW);
+    expect(stillVisible.entries.map((entry) => entry.handle)).toEqual([
+      'model_target',
+      'audited_target',
+    ]);
+    expect(await getAiSquareDetail(env, 'audited_target', NOW)).not.toBeNull();
+
+    // 另一独立网段再投 1 票（构成 ≥2 网段 + ≥3 真人票）→ 合法社区翻案生效
+    await voteAiAccount(
+      env,
+      { installation_id: 'sq-legit-a999', handle: 'audited_target', vote: 'human' },
+      '198.51.100.77',
+      NOW,
+    );
+    expect(await getAiSquareDetail(env, 'audited_target', NOW)).toBeNull();
+
+    // 已被合法多网段真人票平反的维护者审计：单 IP 刷 5 张无效 ai 票不得强行复活它
+    for (let i = 1; i <= 5; i += 1) {
+      await voteAiAccount(
+        env,
+        { installation_id: `sq-revive-a00${i}`, handle: 'audited_target', vote: 'ai' },
+        `203.0.113.${80 + i}`,
+        NOW,
+      );
+    }
+    expect(await getAiSquareDetail(env, 'audited_target', NOW)).toBeNull();
+  });
 });

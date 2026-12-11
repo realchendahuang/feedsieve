@@ -157,14 +157,14 @@ describe('POST /v1/ai-accounts/judge（证据直传）', () => {
     await judgeAiAccount(
       keyed(),
       { installation_id: INSTALL, handle: 'cached', replies: replies(10) },
-      undefined,
+      '198.51.100.10',
     );
     const again = await judgeAiAccount(
       keyed(),
       { installation_id: 'install-0002-abcdef', handle: 'cached', replies: replies(10) },
-      undefined,
+      '203.0.113.20',
     );
-    expect(again.body).toMatchObject({ verdict: 'ai', cached: true });
+    expect(again.body).toMatchObject({ verdict: 'ai', cached: true, confirmed: true });
     expect(calls.jev).toBe(1);
   });
 

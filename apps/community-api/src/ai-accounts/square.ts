@@ -13,7 +13,7 @@
 import { sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { parseRhythm } from './check';
-import { AI_LIST_MIN_VOTES } from './vote';
+import { AI_LIST_MIN_VOTES, AI_VOTE_MIN_NETS } from './vote';
 
 const HANDLE = /^[a-z0-9_]{1,15}$/;
 /** 列表卡片带最近 3 条，详情页带 12 条 */
@@ -187,11 +187,29 @@ async function loadPublicRows(
           sql`, `,
         )})`
       : sql``;
+  const aiNetOk = sql`(
+    coalesce(t.ai_tagged, 0) = 0
+    or coalesce(t.ai_nets, 0) >= ${AI_VOTE_MIN_NETS}
+    or coalesce(t.ai, 0) - coalesce(t.ai_tagged, 0) >= ${AI_VOTE_MIN_NETS}
+  )`;
+  const humanNetOk = sql`(
+    coalesce(t.human_tagged, 0) = 0
+    or coalesce(t.human_nets, 0) >= ${AI_VOTE_MIN_NETS}
+    or coalesce(t.human, 0) - coalesce(t.human_tagged, 0) >= ${AI_VOTE_MIN_NETS}
+  )`;
+  const aiEffective = sql`(coalesce(t.ai, 0) >= ${AI_LIST_MIN_VOTES} and ${aiNetOk})`;
+  const humanEffective = sql`(coalesce(t.human, 0) >= ${AI_LIST_MIN_VOTES} and ${humanNetOk})`;
+  const aiWin = sql`(${aiEffective} and (not ${humanEffective} or coalesce(t.ai, 0) > coalesce(t.human, 0)))`;
+  const humanExcluded = sql`(${humanEffective} and (not ${aiEffective} or coalesce(t.human, 0) >= coalesce(t.ai, 0)))`;
   const result = await db.execute<PublicRow>(sql`
     with t as (
       select handle,
              count(*) filter (where vote = 'ai') as ai,
-             count(*) filter (where vote = 'human') as human
+             count(ip_net) filter (where vote = 'ai') as ai_tagged,
+             count(distinct ip_net) filter (where vote = 'ai') as ai_nets,
+             count(*) filter (where vote = 'human') as human,
+             count(ip_net) filter (where vote = 'human') as human_tagged,
+             count(distinct ip_net) filter (where vote = 'human') as human_nets
       from ai_account_votes
       group by handle
     )
@@ -210,7 +228,7 @@ async function loadPublicRows(
            v.expires_at,
            coalesce(t.ai, 0) as ai_count,
            coalesce(t.human, 0) as human_count,
-           coalesce(t.ai, 0) >= ${AI_LIST_MIN_VOTES} and coalesce(t.ai, 0) > coalesce(t.human, 0) as listed,
+           ${aiWin} as listed,
            p.followers,
            p.following_count,
            p.tweets,
@@ -220,11 +238,11 @@ async function loadPublicRows(
     full outer join t on t.handle = v.handle
     left join profile_accounts p on p.handle = coalesce(v.handle, t.handle)
     where
-      -- 真人票 ≥ 3 且不落后：社区认为真人（或争议），不进 AI 名单
-      not (coalesce(t.human, 0) >= ${AI_LIST_MIN_VOTES} and coalesce(t.human, 0) >= coalesce(t.ai, 0))
+      -- 有效真人阵营（≥ 3 且满足多网段独立性）胜出或与有效 AI 阵营持平（争议）：不进广场
+      not ${humanExcluded}
       and (
         (v.verdict in ('ai', 'suspect') and v.expires_at > ${nowS} and v.confirmed = 1)
-        or (coalesce(t.ai, 0) >= ${AI_LIST_MIN_VOTES} and coalesce(t.ai, 0) > coalesce(t.human, 0))
+        or ${aiWin}
       )${handleFilter}
     order by coalesce(v.handle, t.handle) collate "C"
   `);
@@ -312,11 +330,31 @@ async function loadAuditRows(
       and not exists (
         select 1 from (
           select count(*) filter (where vote = 'human') as human,
-                 count(*) filter (where vote = 'ai') as ai
+                 count(ip_net) filter (where vote = 'human') as human_tagged,
+                 count(distinct ip_net) filter (where vote = 'human') as human_nets,
+                 count(*) filter (where vote = 'ai') as ai,
+                 count(ip_net) filter (where vote = 'ai') as ai_tagged,
+                 count(distinct ip_net) filter (where vote = 'ai') as ai_nets
           from ai_account_votes q
           where q.handle = a.handle
         ) t
-        where t.human >= ${AI_LIST_MIN_VOTES} and t.human >= t.ai
+        where t.human >= ${AI_LIST_MIN_VOTES}
+          and (
+            t.human_tagged = 0
+            or t.human_nets >= ${AI_VOTE_MIN_NETS}
+            or t.human - t.human_tagged >= ${AI_VOTE_MIN_NETS}
+          )
+          and (
+            not (
+              t.ai >= ${AI_LIST_MIN_VOTES}
+              and (
+                t.ai_tagged = 0
+                or t.ai_nets >= ${AI_VOTE_MIN_NETS}
+                or t.ai - t.ai_tagged >= ${AI_VOTE_MIN_NETS}
+              )
+            )
+            or t.human >= t.ai
+          )
       )
       and not exists (
         select 1 from ai_account_verdicts v

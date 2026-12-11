@@ -10,7 +10,7 @@
 import { and, desc, eq, notInArray, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { aiAccountSamples, aiAccountVerdicts, meta, trainingSampleUsage } from '../db/schema';
-import { hashInstallationId, hashIp } from '../lib/hash';
+import { hashInstallationId, hashIp, sha256Hex } from '../lib/hash';
 import { stripNul } from '../lib/sql';
 import { utcToday } from '../lib/time';
 import {
@@ -69,9 +69,31 @@ export interface VerdictRow {
   expires_at: number;
   confirmed: number;
   submitter: string | null;
+  submitter_net: string | null;
   reply_ids: string | null;
+  reply_hashes: string | null;
   rhythm: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
   comment: string | null;
+}
+
+/** 规范化回复文本后算 16 位 SHA-256 哈希，用于重合确认校验正文一致（防借真 tweetId 伪造文案）。 */
+export function normalizeReplyText(text: string): string {
+  return stripNul(text).normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+export async function replyTextHash(text: string): Promise<string> {
+  return (await sha256Hex(normalizeReplyText(text))).slice(0, 16);
+}
+
+export async function buildReplyHashes(
+  replies: readonly ReplyEvidence[],
+): Promise<Record<string, string>> {
+  const entries = await Promise.all(
+    replies.map(async (reply) => [reply.id, await replyTextHash(reply.text)] as const),
+  );
+  return Object.fromEntries(entries);
 }
 
 /** 判定节奏统计：rhythm JSON 列（无需迁移，后加的字段都可选）。 */
@@ -149,8 +171,12 @@ export async function readVerdict(
       expires_at: aiAccountVerdicts.expiresAt,
       confirmed: aiAccountVerdicts.confirmed,
       submitter: aiAccountVerdicts.submitter,
+      submitter_net: aiAccountVerdicts.submitterNet,
       reply_ids: aiAccountVerdicts.replyIds,
+      reply_hashes: aiAccountVerdicts.replyHashes,
       rhythm: aiAccountVerdicts.rhythm,
+      display_name: aiAccountVerdicts.displayName,
+      avatar_url: aiAccountVerdicts.avatarUrl,
       comment: aiAccountVerdicts.comment,
     })
     .from(aiAccountVerdicts)
@@ -233,6 +259,10 @@ export async function writeVerdict(
     judgedAt: number;
     /** 提交证据的安装哈希；服务端自己拉的证据为 null */
     submitter: string | null;
+    /** 提交证据请求的 IP 网段加盐截断哈希；服务端自己拉的证据为 null */
+    submitterNet?: string | null;
+    /** 参与判定回复的正文规范化哈希映射：{ [tweet_id]: hash16 } */
+    replyHashes?: Record<string, string> | null;
     confirmed: boolean;
     displayName?: string | null;
     avatarUrl?: string | null;
@@ -242,6 +272,8 @@ export async function writeVerdict(
 ): Promise<VerdictRow> {
   const expiresAt = row.judgedAt + TTL_S[row.verdict];
   const blueVerified = row.blue == null ? null : row.blue ? 1 : 0;
+  const replyHashesJson = row.replyHashes ? JSON.stringify(row.replyHashes) : null;
+  const submitterNet = row.submitterNet ?? null;
   await getDb(env)
     .insert(aiAccountVerdicts)
     .values({
@@ -252,12 +284,14 @@ export async function writeVerdict(
       blueVerified,
       replyCount: row.replyIds.length,
       replyIds: JSON.stringify(row.replyIds),
+      replyHashes: replyHashesJson,
       rhythm: row.rhythm ? JSON.stringify(row.rhythm) : null,
       model: row.model,
       questionVersion: AI_QUESTION_VERSION,
       judgedAt: row.judgedAt,
       expiresAt,
       submitter: row.submitter,
+      submitterNet,
       confirmed: row.confirmed ? 1 : 0,
       displayName: row.displayName ?? null,
       avatarUrl: row.avatarUrl ?? null,
@@ -272,12 +306,14 @@ export async function writeVerdict(
         blueVerified: sql`coalesce(excluded.blue_verified, ${aiAccountVerdicts.blueVerified})`,
         replyCount: sql`excluded.reply_count`,
         replyIds: sql`excluded.reply_ids`,
+        replyHashes: sql`excluded.reply_hashes`,
         rhythm: sql`excluded.rhythm`,
         model: sql`excluded.model`,
         questionVersion: sql`excluded.question_version`,
         judgedAt: sql`excluded.judged_at`,
         expiresAt: sql`excluded.expires_at`,
         submitter: sql`excluded.submitter`,
+        submitterNet: sql`excluded.submitter_net`,
         confirmed: sql`excluded.confirmed`,
         displayName: sql`coalesce(excluded.display_name, ${aiAccountVerdicts.displayName})`,
         avatarUrl: sql`coalesce(excluded.avatar_url, ${aiAccountVerdicts.avatarUrl})`,
@@ -298,8 +334,12 @@ export async function writeVerdict(
     expires_at: expiresAt,
     confirmed: row.confirmed ? 1 : 0,
     submitter: row.submitter,
+    submitter_net: submitterNet,
     reply_ids: JSON.stringify(row.replyIds),
+    reply_hashes: replyHashesJson,
     rhythm: row.rhythm ? JSON.stringify(row.rhythm) : null,
+    display_name: row.displayName ?? null,
+    avatar_url: row.avatarUrl ?? null,
     comment: row.comment ?? null,
   };
 }
@@ -485,14 +525,22 @@ export async function checkAiAccount(
   if (!HANDLE.test(handle)) return { status: 400, body: { error: 'invalid_handle' } };
 
   const nowS = Math.floor(now / 1000);
-  const existing = await readVerdict(env, handle);
+  const [installHash, existing] = await Promise.all([
+    hashInstallationId(env.INSTALLATION_SALT, installationId),
+    readVerdict(env, handle),
+  ]);
+  // 严禁向第三方泄露他人未确认的单人结论（与 judge.ts 同源）：
+  // 仅已确认、服务端自拉（submitter 为空）或提交者本人的结论可命中缓存或用于降级兜底。
+  const shareable =
+    !!existing &&
+    (existing.confirmed === 1 || !existing.submitter || existing.submitter === installHash);
   // 旧版问题判出的结论继续有效到过期（换问题不让缓存作废、重新花钱）
-  if (existing && existing.expires_at > nowS) {
+  if (existing && shareable && existing.expires_at > nowS) {
     return { status: 200, body: toValue(existing, true) };
   }
-  // 需要新判定但暂时做不了时，有旧结果就先给旧结果
+  // 需要新判定但暂时做不了时，有可共享的旧结果才先给旧结果
   const fallback = (error: { status: 429 | 502 | 503; code: string }): AiCheckResult =>
-    existing
+    existing && shareable
       ? { status: 200, body: toValue(existing, true, true) }
       : { status: error.status, body: { error: error.code } };
 
@@ -505,7 +553,6 @@ export async function checkAiAccount(
     return fallback({ status: 503, code: 'ai_check_paused' });
   }
 
-  const installHash = await hashInstallationId(env.INSTALLATION_SALT, installationId);
   if (!(await reserve(env, `ai-check-install:${installHash}`, INSTALL_DAILY_CHECKS))) {
     return fallback({ status: 429, code: 'rate_limited' });
   }
@@ -535,10 +582,12 @@ export async function checkAiAccount(
         score: null,
         blue,
         replyIds: replies.map((r) => r.id),
+        replyHashes: await buildReplyHashes(replies),
         rhythm: null,
         model: null,
         judgedAt: nowS,
         submitter: null,
+        submitterNet: null,
         confirmed: true,
         comment: null,
       });
@@ -554,11 +603,13 @@ export async function checkAiAccount(
       score: Math.round(judged.score * 100) / 100,
       blue,
       replyIds: replies.map((r) => r.id),
+      replyHashes: await buildReplyHashes(replies),
       rhythm: accountRhythm,
       model: judged.model,
       judgedAt: nowS,
       // 服务端自己拉的证据不可伪造：直接可公开
       submitter: null,
+      submitterNet: null,
       confirmed: true,
       comment: judged.comment,
     });

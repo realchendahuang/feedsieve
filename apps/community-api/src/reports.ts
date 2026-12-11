@@ -1,12 +1,14 @@
 import { asc, and, eq, inArray, sql } from 'drizzle-orm';
 import { getDb, retryOnConflict } from './db/client';
-import { accounts, activeLabels, installations, reports } from './db/schema';
+import { accountAliasClaims, accounts, activeLabels, installations, reports } from './db/schema';
 import { installationHash, refreshAccountsFromLabels, type AccountLabel } from './labels';
 import { healthUpsertQuery, type HealthObservation } from './lib/account-health';
-import { hashIp } from './lib/hash';
+import { hashIp, optionalIpNetHash } from './lib/hash';
 import { collateC, compareText, stripNul } from './lib/sql';
 import { nowSeconds, utcToday } from './lib/time';
 import { validateReport, type ValidReport } from './lib/validate';
+
+const HANDLE_RE = /^[a-z0-9_]{1,15}$/;
 
 // Phase D 会把阈值搬进 policy 文件/端点；先集中放这里
 export const POLICY = {
@@ -20,7 +22,13 @@ export const POLICY = {
   trustFloor: 0.2,
   maxBatch: 50, // 单请求条数上限
   dailyIpReportLimit: 200, // 单 IP（CF-Connecting-IP 加盐哈希）每日上报上限：安装自报 ID 不可信，防止无限换 ID 绕过单安装配额
-  aliasesPerDay: 10, // 单安装每日别名（换号追踪）写入上限：超出后静默跳过，票仍计入正主
+  dailyIpRescueLimit: 100, // 单 IP 每日抢救上限：防止换随机 UUID 洗白或刷进 verified
+  aliasesPerDay: 10, // 单安装每日别名声明上限：超出后静默跳过，票仍计入正主
+  aliasConsensusMinInstalls: 3, // 别名晋升进 accounts.aliases 所需的最少独立安装数
+  aliasConsensusMinNets: 2, // 别名晋升所需的最少不同 IP 网段数（IPv4 /24、IPv6 /48）
+  maxAliasesPerAccount: 10, // 单账号 aliases 硬上限（防快照膨胀 DoS）
+  minDistinctNetworks: 2, // 社区共识 / verified / AI 投票所需的最少独立 IP 网段数
+  minTemporalSpanSeconds: 86_400, // 跨天独立性的真实时间跨度下限（24h，防 UTC 23:59 + 00:01 绕过）
 } as const;
 
 /** 信任分作用于每日限额：低信任被收紧，但永不归零 */
@@ -37,10 +45,13 @@ const PUBLIC_POLICY = Object.freeze({
     formula: 'block_votes - false_positive_votes',
     min_net_votes: POLICY.communityNetThreshold,
     one_current_vote_per_installation: true,
-    // 净票达标之外还要一条独立性：v2 加权共识达标 / 拉黑票横跨 ≥ 2 天 / 净票 ≥ 5
+    // 净票达标之外还要满足多网段独立性 + 以下其一：
+    // v2 加权共识达标 / 拉黑票横跨 ≥ 2 天且真实跨度 ≥ 24 小时 / 含成熟安装的净票 ≥ 5
     independence: {
       consensus_v2_strong: true,
       min_distinct_days: 2,
+      min_temporal_span_seconds: POLICY.minTemporalSpanSeconds,
+      min_distinct_networks: POLICY.minDistinctNetworks,
       unconditional_net_votes: 5,
     },
     // 佐证上榜：规则命中不是票，只作独立佐证
@@ -64,7 +75,9 @@ const PUBLIC_POLICY = Object.freeze({
     daily_min: POLICY.minDailyLimit,
     max_batch: POLICY.maxBatch,
     daily_ip_report_limit: POLICY.dailyIpReportLimit,
+    daily_ip_rescue_limit: POLICY.dailyIpRescueLimit,
     daily_alias_cap: POLICY.aliasesPerDay,
+    max_aliases_per_account: POLICY.maxAliasesPerAccount,
   },
   reporter_trust: {
     default: 1,
@@ -144,7 +157,11 @@ export async function processReportBatch(
   }
 
   const db = getDb(env);
-  const identity = await installationHash(env, installationId);
+  const trimmedIp = clientIp?.trim() || null;
+  const [identity, clientNet] = await Promise.all([
+    installationHash(env, installationId),
+    optionalIpNetHash(env.INSTALLATION_SALT, trimmedIp),
+  ]);
   const installHash = identity.hash;
   const today = utcToday();
   const now = nowSeconds();
@@ -218,7 +235,7 @@ export async function processReportBatch(
     const installUpsert = sql`
       INSERT INTO ${installations} (id, first_seen_at, last_seen_at, reports_day, reports_today, trust)
       SELECT ${installHash}::text, ${now}::bigint, ${now}::bigint, ${today}::text, ${quotaUnits}::int, ${initialTrust}::double precision
-      ${clientIp ? sql`WHERE EXISTS (SELECT 1 FROM ip)` : sql``}
+      ${trimmedIp ? sql`WHERE EXISTS (SELECT 1 FROM ip)` : sql``}
       ON CONFLICT (id) DO UPDATE SET
         last_seen_at = excluded.last_seen_at,
         reports_day = excluded.reports_day,
@@ -242,8 +259,8 @@ export async function processReportBatch(
     // IP 预留与安装预留合成一条语句（一次往返）：IP 超限时安装预留不执行，
     // 结果照样是 0 行 → 429；IP 通过而安装超限时 IP 用量已消耗，与分两步执行一致。
     let statement = installUpsert;
-    if (clientIp) {
-      const ipHash = await hashIp(env.INSTALLATION_SALT, clientIp.trim());
+    if (trimmedIp) {
+      const ipHash = await hashIp(env.INSTALLATION_SALT, trimmedIp);
       statement = sql`
         WITH ip AS (
           INSERT INTO ip_usage (ip_hash, day, reports_today)
@@ -318,43 +335,156 @@ export async function processReportBatch(
     const canonical = canonicalByResultIndex.get(item.resultIndex)!;
 
     // 换号追踪：同一 x_user_id 的已知账号换了个新 handle ——
-    // 票记到原账号（正主）头上，新 handle 进它的别名表，不给换号者重新洗白的机会
+    // 票记到原账号（正主）头上；但单次上报不得直接改写 accounts.aliases（防投毒与快照 DoS）。
+    // 先将别名声明写入 account_alias_claims（受每日 aliasesPerDay 限额保护），
+    // 只有同一 (x_user_id, alias_handle) 凑齐 ≥3 个独立安装且来自 ≥2 个不同 IP 网段时，
+    // 才晋升进 accounts.aliases（单账号硬上限 10 个，按字节序确定性排序）。
     const xUserId = r.xUserId;
     const known = xUserId ? (knownByXUserId.get(xUserId) ?? null) : null;
     if (xUserId && known && known.handle !== r.handle) {
       let aliases = aliasMirror.get(xUserId);
       if (!aliases) {
-        aliases = JSON.parse(known.aliases) as string[];
+        try {
+          const parsed = JSON.parse(known.aliases) as unknown;
+          aliases = Array.isArray(parsed)
+            ? [
+                ...new Set(
+                  parsed.filter(
+                    (a): a is string =>
+                      typeof a === 'string' && HANDLE_RE.test(a) && a !== known.handle,
+                  ),
+                ),
+              ]
+                .toSorted(compareText)
+                .slice(0, POLICY.maxAliasesPerAccount)
+            : [];
+        } catch {
+          aliases = [];
+        }
         aliasMirror.set(xUserId, aliases);
       }
-      if (!aliases.includes(r.handle)) {
-        // 别名写入有每日配额（静默跳过，不阻塞上报）：防止利用自报
-        // x_user_id 无限制造别名污染快照。票仍计入正主，只是不记新别名。
-        const aliasUsedToday = sql`CASE WHEN ${installations.aliasesDay} = excluded.aliases_day THEN ${installations.aliasesToday} ELSE 0 END`;
-        const aliasReserved = await db
-          .insert(installations)
-          .values({
-            id: installHash,
-            firstSeenAt: now,
-            lastSeenAt: now,
-            aliasesDay: today,
-            aliasesToday: 1,
-          })
-          .onConflictDoUpdate({
-            target: installations.id,
-            set: {
-              aliasesDay: sql`excluded.aliases_day`,
-              aliasesToday: sql`${aliasUsedToday} + 1`,
-            },
-            setWhere: sql`(${aliasUsedToday}) + 1 <= ${POLICY.aliasesPerDay}`,
-          })
-          .returning({ id: installations.id });
-        if (aliasReserved.length > 0) {
-          aliases.push(r.handle);
+      if (!aliases.includes(r.handle) && aliases.length < POLICY.maxAliasesPerAccount) {
+        const [existingClaim] = await db
+          .select({ aliasHandle: accountAliasClaims.aliasHandle })
+          .from(accountAliasClaims)
+          .where(
+            and(
+              eq(accountAliasClaims.xUserId, xUserId),
+              eq(accountAliasClaims.aliasHandle, r.handle),
+              eq(accountAliasClaims.installationId, installHash),
+            ),
+          );
+        let canRecordClaim = existingClaim !== undefined;
+        if (!canRecordClaim) {
+          // 别名声明写入有每日配额（静默跳过，不阻塞上报）：防止单安装灌满声明表。
+          const aliasUsedToday = sql`CASE WHEN ${installations.aliasesDay} = excluded.aliases_day THEN ${installations.aliasesToday} ELSE 0 END`;
+          const aliasReserved = await db
+            .insert(installations)
+            .values({
+              id: installHash,
+              firstSeenAt: now,
+              lastSeenAt: now,
+              aliasesDay: today,
+              aliasesToday: 1,
+            })
+            .onConflictDoUpdate({
+              target: installations.id,
+              set: {
+                aliasesDay: sql`excluded.aliases_day`,
+                aliasesToday: sql`${aliasUsedToday} + 1`,
+              },
+              setWhere: sql`(${aliasUsedToday}) + 1 <= ${POLICY.aliasesPerDay}`,
+            })
+            .returning({ id: installations.id });
+          canRecordClaim = aliasReserved.length > 0;
+        }
+        if (canRecordClaim) {
           await db
-            .update(accounts)
-            .set({ aliases: JSON.stringify(aliases) })
-            .where(eq(accounts.handle, known.handle));
+            .insert(accountAliasClaims)
+            .values({
+              xUserId,
+              aliasHandle: r.handle,
+              installationId: installHash,
+              ipNet: clientNet,
+              createdAt: now,
+            })
+            .onConflictDoUpdate({
+              target: [
+                accountAliasClaims.xUserId,
+                accountAliasClaims.aliasHandle,
+                accountAliasClaims.installationId,
+              ],
+              set: {
+                ipNet: sql`COALESCE(excluded.ip_net, ${accountAliasClaims.ipNet})`,
+                createdAt: sql`excluded.created_at`,
+              },
+            });
+          const [tally] = await db
+            .select({
+              installs: sql<number>`count(*)`.mapWith(Number),
+              distinctNets: sql<number>`count(distinct ${accountAliasClaims.ipNet})`.mapWith(
+                Number,
+              ),
+            })
+            .from(accountAliasClaims)
+            .where(
+              and(
+                eq(accountAliasClaims.xUserId, xUserId),
+                eq(accountAliasClaims.aliasHandle, r.handle),
+              ),
+            );
+          if (
+            (tally?.installs ?? 0) >= POLICY.aliasConsensusMinInstalls &&
+            (tally?.distinctNets ?? 0) >= POLICY.aliasConsensusMinNets
+          ) {
+            // 乐观锁更新 accounts.aliases（按当前值 CAS + 短重试），防止两个并发请求
+            // 同时为同一 x_user_id 晋升不同别名时互相覆盖丢更新。
+            for (let attempt = 0; attempt < 5; attempt += 1) {
+              const [latestAccount] = await db
+                .select({ aliases: accounts.aliases })
+                .from(accounts)
+                .where(eq(accounts.handle, known.handle));
+              if (!latestAccount) break;
+              const latestRaw = latestAccount.aliases;
+              let currentAliases: string[] = [];
+              try {
+                const parsed = JSON.parse(latestRaw) as unknown;
+                if (Array.isArray(parsed)) {
+                  currentAliases = [
+                    ...new Set(
+                      parsed.filter(
+                        (a): a is string =>
+                          typeof a === 'string' && HANDLE_RE.test(a) && a !== known.handle,
+                      ),
+                    ),
+                  ]
+                    .toSorted(compareText)
+                    .slice(0, POLICY.maxAliasesPerAccount);
+                }
+              } catch {
+                currentAliases = [];
+              }
+              if (
+                currentAliases.includes(r.handle) ||
+                currentAliases.length >= POLICY.maxAliasesPerAccount
+              ) {
+                aliasMirror.set(xUserId, currentAliases);
+                break;
+              }
+              const nextAliases = [...currentAliases, r.handle]
+                .toSorted(compareText)
+                .slice(0, POLICY.maxAliasesPerAccount);
+              const updated = await db
+                .update(accounts)
+                .set({ aliases: JSON.stringify(nextAliases) })
+                .where(and(eq(accounts.handle, known.handle), eq(accounts.aliases, latestRaw)))
+                .returning({ aliases: accounts.aliases });
+              if (updated.length > 0) {
+                aliasMirror.set(xUserId, nextAliases);
+                break;
+              }
+            }
+          }
         }
       }
     }
@@ -377,6 +507,7 @@ export async function processReportBatch(
       tweetText: r.tweetText,
       displayName: r.displayName,
       bio: r.bio,
+      ipNet: clientNet,
     };
     const previous = reportRows.get(canonical);
     reportRows.set(
@@ -394,6 +525,7 @@ export async function processReportBatch(
             tweetText: incoming.tweetText ?? previous.tweetText ?? null,
             displayName: incoming.displayName ?? previous.displayName ?? null,
             bio: incoming.bio ?? previous.bio ?? null,
+            ipNet: incoming.ipNet ?? previous.ipNet ?? null,
           }
         : incoming,
     );
@@ -475,6 +607,7 @@ export async function processReportBatch(
           tweetText: sql`COALESCE(excluded.tweet_text, ${reports.tweetText})`,
           displayName: sql`COALESCE(excluded.display_name, ${reports.displayName})`,
           bio: sql`COALESCE(excluded.bio, ${reports.bio})`,
+          ipNet: sql`COALESCE(excluded.ip_net, ${reports.ipNet})`,
         },
       })}`,
     sql`a AS ${db

@@ -13,10 +13,12 @@ community_blocklist:
   formula: block_votes - false_positive_votes
   min_net_votes: 3
   one_current_vote_per_installation: true
-  # 净票达标之外还要满足其一，挡住「同一天冒出来的几个新安装」
+  # 净票达标之外还要满足多网段独立性与时间/成熟度独立性，挡住单 IP 刷票与新号突发
   independence:
     consensus_v2_strong: true
     min_distinct_days: 2
+    min_temporal_span_seconds: 86400
+    min_distinct_networks: 2
     unconditional_net_votes: 5
   # 佐证上榜：规则命中来自多个网段的用户，或同一正文模板的批量号。
   # 网段哈希每天换（跨天无法关联），网段数按「同一天」统计，取 7 天里最多的那一天
@@ -36,6 +38,7 @@ consensus_v2:
   min_weight: 0.15
   weighted_net_threshold: 2.5
   min_distinct_days: 2
+  min_temporal_span_seconds: 86400
 
 # 规则误伤闭环：按规则统计 14 天内「打黄框的账号」和「点了误标的账号」，
 # 误伤率超线自动静音（随签名快照 muted_rules 下发，扩展不再用它标黄框），维护者可恢复。
@@ -85,7 +88,9 @@ limits:
   daily_min: 10
   max_batch: 50
   daily_ip_report_limit: 200
+  daily_ip_rescue_limit: 100
   daily_alias_cap: 10
+  max_aliases_per_account: 10
 
 # 发布：至少隔 25 分钟发一版（cron 每 30 分钟检查），扩展每 30 分钟按增量同步
 publishing:

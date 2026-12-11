@@ -15,7 +15,7 @@
 import { and, asc, count, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { CategoryVoteRow } from '../category-inference';
 import { getDb } from '../db/client';
-import { activeLabels, installations, reports } from '../db/schema';
+import { activeLabels, installations, reports, rescues } from '../db/schema';
 import { collateC } from './sql';
 
 export const CONSENSUS_V2_POLICY = {
@@ -25,8 +25,10 @@ export const CONSENSUS_V2_POLICY = {
   minWeight: 0.15,
   /** 加权净票入榜阈值 */
   weightedNetThreshold: 2.5,
-  /** 时间独立性：举报至少横跨的天数 */
+  /** 时间独立性：举报至少横跨的 UTC 自然日数 */
   minDistinctDays: 2,
+  /** 时间独立性：最早与最晚票的真实时间跨度下限（秒，24 小时），消灭 UTC 23:59 + 00:01 两分钟绕过 */
+  minTemporalSpanSeconds: 86_400,
   /** score 饱和度（沿用 v0.4 computeScore 的饱和曲线） */
   saturation: 3,
 } as const;
@@ -56,6 +58,7 @@ export function computeConsensusV2(input: {
   blockedWeights: number[];
   allowedWeights: number[];
   distinctDays: number;
+  spanSeconds?: number;
   evidenceIndependent: boolean;
 }): ConsensusV2Result {
   const weightedBlocked = input.blockedWeights.reduce((sum, w) => sum + w, 0);
@@ -67,8 +70,11 @@ export function computeConsensusV2(input: {
       : Math.round(
           Math.min(1, weightedNet / (weightedNet + CONSENSUS_V2_POLICY.saturation)) * 100,
         ) / 100;
-  const independent =
-    input.evidenceIndependent || input.distinctDays >= CONSENSUS_V2_POLICY.minDistinctDays;
+  const temporalIndependent =
+    input.distinctDays >= CONSENSUS_V2_POLICY.minDistinctDays &&
+    (input.spanSeconds === undefined ||
+      input.spanSeconds >= CONSENSUS_V2_POLICY.minTemporalSpanSeconds);
+  const independent = input.evidenceIndependent || temporalIndependent;
   const enoughNet = weightedNet >= CONSENSUS_V2_POLICY.weightedNetThreshold;
   const reasons: string[] = [];
   if (!enoughNet) reasons.push('weighted_net_below_threshold');
@@ -89,6 +95,7 @@ export interface ConsensusV2Input {
   blockedWeights: number[];
   allowedWeights: number[];
   distinctDays: number;
+  spanSeconds: number;
   evidenceIndependent: boolean;
 }
 
@@ -104,6 +111,7 @@ export const EMPTY_CONSENSUS_V2_INPUT: ConsensusV2Input = {
   blockedWeights: [],
   allowedWeights: [],
   distinctDays: 0,
+  spanSeconds: 0,
   evidenceIndependent: false,
 };
 
@@ -116,6 +124,9 @@ const blockedReportOn = and(
 
 /** 按 UTC 日历日去重计数（created_at 是 Unix 秒） */
 const distinctDays = sql<number>`count(distinct ${reports.createdAt} / 86400)`.mapWith(Number);
+/** 最早与最晚拉黑票的真实时间跨度（秒），与 distinctDays 联用防止 UTC 零点两分钟绕过 */
+const temporalSpanSeconds =
+  sql<number>`coalesce(max(${reports.createdAt}) - min(${reports.createdAt}), 0)`.mapWith(Number);
 
 /**
  * 全表批量载入 v2 输入（影子重算用）。
@@ -138,7 +149,7 @@ export async function loadAllConsensusV2Inputs(
       .from(activeLabels)
       .innerJoin(installations, eq(installations.id, activeLabels.installationId)),
     db
-      .select({ handle: reports.handle, days: distinctDays })
+      .select({ handle: reports.handle, days: distinctDays, spanSeconds: temporalSpanSeconds })
       .from(reports)
       .innerJoin(activeLabels, blockedReportOn)
       .groupBy(reports.handle),
@@ -175,7 +186,11 @@ export async function loadAllConsensusV2Inputs(
   }
 
   const daysByHandle = new Map<string, number>();
-  for (const row of dayRows) daysByHandle.set(row.handle, row.days);
+  const spanByHandle = new Map<string, number>();
+  for (const row of dayRows) {
+    daysByHandle.set(row.handle, row.days);
+    spanByHandle.set(row.handle, row.spanSeconds);
+  }
 
   const independentHandles = new Set<string>();
   for (const row of fpRows) independentHandles.add(row.handle);
@@ -193,6 +208,7 @@ export async function loadAllConsensusV2Inputs(
       blockedWeights: blockedWeights.get(handle) ?? [],
       allowedWeights: allowedWeights.get(handle) ?? [],
       distinctDays: daysByHandle.get(handle) ?? 0,
+      spanSeconds: spanByHandle.get(handle) ?? 0,
       evidenceIndependent: independentHandles.has(handle),
     });
   }
@@ -232,7 +248,7 @@ export async function loadConsensusV2InputsByHandles(
       .innerJoin(installations, eq(installations.id, activeLabels.installationId))
       .where(inArray(activeLabels.handle, unique)),
     db
-      .select({ handle: reports.handle, days: distinctDays })
+      .select({ handle: reports.handle, days: distinctDays, spanSeconds: temporalSpanSeconds })
       .from(reports)
       .innerJoin(activeLabels, blockedReportOn)
       .where(inArray(reports.handle, unique))
@@ -269,7 +285,11 @@ export async function loadConsensusV2InputsByHandles(
   }
 
   const daysByHandle = new Map<string, number>();
-  for (const row of dayRows) daysByHandle.set(row.handle, row.days);
+  const spanByHandle = new Map<string, number>();
+  for (const row of dayRows) {
+    daysByHandle.set(row.handle, row.days);
+    spanByHandle.set(row.handle, row.spanSeconds);
+  }
 
   const independentHandles = new Set<string>();
   const fingerprintEvidenceHandles = new Set<string>();
@@ -289,6 +309,7 @@ export async function loadConsensusV2InputsByHandles(
       blockedWeights: blockedWeights.get(handle) ?? [],
       allowedWeights: allowedWeights.get(handle) ?? [],
       distinctDays: daysByHandle.get(handle) ?? 0,
+      spanSeconds: spanByHandle.get(handle) ?? 0,
       evidenceIndependent: independentHandles.has(handle),
     });
   }
@@ -302,11 +323,25 @@ export async function loadConsensusV2InputsByHandles(
  * 原快照路径 4 条（day、fp、domain、evidence）+ v2 影子 4 条（label、day、fp、
  * domain）= 8 条全表扫；合并后 6 条：label、day、fp、domain、evidence、votes。
  */
+export interface HandleNetStats {
+  total: number;
+  tagged: number;
+  distinctNets: number;
+}
+
 export interface CommunityAggregates {
   v2Inputs: Map<string, ConsensusV2Input>;
   fingerprintsByHandle: Map<string, string[]>;
   domainsByHandle: Map<string, string[]>;
   daysByHandle: Map<string, number>;
+  /** 每个账号拉黑票的最早到最晚时间跨度（秒） */
+  spanByHandle: Map<string, number>;
+  /** 每个账号当前拉黑票的网段统计 */
+  reportNetsByHandle: Map<string, HandleNetStats>;
+  /** 每个账号当前拉黑票中注册满 probationDays(7天) 的成熟安装数 */
+  matureBlockedByHandle: Map<string, number>;
+  /** 每个账号当前抢救票（allowed）的网段统计 */
+  rescueNetsByHandle: Map<string, HandleNetStats>;
   evidenceByHandle: Map<string, string[]>;
   /** 当前 blocked 票的 reason × detection_source 分布（分类推理输入） */
   votesByHandle: Map<string, CategoryVoteRow[]>;
@@ -320,93 +355,142 @@ export const SNAPSHOT_EVIDENCE = {
 
 export async function loadCommunityAggregates(env: Cloudflare.Env): Promise<CommunityAggregates> {
   const db = getDb(env);
-  const [labelRows, dayRows, fpRows, domainRows, evidenceRows, voteRows] = await Promise.all([
-    // v2 权重：每张当前票对应的安装 trust 与成熟度
-    db
-      .select({
-        handle: activeLabels.handle,
-        label: activeLabels.label,
-        trust: installations.trust,
-        first_seen_at: installations.firstSeenAt,
-      })
-      .from(activeLabels)
-      .innerJoin(installations, eq(installations.id, activeLabels.installationId)),
-    // 日去重（快照 days + v2 distinctDays 共用）
-    db
-      .select({ handle: reports.handle, days: distinctDays })
-      .from(reports)
-      .innerJoin(activeLabels, blockedReportOn)
-      .groupBy(reports.handle),
-    // 内容指纹（快照前 N + v2 独立性共用；reports 唯一索引保证一行 = 独立安装）。
-    // 指纹按字节序比较（collate "C"），与 SQLite 的 BINARY 排序一致。
-    db
-      .select({ handle: reports.handle, fp: sql<string>`${reports.contentFingerprint}` })
-      .from(reports)
-      .innerJoin(activeLabels, blockedReportOn)
-      .where(isNotNull(reports.contentFingerprint))
-      .groupBy(reports.handle, reports.contentFingerprint)
-      .having(sql`count(*) >= ${SNAPSHOT_EVIDENCE.minInstalls}`)
-      .orderBy(
-        asc(collateC(reports.handle)),
-        sql`count(*) desc`,
-        sql`${reports.contentFingerprint} collate "C" asc`,
-      ),
-    // 域名（快照前 N + v2 独立性共用）：link_domains JSON 文本 + JS 计数，
-    // 与 v0.4 的 collectContentEvidence 语义保持一致
-    db
-      .select({ handle: reports.handle, link_domains: sql<string>`${reports.linkDomains}` })
-      .from(reports)
-      .innerJoin(activeLabels, blockedReportOn)
-      .where(isNotNull(reports.linkDomains)),
-    // 内容证据帖（每账号至多前 N 条，按证据帖字节序取，产出确定）
-    db.execute<{ handle: string; evidence_post_id: string }>(sql`
-      SELECT handle, evidence_post_id FROM (
-        SELECT d.handle, d.evidence_post_id,
-               ROW_NUMBER() OVER (
-                 PARTITION BY d.handle
-                 ORDER BY d.evidence_post_id COLLATE "C" ASC
-               ) AS rn
-        FROM (
-          SELECT DISTINCT r.handle, r.evidence_post_id
-          FROM ${reports} r
-          JOIN ${activeLabels} l
-            ON l.installation_id = r.installation_id
-           AND l.handle = r.handle
-           AND l.label = 'blocked'
-          WHERE r.evidence_post_id IS NOT NULL
-        ) AS d
-      ) AS ranked
-      WHERE rn <= ${SNAPSHOT_EVIDENCE.maxPerEntry}
-      ORDER BY handle COLLATE "C" ASC, rn ASC`),
-    // 票型分布（分类推理输入）：reports 唯一索引保证一行 = 一个安装的当前票，
-    // reason/detection_source 为该票最新值，与「one_current_vote_per_installation」一致
-    db
-      .select({
-        handle: reports.handle,
-        reason: reports.reason,
-        detection_source: reports.detectionSource,
-        n: count(),
-      })
-      .from(reports)
-      .innerJoin(activeLabels, blockedReportOn)
-      .groupBy(reports.handle, reports.reason, reports.detectionSource),
-  ]);
+  const [labelRows, dayRows, fpRows, domainRows, evidenceRows, voteRows, rescueNetRows] =
+    await Promise.all([
+      // v2 权重：每张当前票对应的安装 trust 与成熟度
+      db
+        .select({
+          handle: activeLabels.handle,
+          label: activeLabels.label,
+          trust: installations.trust,
+          first_seen_at: installations.firstSeenAt,
+        })
+        .from(activeLabels)
+        .innerJoin(installations, eq(installations.id, activeLabels.installationId)),
+      // 日去重 + 真实时间跨度 + 网段独立性（快照 days/nets + v2 distinctDays/span 共用）
+      db
+        .select({
+          handle: reports.handle,
+          days: distinctDays,
+          spanSeconds: temporalSpanSeconds,
+          total: sql<number>`count(*)`.mapWith(Number),
+          tagged: sql<number>`count(${reports.ipNet})`.mapWith(Number),
+          distinctNets: sql<number>`count(distinct ${reports.ipNet})`.mapWith(Number),
+        })
+        .from(reports)
+        .innerJoin(activeLabels, blockedReportOn)
+        .groupBy(reports.handle),
+      // 内容指纹（快照前 N + v2 独立性共用；reports 唯一索引保证一行 = 独立安装）。
+      // 指纹按字节序比较（collate "C"），与 SQLite 的 BINARY 排序一致。
+      db
+        .select({ handle: reports.handle, fp: sql<string>`${reports.contentFingerprint}` })
+        .from(reports)
+        .innerJoin(activeLabels, blockedReportOn)
+        .where(isNotNull(reports.contentFingerprint))
+        .groupBy(reports.handle, reports.contentFingerprint)
+        .having(sql`count(*) >= ${SNAPSHOT_EVIDENCE.minInstalls}`)
+        .orderBy(
+          asc(collateC(reports.handle)),
+          sql`count(*) desc`,
+          sql`${reports.contentFingerprint} collate "C" asc`,
+        ),
+      // 域名（快照前 N + v2 独立性共用）：link_domains JSON 文本 + JS 计数，
+      // 与 v0.4 的 collectContentEvidence 语义保持一致
+      db
+        .select({ handle: reports.handle, link_domains: sql<string>`${reports.linkDomains}` })
+        .from(reports)
+        .innerJoin(activeLabels, blockedReportOn)
+        .where(isNotNull(reports.linkDomains)),
+      // 内容证据帖（每账号至多前 N 条，按证据帖字节序取，产出确定）
+      db.execute<{ handle: string; evidence_post_id: string }>(sql`
+        SELECT handle, evidence_post_id FROM (
+          SELECT d.handle, d.evidence_post_id,
+                 ROW_NUMBER() OVER (
+                   PARTITION BY d.handle
+                   ORDER BY d.evidence_post_id COLLATE "C" ASC
+                 ) AS rn
+          FROM (
+            SELECT DISTINCT r.handle, r.evidence_post_id
+            FROM ${reports} r
+            JOIN ${activeLabels} l
+              ON l.installation_id = r.installation_id
+             AND l.handle = r.handle
+             AND l.label = 'blocked'
+            WHERE r.evidence_post_id IS NOT NULL
+          ) AS d
+        ) AS ranked
+        WHERE rn <= ${SNAPSHOT_EVIDENCE.maxPerEntry}
+        ORDER BY handle COLLATE "C" ASC, rn ASC`),
+      // 票型分布（分类推理输入）：reports 唯一索引保证一行 = 一个安装的当前票，
+      // reason/detection_source 为该票最新值，与「one_current_vote_per_installation」一致
+      db
+        .select({
+          handle: reports.handle,
+          reason: reports.reason,
+          detection_source: reports.detectionSource,
+          n: count(),
+        })
+        .from(reports)
+        .innerJoin(activeLabels, blockedReportOn)
+        .groupBy(reports.handle, reports.reason, reports.detectionSource),
+      // 抢救票（allowed）网段统计（供 verified 多网段独立性门槛使用）
+      db
+        .select({
+          handle: activeLabels.handle,
+          total: sql<number>`count(*)`.mapWith(Number),
+          tagged: sql<number>`count(${rescues.ipNet})`.mapWith(Number),
+          distinctNets: sql<number>`count(distinct ${rescues.ipNet})`.mapWith(Number),
+        })
+        .from(activeLabels)
+        .leftJoin(
+          rescues,
+          and(
+            eq(rescues.installationId, activeLabels.installationId),
+            eq(rescues.handle, activeLabels.handle),
+          ),
+        )
+        .where(eq(activeLabels.label, 'allowed'))
+        .groupBy(activeLabels.handle),
+    ]);
 
   const now = Math.floor(Date.now() / 1000);
   const ageDays = (firstSeenAt: number): number => Math.max(0, (now - firstSeenAt) / 86400);
 
-  // v2 输入组装
+  // v2 输入与成熟安装计数组装
   const blockedWeights = new Map<string, number[]>();
   const allowedWeights = new Map<string, number[]>();
+  const matureBlockedByHandle = new Map<string, number>();
   for (const row of labelRows) {
-    const weight = voteWeight(row.trust, ageDays(row.first_seen_at));
+    const age = ageDays(row.first_seen_at);
+    const weight = voteWeight(row.trust, age);
     const bucket = row.label === 'blocked' ? blockedWeights : allowedWeights;
     const list = bucket.get(row.handle) ?? [];
     list.push(weight);
     bucket.set(row.handle, list);
+    if (row.label === 'blocked' && age >= CONSENSUS_V2_POLICY.probationDays) {
+      matureBlockedByHandle.set(row.handle, (matureBlockedByHandle.get(row.handle) ?? 0) + 1);
+    }
   }
   const daysByHandle = new Map<string, number>();
-  for (const row of dayRows) daysByHandle.set(row.handle, row.days);
+  const spanByHandle = new Map<string, number>();
+  const reportNetsByHandle = new Map<string, HandleNetStats>();
+  for (const row of dayRows) {
+    daysByHandle.set(row.handle, row.days);
+    spanByHandle.set(row.handle, row.spanSeconds);
+    reportNetsByHandle.set(row.handle, {
+      total: row.total,
+      tagged: row.tagged,
+      distinctNets: row.distinctNets,
+    });
+  }
+  const rescueNetsByHandle = new Map<string, HandleNetStats>();
+  for (const row of rescueNetRows) {
+    rescueNetsByHandle.set(row.handle, {
+      total: row.total,
+      tagged: row.tagged,
+      distinctNets: row.distinctNets,
+    });
+  }
 
   // 指纹：按安装数降序取前 N，最终字典序排序保证确定性 JSON（快照原语义）
   const fingerprintsByHandle = new Map<string, string[]>();
@@ -463,6 +547,7 @@ export async function loadCommunityAggregates(env: Cloudflare.Env): Promise<Comm
       blockedWeights: blockedWeights.get(handle) ?? [],
       allowedWeights: allowedWeights.get(handle) ?? [],
       distinctDays: daysByHandle.get(handle) ?? 0,
+      spanSeconds: spanByHandle.get(handle) ?? 0,
       evidenceIndependent: independentHandles.has(handle),
     });
   }
@@ -486,6 +571,10 @@ export async function loadCommunityAggregates(env: Cloudflare.Env): Promise<Comm
     fingerprintsByHandle,
     domainsByHandle,
     daysByHandle,
+    spanByHandle,
+    reportNetsByHandle,
+    matureBlockedByHandle,
+    rescueNetsByHandle,
     evidenceByHandle,
     votesByHandle,
   };

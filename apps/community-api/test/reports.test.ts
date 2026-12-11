@@ -316,17 +316,21 @@ describe('POST /v1/reports', () => {
     ]);
     expect(body.results[3]!.error).toBe('invalid_handle');
 
-    // 新 handle 建档且只计 1 票；正主 2 票；新 handle 进别名；不产生独立换号账号
+    // 新 handle 建档且只计 1 票；正主 2 票；单票不直接写入 accounts.aliases，仅写入 account_alias_claims
     expect((await accountRow('batch_mix_new'))?.report_count).toBe(1);
     expect((await accountRow('batch_mix_canon'))?.report_count).toBe(2);
     expect(await accountRow('batch_mix_ren')).toBeNull();
     const aliases = await first<{ aliases: string }>(
       sql`SELECT aliases FROM accounts WHERE handle = ${'batch_mix_canon'}`,
     );
-    expect(JSON.parse(aliases?.aliases ?? '[]')).toContain('batch_mix_ren');
+    expect(JSON.parse(aliases?.aliases ?? '[]')).toEqual([]);
+    const claim = await first<{ alias_handle: string }>(
+      sql`SELECT alias_handle FROM account_alias_claims WHERE x_user_id = '555' AND alias_handle = 'batch_mix_ren'`,
+    );
+    expect(claim?.alias_handle).toBe('batch_mix_ren');
   });
 
-  it('alias creation is capped per installation per day; the vote still lands on the canonical handle', async () => {
+  it('alias claims are capped per installation per day; the vote still lands on the canonical handle', async () => {
     // 正主：老账号带 x_user_id 777
     expect((await postOne('alias-cap-aaa-4000-8000-aaaaaaaaaaa1', 'alias_cap_old'))!.status).toBe(
       'recorded',
@@ -335,7 +339,7 @@ describe('POST /v1/reports', () => {
       sql`UPDATE accounts SET x_user_id = '777' WHERE handle = 'alias_cap_old'`,
     );
 
-    // 新安装的别名配额已用满
+    // 新安装的别名声明配额已用满
     const installerHash = await hashInstallationId(
       env.INSTALLATION_SALT,
       'alias-cap-aaa-4000-8000-aaaaaaaaaaa2',
@@ -352,16 +356,16 @@ describe('POST /v1/reports', () => {
     });
     expect(res.status).toBe(200);
 
-    // 票计入正主，但超出配额的新别名不写入
+    // 票计入正主，但超出配额的新别名声明不写入
     const account = await accountRow('alias_cap_old');
     expect(account?.report_count).toBe(2);
     expect(await accountRow('alias_cap_new')).toBeNull();
-    const aliases = await first<{ aliases: string }>(
-      sql`SELECT aliases FROM accounts WHERE handle = ${'alias_cap_old'}`,
+    const blockedClaim = await first<{ alias_handle: string }>(
+      sql`SELECT alias_handle FROM account_alias_claims WHERE x_user_id = '777' AND alias_handle = 'alias_cap_new'`,
     );
-    expect(JSON.parse(aliases?.aliases ?? '[]')).not.toContain('alias_cap_new');
+    expect(blockedClaim).toBeNull();
 
-    // 配额内的别名仍正常写入（另一个新安装，未预置配额行）
+    // 配额内的别名声明正常写入 account_alias_claims（未达 3 安装共识前不写 accounts.aliases）
     expect((await postOne('alias-cap-aaa-4000-8000-aaaaaaaaaaa3', 'alias_cap_later'))!.status).toBe(
       'recorded',
     );
@@ -369,10 +373,35 @@ describe('POST /v1/reports', () => {
       installation_id: 'alias-cap-aaa-4000-8000-aaaaaaaaaaa3',
       reports: [report('alias_cap_extra', { x_user_id: '777' })],
     });
+    const recordedClaim = await first<{ alias_handle: string }>(
+      sql`SELECT alias_handle FROM account_alias_claims WHERE x_user_id = '777' AND alias_handle = 'alias_cap_extra'`,
+    );
+    expect(recordedClaim?.alias_handle).toBe('alias_cap_extra');
     const later = await first<{ aliases: string }>(
       sql`SELECT aliases FROM accounts WHERE handle = ${'alias_cap_old'}`,
     );
-    expect(JSON.parse(later?.aliases ?? '[]')).toContain('alias_cap_extra');
+    expect(JSON.parse(later?.aliases ?? '[]')).toEqual([]);
+  });
+
+  it('stores truncated ip_net hash (never raw IP) on reports when cf-connecting-ip is present', async () => {
+    const ip = '198.51.100.42';
+    const res = await worker.fetch(
+      new Request(`${ORIGIN}/v1/reports`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
+        body: JSON.stringify({
+          installation_id: 'ipnetrep-1111-4111-8111-111111111111',
+          reports: [report('ipnet_rep_user')],
+        }),
+      }),
+      env,
+    );
+    expect(res.status).toBe(200);
+    const stored = await first<{ ip_net: string | null }>(
+      sql`SELECT ip_net FROM reports WHERE handle = 'ipnet_rep_user'`,
+    );
+    expect(stored?.ip_net).toMatch(/^[0-9a-f]{16}$/);
+    expect(stored?.ip_net).not.toContain('198.51');
   });
 });
 

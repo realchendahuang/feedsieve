@@ -1,10 +1,17 @@
 import { env } from 'cloudflare:workers';
-import { like } from 'drizzle-orm';
+import { like, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { voteAiAccount, tallyVotes, AI_LIST_MIN_VOTES, VOTE_DAILY } from '../src/ai-accounts/vote';
+import {
+  voteAiAccount,
+  tallyVotes,
+  AI_LIST_MIN_VOTES,
+  VOTE_DAILY,
+  VOTE_IP_DAILY,
+} from '../src/ai-accounts/vote';
 import { getDb } from '../src/db/client';
-import { aiAccountVotes, trainingSampleUsage } from '../src/db/schema';
+import { aiAccountVotes, ipUsage, trainingSampleUsage } from '../src/db/schema';
 import worker from '../src/index';
+import { hashIp } from '../src/lib/hash';
 
 const H = 'suspectbot';
 
@@ -12,12 +19,13 @@ beforeEach(async () => {
   const db = getDb(env);
   await Promise.all([
     db.delete(aiAccountVotes),
+    db.delete(ipUsage),
     db.delete(trainingSampleUsage).where(like(trainingSampleUsage.identity, 'ai-vote%')),
   ]);
 });
 
-const vote = (installation_id: string, handle: string, v: 'ai' | 'human') =>
-  voteAiAccount({ ...env }, { installation_id, handle, vote: v });
+const vote = (installation_id: string, handle: string, v: 'ai' | 'human', ip?: string) =>
+  voteAiAccount({ ...env }, { installation_id, handle, vote: v }, ip);
 
 describe('POST /v1/ai-accounts/vote', () => {
   it('校验入参', async () => {
@@ -89,6 +97,133 @@ describe('POST /v1/ai-accounts/vote', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(await response.json()).toMatchObject({ handle: H, ai_count: 1 });
+  });
+
+  it('单 IP 刷票被拦截：不入公共名单、不推翻公开判定，且受 IP 日限流约束', async () => {
+    const { listAiAccounts, lookupAiAccount } = await import('../src/ai-accounts/lookup');
+    const sameNet = '203.0.113.';
+    // 单网段 3 个不同 UUID 投 ai：计入票数但不满足多网段独立性 → listed=false，不进公开名单
+    for (let i = 1; i <= 3; i += 1) {
+      const r = await vote(`install-snet-000${i}`, 'sybil_ai', 'ai', `${sameNet}${10 + i}`);
+      expect(r.status).toBe(200);
+    }
+    expect(await tallyVotes({ ...env }, 'sybil_ai')).toMatchObject({
+      ai_count: 3,
+      human_count: 0,
+      listed: false,
+    });
+    expect(await listAiAccounts(env)).toEqual([]);
+    expect(await lookupAiAccount(env, 'sybil_ai')).toMatchObject({ public: false, verdict: null });
+
+    // 来自另一个 /24 网段的第 4 票补齐多网段独立性 → listed=true
+    const multi = await vote('install-snet-0004', 'sybil_ai', 'ai', '198.51.100.5');
+    expect(multi.body).toMatchObject({ ai_count: 4, listed: true });
+    expect(await listAiAccounts(env)).toEqual([['sybil_ai', null, 1]]);
+
+    // IP 日限流：注满该 IP 今日投票额度后，换全新随机 UUID 仍返回 429
+    const cappedIp = '192.0.2.55';
+    const ipHash = await hashIp(env.INSTALLATION_SALT, cappedIp);
+    const today = new Date().toISOString().slice(0, 10);
+    await getDb(env).execute(sql`
+      INSERT INTO ip_usage (ip_hash, day, reports_today, ai_votes_day, ai_votes_today)
+      VALUES (${ipHash}, '', 0, ${today}, ${VOTE_IP_DAILY})`);
+    const limited = await worker.fetch(
+      new Request('https://api.example.com/v1/ai-accounts/vote', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': cappedIp },
+        body: JSON.stringify({
+          installation_id: 'install-brand-new-9999',
+          handle: 'another_bot',
+          vote: 'ai',
+        }),
+      }),
+      env,
+    );
+    expect(limited.status).toBe(429);
+  });
+
+  it('单调性与双向单 IP 抵消防御：无效单 IP 刷票既抵消不了合法多网段 AI 票，也复活不了已平反真人号', async () => {
+    const { listAiAccounts, lookupAiAccount } = await import('../src/ai-accounts/lookup');
+    const { aiAccountVerdicts } = await import('../src/db/schema');
+    await getDb(env).delete(aiAccountVerdicts);
+
+    // 1) 历史 ≥2 旧 AI 票（ip_net IS NULL）+ 单网段新增 2 票：单调保持 listed=true
+    const nowS = Math.floor(Date.now() / 1000);
+    await getDb(env)
+      .insert(aiAccountVotes)
+      .values([
+        {
+          handle: 'legacy_ai',
+          installationId: 'leg-1',
+          vote: 'ai',
+          createdAt: nowS,
+          updatedAt: nowS,
+        },
+        {
+          handle: 'legacy_ai',
+          installationId: 'leg-2',
+          vote: 'ai',
+          createdAt: nowS,
+          updatedAt: nowS,
+        },
+        {
+          handle: 'legacy_ai',
+          installationId: 'leg-3',
+          vote: 'ai',
+          createdAt: nowS,
+          updatedAt: nowS,
+        },
+      ]);
+    await vote('install-add-0001', 'legacy_ai', 'ai', '203.0.113.11');
+    await vote('install-add-0002', 'legacy_ai', 'ai', '203.0.113.12');
+    expect(await tallyVotes({ ...env }, 'legacy_ai')).toMatchObject({ ai_count: 5, listed: true });
+
+    // 2) 合法多网段 3 张 AI 票入榜后，单 IP 刷 4 张无效 human 票：不可抵消合法 AI 阵营
+    await vote('install-ok-0001', 'legit_ai', 'ai', '198.51.10.1');
+    await vote('install-ok-0002', 'legit_ai', 'ai', '198.51.11.1');
+    await vote('install-ok-0003', 'legit_ai', 'ai', '198.51.12.1');
+    for (let i = 1; i <= 4; i += 1) {
+      await vote(`install-sh-000${i}`, 'legit_ai', 'human', `203.0.113.${40 + i}`);
+    }
+    expect(await tallyVotes({ ...env }, 'legit_ai')).toMatchObject({
+      ai_count: 3,
+      human_count: 4,
+      listed: true,
+    });
+    expect(await lookupAiAccount(env, 'legit_ai')).toMatchObject({
+      public: true,
+      verdict: 'ai',
+      contested: false,
+    });
+    expect((await listAiAccounts(env)).map((e) => e[0])).toContain('legit_ai');
+
+    // 3) 已确认模型 AI 判定被多网段 3 张真人票平反后，单 IP 刷 3/4 张无效 ai 票：
+    //    lookup / list 两处视图完全一致，均保持真人平反、不可复活
+    await getDb(env)
+      .insert(aiAccountVerdicts)
+      .values({
+        handle: 'cleared_human',
+        verdict: 'ai',
+        score: 0.92,
+        replyCount: 10,
+        questionVersion: 5,
+        judgedAt: nowS,
+        expiresAt: nowS + 3600,
+        confirmed: 1,
+      });
+    await vote('install-hm-0001', 'cleared_human', 'human', '198.51.20.1');
+    await vote('install-hm-0002', 'cleared_human', 'human', '198.51.21.1');
+    await vote('install-hm-0003', 'cleared_human', 'human', '198.51.22.1');
+    for (let i = 1; i <= 4; i += 1) {
+      await vote(`install-sa-000${i}`, 'cleared_human', 'ai', `203.0.113.${60 + i}`);
+    }
+    expect(await lookupAiAccount(env, 'cleared_human')).toMatchObject({
+      public: true,
+      verdict: 'human',
+      contested: false,
+    });
+    expect((await listAiAccounts(env)).map((e) => e[0])).not.toContain('cleared_human');
+    await getDb(env).delete(aiAccountVerdicts);
   });
 });
 

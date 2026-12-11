@@ -15,16 +15,18 @@
  * 防刷：本接口的判定结果只决定「本人看到的标签」；要进公共 AI 号名单，必须 ≥3 个独立安装
  * 投票共识（见 vote.ts），单个用户伪造证据刷不动公共名单。判定 7 天过期后可重判，自然纠偏。
  */
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { aiAccountVerdicts } from '../db/schema';
-import { hashInstallationId, hashIp } from '../lib/hash';
+import { hashInstallationId, hashIp, optionalIpNetHash } from '../lib/hash';
 import { stripNul } from '../lib/sql';
 import {
   acquireLock,
+  buildReplyHashes,
   bump,
   dailyBudget,
   readVerdict,
+  replyTextHash,
   INSTALL_DAILY_CHECKS,
   IP_DAILY_CHECKS,
   releaseLock,
@@ -76,14 +78,42 @@ function grayZone(score: number): boolean {
   return score >= GRAY_ZONE.low && score < GRAY_ZONE.high;
 }
 
-/** 两份证据的回复 ID 重合到这个比例（按较少的一份算），就算同一批公开回复的独立印证 */
+/** 两份证据的回复 ID 与规范化文本哈希同时重合到这个比例（按较少的一份算），才算独立印证 */
 export const CONFIRM_OVERLAP = 0.5;
+/** 重合确认路径的每日限流（防脚本暴力试探他人未确认记录或刷确认） */
+export const CONFIRM_DAILY_INSTALL = 60;
+export const CONFIRM_DAILY_IP = 200;
 
-function overlapRatio(a: readonly string[], b: readonly string[]): number {
-  if (!a.length || !b.length) return 0;
-  const set = new Set(a);
-  const shared = b.filter((id) => set.has(id)).length;
-  return shared / Math.min(a.length, b.length);
+function parseReplyHashes(raw: string | null | undefined): Record<string, string> | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const out: Record<string, string> = {};
+    for (const [id, hash] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof hash === 'string' && hash.length > 0) out[id] = hash;
+    }
+    return Object.keys(out).length > 0 ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+async function verifiedOverlapRatio(
+  previousIds: readonly string[],
+  previousHashes: Record<string, string> | null,
+  incoming: readonly ReplyEvidence[],
+): Promise<number> {
+  if (!previousIds.length || !incoming.length || !previousHashes) return 0;
+  const idSet = new Set(previousIds);
+  let shared = 0;
+  for (const reply of incoming) {
+    if (!idSet.has(reply.id)) continue;
+    const expected = previousHashes[reply.id];
+    if (!expected) continue;
+    if ((await replyTextHash(reply.text)) === expected) shared += 1;
+  }
+  return shared / Math.min(previousIds.length, incoming.length);
 }
 
 /** AI 一侧（ai / suspect）还是真人一侧：两次判定落在同一侧才算一致 */
@@ -104,13 +134,16 @@ function cleanReply(raw: unknown): ReplyEvidence | null {
   const r = raw as Record<string, unknown>;
   if (typeof r.id !== 'string' || !POST_ID.test(r.id)) return null;
   if (typeof r.text !== 'string') return null;
-  // t.co 短链对判断写法没有信息量，只占 token
-  const text = Array.from(r.text.replace(TCO, '').trim()).slice(0, MAX_TEXT).join('').trim();
+  // t.co 短链对判断写法没有信息量，只占 token；先去 NUL 防纯 \u0000 绕过非空校验
+  const text = Array.from(stripNul(r.text).replace(TCO, '').trim())
+    .slice(0, MAX_TEXT)
+    .join('')
+    .trim();
   if (!text) return null;
-  const parent =
-    typeof r.parent === 'string' && r.parent.trim()
-      ? Array.from(r.parent.replace(TCO, '').trim()).slice(0, MAX_PARENT).join('').trim() || null
-      : null;
+  const rawParent = typeof r.parent === 'string' ? stripNul(r.parent) : '';
+  const parent = rawParent.trim()
+    ? Array.from(rawParent.replace(TCO, '').trim()).slice(0, MAX_PARENT).join('').trim() || null
+    : null;
   return { id: r.id, parent, text };
 }
 
@@ -165,16 +198,15 @@ export async function judgeAiAccount(
   const replies = cleanReplies(body?.replies);
   const gaps = cleanGaps(body?.gaps);
   const blue = typeof body?.blue_verified === 'boolean' ? body.blue_verified : null;
-  // 公开结果页 / OG 图用：昵称截 64 字，头像只认 X 图床
+  // 公开结果页 / OG 图用：先去 NUL 再按码点截 64 字，头像只认 X 图床
   const displayName =
     typeof body?.display_name === 'string'
-      ? stripNul(Array.from(body.display_name.trim()).slice(0, 64).join('')) || null
+      ? Array.from(stripNul(body.display_name).trim()).slice(0, 64).join('').trim() || null
       : null;
-  const avatarUrl =
-    typeof body?.avatar_url === 'string' &&
-    /^https:\/\/pbs\.twimg\.com\/[\w./-]{1,300}$/.test(body.avatar_url)
-      ? body.avatar_url
-      : null;
+  const rawAvatar = typeof body?.avatar_url === 'string' ? stripNul(body.avatar_url).trim() : '';
+  const avatarUrl = /^https:\/\/pbs\.twimg\.com\/[\w./-]{1,300}$/.test(rawAvatar)
+    ? rawAvatar
+    : null;
   // 回给了几个不同的人（只有数字，扩展不上传这些人的账号）
   const authorCount =
     typeof body?.author_count === 'number' &&
@@ -189,8 +221,12 @@ export async function judgeAiAccount(
       : null;
 
   const nowS = Math.floor(now / 1000);
-  const installHash = await hashInstallationId(env.INSTALLATION_SALT, installationId);
-  const existing = await readVerdict(env, handle);
+  const trimmedIp = ip?.trim() || null;
+  const [installHash, clientNet, existing] = await Promise.all([
+    hashInstallationId(env.INSTALLATION_SALT, installationId),
+    optionalIpNetHash(env.INSTALLATION_SALT, trimmedIp),
+    readVerdict(env, handle),
+  ]);
   // 旧版问题判出的结论继续有效到过期：换问题不让全部缓存作废、重新花钱
   const fresh = !!existing && existing.expires_at > nowS;
   let previousIds: string[];
@@ -199,39 +235,121 @@ export async function judgeAiAccount(
   } catch {
     previousIds = [];
   }
+  const previousHashes = parseReplyHashes(existing?.reply_hashes);
+  // 跨网段校验：仅当两次提交均携带非空网段且来自不同网段时，才构成独立网段印证
+  const differentNet = Boolean(
+    clientNet && existing?.submitter_net && clientNet !== existing.submitter_net,
+  );
   /*
    * 扩展交来的证据可以伪造，所以单人结论只给本人看（confirmed=0）。公开的条件：
-   * 另一个独立安装交来的证据和已有证据有一半以上回复 ID 重合（同一批公开回复，不花钱），
-   * 或者重新判一次落在同一侧（AI / 真人）。已确认 / 本人再查 / 服务端拉的证据直接返回缓存。
+   * 另一个独立安装、来自不同 IP 网段交来的 ≥ MIN_REPLIES 条证据与已有证据有一半以上
+   * 回复 ID 且规范化正文哈希同时重合（同一批公开回复，不花钱），或者跨网段独立重判落在同一侧。
+   * 已确认 / 本人再查 / 服务端拉的证据直接返回缓存（且仅当原昵称/头像为空时才补写，严禁覆写）。
    */
   if (fresh && existing) {
-    const sameSubmitter = !existing.submitter || existing.submitter === installHash;
-    if (existing.confirmed === 1 || sameSubmitter) {
-      // 早期判定没存昵称头像：有人再来查时顺手补上（公开结果页 / OG 图用）
-      if (displayName || avatarUrl) {
-        await getDb(env)
-          .update(aiAccountVerdicts)
-          .set({
-            ...(displayName ? { displayName } : {}),
-            ...(avatarUrl ? { avatarUrl } : {}),
-          })
-          .where(eq(aiAccountVerdicts.handle, handle));
+    const isOwnSubmission = Boolean(existing.submitter && existing.submitter === installHash);
+    const isServerEvidence = !existing.submitter;
+    if (existing.confirmed === 1 || isOwnSubmission || isServerEvidence) {
+      // 早期判定或 /check（TikHub）没存昵称头像：仅当原字段为空时才允许补上，绝不覆写已有公开资料。
+      // 为防止匿名脚本用 replies: [] 零门槛遍历永久灌写空资料，非提交者本人补空必须：
+      //   1) 携带 ≥ MIN_REPLIES 条合法回复；
+      //   2) 经过 CONFIRM_DAILY_* 限流保护；
+      //   3) 与已有判定回复重合 ≥ CONFIRM_OVERLAP（有 reply_hashes 时校验 ID + 正文哈希）。
+      const fillName = !existing.display_name && displayName ? displayName : null;
+      const fillAvatar = !existing.avatar_url && avatarUrl ? avatarUrl : null;
+      if (fillName || fillAvatar) {
+        let canFillProfile = isOwnSubmission;
+        if (!canFillProfile && replies.length >= MIN_REPLIES) {
+          const underInstallLimit = await reserve(
+            env,
+            `ai-check-confirm-install:${installHash}`,
+            CONFIRM_DAILY_INSTALL,
+          );
+          const underIpLimit =
+            underInstallLimit &&
+            (!trimmedIp ||
+              (await reserve(
+                env,
+                `ai-check-confirm-ip:${await hashIp(env.INSTALLATION_SALT, trimmedIp)}`,
+                CONFIRM_DAILY_IP,
+              )));
+          if (underIpLimit) {
+            if (previousHashes) {
+              canFillProfile =
+                (await verifiedOverlapRatio(previousIds, previousHashes, replies)) >=
+                CONFIRM_OVERLAP;
+            } else if (previousIds.length > 0) {
+              const idSet = new Set(previousIds);
+              const shared = replies.filter((r) => idSet.has(r.id)).length;
+              canFillProfile =
+                shared / Math.min(previousIds.length, replies.length) >= CONFIRM_OVERLAP;
+            }
+          }
+        }
+        if (canFillProfile) {
+          await getDb(env)
+            .update(aiAccountVerdicts)
+            .set({
+              ...(fillName
+                ? { displayName: sql`coalesce(${aiAccountVerdicts.displayName}, ${fillName})` }
+                : {}),
+              ...(fillAvatar
+                ? { avatarUrl: sql`coalesce(${aiAccountVerdicts.avatarUrl}, ${fillAvatar})` }
+                : {}),
+            })
+            .where(eq(aiAccountVerdicts.handle, handle));
+        }
       }
       await bump(env, 'ai-outcome:cached');
       return { status: 200, body: toValue(existing, true) };
     }
-    const ids = replies.map((r) => r.id);
-    if (overlapRatio(previousIds, ids) >= CONFIRM_OVERLAP) {
-      await getDb(env)
-        .update(aiAccountVerdicts)
-        .set({
-          confirmed: 1,
-          ...(displayName ? { displayName } : {}),
-          ...(avatarUrl ? { avatarUrl } : {}),
-        })
-        .where(eq(aiAccountVerdicts.handle, handle));
-      await bump(env, 'ai-outcome:confirmed');
-      return { status: 200, body: toValue({ ...existing, confirmed: 1 }, true) };
+    if (replies.length >= MIN_REPLIES && differentNet) {
+      // 重合确认路径同样做独立配额防护：防止高频试探他人未确认记录或刷确认
+      if (!(await reserve(env, `ai-check-confirm-install:${installHash}`, CONFIRM_DAILY_INSTALL))) {
+        return { status: 429, body: { error: 'rate_limited' } };
+      }
+      if (
+        trimmedIp &&
+        !(await reserve(
+          env,
+          `ai-check-confirm-ip:${await hashIp(env.INSTALLATION_SALT, trimmedIp)}`,
+          CONFIRM_DAILY_IP,
+        ))
+      ) {
+        return { status: 429, body: { error: 'rate_limited' } };
+      }
+      if ((await verifiedOverlapRatio(previousIds, previousHashes, replies)) >= CONFIRM_OVERLAP) {
+        const fillName = !existing.display_name && displayName ? displayName : null;
+        const fillAvatar = !existing.avatar_url && avatarUrl ? avatarUrl : null;
+        const updated = await getDb(env)
+          .update(aiAccountVerdicts)
+          .set({
+            confirmed: 1,
+            ...(fillName
+              ? { displayName: sql`coalesce(${aiAccountVerdicts.displayName}, ${fillName})` }
+              : {}),
+            ...(fillAvatar
+              ? { avatarUrl: sql`coalesce(${aiAccountVerdicts.avatarUrl}, ${fillAvatar})` }
+              : {}),
+          })
+          .where(
+            and(
+              eq(aiAccountVerdicts.handle, handle),
+              eq(aiAccountVerdicts.confirmed, 0),
+              eq(aiAccountVerdicts.judgedAt, existing.judged_at),
+            ),
+          )
+          .returning({ handle: aiAccountVerdicts.handle });
+        if (updated.length > 0) {
+          await bump(env, 'ai-outcome:confirmed');
+          return { status: 200, body: toValue({ ...existing, confirmed: 1 }, true) };
+        }
+        const latest = await readVerdict(env, handle);
+        if (latest && latest.expires_at > nowS && latest.confirmed === 1) {
+          await bump(env, 'ai-outcome:cached');
+          return { status: 200, body: toValue(latest, true) };
+        }
+      }
     }
   }
 
@@ -265,8 +383,12 @@ export async function judgeAiAccount(
     return fallback({ status: 429, code: 'rate_limited' });
   }
   if (
-    ip &&
-    !(await reserve(env, `ai-check-ip:${await hashIp(env.INSTALLATION_SALT, ip)}`, IP_DAILY_CHECKS))
+    trimmedIp &&
+    !(await reserve(
+      env,
+      `ai-check-ip:${await hashIp(env.INSTALLATION_SALT, trimmedIp)}`,
+      IP_DAILY_CHECKS,
+    ))
   ) {
     return fallback({ status: 429, code: 'rate_limited' });
   }
@@ -297,11 +419,12 @@ export async function judgeAiAccount(
     const ids = used.map((r) => Number((BigInt(r.id) >> 22n) + TWITTER_EPOCH));
     const span = ids.length >= 2 ? Math.round((Math.max(...ids) - Math.min(...ids)) / 1000) : null;
     const verdict = decide(judged.score, accountRhythm);
-    // 另一个人的未确认结论还在有效期：这次独立重判落在同一侧，就互相印证、可以公开
+    // 另一个人的未确认结论还在有效期：跨网段独立重判落在同一侧，才互相印证、可以公开
     const corroborated =
       fresh &&
       !!existing &&
       existing.submitter !== installHash &&
+      differentNet &&
       side(existing.verdict) !== 'none' &&
       side(existing.verdict) === side(verdict);
     const row = await writeVerdict(env, {
@@ -311,6 +434,7 @@ export async function judgeAiAccount(
       score: Math.round(judged.score * 100) / 100,
       blue,
       replyIds: used.map((r) => r.id),
+      replyHashes: await buildReplyHashes(used),
       rhythm: {
         ...accountRhythm,
         median_gap: medianGap(usedGaps),
@@ -321,6 +445,7 @@ export async function judgeAiAccount(
       model: judged.model,
       judgedAt: nowS,
       submitter: installHash,
+      submitterNet: clientNet,
       confirmed: corroborated,
       displayName,
       avatarUrl,

@@ -326,4 +326,74 @@ describe('POST /v1/ai-accounts/check', () => {
     expect(response.status).toBe(503);
     expect(response.headers.get('cache-control')).toBe('no-store');
   });
+
+  it('未确认结论隔离：/v1/ai-accounts/check 缓存与 fallback 均绝不向第三方泄露他人未确认单人结论', async () => {
+    const { hashInstallationId } = await import('../src/lib/hash');
+    const owner = 'install-owner-00001';
+    const stranger = 'install-other-00002';
+    const ownerHash = await hashInstallationId(env.INSTALLATION_SALT, owner);
+    const nowS = Math.floor(Date.now() / 1000);
+
+    // 1) 未过期但未确认（confirmed=0）的单人结论
+    await getDb(env)
+      .insert(aiAccountVerdicts)
+      .values({
+        handle: 'private_fresh',
+        verdict: 'ai',
+        score: 0.93,
+        replyCount: 10,
+        questionVersion: 5,
+        judgedAt: nowS,
+        expiresAt: nowS + 3600,
+        submitter: ownerHash,
+        confirmed: 0,
+      });
+    // 本人命中缓存
+    const ownerHit = await checkAiAccount(
+      env,
+      { installation_id: owner, handle: 'private_fresh' },
+      undefined,
+    );
+    expect(ownerHit).toMatchObject({
+      status: 200,
+      body: { verdict: 'ai', cached: true, confirmed: false },
+    });
+    // 第三方不可命中缓存，且无密钥走 fallback 时也不得泄露（返回 503）
+    const strangerHit = await checkAiAccount(
+      env,
+      { installation_id: stranger, handle: 'private_fresh' },
+      undefined,
+    );
+    expect(strangerHit).toEqual({ status: 503, body: { error: 'ai_check_unavailable' } });
+
+    // 2) 已过期且未确认的单人结论走 fallback 时同样隔离
+    await getDb(env)
+      .insert(aiAccountVerdicts)
+      .values({
+        handle: 'private_stale',
+        verdict: 'ai',
+        score: 0.91,
+        replyCount: 10,
+        questionVersion: 5,
+        judgedAt: nowS - 7200,
+        expiresAt: nowS - 10,
+        submitter: ownerHash,
+        confirmed: 0,
+      });
+    const ownerStale = await checkAiAccount(
+      env,
+      { installation_id: owner, handle: 'private_stale' },
+      undefined,
+    );
+    expect(ownerStale).toMatchObject({
+      status: 200,
+      body: { verdict: 'ai', cached: true, stale: true },
+    });
+    const strangerStale = await checkAiAccount(
+      env,
+      { installation_id: stranger, handle: 'private_stale' },
+      undefined,
+    );
+    expect(strangerStale).toEqual({ status: 503, body: { error: 'ai_check_unavailable' } });
+  });
 });

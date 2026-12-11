@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
-import { like, or } from 'drizzle-orm';
+import { eq, like, or } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { judgeAiAccount } from '../src/ai-accounts/judge';
+import { CONFIRM_DAILY_INSTALL, judgeAiAccount } from '../src/ai-accounts/judge';
 import { listAiAccounts, lookupAiAccount } from '../src/ai-accounts/lookup';
 import { getAiPublic } from '../src/ai-accounts/public-page';
 import { listAiReviews, recordClientOutcome } from '../src/ai-accounts/review';
@@ -19,6 +19,8 @@ import worker from '../src/index';
 
 const A = 'install-aaaa-000001';
 const B = 'install-bbbb-000002';
+const IP_A = '198.51.100.11';
+const IP_B = '203.0.113.22';
 
 /** n 条回复证据；offset 让两份证据错开（不重合） */
 function replies(n: number, offset = 0) {
@@ -49,8 +51,12 @@ function stubJev(score = 0.9) {
 }
 
 const keyed = () => ({ ...env, AI: activeAi }) as unknown as Cloudflare.Env;
-const judge = (installation_id: string, handle: string, list = replies(10)) =>
-  judgeAiAccount(keyed(), { installation_id, handle, replies: list }, undefined);
+const judge = (installation_id: string, handle: string, list = replies(10), ip?: string) =>
+  judgeAiAccount(
+    keyed(),
+    { installation_id, handle, replies: list },
+    ip ?? (installation_id === A ? IP_A : IP_B),
+  );
 
 beforeEach(async () => {
   activeAi = undefined;
@@ -265,7 +271,7 @@ describe('AI 判定交叉验证', () => {
         display_name: '可可鸭',
         avatar_url: 'https://pbs.twimg.com/profile_images/1/a_normal.jpg',
       },
-      undefined,
+      IP_A,
     );
     expect(await getAiPublic(env, '@Shared')).toMatchObject({
       handle: 'shared',
@@ -282,5 +288,235 @@ describe('AI 判定交叉验证', () => {
     });
     expect(await getAiPublic(env, 'nobody_here')).toMatchObject({ state: 'none' });
     expect(await getAiPublic(env, 'bad handle!')).toBeNull();
+  });
+
+  it('防篡改：已确认缓存早退绝不覆写已有昵称/头像，仅原字段为空时补写并清洗 NUL', async () => {
+    stubJev(0.9);
+    await judgeAiAccount(
+      keyed(),
+      {
+        installation_id: A,
+        handle: 'protected_card',
+        replies: replies(10),
+        display_name: '原始昵称',
+        avatar_url: 'https://pbs.twimg.com/profile_images/1/orig_normal.jpg',
+      },
+      IP_A,
+    );
+    // 重合确认时携带恶搞昵称/头像：不得覆写已有值
+    await judgeAiAccount(
+      keyed(),
+      {
+        installation_id: B,
+        handle: 'protected_card',
+        replies: replies(10),
+        display_name: '广告篡改昵称',
+        avatar_url: 'https://pbs.twimg.com/profile_images/9/evil_normal.jpg',
+      },
+      IP_B,
+    );
+    // 已确认缓存早退分支再次携带篡改昵称/头像：同样绝不覆写
+    await judgeAiAccount(
+      keyed(),
+      {
+        installation_id: 'install-cccc-000003',
+        handle: 'protected_card',
+        replies: replies(10),
+        display_name: '再次篡改',
+        avatar_url: 'https://pbs.twimg.com/profile_images/9/evil2_normal.jpg',
+      },
+      '192.0.2.99',
+    );
+    const [kept] = await getDb(env)
+      .select({
+        displayName: aiAccountVerdicts.displayName,
+        avatarUrl: aiAccountVerdicts.avatarUrl,
+      })
+      .from(aiAccountVerdicts)
+      .where(eq(aiAccountVerdicts.handle, 'protected_card'));
+    expect(kept).toEqual({
+      displayName: '原始昵称',
+      avatarUrl: 'https://pbs.twimg.com/profile_images/1/orig_normal.jpg',
+    });
+
+    // 原字段为空时允许补写（带 NUL 清洗与 64 码点截断），补写后再次调用也不再覆写
+    await judgeAiAccount(
+      keyed(),
+      { installation_id: A, handle: 'empty_profile', replies: replies(10) },
+      IP_A,
+    );
+    await judgeAiAccount(
+      keyed(),
+      { installation_id: B, handle: 'empty_profile', replies: replies(10) },
+      IP_B,
+    );
+    // 匿名脚本传空回复或伪造不重合回复，不得零门槛永久灌写空昵称/头像（含 submitter=null 服务端拉取记录）
+    await judgeAiAccount(
+      keyed(),
+      {
+        installation_id: 'install-anon-000006',
+        handle: 'empty_profile',
+        replies: [],
+        display_name: '空回复垃圾广告',
+        avatar_url: 'https://pbs.twimg.com/profile_images/9/spam_normal.jpg',
+      },
+      '192.0.2.66',
+    );
+    await judgeAiAccount(
+      keyed(),
+      {
+        installation_id: 'install-anon-000007',
+        handle: 'empty_profile',
+        replies: replies(10, 90),
+        display_name: '不重合假回复广告',
+        avatar_url: 'https://pbs.twimg.com/profile_images/9/spam2_normal.jpg',
+      },
+      '192.0.2.67',
+    );
+    const [stillEmpty] = await getDb(env)
+      .select({
+        displayName: aiAccountVerdicts.displayName,
+        avatarUrl: aiAccountVerdicts.avatarUrl,
+      })
+      .from(aiAccountVerdicts)
+      .where(eq(aiAccountVerdicts.handle, 'empty_profile'));
+    expect(stillEmpty).toEqual({ displayName: null, avatarUrl: null });
+
+    // 原字段为空时，提交重合回复才允许补写（带 NUL 清洗与 64 码点截断），补写后再次调用也不再覆写
+    await judgeAiAccount(
+      keyed(),
+      {
+        installation_id: 'install-dddd-000004',
+        handle: 'empty_profile',
+        replies: replies(10),
+        display_name: `补写\u0000${'名'.repeat(80)}`,
+        avatar_url: 'https://pbs.twimg.com/profile_images/2/filled_normal.jpg',
+      },
+      '192.0.2.88',
+    );
+    await judgeAiAccount(
+      keyed(),
+      {
+        installation_id: 'install-eeee-000005',
+        handle: 'empty_profile',
+        replies: replies(10),
+        display_name: '第二次试图覆盖',
+        avatar_url: 'https://pbs.twimg.com/profile_images/2/overwrite_normal.jpg',
+      },
+      '192.0.2.77',
+    );
+    // 服务端自拉（submitter=null）生成的空资料记录同样禁止空回复灌写；纯 NUL 文本回复被丢弃
+    const nowS = Math.floor(Date.now() / 1000);
+    await getDb(env)
+      .insert(aiAccountVerdicts)
+      .values({
+        handle: 'server_empty',
+        verdict: 'ai',
+        score: 0.91,
+        replyCount: 10,
+        replyIds: JSON.stringify(replies(10).map((r) => r.id)),
+        questionVersion: 5,
+        judgedAt: nowS,
+        expiresAt: nowS + 3600,
+        submitter: null,
+        confirmed: 1,
+      });
+    await judgeAiAccount(
+      keyed(),
+      {
+        installation_id: 'install-anon-000008',
+        handle: 'server_empty',
+        replies: [],
+        display_name: 'TikHub空回复灌写',
+        avatar_url: 'https://pbs.twimg.com/profile_images/9/tik_normal.jpg',
+      },
+      '192.0.2.68',
+    );
+    const [srvEmpty] = await getDb(env)
+      .select({
+        displayName: aiAccountVerdicts.displayName,
+        avatarUrl: aiAccountVerdicts.avatarUrl,
+      })
+      .from(aiAccountVerdicts)
+      .where(eq(aiAccountVerdicts.handle, 'server_empty'));
+    expect(srvEmpty).toEqual({ displayName: null, avatarUrl: null });
+
+    const nulOnly = await judgeAiAccount(
+      keyed(),
+      {
+        installation_id: A,
+        handle: 'nul_replies',
+        replies: Array.from({ length: 10 }, (_, i) => ({
+          id: String(1_980_000_000_000_000_000n + BigInt(i) * 1000n),
+          parent: '\u0000',
+          text: '\u0000\u0000',
+        })),
+      },
+      IP_A,
+    );
+    expect(nulOnly).toEqual({ status: 400, body: { error: 'insufficient_replies' } });
+
+    const [filled] = await getDb(env)
+      .select({
+        displayName: aiAccountVerdicts.displayName,
+        avatarUrl: aiAccountVerdicts.avatarUrl,
+      })
+      .from(aiAccountVerdicts)
+      .where(eq(aiAccountVerdicts.handle, 'empty_profile'));
+    expect(filled!.displayName).not.toContain('\u0000');
+    expect(Array.from(filled!.displayName!)).toHaveLength(64);
+    expect(filled!.displayName!.startsWith('补写名')).toBe(true);
+    expect(filled!.avatarUrl).toBe('https://pbs.twimg.com/profile_images/2/filled_normal.jpg');
+  });
+
+  it('防伪造自证：同网段双 UUID 既不能靠重合确认，也不能靠独立重判自证上榜', async () => {
+    const calls = stubJev(0.9);
+    // A 从 198.51.100.11 提交
+    const first = await judge(A, 'same_net_bot', replies(10), '198.51.100.11');
+    expect(first.body).toMatchObject({ verdict: 'ai', confirmed: false });
+    // B 从同一 /24 网段（198.51.100.99）交相同回复 → 禁止免模型重合确认，也禁止重判自证
+    const second = await judge(B, 'same_net_bot', replies(10), '198.51.100.99');
+    expect(second.body).toMatchObject({ verdict: 'ai', confirmed: false, cached: false });
+    expect(calls.jev).toBe(2);
+    expect(await lookupAiAccount(env, 'same_net_bot')).toMatchObject({ public: false });
+  });
+
+  it('防借真 tweetId 伪造文案：跨网段但回复文本哈希不一致时不触发重合确认；条数不足也不触发', async () => {
+    const calls = stubJev(0.9);
+    const original = replies(10);
+    await judge(A, 'fake_text_bot', original, IP_A);
+
+    // 跨网段，但只传 1 条重合回复（< MIN_REPLIES）→ 返回 400 insufficient_replies，不得确认
+    const tooFew = await judge(B, 'fake_text_bot', original.slice(0, 1), IP_B);
+    expect(tooFew).toEqual({ status: 400, body: { error: 'insufficient_replies' } });
+    expect(await lookupAiAccount(env, 'fake_text_bot')).toMatchObject({ public: false });
+
+    // 跨网段，相同 tweetId 但正文完全不同 → 重合文本哈希为 0，不能走免模型重合确认
+    const tampered = original.map((r, i) => ({ ...r, text: `完全不同的伪造正文 ${i}` }));
+    const mismatch = await judge(B, 'fake_text_bot', tampered, IP_B);
+    expect(calls.jev).toBe(2);
+    // 注意：此处若独立重判本身给真人文案会判 human（不确认），这里 stubJev 固定 0.9 属于独立重判走模型；
+    // 关键验证是：没有走 cached: true 免模型重合确认路径！
+    expect(mismatch.body).toMatchObject({ cached: false });
+  });
+
+  it('重合确认路径具备独立限流保护（超出每日确认配额返回 429）', async () => {
+    stubJev(0.9);
+    const seeded = await judge(A, 'rate_conf_bot', replies(10), IP_A);
+    expect(seeded.status).toBe(200);
+    const { hashInstallationId } = await import('../src/lib/hash');
+    const bHash = await hashInstallationId(env.INSTALLATION_SALT, B);
+    const today = new Date().toISOString().slice(0, 10);
+    await getDb(env)
+      .insert(trainingSampleUsage)
+      .values({
+        identity: `ai-check-confirm-install:${bHash}`,
+        day: today,
+        count: CONFIRM_DAILY_INSTALL,
+      });
+
+    const capped = await judge(B, 'rate_conf_bot', replies(10), IP_B);
+    expect(capped).toEqual({ status: 429, body: { error: 'rate_limited' } });
+    expect(await lookupAiAccount(env, 'rate_conf_bot')).toMatchObject({ public: false });
   });
 });

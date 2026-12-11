@@ -234,7 +234,7 @@ export function createApp() {
     return c.json(result);
   });
 
-  // AI 号投票：是 AI / 是真人。≥3 独立安装 ai 票且过半才进公共名单（见 ai-accounts/vote.ts）。
+  // AI 号投票：是 AI / 是真人。≥3 独立安装且满足多网段独立性、ai 票过半才进公共名单（见 ai-accounts/vote.ts）。
   app.post(
     '/v1/ai-accounts/vote',
     bodyLimit({ maxSize: 2_000, onError: (c) => c.json({ error: 'request_too_large' }, 413) }),
@@ -242,7 +242,11 @@ export function createApp() {
       c.header('Cache-Control', 'no-store');
       const result = await (
         await loadAiVote()
-      ).voteAiAccount(c.env, await c.req.json().catch(() => null));
+      ).voteAiAccount(
+        c.env,
+        await c.req.json().catch(() => null),
+        c.req.header('cf-connecting-ip'),
+      );
       return c.json(result.body, result.status);
     },
   );
@@ -466,7 +470,7 @@ export function createApp() {
 
   app.post('/v1/rescues', async (c) => {
     const body = await c.req.json().catch(() => undefined);
-    const result = await processRescueBatch(c.env, body);
+    const result = await processRescueBatch(c.env, body, c.req.header('cf-connecting-ip'));
     c.header('Cache-Control', 'no-store');
     if (!result.ok) {
       return c.json({ error: result.error }, result.httpStatus);

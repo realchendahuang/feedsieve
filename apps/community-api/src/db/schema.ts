@@ -137,6 +137,8 @@ export const reports = pgTable(
     ruleId: text('rule_id'),
     /** JSON 数组 */
     signalIds: text('signal_ids'),
+    /** 上报者 IP 网段（IPv4 /24、IPv6 /48）的加盐截断哈希（判多网段独立性，不存完整 IP） */
+    ipNet: text('ip_net'),
   },
   (t) => [
     index('idx_reports_created_at').on(t.createdAt),
@@ -172,12 +174,34 @@ export const rescues = pgTable(
     ruleId: text('rule_id'),
     detectionReason: text('detection_reason'),
     xUserId: text('x_user_id'),
+    /** 抢救者 IP 网段（IPv4 /24、IPv6 /48）的加盐截断哈希（判多网段独立性，不存完整 IP） */
+    ipNet: text('ip_net'),
   },
   (t) => [
     index('idx_rescues_created_at').on(t.createdAt),
     index('idx_rescues_handle').on(t.handle),
     uniqueIndex('idx_rescues_installation_handle').on(t.installationId, t.handle),
     index('idx_rescues_rule_id').on(t.ruleId),
+  ],
+);
+
+/**
+ * 换号别名声明（防单票投毒与快照 DoS）：
+ * 仅当同一 (x_user_id, alias_handle) 凑齐 ≥3 个独立安装且来自 ≥2 个不同 IP 网段时，
+ * 才晋升写入 accounts.aliases（单账号硬上限 10 个）。
+ */
+export const accountAliasClaims = pgTable(
+  'account_alias_claims',
+  {
+    xUserId: text('x_user_id').notNull(),
+    aliasHandle: text('alias_handle').notNull(),
+    installationId: text('installation_id').notNull(),
+    ipNet: text('ip_net'),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.xUserId, t.aliasHandle, t.installationId] }),
+    index('idx_account_alias_claims_installation_alias').on(t.installationId, t.aliasHandle),
   ],
 );
 
@@ -209,8 +233,12 @@ export const installations = pgTable('installations', {
 
 export const ipUsage = pgTable('ip_usage', {
   ipHash: text('ip_hash').primaryKey(),
-  day: text('day').notNull(),
+  day: text('day').notNull().default(''),
   reportsToday: integer('reports_today').notNull().default(0),
+  rescuesDay: text('rescues_day').notNull().default(''),
+  rescuesToday: integer('rescues_today').notNull().default(0),
+  aiVotesDay: text('ai_votes_day').notNull().default(''),
+  aiVotesToday: integer('ai_votes_today').notNull().default(0),
 });
 
 export const emailCodes = pgTable(
@@ -702,9 +730,17 @@ export const aiAccountVerdicts = pgTable(
     avatarUrl: text('avatar_url'),
     /** 判定模型给的锐评（只描述写法/节奏证据，≤60 字；旧判定或回落模型为空） */
     comment: text('comment'),
+    /** 提交证据请求的 IP 网段加盐截断哈希（重合确认与独立重判要求跨网段；服务端自拉为 NULL） */
+    submitterNet: text('submitter_net'),
+    /** JSON 对象：{ [tweet_id]: sha256(normalize(text)).slice(0, 16) }，防重合确认伪造回复正文 */
+    replyHashes: text('reply_hashes'),
   },
   (t) => [
     check('ck_ai_account_verdicts_confirmed', sql`${t.confirmed} in (0, 1)`),
+    check(
+      'ck_ai_account_verdicts_reply_hashes',
+      sql`${t.replyHashes} is null or jsonb_typeof(${t.replyHashes}::jsonb) = 'object'`,
+    ),
     index('idx_ai_account_verdicts_verdict').on(t.verdict, t.judgedAt),
     index('idx_ai_account_verdicts_expires').on(t.expiresAt),
   ],
@@ -712,8 +748,8 @@ export const aiAccountVerdicts = pgTable(
 
 /**
  * AI 号的人工投票：每个安装对每个账号保留一张当前票（可改票，UPSERT）。
- * 共识门槛（读时聚合，不冗余存计数）：ai 票 ≥ 3 且 ai 票 > human 票 → 进公共 AI 号名单；
- * human 票追平或反超即撤出。单个用户伪造证据判出的 AI 结论进不了名单，必须多人独立确认。
+ * 共识门槛（读时聚合，不冗余存计数）：ai 票 ≥ 3 且 ai 票 > human 票且满足多网段独立性 → 进公共 AI 号名单；
+ * human 票追平或反超（且满足多网段独立性）即撤出。单个用户伪造证据或单 IP 刷票都进不了名单。
  */
 export const aiAccountVotes = pgTable(
   'ai_account_votes',
@@ -721,6 +757,7 @@ export const aiAccountVotes = pgTable(
     handle: text('handle').notNull(),
     installationId: text('installation_id').notNull(),
     vote: text('vote', { enum: ['ai', 'human'] }).notNull(),
+    ipNet: text('ip_net'),
     createdAt: ts('created_at').notNull(),
     updatedAt: ts('updated_at').notNull(),
   },

@@ -3,15 +3,19 @@ import { sql, type SQL } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { getDb } from '../src/db/client';
 import worker from '../src/index';
-import { hashInstallationId } from '../src/lib/hash';
+import { hashInstallationId, hashIp } from '../src/lib/hash';
+import { POLICY } from '../src/reports';
 
 const ORIGIN = 'https://api.example.com';
 
-async function postRescues(body: unknown): Promise<Response> {
+async function postRescues(body: unknown, ip?: string): Promise<Response> {
   return worker.fetch(
     new Request(`${ORIGIN}/v1/rescues`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(ip ? { 'cf-connecting-ip': ip } : {}),
+      },
       body: JSON.stringify(body),
     }),
     env,
@@ -238,5 +242,41 @@ describe('rescues 配额（原子条件 UPSERT）', () => {
       rescues: [{ handle: 'quota_capped' }],
     });
     expect(capped.status).toBe(429);
+  });
+
+  it('按 IP 限流（即使不断换随机 UUID）并落库截断 ip_net 哈希', async () => {
+    const ip = '203.0.113.88';
+    const today = new Date().toISOString().slice(0, 10);
+    const ipHash = await hashIp(env.INSTALLATION_SALT, ip);
+
+    // 先正常投 1 票：写入 ip_net（16 位 hex，不含明文 IP）且记录 ip_usage.rescues_today
+    const okRes = await postRescues(
+      {
+        installation_id: 'rescue-ip-aaaa-0001',
+        rescues: [{ handle: 'rescue_ipnet' }],
+      },
+      ip,
+    );
+    expect(okRes.status).toBe(200);
+    const stored = await first<{ ip_net: string | null }>(
+      sql`SELECT ip_net FROM rescues WHERE handle = 'rescue_ipnet'`,
+    );
+    expect(stored?.ip_net).toMatch(/^[0-9a-f]{16}$/);
+    expect(stored?.ip_net).not.toContain('203.0');
+
+    // 把该 IP 今日抢救额度注满 → 换全新随机 UUID 仍被 429 拦截
+    await getDb(env).execute(sql`
+      INSERT INTO ip_usage (ip_hash, day, reports_today, rescues_day, rescues_today)
+      VALUES (${ipHash}, '', 0, ${today}, ${POLICY.dailyIpRescueLimit})
+      ON CONFLICT (ip_hash) DO UPDATE SET rescues_day = excluded.rescues_day, rescues_today = excluded.rescues_today`);
+
+    const blocked = await postRescues(
+      {
+        installation_id: 'rescue-ip-sybil-9999',
+        rescues: [{ handle: 'rescue_ip_blk' }],
+      },
+      ip,
+    );
+    expect(blocked.status).toBe(429);
   });
 });

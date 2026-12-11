@@ -13,7 +13,7 @@ import {
   trainingSampleUsage,
 } from '../src/db/schema';
 import worker from '../src/index';
-import { listingReason } from '../src/lib/listing';
+import { hasNetworkIndependence, listingReason } from '../src/lib/listing';
 import {
   autoMuteNoisyRules,
   cleanupRuleHits,
@@ -28,6 +28,7 @@ import {
   shouldAutoMute,
 } from '../src/rule-hits';
 import { generateSnapshot, getSnapshotFile, SNAPSHOT_PACK } from '../src/snapshot';
+import { spreadLatestReport } from './vote-days';
 
 const ORIGIN = 'https://api.example.com';
 const RULE = 'keyword:official:adult-gray-traffic-0123456789abcdef';
@@ -483,14 +484,42 @@ describe('listing policy v4', () => {
 
   it('needs independence on top of three net votes', () => {
     expect(listingReason(base, undefined)).toBeNull();
-    expect(listingReason({ ...base, distinct_days: 2 }, undefined)).toBe('consensus');
+    expect(listingReason({ ...base, distinct_days: 2, span_seconds: 86_400 }, undefined)).toBe(
+      'consensus',
+    );
+    // UTC 23:59 + 00:01 两分钟跨自然日绕过：span_seconds < 86400 被拦截
+    expect(listingReason({ ...base, distinct_days: 2, span_seconds: 120 }, undefined)).toBeNull();
     expect(listingReason({ ...base, status_v2: 'strong' }, undefined)).toBe('consensus');
-    expect(listingReason({ ...base, report_count: 5 }, undefined)).toBe('consensus');
+    // 纯新安装凑 net >= 5 不再绕过观察期
+    expect(listingReason({ ...base, report_count: 5, mature_reports: 0 }, undefined)).toBeNull();
+    // 含成熟安装但单网段刷票（net >= 5）：同样被拦截
+    expect(
+      listingReason(
+        { ...base, report_count: 5, mature_reports: 2, tagged_reports: 5, distinct_nets: 1 },
+        undefined,
+      ),
+    ).toBeNull();
+    // 含成熟安装且多网段（net >= 5）：放行
+    expect(
+      listingReason(
+        { ...base, report_count: 5, mature_reports: 1, tagged_reports: 5, distinct_nets: 2 },
+        undefined,
+      ),
+    ).toBe('consensus');
+    // 单调性：历史 ≥2 旧票（ip_net IS NULL）+ 单网段新增 2 正向票仍保持通过（不被反向洗白）；
+    // 历史 0/1 旧票 + 单网段多票仍拦截
+    expect(hasNetworkIndependence({ totalVotes: 5, taggedVotes: 2, distinctNets: 1 })).toBe(true);
+    expect(hasNetworkIndependence({ totalVotes: 4, taggedVotes: 2, distinctNets: 1 })).toBe(true);
+    expect(hasNetworkIndependence({ totalVotes: 4, taggedVotes: 3, distinctNets: 1 })).toBe(false);
+    expect(hasNetworkIndependence({ totalVotes: 3, taggedVotes: 3, distinctNets: 1 })).toBe(false);
     expect(listingReason({ ...base, distinct_days: 3, dead: true }, undefined)).toBeNull();
   });
 
   it('drops accounts confirmed dead from the published list', async () => {
-    for (const n of [21, 22, 23, 24, 25]) await report(install(n), 'dead_user');
+    for (const n of [21, 22, 23, 24, 25]) {
+      await report(install(n), 'dead_user');
+      await spreadLatestReport();
+    }
     expect((await snapshotBody()).entries.map((entry) => entry.handle)).toContain('dead_user');
     const [before] = await getDb(env)
       .select({ listed: accounts.listed })
@@ -518,9 +547,15 @@ describe('listing policy v4', () => {
 
 describe('GET /v1/snapshots/delta/:from/:to', () => {
   it('serves a delta that rebuilds the newer signed file exactly', async () => {
-    for (const n of [31, 32, 33, 34, 35]) await report(install(n), 'delta_one');
+    for (const n of [31, 32, 33, 34, 35]) {
+      await report(install(n), 'delta_one');
+      await spreadLatestReport();
+    }
     const first = await generateSnapshot(env, 0, { bypassDailyOnce: true });
-    for (const n of [41, 42, 43, 44, 45]) await report(install(n), 'delta_two');
+    for (const n of [41, 42, 43, 44, 45]) {
+      await report(install(n), 'delta_two');
+      await spreadLatestReport();
+    }
     const second = await generateSnapshot(env, 0, { bypassDailyOnce: true });
     expect(second.version).not.toBe(first.version);
 

@@ -25,7 +25,8 @@ import {
 import { and, desc, eq, gte, inArray, lt, notExists, sql } from 'drizzle-orm';
 import { getDb, retryOnConflict } from './db/client';
 import { accounts, hotObservations, hotPosts, meta } from './db/schema';
-import { hashInstallationId, hashIp } from './lib/hash';
+import { hashInstallationId, hashIp, ipNet } from './lib/hash';
+export { ipNet };
 import { compareText, stripNul } from './lib/sql';
 import { utcToday } from './lib/time';
 import { chargeUsageInOrder } from './lib/usage';
@@ -223,31 +224,6 @@ function pick<T extends Record<string, unknown>>(record: T): Partial<T> {
     if (value !== undefined) (out as Record<string, unknown>)[key] = value;
   }
   return out;
-}
-
-/** 把 IPv6 展开成 8 组（不补零前缀以外的格式差异：统一小写、去前导零）；不合法返回 null。 */
-function expandIpv6(ip: string): string[] | null {
-  const halves = ip.toLowerCase().split('::');
-  if (halves.length > 2) return null;
-  const head = halves[0] ? halves[0].split(':') : [];
-  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
-  const missing = 8 - head.length - tail.length;
-  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
-  const groups = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill('0'), ...tail];
-  if (!groups.every((group) => /^[0-9a-f]{1,4}$/.test(group))) return null;
-  return groups.map((group) => String(parseInt(group, 16)));
-}
-
-/**
- * IP 段：IPv4 取前 3 段（/24），IPv6 取前 3 组（/48）；IPv4 映射的 IPv6（::ffff:1.2.3.4）按 IPv4 算。
- * 同一家庭宽带、同一台机器换会话还是同一段。
- */
-export function ipNet(ip: string): string {
-  const trimmed = ip.trim();
-  const v4 = /^(?:::ffff:)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/i.exec(trimmed);
-  if (v4) return `${v4[1]}.${v4[2]}.${v4[3]}`;
-  const groups = expandIpv6(trimmed);
-  return groups ? `v6:${groups.slice(0, 3).join(':')}` : `raw:${trimmed}`;
 }
 
 function msUntilUtcMidnight(now: number): number {

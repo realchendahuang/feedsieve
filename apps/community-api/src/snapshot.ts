@@ -13,7 +13,7 @@ import { describeDbError, getDb } from './db/client';
 import { accountHealth, accounts, meta, snapshots } from './db/schema';
 import { loadCommunityAggregates } from './lib/consensus-v2';
 import { sha256Hex } from './lib/hash';
-import { LISTING_POLICY, listingReason } from './lib/listing';
+import { LISTING_POLICY, hasNetworkIndependence, listingReason } from './lib/listing';
 import { computeScore } from './lib/score';
 import { compareText } from './lib/sql';
 import { listMaintainerEntries } from './maintainer-blocklist';
@@ -242,6 +242,8 @@ function nextVersion(existing: string | null, dateStamp: string): string {
   return `${dateStamp}.1`;
 }
 
+const ALIAS_HANDLE_RE = /^[a-z0-9_]{1,15}$/;
+
 // 键按固定顺序写入（JS 字符串键保持插入序）+ 条目按 handle 排序 => 同一数据必然产出同字节 JSON
 function buildEntry(
   row: AccountRow,
@@ -257,7 +259,16 @@ function buildEntry(
   try {
     const parsed = JSON.parse(row.aliases) as unknown;
     if (Array.isArray(parsed)) {
-      aliases = parsed.filter((a): a is string => typeof a === 'string');
+      aliases = [
+        ...new Set(
+          parsed
+            .filter((a): a is string => typeof a === 'string')
+            .map((a) => a.trim().toLowerCase())
+            .filter((a) => ALIAS_HANDLE_RE.test(a) && a !== row.handle),
+        ),
+      ]
+        .toSorted(compareText)
+        .slice(0, POLICY.maxAliasesPerAccount);
     }
   } catch {
     // 别名字段损坏时不阻塞快照
@@ -308,7 +319,7 @@ export function serializePublicBlocklistYaml(input: {
     `  policy_version: ${SNAPSHOT_POLICY_VERSION}`,
     '  formula: "block_votes - false_positive_votes"',
     `  min_net_votes: ${POLICY.communityNetThreshold}`,
-    '  independence: "consensus_v2 strong | votes on >= 2 days | net >= 5"',
+    '  independence: ">= 2 networks + (consensus_v2 strong | votes on >= 2 days & >= 24h | net >= 5 with mature install)"',
     '  corroborated: "net >= 2, no false-positive votes, rule hits from >= 3 networks in 7 days"',
     'summary:',
     `  accounts: ${input.entries.length}`,
@@ -429,12 +440,17 @@ export async function generateSnapshot(
   const deadHandles = new Set(deadRows.map((row) => row.handle));
   const listedBy = new Map<string, 'consensus' | 'corroborated'>();
   const accountRows = allAccountRows.filter((row) => {
+    const reportNet = aggregates.reportNetsByHandle.get(row.handle);
     const reason = listingReason(
       {
         report_count: row.report_count,
         rescue_count: row.rescue_count,
         status_v2: row.status_v2,
         distinct_days: aggregates.daysByHandle.get(row.handle) ?? 0,
+        span_seconds: aggregates.spanByHandle.get(row.handle) ?? 0,
+        distinct_nets: reportNet?.distinctNets ?? 0,
+        tagged_reports: reportNet?.tagged ?? 0,
+        mature_reports: aggregates.matureBlockedByHandle.get(row.handle) ?? 0,
         dead: deadHandles.has(row.handle),
       },
       hitSignals.get(row.handle),
@@ -443,11 +459,34 @@ export async function generateSnapshot(
     return reason !== null;
   });
 
-  // 社区白名单（verified）：入榜公式与黑名单严格镜像——抢救净票 >= 同一阈值。
-  // rescue_count/report_count 由 refreshAccountsFromLabels 收敛（active_labels 计票），
-  // 与黑名单入榜 SQL 同源，无独立安装/跨天二次筛选（COMMUNITY_FILTERING 口径一致）。
+  // 先读取维护者黑名单：维护者封禁条目优先于社区抢救 verified，
+  // 防止单 IP 或小团伙用随机 UUID 抢救票直接洗白维护者已核实封禁的账号；
+  // 命中维护者黑名单的账号不进 verified（保留在 entries 并在后台体现 rescue_count 争议，
+  // 同时满足客户端 entries ∩ verified = ∅ 的 duplicate_snapshot_handle 校验）。
+  const [maintainedEntries, maintainedWhitelist] = await Promise.all([
+    listMaintainerEntries(env),
+    listMaintainerWhitelist(env),
+  ]);
+  const maintainedBlocklistHandles = new Set(maintainedEntries.map((entry) => entry.handle));
+
+  // 社区白名单（verified）：抢救净票 >= 3 且满足多网段独立性（至少 ≥ 2 个不同网段，
+  // 平滑兼容历史无 ip_net 旧票），且不得覆盖维护者黑名单条目。
   const verified: VerifiedEntry[] = allAccountRows
-    .filter((row) => row.rescue_count - row.report_count >= POLICY.communityNetThreshold)
+    .filter((row) => {
+      if (row.rescue_count - row.report_count < POLICY.communityNetThreshold) return false;
+      if (maintainedBlocklistHandles.has(row.handle)) {
+        console.info(
+          `[community-api] maintainer blocklist dispute: @${row.handle} has rescue_count=${row.rescue_count}, report_count=${row.report_count}; keeping blocklist entry`,
+        );
+        return false;
+      }
+      const rescueNet = aggregates.rescueNetsByHandle.get(row.handle);
+      return hasNetworkIndependence({
+        distinctNets: rescueNet?.distinctNets ?? 0,
+        taggedVotes: rescueNet?.tagged ?? 0,
+        totalVotes: rescueNet?.total ?? row.rescue_count,
+      });
+    })
     .map((row) => ({
       handle: row.handle,
       x_user_id: row.x_user_id,
@@ -461,7 +500,6 @@ export async function generateSnapshot(
   // 推荐白名单（whitelist）：维护者在 GitHub 维护 whitelist.yaml，发布脚本同步进
   // maintainer_whitelist 表。与 verified 独立成段——verified 是社区抢救票合意，
   // whitelist 是维护者公开背书；两者在客户端都一票否决（任何检测来源不得标注）。
-  const maintainedWhitelist = await listMaintainerWhitelist(env);
   const whitelist: WhitelistEntry[] = maintainedWhitelist.map((row) => ({
     handle: row.handle,
     x_user_id: row.x_user_id,
@@ -473,6 +511,12 @@ export async function generateSnapshot(
 
   const entries: SnapshotEntry[] = [];
   const daysByHandle = aggregates.daysByHandle;
+  const spanByHandle = aggregates.spanByHandle;
+  const effectiveDistinctDays = (handle: string): number => {
+    const days = daysByHandle.get(handle) ?? 1;
+    const span = spanByHandle.get(handle) ?? 0;
+    return span >= LISTING_POLICY.minTemporalSpanSeconds ? days : Math.min(days, 1);
+  };
   const accountByHandle = new Map(allAccountRows.map((row) => [row.handle, row] as const));
   const reportCounts = new Map(
     allAccountRows.map((row) => [row.handle, row.report_count] as const),
@@ -507,7 +551,7 @@ export async function generateSnapshot(
         row,
         inferredCategory(row.handle),
         evidence,
-        daysByHandle.get(row.handle) ?? 1,
+        effectiveDistinctDays(row.handle),
         fingerprintsByHandle.get(row.handle) ?? [],
         domainsByHandle.get(row.handle) ?? [],
         campaign,
@@ -517,13 +561,11 @@ export async function generateSnapshot(
   }
 
   // 维护者条目是独立、透明来源，不制造社区票数。与社区条目重复时合并来源。
-  // 但 verified（抢救成功的正常账号）优先于维护者黑名单：客户端 validate.ts
-  // 对 handle 同时出现在 entries 与 verified 会整份拒绝（duplicate_snapshot_handle），
-  // 所以命中 verified 的维护者条目必须让位，黑名单不收录。
+  // 维护者黑名单不再被社区 verified 静默跳过/洗白（对应账号已在上面排除出 verified，
+  // 从而既保住维护者封禁，又避免触发客户端 duplicate_snapshot_handle）。
   const verifiedHandles = new Set(verified.map((entry) => entry.handle));
   const byHandle = new Map(entries.map((entry) => [entry.handle, entry] as const));
-  for (const maintained of await listMaintainerEntries(env)) {
-    if (verifiedHandles.has(maintained.handle)) continue;
+  for (const maintained of maintainedEntries) {
     const existing = byHandle.get(maintained.handle);
     if (existing) {
       if (!existing.sources.includes('maintainer')) existing.sources.push('maintainer');
@@ -549,7 +591,7 @@ export async function generateSnapshot(
           // 维护者分类马上会覆盖此值（entry.category = maintained.category）
           inferredCategory(maintained.handle),
           evidenceByHandle.get(maintained.handle) ?? [],
-          daysByHandle.get(maintained.handle) ?? 1,
+          effectiveDistinctDays(maintained.handle),
           fingerprintsByHandle.get(maintained.handle) ?? [],
           domainsByHandle.get(maintained.handle) ?? [],
           campaigns.get(maintained.handle),
@@ -590,12 +632,22 @@ export async function generateSnapshot(
   }
   // 白名单优先于一切黑名单来源：命中白名单的账号必须从 entries 移除，
   // 否则客户端整份拒绝（duplicate_snapshot_handle，见 client validate.ts）。
+  // 同时从所有黑名单条目的 aliases 中剔除命中 whitelist 与 verified 的 handle，
+  // 并保持字节序确定性与长度上限（防别名投毒连坐白名单或大 V）。
   const whitelistHandles = new Set(whitelist.map((entry) => entry.handle));
   if (whitelistHandles.size > 0) {
     for (let i = entries.length - 1; i >= 0; i--) {
       const entry = entries[i];
       if (entry && whitelistHandles.has(entry.handle)) entries.splice(i, 1);
     }
+  }
+  const protectedHandles = new Set<string>([...whitelistHandles, ...verifiedHandles]);
+  for (const entry of entries) {
+    if (entry.aliases.length === 0) continue;
+    entry.aliases = [...new Set(entry.aliases)]
+      .filter((alias) => alias !== entry.handle && !protectedHandles.has(alias))
+      .toSorted(compareText)
+      .slice(0, POLICY.maxAliasesPerAccount);
   }
   // 字节序（handle 只含 [a-z0-9_]）：扩展用增量重建全文时排序与语言设置无关，结果才能和签名哈希对上
   entries.sort((a, b) => compareText(a.handle, b.handle));
