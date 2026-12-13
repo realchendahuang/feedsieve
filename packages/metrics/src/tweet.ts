@@ -97,8 +97,26 @@ function upwardPriorHours(input: VelocityInput, views: number, config: MetricsCo
   return maxHours - (maxHours - minHours) * signal;
 }
 
+export type VelocitySource = 'measured' | 'estimated';
+export type VelocityTrend = 'accelerating' | 'steady' | 'cooling';
+
+export interface VelocityDetail {
+  /** 当前流速（浏览/小时）。 */
+  rate: number;
+  /** measured = 多点差分收缩；estimated = 单点 X 衰减模型估算。 */
+  source: VelocitySource;
+  /** 仅 measured 时给出相对衰减模型的趋势方向；单点估算为 null。 */
+  trend: VelocityTrend | null;
+  /** 实测差分窗口跨度（毫秒）；单点估算为 null。 */
+  gapMs: number | null;
+  /** 实测差分浏览增量；单点估算为 null。 */
+  deltaViews: number | null;
+  /** 观测时刻的单点模型先验流速（浏览/小时）。 */
+  priorRate: number;
+}
+
 /**
- * 当前流速（浏览/小时）。
+ * 当前流速详情（浏览/小时 + 实测/估算口径 + 趋势方向）。
  * - 先在观测时刻 `observedAt`（缺省为 `now`）求单点衰减先验 `obsPrior`；
  * - 若有合法的 `previous`（间隔 ≥ velocityMinGapMs、未倒退、非老帖未水合 0 值）：
  *   - 实测增速 ≤ `obsPrior`（降温/平缓）：直接信任实测增速，不被早期脉冲先验拉高；
@@ -109,10 +127,10 @@ function upwardPriorHours(input: VelocityInput, views: number, config: MetricsCo
  *   - 差分观测高于已证实下界的溢价按 `velocityStaleHalfLifeHours` 额外衰减，防止挂机页面残留虚高；
  * - 帖子超过 velocityMaxAgeHours（X 不再推荐）返回 null。
  */
-export function velocityPerHour(
+export function velocityDetail(
   input: VelocityInput,
   overrides?: Partial<MetricsConfig>,
-): number | null {
+): VelocityDetail | null {
   const config = resolveConfig(overrides);
   const ageAtNow = ageHours(input.createdAt, input.now);
   if (ageAtNow === null || !isCount(input.views) || ageAtNow > config.velocityMaxAgeHours) {
@@ -142,8 +160,10 @@ export function velocityPerHour(
     input.views >= previous.views &&
     !(previous.views === 0 && previous.at - input.createdAt! > config.velocityZeroBaselineGraceMs)
   ) {
-    const gapHours = (obsTime - previous.at) / HOUR_MS;
-    const rawRate = (input.views - previous.views) / gapHours;
+    const gapMs = obsTime - previous.at;
+    const gapHours = gapMs / HOUR_MS;
+    const deltaViews = input.views - previous.views;
+    const rawRate = deltaViews / gapHours;
     let rateAtObs: number;
     if (rawRate <= obsPrior || obsPrior <= 0) {
       rateAtObs = rawRate;
@@ -153,14 +173,48 @@ export function velocityPerHour(
       rateAtObs = Math.pow(rawRate, weight) * Math.pow(obsPrior, 1 - weight);
     }
     const decayed = rateAtObs * obsDecay;
-    if (staleHours <= 0 || decayed <= confirmedAtNow) return decayed;
-    const staleHalfLife = config.velocityStaleHalfLifeHours;
-    if (staleHalfLife <= 0) return confirmedAtNow;
-    const staleFade = Math.exp(-(Math.LN2 / staleHalfLife) * staleHours);
-    return confirmedAtNow + (decayed - confirmedAtNow) * staleFade;
+    let rate = decayed;
+    if (staleHours > 0 && decayed > confirmedAtNow) {
+      const staleHalfLife = config.velocityStaleHalfLifeHours;
+      if (staleHalfLife <= 0) {
+        rate = confirmedAtNow;
+      } else {
+        const staleFade = Math.exp(-(Math.LN2 / staleHalfLife) * staleHours);
+        rate = confirmedAtNow + (decayed - confirmedAtNow) * staleFade;
+      }
+    }
+    const trend: VelocityTrend =
+      obsPrior > 0 && rawRate >= obsPrior * config.velocityTrendUpRatio
+        ? 'accelerating'
+        : obsPrior > 0 && rawRate <= obsPrior * config.velocityTrendDownRatio
+          ? 'cooling'
+          : 'steady';
+    return {
+      rate,
+      source: 'measured',
+      trend,
+      gapMs,
+      deltaViews,
+      priorRate: obsPrior,
+    };
   }
 
-  return Math.min(obsPrior * obsDecay, confirmedAtNow);
+  return {
+    rate: Math.min(obsPrior * obsDecay, confirmedAtNow),
+    source: 'estimated',
+    trend: null,
+    gapMs: null,
+    deltaViews: null,
+    priorRate: obsPrior,
+  };
+}
+
+/** 当前流速（浏览/小时）；详情请用 `velocityDetail`。 */
+export function velocityPerHour(
+  input: VelocityInput,
+  overrides?: Partial<MetricsConfig>,
+): number | null {
+  return velocityDetail(input, overrides)?.rate ?? null;
 }
 
 export function shouldShowVelocity(
@@ -184,6 +238,58 @@ export function velocityLevel(
   return 'none';
 }
 
+export interface VelocityDisplayInput {
+  velocityPerHour: number | null;
+  followers?: number;
+  breakout?: number | null;
+  engagementRate?: number | null;
+}
+
+/** 大号量级门槛软校准起点（10 万粉起，L7–L10）。 */
+const LARGE_AUTHOR_FLOOR = 100_000;
+/** 中小号破圈提前升温的最低流速与互动率门槛。 */
+const SMALL_AUTHOR_EARLY_HOT_RATE = 500;
+const SMALL_AUTHOR_EARLY_HOT_ENGAGEMENT = 0.015;
+
+/**
+ * 时间线徽标视觉分档（结合博主量级与破圈/互动软校准）：
+ * - 10 万粉以上大号若未破圈（breakout < 2），温和抬高红/爆门槛，避免大号日常水帖满屏跳动大红底；
+ * - 5 万粉以下中小号若已显著破圈（≥ 3×）且加权互动率达标（≥ 1.5%），流速 ≥ 500/h 即可提前标红升温；
+ * - 粉丝数未知时回退到纯数值分档 `velocityLevel`。
+ */
+export function velocityDisplayLevel(
+  input: VelocityDisplayInput,
+  overrides?: Partial<MetricsConfig>,
+): VelocityLevel {
+  const perHour = input.velocityPerHour;
+  if (perHour === null) return 'none';
+  const config = resolveConfig(overrides);
+  if (!isCount(input.followers)) return velocityLevel(perHour, config);
+
+  const breakout = input.breakout ?? null;
+  let hotThreshold = config.velocityHotPerHour;
+  let rocketThreshold = config.velocityRocketPerHour;
+  if (input.followers >= LARGE_AUTHOR_FLOOR && (breakout === null || breakout < 2)) {
+    const scale = 1 + 0.5 * Math.log10(input.followers / LARGE_AUTHOR_FLOOR);
+    hotThreshold *= scale;
+    rocketThreshold *= scale;
+  }
+  if (perHour >= rocketThreshold) return 'rocket';
+  if (perHour >= hotThreshold) return 'hot';
+  if (
+    input.followers <= config.coldStartFollowerCap &&
+    perHour >= SMALL_AUTHOR_EARLY_HOT_RATE &&
+    breakout !== null &&
+    breakout >= config.breakoutShowAtLeast &&
+    input.engagementRate !== null &&
+    input.engagementRate !== undefined &&
+    input.engagementRate >= SMALL_AUTHOR_EARLY_HOT_ENGAGEMENT
+  ) {
+    return 'hot';
+  }
+  return 'none';
+}
+
 /** 破圈系数 = 浏览量 / max(作者粉丝数, breakoutMinFollowers)。 */
 export function breakoutRatio(
   views: number | undefined,
@@ -193,6 +299,49 @@ export function breakoutRatio(
   if (!isCount(views) || !isCount(followers)) return null;
   const config = resolveConfig(overrides);
   return views / Math.max(followers, config.breakoutMinFollowers);
+}
+
+export interface BreakoutDetail {
+  /** 实际已达破圈倍数。 */
+  actual: number;
+  /** 展示值：实际已达门槛时用 actual；否则对未满 24h 且样本足够的新帖用置信收缩后的预计 24h 破圈。 */
+  value: number;
+  /** true 表示展示的是预计 24h 破圈潜力（~×N），false 表示已实际达到。 */
+  estimated: boolean;
+}
+
+/**
+ * 破圈详情：既反映实际已达破圈，也对未满 24 小时且浏览量足够的新帖提前给出预计破圈潜力，
+ * 口径与 `viralScore` 保持一致（预计 24h 浏览 × 样本置信度）。
+ */
+export function breakoutDetail(
+  input: { views?: number; ageHours: number | null; followers?: number },
+  overrides?: Partial<MetricsConfig>,
+): BreakoutDetail | null {
+  const actual = breakoutRatio(input.views, input.followers, overrides);
+  if (actual === null) return null;
+  const config = resolveConfig(overrides);
+  if (actual >= config.breakoutShowAtLeast) {
+    return { actual, value: actual, estimated: false };
+  }
+  if (
+    input.ageHours !== null &&
+    input.ageHours < config.projectionWindowHours &&
+    isCount(input.views) &&
+    input.views >= config.breakoutProjectedMinViews
+  ) {
+    const projected = projectedViews(input.views, input.ageHours, config);
+    const projectedRatio =
+      projected !== null ? breakoutRatio(projected, input.followers, config) : null;
+    if (projectedRatio !== null) {
+      const confidence = input.views / (input.views + Math.max(0, config.viralPriorViews));
+      const estimatedValue = projectedRatio * confidence;
+      if (estimatedValue >= config.breakoutShowAtLeast && estimatedValue > actual) {
+        return { actual, value: estimatedValue, estimated: true };
+      }
+    }
+  }
+  return { actual, value: actual, estimated: false };
 }
 
 export function shouldShowBreakout(
@@ -334,6 +483,81 @@ export function isColdStartWindow(
     isCount(input.views) &&
     input.views < config.coldStartImpressions
   );
+}
+
+/** 处在冷启动试水期时，距离 2 小时窗口结束还剩多少毫秒；否则返回 null。 */
+export function coldStartRemainingMs(
+  input: ColdStartInput,
+  overrides?: Partial<MetricsConfig>,
+): number | null {
+  if (!isColdStartWindow(input, overrides) || input.ageHours === null) return null;
+  const config = resolveConfig(overrides);
+  return Math.max(0, Math.round((config.coldStartMaxAgeHours - input.ageHours) * HOUR_MS));
+}
+
+export type EngagementDiagnosis =
+  | 'low_engagement'
+  | 'strong_discussion'
+  | 'bookmark_rich'
+  | 'likes_heavy';
+
+/**
+ * 基于 X vm-ranker 权重（回复/引用 5×、点赞 0.708×）与收藏转化的轻量互动诊断：
+ * - `forCreator = false`（读者视角）：仅在浏览 ≥ 2,000 且加权互动率偏低（< 0.5%）时提示 `low_engagement`；
+ * - `forCreator = true`（自己帖子诊断）：在样本足够（≥ 200 浏览）时识别讨论拉分强、收藏转化高或偏重纯点赞。
+ */
+export function engagementDiagnosis(
+  input: EngagementInput & { bookmarks?: number; forCreator?: boolean },
+  overrides?: Partial<MetricsConfig>,
+): EngagementDiagnosis | null {
+  if (!isCount(input.views) || input.views === 0) return null;
+  const hasAny =
+    isCount(input.likes) ||
+    isCount(input.replies) ||
+    isCount(input.retweets) ||
+    isCount(input.quotes) ||
+    isCount(input.bookmarks);
+  if (!hasAny) return null;
+
+  const config = resolveConfig(overrides);
+  const w = config.engagementWeights;
+  const likes = countOrZero(input.likes);
+  const replies = countOrZero(input.replies);
+  const retweets = countOrZero(input.retweets);
+  const quotes = countOrZero(input.quotes);
+  const bookmarks = countOrZero(input.bookmarks);
+  const weighted = w.like * likes + w.reply * replies + w.retweet * retweets + w.quote * quotes;
+  const smoothedRate = weighted / (input.views + Math.max(0, config.viralPriorViews));
+  const rawRate = weighted / input.views;
+
+  if (input.forCreator) {
+    if (input.views < 200) return null;
+    const discussWeighted = w.reply * replies + w.quote * quotes;
+    if (weighted > 0 && discussWeighted / weighted >= 0.35 && rawRate >= 0.02) {
+      return 'strong_discussion';
+    }
+    if (
+      bookmarks >= 5 &&
+      (bookmarks / input.views >= 0.008 || (likes >= 10 && bookmarks / likes >= 0.3))
+    ) {
+      return 'bookmark_rich';
+    }
+    if (
+      likes >= 10 &&
+      weighted > 0 &&
+      (w.like * likes) / weighted >= 0.75 &&
+      replies + quotes <= 2
+    ) {
+      return 'likes_heavy';
+    }
+    if (input.views >= 2_000 && smoothedRate < 0.005) return 'low_engagement';
+    return null;
+  }
+
+  if (input.views >= 2_000 && smoothedRate < 0.005 && bookmarks / input.views < 0.005) {
+    return 'low_engagement';
+  }
+  return null;
 }
 
 export interface ReplyOpportunityInput {

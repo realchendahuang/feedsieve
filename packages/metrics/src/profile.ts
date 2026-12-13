@@ -7,7 +7,7 @@
  * 基线只算原创和引用、发出满 24 小时的帖子：回复的浏览天然低，刚发的帖子还在涨。
  * 刚发的帖子用「预计 24 小时浏览」算倍数，标记为估算。
  */
-import { resolveConfig, type MetricsConfig } from './config';
+import { DAY_MS, resolveConfig, type MetricsConfig } from './config';
 import { ageHours, projectedViews } from './tweet';
 
 export type ProfilePostKind = 'original' | 'reply' | 'quote';
@@ -36,6 +36,14 @@ export interface ProfilePost {
 export const PROFILE_MIN_SAMPLE = 10;
 /** 发出满这么久才算进基线。 */
 export const PROFILE_MATURE_HOURS = 24;
+/** 优先取最近这么多天的成熟帖算基线，避免成长/衰退型博主被远古帖子拉偏。 */
+export const PROFILE_RECENT_DAYS = 90;
+/** 参与基线的最大近期样本条数（按发帖时间从新到旧）。 */
+export const PROFILE_RECENT_MAX_POSTS = 100;
+/** 新帖至少发出这么久才在主页推文右上角挂出估算倍数（更早时仅放悬停卡片）。 */
+export const MULTIPLE_MIN_AGE_HOURS = 0.5;
+/** 新帖估算倍数向 1.0× 常态收缩的半信份额（约发帖 1 小时处权重达 50%）。 */
+const MULTIPLE_PRIOR_SHARE = 0.08;
 /** 倍数达到这个值算爆款。 */
 export const OUTLIER_MULTIPLE = 3;
 /** 各形式至少这么多条才显示。 */
@@ -94,9 +102,11 @@ export function median(values: readonly number[]): number | null {
   return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
-/** 能参与基线的帖子：不是回复，有浏览数和发帖时间。 */
+/** 能参与基线的帖子：不是回复、不是置顶（置顶帖常年吸主页流量），有浏览数和发帖时间。 */
 export function isBaselinePost(post: ProfilePost): boolean {
-  return post.kind !== 'reply' && isCount(post.views) && isCount(post.createdAt);
+  return (
+    post.kind !== 'reply' && post.pinned !== true && isCount(post.views) && isCount(post.createdAt)
+  );
 }
 
 function observationNow(post: Pick<ProfilePost, 'createdAt' | 'updatedAt'>, now: number): number {
@@ -114,18 +124,31 @@ export function profileBaseline(
   posts: readonly ProfilePost[],
   now: number,
 ): ProfileBaseline | null {
-  const mature = posts.filter((post) => isBaselinePost(post) && isMature(post, now));
+  const mature = posts
+    .filter((post) => isBaselinePost(post) && isMature(post, now))
+    .toSorted((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
   if (mature.length < PROFILE_MIN_SAMPLE) return null;
-  const medianViews = median(mature.map((post) => post.views!))!;
+  const recentCutoff = now - PROFILE_RECENT_DAYS * DAY_MS;
+  const recent = mature.filter((post) => (post.createdAt ?? 0) >= recentCutoff);
+  const pool = (recent.length >= PROFILE_MIN_SAMPLE ? recent : mature).slice(
+    0,
+    PROFILE_RECENT_MAX_POSTS,
+  );
+  const medianViews = median(pool.map((post) => post.views!))!;
   if (medianViews <= 0) return null;
   return {
     medianViews,
-    medianLikes: median(mature.map((post) => (isCount(post.likes) ? post.likes : 0)))!,
-    sample: mature.length,
+    medianLikes: median(pool.map((post) => (isCount(post.likes) ? post.likes : 0)))!,
+    sample: pool.length,
   };
 }
 
-/** 单条帖子的倍数：成熟帖子用实际浏览，刚发的（或最后观测不满 24 小时的）用预计 24 小时浏览。 */
+/**
+ * 单条帖子的相对常态倍数：
+ * - 成熟帖子（≥ 24 小时）：用实际浏览 ÷ 基线中位数；
+ * - 新帖（< 24 小时）：用预计 24 小时浏览算原始倍数，再按真实发帖时长占比向 1.0× 做对数置信收缩，
+ *   避免刚发 10–20 分钟靠首波粉丝推送就误标 3×+ 大爆款。
+ */
 export function outlierMultiple(
   post: Pick<ProfilePost, 'views' | 'createdAt' | 'updatedAt'>,
   baseline: ProfileBaseline | null,
@@ -138,8 +161,13 @@ export function outlierMultiple(
   if (age >= PROFILE_MATURE_HOURS) {
     return { value: post.views / baseline.medianViews, estimated: false };
   }
-  const projected = projectedViews(post.views, age, resolveConfig(overrides)) ?? post.views;
-  return { value: projected / baseline.medianViews, estimated: true };
+  const config = resolveConfig(overrides);
+  const projected = projectedViews(post.views, age, config) ?? post.views;
+  const rawMultiple = projected / baseline.medianViews;
+  if (rawMultiple <= 0) return { value: 0, estimated: true };
+  const elapsed = 1 - Math.exp(-(Math.LN2 / config.decayHalfLifeHours) * Math.max(0, age));
+  const confidence = elapsed / (elapsed + MULTIPLE_PRIOR_SHARE);
+  return { value: Math.pow(rawMultiple, confidence), estimated: true };
 }
 
 export function formatOf(post: ProfilePost): ProfileFormat {

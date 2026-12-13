@@ -55,12 +55,39 @@ describe('profileBaseline', () => {
     expect(profileBaseline(posts, NOW)?.sample).toBe(12);
     expect(profileBaseline(posts, NOW)?.medianViews).toBe(1_550);
   });
+
+  it('excludes pinned posts and prefers the recent 90-day rolling window when enough samples exist', () => {
+    const oldYearPosts: ProfilePost[] = Array.from({ length: 20 }, (_, i) => ({
+      postId: String(500 + i),
+      createdAt: NOW - (120 + i) * DAY,
+      views: 200,
+      likes: 2,
+      kind: 'original',
+    }));
+    const pinned: ProfilePost = {
+      postId: 'pin',
+      createdAt: NOW - 5 * DAY,
+      views: 500_000,
+      likes: 8_000,
+      kind: 'original',
+      pinned: true,
+    };
+    const baseline = profileBaseline([...oldYearPosts, ...ordinary(12), pinned], NOW)!;
+    // 近 90 天已有 12 条非置顶成熟帖，不被一年前的 200 浏览和 50 万置顶帖拉偏
+    expect(baseline.sample).toBe(12);
+    expect(baseline.medianViews).toBe(1_550);
+
+    // 近 90 天不足 10 条时，优雅回退全量非置顶成熟帖
+    const sparse = profileBaseline([...oldYearPosts, ...ordinary(4), pinned], NOW)!;
+    expect(sparse.sample).toBe(24);
+    expect(sparse.medianViews).toBe(200);
+  });
 });
 
 describe('outlierMultiple', () => {
   const baseline = { medianViews: 1_000, medianLikes: 10, sample: 20 };
 
-  it('divides mature posts by the median and projects young ones', () => {
+  it('divides mature posts by the median and shrinks very early projections toward 1x', () => {
     expect(outlierMultiple({ views: 4_000, createdAt: NOW - 2 * DAY }, baseline, NOW)).toEqual({
       value: 4,
       estimated: false,
@@ -69,6 +96,10 @@ describe('outlierMultiple', () => {
     expect(young.estimated).toBe(true);
     // 发出 2 小时就有中位数的浏览：预计 24 小时会远超中位数
     expect(young.value).toBeGreaterThan(2);
+    // 刚发 10 分钟即使有 170 浏览（原模型 20.6× 投影会变成 3.5× 爆款），经置信收缩后不会误报爆款
+    const brandNew = outlierMultiple({ views: 170, createdAt: NOW - 10 * 60_000 }, baseline, NOW)!;
+    expect(brandNew.estimated).toBe(true);
+    expect(brandNew.value).toBeLessThan(1.5);
     // 若数字只观测到发出后 2 小时，两天后再打开页面仍按 2 小时外推估算，不被当成成熟帖
     const staleYoung = outlierMultiple(
       { views: 1_000, createdAt: NOW - 2 * DAY, updatedAt: NOW - 2 * DAY + 2 * HOUR },

@@ -5,7 +5,10 @@ import {
   accountFlags,
   accountTier,
   ageHours,
+  breakoutDetail,
   breakoutRatio,
+  coldStartRemainingMs,
+  engagementDiagnosis,
   engagementRate,
   followRatio,
   formatCountZh,
@@ -17,6 +20,8 @@ import {
   viralScore,
   shouldShowBreakout,
   shouldShowVelocity,
+  velocityDetail,
+  velocityDisplayLevel,
   velocityLevel,
   velocityPerHour,
 } from './index';
@@ -182,6 +187,42 @@ describe('velocityPerHour', () => {
       ),
     ).not.toBeNull();
   });
+
+  it('reports velocity source, delta span, and trend via velocityDetail', () => {
+    const estimated = velocityDetail({ createdAt: NOW - 2 * HOUR_MS, views: 10_000, now: NOW })!;
+    expect(estimated.source).toBe('estimated');
+    expect(estimated.trend).toBeNull();
+    expect(estimated.gapMs).toBeNull();
+
+    const accelerating = velocityDetail({
+      createdAt: NOW - 10 * HOUR_MS,
+      views: 30_000,
+      now: NOW,
+      previous: { views: 20_000, at: NOW - 30 * 60_000 },
+    })!;
+    expect(accelerating.source).toBe('measured');
+    expect(accelerating.trend).toBe('accelerating');
+    expect(accelerating.gapMs).toBe(30 * 60_000);
+    expect(accelerating.deltaViews).toBe(10_000);
+
+    const cooling = velocityDetail({
+      createdAt: NOW - 2 * HOUR_MS,
+      views: 10_200,
+      now: NOW,
+      previous: { views: 10_000, at: NOW - 30 * 60_000 },
+    })!;
+    expect(cooling.source).toBe('measured');
+    expect(cooling.trend).toBe('cooling');
+
+    const steady = velocityDetail({
+      createdAt: NOW - 4 * HOUR_MS,
+      views: 4_000,
+      now: NOW,
+      previous: { views: 3_580, at: NOW - 30 * 60_000 },
+    })!;
+    expect(steady.source).toBe('measured');
+    expect(steady.trend).toBe('steady');
+  });
 });
 
 describe('projectedViews', () => {
@@ -229,6 +270,40 @@ describe('velocityLevel', () => {
     expect(velocityLevel(1_000)).toBe('hot');
     expect(velocityLevel(10_000)).toBe('rocket');
   });
+
+  it('calibrates display level by author scale and breakout engagement', () => {
+    // 100 万粉大号未破圈：1.2K/h 属于常态关注流，不标红；12K/h 也不直接标大红火箭
+    expect(
+      velocityDisplayLevel({ velocityPerHour: 1_200, followers: 1_000_000, breakout: 0.2 }),
+    ).toBe('none');
+    expect(
+      velocityDisplayLevel({ velocityPerHour: 12_000, followers: 1_000_000, breakout: 0.5 }),
+    ).toBe('hot');
+    // 百万粉大号如果真的破圈 ≥ 2×，恢复标准门槛
+    expect(
+      velocityDisplayLevel({ velocityPerHour: 12_000, followers: 1_000_000, breakout: 2.5 }),
+    ).toBe('rocket');
+    // 5 万粉以下小号：650/h 但已 4× 破圈且互动率 ≥ 1.5%，提前标红升温
+    expect(
+      velocityDisplayLevel({
+        velocityPerHour: 650,
+        followers: 3_000,
+        breakout: 4,
+        engagementRate: 0.02,
+      }),
+    ).toBe('hot');
+    // 互动不够时不提前标红
+    expect(
+      velocityDisplayLevel({
+        velocityPerHour: 650,
+        followers: 3_000,
+        breakout: 4,
+        engagementRate: 0.005,
+      }),
+    ).toBe('none');
+    // 无粉丝数时回退到纯数值分档
+    expect(velocityDisplayLevel({ velocityPerHour: 1_200 })).toBe('hot');
+  });
 });
 
 describe('breakoutRatio', () => {
@@ -243,6 +318,71 @@ describe('breakoutRatio', () => {
     expect(shouldShowBreakout(2.99)).toBe(false);
     expect(shouldShowBreakout(3)).toBe(true);
     expect(shouldShowBreakout(null)).toBe(false);
+  });
+
+  it('projects early breakout potential for fresh posts with enough views while guarding tiny samples', () => {
+    // 1 万粉博主发帖 40 分钟拿 1.2 万浏览：实际 1.2×，预计 24h 破圈远超 3×
+    const early = breakoutDetail({ views: 12_000, ageHours: 40 / 60, followers: 10_000 })!;
+    expect(early.actual).toBeCloseTo(1.2);
+    expect(early.estimated).toBe(true);
+    expect(early.value).toBeGreaterThan(10);
+
+    // 浏览不足 300 的极小样本不做预计破圈吹捧
+    const tiny = breakoutDetail({ views: 50, ageHours: 0.2, followers: 100 })!;
+    expect(tiny.estimated).toBe(false);
+    expect(tiny.value).toBeCloseTo(0.5);
+
+    // 已经实际达到 3× 破圈时直接用实际值
+    const reached = breakoutDetail({ views: 40_000, ageHours: 2, followers: 10_000 })!;
+    expect(reached.estimated).toBe(false);
+    expect(reached.value).toBe(4);
+  });
+});
+
+describe('coldStartRemainingMs & engagementDiagnosis', () => {
+  it('computes remaining cold-start window milliseconds', () => {
+    expect(coldStartRemainingMs({ followers: 3_000, ageHours: 0.5, views: 120 })).toBe(
+      Math.round(1.5 * HOUR_MS),
+    );
+    expect(coldStartRemainingMs({ followers: 3_000, ageHours: 2.5, views: 120 })).toBeNull();
+  });
+
+  it('diagnoses low-engagement traffic for readers and engagement strengths for creators', () => {
+    expect(
+      engagementDiagnosis({ views: 5_000, likes: 10, replies: 0, retweets: 0, bookmarks: 2 }),
+    ).toBe('low_engagement');
+    expect(
+      engagementDiagnosis({ views: 5_000, likes: 20, replies: 0, retweets: 0, bookmarks: 40 }),
+    ).toBeNull();
+    expect(
+      engagementDiagnosis({
+        views: 1_000,
+        likes: 20,
+        replies: 10,
+        quotes: 2,
+        forCreator: true,
+      }),
+    ).toBe('strong_discussion');
+    expect(
+      engagementDiagnosis({
+        views: 1_000,
+        likes: 20,
+        replies: 0,
+        bookmarks: 15,
+        forCreator: true,
+      }),
+    ).toBe('bookmark_rich');
+    expect(
+      engagementDiagnosis({
+        views: 1_000,
+        likes: 40,
+        replies: 1,
+        retweets: 0,
+        quotes: 0,
+        bookmarks: 1,
+        forCreator: true,
+      }),
+    ).toBe('likes_heavy');
   });
 });
 

@@ -41,10 +41,15 @@ export interface MetricsConfig {
   velocityHotPerHour: number;
   /** 流速 ≥ 此值算「爆了」（浏览/小时）。 */
   velocityRocketPerHour: number;
+  /** 实测差分相对先验的加速 / 回落判定倍率（用于悬停卡趋势提示）。 */
+  velocityTrendUpRatio: number;
+  velocityTrendDownRatio: number;
   /** 破圈系数分母的粉丝数下限，防止小号除以接近 0 的粉丝。 */
   breakoutMinFollowers: number;
   /** 破圈系数 ≥ 此值才在界面显示。 */
   breakoutShowAtLeast: number;
+  /** 新帖至少达到这么多浏览才基于预计 24h 浏览提示预计破圈，防极小样本误报。 */
+  breakoutProjectedMinViews: number;
   /** 本页热度分的时间衰减：半衰的小时尺度与指数。 */
   heatDecayHours: number;
   heatDecayPower: number;
@@ -100,8 +105,11 @@ export const DEFAULT_METRICS_CONFIG: Readonly<MetricsConfig> = Object.freeze({
   velocityShowAtLeast: 10,
   velocityHotPerHour: 1_000,
   velocityRocketPerHour: 10_000,
+  velocityTrendUpRatio: 1.35,
+  velocityTrendDownRatio: 0.65,
   breakoutMinFollowers: 100,
   breakoutShowAtLeast: 3,
+  breakoutProjectedMinViews: 300,
   heatDecayHours: 12,
   heatDecayPower: 1.5,
   heatBreakoutWeight: 0.5,
