@@ -53,6 +53,12 @@ import {
   subscribeInsightBadges,
   subscribeProfileLineEnabled,
 } from '../src/lib/insight/insight-settings';
+import {
+  createHistorySync,
+  createKnownBaselines,
+  PROFILE_BASELINES_MESSAGE,
+} from '../src/lib/insight/insight-sync';
+import { PROFILE_UPDATED_MESSAGE } from '../src/lib/insight/profile-catalog';
 import { createProfileInsight } from '../src/lib/insight/profile-insight';
 import {
   createReadTracker,
@@ -66,7 +72,11 @@ import {
   subscribeShareSettings,
   type ShareSettings,
 } from '../src/lib/insight/share-settings';
-import { createInsightUplink, INSIGHT_OBSERVE_MESSAGE } from '../src/lib/insight/shared-insight';
+import {
+  createInsightUplink,
+  INSIGHT_HISTORIES_MESSAGE,
+  INSIGHT_OBSERVE_MESSAGE,
+} from '../src/lib/insight/shared-insight';
 import { previewHostOf } from '../src/lib/insight/tweet-link';
 import { createTweetStatsStore } from '../src/lib/insight/tweet-stats';
 import { getUiLanguage, subscribeUiLanguage } from '../src/lib/platform/i18n';
@@ -208,6 +218,10 @@ export default defineContentScript({
       onEditRequest: openNoteEditor,
     });
     authorNotes.listenHover();
+    // 跨标签页实测观测轨迹复用 + 已建档博主常态基线查询（均只问后台本地库，零额外 X 请求）
+    const knownBaselines = createKnownBaselines({
+      request: (handles) => send({ type: PROFILE_BASELINES_MESSAGE, handles }),
+    });
     const insight = createInsightDecorations({
       store: insightStore,
       getLanguage: () => state.uiLanguage,
@@ -215,6 +229,13 @@ export default defineContentScript({
         if (modules.hot) readTracker.watch(article);
       },
       profileBaseline: () => profileInsight.baseline(),
+      knownBaseline: (handle) => knownBaselines.get(handle),
+      getSelfHandle: () => state.selfHandle,
+    });
+    const historySync = createHistorySync({
+      store: insightStore,
+      request: (postIds) => send({ type: INSIGHT_HISTORIES_MESSAGE, postIds }),
+      onMerged: () => insight.scheduleRefresh(),
     });
     // 搜索框高级搜索与右侧栏常驻频道：独立于「阅人」模块（调校 › 通用 控制），
     // 常驻只挂轻触发器与右侧栏频道条，弹窗表单按需从 chunks/lazy-search-assist.js 加载
@@ -426,6 +447,14 @@ export default defineContentScript({
       // 关掉热帖和主页后不再把观测交给后台；AI 模块关闭后也不再喂检测材料
       onInsightObserved: (observation) => {
         if (modules.hot || modules.profile) insightUplink.push(observation);
+        if (modules.hot && observation.tweets.length > 0) {
+          historySync.observe(observation.tweets.map((tweet) => tweet.postId));
+        }
+        if (modules.profile) {
+          const handles = observation.tweets.map((tweet) => tweet.handle);
+          if (state.selfHandle) handles.push(state.selfHandle);
+          if (handles.length > 0) knownBaselines.observe(handles);
+        }
       },
       onTweets: (tweets) => {
         if (!modules.aiCheck) return;
@@ -505,6 +534,17 @@ export default defineContentScript({
       if (area !== 'local' || !(INTERACTION_MEMORY_KEY in changes)) return;
       profileCrm.refreshInteractionFor();
     };
+    const onRuntimeMessage = (message: unknown): void => {
+      const msg = message as { type?: string; handles?: unknown } | null;
+      if (msg?.type === PROFILE_UPDATED_MESSAGE && Array.isArray(msg.handles)) {
+        const handles = msg.handles.filter((h): h is string => typeof h === 'string');
+        if (handles.length > 0) {
+          knownBaselines.invalidate(handles);
+          if (modules.profile) knownBaselines.observe(handles);
+        }
+      }
+    };
+    browser.runtime.onMessage.addListener(onRuntimeMessage);
     browser.storage.onChanged.addListener(onInteractionStorageChange);
     let unsubAccountNotes: (() => void) | null = null;
     let unsubCrmSettings: (() => void) | null = null;
@@ -516,8 +556,11 @@ export default defineContentScript({
       profileCrm.stop();
       authorNotes.dispose();
       lazyNoteEditor.dispose();
+      historySync.stop();
+      knownBaselines.stop();
       unsubAccountNotes?.();
       unsubCrmSettings?.();
+      browser.runtime.onMessage.removeListener(onRuntimeMessage);
       browser.storage.onChanged.removeListener(onInteractionStorageChange);
       searchAssist.stop();
       aiCheck.stop();

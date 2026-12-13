@@ -256,11 +256,66 @@ describe('createInsightDecorations', () => {
       sample: 12,
     };
     expect(multipleHover({ value: 3.4, estimated: false }, profile, 'zh').rows[0]?.[1]).toBe(
-      '浏览是 @alice 帖子中位数的 3.4 倍',
+      '浏览是 @alice 平时中位数的 3.4 倍',
     );
     expect(multipleHover({ value: 3.4, estimated: false }, profile, 'en').rows[0]?.[1]).toBe(
-      "3.4× @alice's median views",
+      "3.4× @alice's typical median",
     );
+  });
+
+  it('hides the multiple pill for brand-new posts under 30 minutes old', () => {
+    const store = createTweetStatsStore();
+    const decorations = createInsightDecorations({
+      store,
+      getLanguage: () => 'zh',
+      now: () => NOW,
+      profileBaseline: () => ({
+        handle: 'alice',
+        baseline: { medianViews: 1_000, medianLikes: 10, sample: 12 },
+        sample: 12,
+      }),
+    });
+    store.recordTweet(
+      {
+        postId: '1',
+        handle: 'alice',
+        createdAt: NOW - 15 * 60_000,
+        views: 5_000,
+        kind: 'original',
+      },
+      NOW,
+    );
+    const article = tweetArticle('alice', '1');
+    decorations.decorate(article, { postId: '1', author: { handle: 'alice' } });
+    expect(article.querySelector('.fs-multiple')).toBeNull();
+    decorations.dispose();
+  });
+
+  it('calibrates timeline velocity pill level by author followers and breakout engagement', () => {
+    const { store, decorations } = setup();
+    // 百万粉大号 1.2K/h 未破圈：不标红（保留绿色趋势图标）
+    store.recordAuthor({ handle: 'mega', followers: 1_000_000 });
+    store.recordTweet({ postId: '1', handle: 'mega', createdAt: NOW - HOUR, views: 1_300 }, NOW);
+    // 小博主 650/h 已破圈 4× 且高互动：提前标红升温
+    store.recordAuthor({ handle: 'small', followers: 1_000 });
+    store.recordTweet(
+      {
+        postId: '2',
+        handle: 'small',
+        createdAt: NOW - 5 * HOUR,
+        views: 4_500,
+        likes: 60,
+        replies: 10,
+      },
+      NOW,
+    );
+    const a = tweetArticle('mega', '1');
+    const b = tweetArticle('small', '2');
+    decorations.decorate(a, { postId: '1', author: { handle: 'mega' } });
+    decorations.decorate(b, { postId: '2', author: { handle: 'small' } });
+    expect(a.querySelector('.fs-velocity')?.getAttribute('data-fs-level')).toBe('none');
+    expect(b.querySelector('.fs-velocity')?.getAttribute('data-fs-level')).toBe('hot');
+    decorations.dispose();
   });
 });
 
@@ -273,10 +328,10 @@ describe('hover content', () => {
       NOW,
     );
     const hover = velocityHover(store.insight('1', NOW)!, 'zh', { value: 1.2, estimated: true });
-    expect(hover.rows).toContainEqual(['相对表现', '~1.2×']);
+    expect(hover.rows).toContainEqual(['相对常态', '~1.2×']);
   });
 
-  it('explains velocity in the UI language', async () => {
+  it('explains velocity, cold-start progress, and estimated footer in the UI language', async () => {
     const { velocityHover, tierHover } = await import('./decorations');
     const store = createTweetStatsStore();
     store.recordAuthor({ handle: 'alice', followers: 3_000, followingCount: 3_100 });
@@ -287,15 +342,99 @@ describe('hover content', () => {
     const zh = velocityHover(store.insight('1', NOW)!, 'zh');
     expect(zh.title).toBe('📈 当前流速');
     expect(zh.rows.map(([label]) => label)).toEqual(
-      expect.arrayContaining(['当前流速', '预计 24 小时浏览', '浏览', '回复']),
+      expect.arrayContaining(['当前流速', '预计 24 小时浏览', '浏览', '加权互动率']),
     );
-    expect(zh.notes?.[0]).toContain('试水');
+    expect(zh.notes?.[0]).toContain('150/200');
+    expect(zh.notes?.[0]).toContain('1 小时 30 分');
+    expect(zh.footer).toContain('单次观测估算');
     const en = velocityHover(store.insight('1', NOW)!, 'en');
     expect(en.rows[0]?.[0]).toBe('Velocity');
+    expect(en.footer).toContain('Single-snapshot estimate');
 
     const tier = tierHover({ followers: 3_000, followingCount: 3_100 }, 2, 'zh', NOW);
     expect(tier.title).toBe('SPROUT · 新芽博主 · 100–1 千粉');
     expect(tier.notes).toEqual(expect.arrayContaining([expect.stringContaining('互关号')]));
+  });
+
+  it('shows measured trend, projected breakout, reply opportunity, and creator diagnosis', async () => {
+    const { velocityHover } = await import('./decorations');
+    const MIN = 60_000;
+    const store = createTweetStatsStore();
+    store.recordAuthor({ handle: 'alice', followers: 10_000 });
+    // 实测加速 + 预计破圈 + 高回复机会
+    store.recordTweet(
+      {
+        postId: '1',
+        handle: 'alice',
+        createdAt: NOW - 2 * HOUR,
+        views: 8_000,
+        likes: 200,
+        replies: 12,
+      },
+      NOW - 30 * MIN,
+    );
+    store.recordTweet(
+      {
+        postId: '1',
+        handle: 'alice',
+        createdAt: NOW - 2 * HOUR,
+        views: 15_000,
+        likes: 400,
+        replies: 18,
+        retweets: 50,
+      },
+      NOW,
+    );
+    const reader = velocityHover(store.insight('1', NOW)!, 'zh');
+    expect(reader.rows[0]?.[1]).toContain('加速 ↑');
+    expect(reader.rows.some(([k, v]) => k === '破圈倍数' && v.includes('预计'))).toBe(true);
+    expect(reader.rows.some(([k]) => k === '回复机会')).toBe(true);
+    expect(reader.notes?.some((n) => n.includes('回复窗口'))).toBe(true);
+    expect(reader.footer).toContain('近 30 分钟实测');
+
+    // 创作者诊断视角（自己的帖子）：标题切换、显示讨论拉分强、不显示他人视角的回复机会
+    const creator = velocityHover(store.insight('1', NOW)!, 'zh', { isSelf: true });
+    expect(creator.title).toBe('🎯 我的帖子诊断');
+    expect(creator.rows.some(([k]) => k === '回复机会')).toBe(false);
+
+    // 降温 + 低互动提示
+    store.recordTweet(
+      { postId: '2', handle: 'alice', createdAt: NOW - 4 * HOUR, views: 5_000, likes: 5 },
+      NOW - 30 * MIN,
+    );
+    store.recordTweet(
+      { postId: '2', handle: 'alice', createdAt: NOW - 4 * HOUR, views: 5_050, likes: 5 },
+      NOW,
+    );
+    const cooling = velocityHover(store.insight('2', NOW)!, 'zh');
+    expect(cooling.rows[0]?.[1]).toContain('回落 ↓');
+    expect(cooling.notes?.some((n) => n.includes('回落'))).toBe(true);
+  });
+
+  it('uses knownBaseline in timeline hovercards even outside the author profile page', async () => {
+    const store = createTweetStatsStore();
+    store.recordTweet(
+      { postId: '77', handle: 'alice', createdAt: NOW - 3 * HOUR, views: 12_000, kind: 'original' },
+      NOW,
+    );
+    const decorations = createInsightDecorations({
+      store,
+      getLanguage: () => 'zh',
+      now: () => NOW,
+      knownBaseline: (handle) =>
+        handle === 'alice' ? { medianViews: 4_000, medianLikes: 50, sample: 20 } : null,
+      getSelfHandle: () => 'alice',
+    });
+    const article = tweetArticle('alice', '77');
+    decorations.decorate(article, { postId: '77', author: { handle: 'alice' } });
+    decorations.listenHover();
+    const pill = article.querySelector<HTMLElement>('.fs-velocity')!;
+    pill.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 150));
+    const card = document.querySelector<HTMLElement>('.fs-hovercard');
+    expect(card?.textContent).toContain('我的帖子诊断');
+    expect(card?.textContent).toContain('相对常态');
+    decorations.dispose();
   });
 });
 
@@ -319,7 +458,7 @@ describe('hover number format', () => {
 
     const zh = velocityHover(insight, 'zh');
     expect(zh.rows).toContainEqual(['浏览', '5万']);
-    expect(zh.rows).toContainEqual(['点赞', '1.2万']);
+    expect(zh.rows).toContainEqual(['加权互动率', '17%']);
     // 流速和页面胶囊、弹窗一样写 1.2K/h，不是「每小时 1,234 次浏览」
     const zhVelocity = zh.rows.find(([label]) => label === '当前流速')?.[1];
     expect(zhVelocity).toBe(formatVelocity(insight.velocity!));
@@ -327,7 +466,7 @@ describe('hover number format', () => {
 
     const en = velocityHover(insight, 'en');
     expect(en.rows).toContainEqual(['Views', '50K']);
-    expect(en.rows).toContainEqual(['Likes', '12.3K']);
+    expect(en.rows).toContainEqual(['Weighted engagement', '17%']);
 
     const tier = tierHover({ followers: 50_000, followingCount: 1_234 }, 6, 'zh', NOW);
     expect(tier.rows).toContainEqual(['粉丝', '5万']);

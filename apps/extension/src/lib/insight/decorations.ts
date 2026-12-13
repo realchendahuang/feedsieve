@@ -20,11 +20,15 @@
 import {
   accountFlags,
   accountTier,
+  engagementDiagnosis,
   followRatio,
+  MULTIPLE_MIN_AGE_HOURS,
   OUTLIER_MULTIPLE,
   outlierMultiple,
   resolveConfig,
   shouldShowBreakout,
+  shouldShowVelocity,
+  velocityDisplayLevel,
   type ProfileBaseline,
   type AccountTier,
   type VelocityLevel,
@@ -40,14 +44,7 @@ import {
 import { findAuthorMetaRow } from '../content/author-header';
 import type { UiLanguage } from '../platform/i18n';
 import { INSIGHT_COPY, tierTitle } from './copy';
-import {
-  compact,
-  formatCount,
-  formatReach,
-  formatVelocity,
-  tierCode,
-  velocityLabel,
-} from './format';
+import { compact, formatCount, formatReach, formatVelocity, tierCode } from './format';
 import { createHovercard, type HoverContent } from './hovercard';
 import { createIcon, TIER_ICONS, type IconName } from './icons';
 import type { AuthorEntry, TweetInsight, TweetStatsStore } from './tweet-stats';
@@ -86,40 +83,174 @@ function localeOf(language: UiLanguage): string {
   return language === 'zh' ? 'zh-CN' : 'en';
 }
 
-/** 流速胶囊的悬停内容。`multiple` 是主页主人自己帖子的相对表现（页面上不显眼时也在这里给数值）。 */
+export interface VelocityHoverOptions {
+  multiple?: { value: number; estimated: boolean } | null;
+  /** 是否为用户当前登录账号自己发的帖子（命中时切换创作者诊断视角）。 */
+  isSelf?: boolean;
+}
+
+function displayLevelOf(insight: TweetInsight): VelocityLevel {
+  return velocityDisplayLevel({
+    velocityPerHour: insight.velocity,
+    ...(insight.followers !== undefined ? { followers: insight.followers } : {}),
+    breakout: insight.breakoutDetail?.value ?? insight.breakout,
+    engagementRate: insight.engagementRate,
+  });
+}
+
+function formatDurationShort(ms: number, language: UiLanguage): string {
+  const totalMin = Math.max(1, Math.round(ms / 60_000));
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  if (language === 'zh') {
+    if (hours <= 0) return `${mins} 分钟`;
+    return mins > 0 ? `${hours} 小时 ${mins} 分` : `${hours} 小时`;
+  }
+  if (hours <= 0) return `${mins}m`;
+  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+}
+
+function formatHoursShort(hours: number, language: UiLanguage): string {
+  if (hours < 1) {
+    const mins = Math.max(1, Math.round(hours * 60));
+    return language === 'zh' ? `${mins} 分钟` : `${mins}m`;
+  }
+  const shown = hours >= 10 ? String(Math.round(hours)) : hours.toFixed(1).replace(/\.0$/, '');
+  return language === 'zh' ? `${shown} 小时` : `${shown}h`;
+}
+
+function formatPercent(rate: number): string {
+  const pct = rate * 100;
+  if (pct < 0.1) return '<0.1%';
+  return `${pct >= 10 ? Math.round(pct) : pct.toFixed(1)}%`;
+}
+
+function velocityFooter(insight: TweetInsight, language: UiLanguage): string {
+  const t = INSIGHT_COPY[language];
+  const detail = insight.velocityDetail;
+  if (detail?.source === 'measured' && detail.gapMs !== null && detail.deltaViews !== null) {
+    const minutes = Math.max(1, Math.round(detail.gapMs / 60_000));
+    return t.velocityFootMeasured(minutes, formatCount(detail.deltaViews, language));
+  }
+  if (insight.ageHours !== undefined) {
+    return t.velocityFootEstimated(formatHoursShort(insight.ageHours, language));
+  }
+  return t.velocityFoot;
+}
+
+/** 流速胶囊的悬停内容。支持传入相对常态倍数及自己帖子的创作者诊断模式。 */
 export function velocityHover(
   insight: TweetInsight,
   language: UiLanguage,
-  multiple?: { value: number; estimated: boolean } | null,
+  multipleOrOptions?: { value: number; estimated: boolean } | VelocityHoverOptions | null,
 ): HoverContent {
+  const options: VelocityHoverOptions =
+    multipleOrOptions && 'value' in multipleOrOptions
+      ? { multiple: multipleOrOptions }
+      : (multipleOrOptions ?? {});
+  const multiple = options.multiple ?? null;
+  const isSelf = options.isSelf === true;
   const t = INSIGHT_COPY[language];
-  const level: VelocityLevel = velocityLabel(insight.velocity)?.level ?? 'none';
+  const level: VelocityLevel = shouldShowVelocity(insight.velocity)
+    ? displayLevelOf(insight)
+    : 'none';
   const rows: HoverContent['rows'] = [];
-  // 数字与弹窗共用同一套格式：流速写 1.2K/h，计数按界面语言写 1.2万 / 12K。
-  if (insight.velocity !== null) rows.push([t.velocityNow, formatVelocity(insight.velocity)]);
-  if (insight.projected !== null)
+
+  if (insight.velocity !== null) {
+    const trend = insight.velocityDetail?.trend;
+    const suffix =
+      trend === 'accelerating' || trend === 'cooling' ? ` · ${t.velocityTrend[trend]}` : '';
+    rows.push([t.velocityNow, `${formatVelocity(insight.velocity)}${suffix}`]);
+  }
+  if (insight.projected !== null) {
     rows.push([t.projected, formatCount(insight.projected, language)]);
-  if (multiple)
+  }
+  if (insight.views !== undefined) {
+    rows.push([t.views, formatCount(insight.views, language)]);
+  }
+  if (
+    insight.engagementRate !== null &&
+    (insight.likes !== undefined ||
+      insight.replies !== undefined ||
+      insight.retweets !== undefined ||
+      insight.quotes !== undefined)
+  ) {
+    rows.push([t.engagementRate, formatPercent(insight.engagementRate)]);
+  }
+  if (multiple) {
     rows.push([t.multipleTitle.normal, formatMultiple(multiple.value, multiple.estimated)]);
-  const counts: Array<[string, number | undefined]> = [
-    [t.views, insight.views],
-    [t.likes, insight.likes],
-    [t.replies, insight.replies],
-    [t.reposts, insight.retweets],
-    [t.quotes, insight.quotes],
-    [t.bookmarks, insight.bookmarks],
-  ];
-  for (const [label, value] of counts)
-    if (value !== undefined) rows.push([label, formatCount(value, language)]);
-  if (insight.breakout !== null && shouldShowBreakout(insight.breakout)) {
-    rows.push([t.breakout, t.breakoutValue(formatReach(insight.breakout).slice(1))]);
+  }
+  const breakout = insight.breakoutDetail;
+  if (breakout && shouldShowBreakout(breakout.value)) {
+    const reach = formatReach(breakout.value).slice(1);
+    rows.push([
+      t.breakout,
+      breakout.estimated ? t.breakoutProjectedValue(reach) : t.breakoutValue(reach),
+    ]);
+  }
+  const opp = insight.opportunity;
+  const goodReplyWindow =
+    !isSelf && opp !== null && opp.hoursLeft >= 4 && opp.remainingViews >= 3_000 && opp.score >= 80;
+  if (goodReplyWindow && opp) {
+    rows.push([
+      t.replyOpportunity,
+      t.replyOpportunityValue(formatHoursShort(opp.hoursLeft, language), opp.competition),
+    ]);
   }
   if (insight.viral !== null) rows.push([t.viral, `${insight.viral} / 100`]);
+
+  const notes: string[] = [];
+  if (insight.coldStart) {
+    if (insight.views !== undefined && insight.coldStartRemainingMs !== null) {
+      notes.push(
+        t.coldStartProgress(
+          insight.views,
+          formatDurationShort(insight.coldStartRemainingMs, language),
+        ),
+      );
+    } else {
+      notes.push(t.coldStart);
+    }
+  }
+  const diagnosis = engagementDiagnosis({
+    ...(insight.views !== undefined ? { views: insight.views } : {}),
+    ...(insight.likes !== undefined ? { likes: insight.likes } : {}),
+    ...(insight.replies !== undefined ? { replies: insight.replies } : {}),
+    ...(insight.retweets !== undefined ? { retweets: insight.retweets } : {}),
+    ...(insight.quotes !== undefined ? { quotes: insight.quotes } : {}),
+    ...(insight.bookmarks !== undefined ? { bookmarks: insight.bookmarks } : {}),
+    forCreator: isSelf,
+  });
+  if (isSelf) {
+    if (diagnosis === 'strong_discussion') notes.push(t.diagStrongDiscussion);
+    else if (diagnosis === 'bookmark_rich') notes.push(t.diagBookmarkRich);
+    else if (diagnosis === 'likes_heavy') notes.push(t.diagLikesHeavy);
+    else if (diagnosis === 'low_engagement') notes.push(t.diagLowEngagement);
+  } else {
+    if (
+      goodReplyWindow &&
+      opp &&
+      opp.remainingViews >= 5_000 &&
+      opp.score >= 120 &&
+      opp.competition <= 100
+    ) {
+      notes.push(
+        t.replyOpportunityNote(formatHoursShort(opp.hoursLeft, language), opp.competition),
+      );
+    } else if (insight.velocityDetail?.trend === 'cooling') {
+      notes.push(t.diagCooling);
+    } else if (diagnosis === 'low_engagement') {
+      notes.push(t.diagLowEngagement);
+    }
+  }
+
   return {
-    title: `${level === 'none' ? '📈' : '🔥'} ${t.velocityTitle[level]}`,
+    title: isSelf
+      ? `🎯 ${t.creatorTitle}`
+      : `${level === 'none' ? '📈' : '🔥'} ${t.velocityTitle[level]}`,
     rows,
-    notes: insight.coldStart ? [t.coldStart] : [],
-    footer: t.velocityFoot,
+    notes: notes.slice(0, 2),
+    footer: velocityFooter(insight, language),
   };
 }
 
@@ -274,6 +405,10 @@ export function createInsightDecorations(deps: {
   onArticle?: (article: Element) => void;
   /** 当前所在主页的主人和他的基线（主页洞察）；不在主页、样本不够时返回 null。 */
   profileBaseline?: () => { handle: string; baseline: ProfileBaseline; sample: number } | null;
+  /** 本地已建档博主的常态基线：让首页/详情页悬停卡片也能展示相对常态倍率与自己帖子诊断。 */
+  knownBaseline?: (handle: string) => ProfileBaseline | null;
+  /** 当前登录账号（小写 handle）：命中自己帖子时流速悬停卡自动切到创作者诊断视角。 */
+  getSelfHandle?: () => string | null | undefined;
 }) {
   const { store, getLanguage } = deps;
   const now = deps.now ?? (() => Date.now());
@@ -291,16 +426,19 @@ export function createInsightDecorations(deps: {
   }
 
   /**
-   * 流速卡片里的相对表现：倍数低于 MULTIPLE_MIN 时页面上不显示，数值仍有地方看。
-   * 只算主页主人自己的原创/引用——转帖的作者是别人，不能拿主人的基线去比。
+   * 流速卡片里的相对常态倍数：优先用当前主页基线，否则复用本地帖子库已知博主基线。
+   * 回复不计算相对常态（基线仅含原创与引用）。
    */
-  function relativeMultiple(anchor: Element, postId: string) {
+  function relativeMultiple(anchor: Element, insight: TweetInsight) {
     const profile = deps.profileBaseline?.();
-    if (!profile) return null;
     const article = anchor.closest(tweetSelectors.article);
     const item = article ? extractTweetIdentity(article) : null;
-    if (!item || item.author.handle.toLowerCase() !== profile.handle) return null;
-    return statMultiple(store.insight(postId, now()), profile.baseline);
+    const handle = (item?.author.handle ?? insight.handle).toLowerCase();
+    if (profile && profile.handle === handle) {
+      return statMultiple(insight, profile.baseline);
+    }
+    const known = deps.knownBaseline?.(handle);
+    return known ? statMultiple(insight, known) : null;
   }
 
   const hovercard = createHovercard({
@@ -310,9 +448,14 @@ export function createInsightDecorations(deps: {
         const postId = pill.getAttribute(VELOCITY_ATTR) ?? '';
         const insight = store.insight(postId, now());
         if (!insight) return null;
+        const selfHandle = deps.getSelfHandle?.()?.toLowerCase();
+        const isSelf = Boolean(selfHandle && insight.handle.toLowerCase() === selfHandle);
         return {
           anchor: pill,
-          content: velocityHover(insight, getLanguage(), relativeMultiple(pill, postId)),
+          content: velocityHover(insight, getLanguage(), {
+            multiple: relativeMultiple(pill, insight),
+            isSelf,
+          }),
         };
       }
       const badge = target.closest<HTMLElement>(`.${MULTIPLE_CLASS}`);
@@ -373,9 +516,10 @@ export function createInsightDecorations(deps: {
   function decorateVelocity(article: Element, postId: string | undefined) {
     const existing = article.querySelector<HTMLElement>(`[${VELOCITY_ATTR}]`);
     const insight = enabled && postId ? store.insight(postId, now()) : null;
-    const label = insight ? velocityLabel(insight.velocity) : null;
-    const slot = insight && label ? velocitySlot(article) : null;
-    if (!insight || !label || !slot) {
+    const visible = insight !== null && shouldShowVelocity(insight.velocity);
+    const level = visible ? displayLevelOf(insight) : null;
+    const slot = visible ? velocitySlot(article) : null;
+    if (!insight || !level || !slot) {
       existing?.remove();
       return;
     }
@@ -391,16 +535,17 @@ export function createInsightDecorations(deps: {
       slot.parent.insertBefore(element, slot.before);
     }
     setAttr(element, VELOCITY_ATTR, postId!);
-    setAttr(element, LEVEL_ATTR, label.level);
+    setAttr(element, LEVEL_ATTR, level);
     setAttr(element, PLACE_ATTR, slot.place);
     renderPill(element, {
-      icon: label.level === 'none' ? 'trending' : 'flame',
+      icon: level === 'none' ? 'trending' : 'flame',
       rate: formatVelocity(insight.velocity!),
     });
   }
 
   /**
-   * 主页上主人自己的帖子：倍数放在流速前面，但只标明显跑赢的（≥ MULTIPLE_MIN）。
+   * 主页上主人自己的帖子：倍数放在流速前面，但只标明显跑赢的（≥ MULTIPLE_MIN）且至少发出满 30 分钟；
+   * 刚发不满 30 分钟的早期估算只放在悬停卡片里，避免刚发 10 分钟误打爆款标。
    * 回复不显示：基线只用原创和引用算，回复的浏览天然低，拿来比只会是一串 0.1×。
    */
   function decorateMultiple(article: Element, postId: string | undefined, handle: string) {
@@ -408,7 +553,10 @@ export function createInsightDecorations(deps: {
     const profile = enabled ? deps.profileBaseline?.() : null;
     const found =
       profile && postId && profile.handle === handle ? store.insight(postId, now()) : null;
-    const result = profile ? statMultiple(found, profile.baseline) : null;
+    const result =
+      profile && found && (found.ageHours === undefined || found.ageHours >= MULTIPLE_MIN_AGE_HOURS)
+        ? statMultiple(found, profile.baseline)
+        : null;
     const slot = result && result.value >= MULTIPLE_MIN ? velocitySlot(article) : null;
     if (!result || !slot) {
       existing?.remove();
