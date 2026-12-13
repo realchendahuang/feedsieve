@@ -28,13 +28,24 @@ describe('createTweetStatsStore', () => {
     expect(insight.projected).toBeGreaterThan(50_000);
   });
 
-  it('switches to the delta between observations once they are 10 minutes apart', () => {
+  it('blends differential velocity with the decay prior once observations are far enough apart', () => {
     const store = createTweetStatsStore();
     const createdAt = NOW - 10 * HOUR;
     store.recordTweet({ postId: '1', handle: 'a', createdAt, views: 20_000 }, NOW);
-    store.recordTweet({ postId: '1', handle: 'a', createdAt, views: 30_000 }, NOW + 30 * 60_000);
-    // 30 分钟涨了 1 万 → 2 万/时，而不是全程均值 ~2900/时
-    expect(store.insight('1', NOW + 30 * 60_000)?.velocity).toBe(20_000);
+    store.recordTweet(
+      { postId: '1', handle: 'a', createdAt, views: 30_000, likes: 500, replies: 60, retweets: 80 },
+      NOW + 30 * 60_000,
+    );
+    const singlePoint = createTweetStatsStore();
+    singlePoint.recordTweet(
+      { postId: '1', handle: 'a', createdAt, views: 30_000, likes: 500, replies: 60, retweets: 80 },
+      NOW + 30 * 60_000,
+    );
+    const diffVelocity = store.insight('1', NOW + 30 * 60_000)!.velocity!;
+    const priorVelocity = singlePoint.insight('1', NOW + 30 * 60_000)!.velocity!;
+    // 30 分钟涨了 1 万且互动强：显著高于单点先验 (~1.8K/h)，同时经对数贝叶斯收缩避免短窗失真
+    expect(diffVelocity).toBeGreaterThan(priorVelocity * 3);
+    expect(diffVelocity).toBeLessThan(20_000);
   });
 
   it('rolls the anchor forward so velocity reflects the last hour', () => {
@@ -42,7 +53,7 @@ describe('createTweetStatsStore', () => {
     const createdAt = NOW - 10 * HOUR;
     store.recordTweet({ postId: '1', handle: 'a', createdAt, views: 0 }, NOW);
     store.recordTweet({ postId: '1', handle: 'a', createdAt, views: 50_000 }, NOW + 30 * 60_000);
-    // 超过 1 小时：基准点滚到上一次观测（50_000 @ +30min）
+    // 超过 1 小时：基准点滚到上一次观测（50_000 @ +30min），降温段直接信任实测 1000/1.5h
     store.recordTweet({ postId: '1', handle: 'a', createdAt, views: 51_000 }, NOW + 2 * HOUR);
     expect(store.insight('1', NOW + 2 * HOUR)?.velocity).toBeCloseTo(1_000 / 1.5);
   });
@@ -53,21 +64,74 @@ describe('createTweetStatsStore', () => {
     const createdAt = NOW - 5 * HOUR;
     store.recordTweet({ postId: '1', handle: 'a', createdAt, views: 10_000 }, NOW);
     store.recordTweet({ postId: '1', handle: 'a', createdAt, views: 20_000 }, NOW + 59 * MIN);
+    const beforeBoundary = store.insight('1', NOW + 59 * MIN)!.velocity!;
     // 跨过 60 分钟：不该因为滚到 59 分钟的点导致间隔塌缩成 2 分钟而退回单点模型
     store.recordTweet({ postId: '1', handle: 'a', createdAt, views: 20_400 }, NOW + 61 * MIN);
-    expect(store.insight('1', NOW + 61 * MIN)?.velocity).toBeCloseTo(10_400 / (61 / 60));
+    const afterBoundary = store.insight('1', NOW + 61 * MIN)!.velocity!;
+    expect(afterBoundary).toBeGreaterThan(5_000);
+    expect(Math.abs(afterBoundary - beforeBoundary) / beforeBoundary).toBeLessThan(0.05);
   });
 
-  it('decays frozen velocity over time while keeping projected views anchored to observation time', () => {
+  it('drops stale-cache view regressions and prefers the recent 30-minute baseline over old cache jumps', () => {
+    const store = createTweetStatsStore();
+    const MIN = 60_000;
+    const createdAt = NOW - 4 * HOUR;
+    // 1. 跨端点旧缓存回退（5000 → 3600 → 5100）：回退值不入历史，不制造假暴涨
+    store.recordTweet({ postId: 'reg', handle: 'a', createdAt, views: 5_000 }, NOW);
+    store.recordTweet({ postId: 'reg', handle: 'a', createdAt, views: 3_600 }, NOW + 6 * MIN);
+    store.recordTweet({ postId: 'reg', handle: 'a', createdAt, views: 5_100 }, NOW + 21 * MIN);
+    expect(store.insight('reg', NOW + 21 * MIN)?.views).toBe(5_100);
+    expect(store.insight('reg', NOW + 21 * MIN)?.velocity).toBeCloseTo(100 / (21 / 60));
+
+    // 2. 30 分钟目标基线自动甩掉早期脏缓存跳变点（0m: 2500 → 12m: 4100 → 42m: 4600）
+    store.recordTweet({ postId: 'jump', handle: 'a', createdAt, views: 2_500 }, NOW);
+    store.recordTweet({ postId: 'jump', handle: 'a', createdAt, views: 4_100 }, NOW + 12 * MIN);
+    store.recordTweet({ postId: 'jump', handle: 'a', createdAt, views: 4_600 }, NOW + 42 * MIN);
+    // 命中 12m (4100) 作为 30 分钟基准 → 近期真实流速 ~1K/h，不再被 0m 的 2500 拖高成 3K/h
+    const jumpVelocity = store.insight('jump', NOW + 42 * MIN)!.velocity!;
+    expect(jumpVelocity).toBeGreaterThan(800);
+    expect(jumpVelocity).toBeLessThan(1_100);
+  });
+
+  it('sanitizes regressed history entries on importState', () => {
+    const store = createTweetStatsStore();
+    const MIN = 60_000;
+    const createdAt = NOW - 4 * HOUR;
+    store.importState({
+      tweets: [
+        [
+          'p',
+          {
+            stat: { postId: 'p', handle: 'a', createdAt, views: 5_100 },
+            latest: { views: 5_100, at: NOW + 20 * MIN },
+            anchor: { views: 3_600, at: NOW + 5 * MIN },
+            history: [
+              { views: 5_000, at: NOW },
+              { views: 3_600, at: NOW + 5 * MIN },
+              { views: 5_100, at: NOW + 20 * MIN },
+            ],
+            lastSeenAt: NOW + 20 * MIN,
+          },
+        ],
+      ],
+      authors: [],
+    });
+    expect(store.insight('p', NOW + 20 * MIN)?.velocity).toBeCloseTo(100 / (20 / 60));
+  });
+
+  it('decays idle observations conservatively to confirmed views while keeping projected views anchored', () => {
     const store = createTweetStatsStore();
     const createdAt = NOW - 2 * HOUR;
     store.recordTweet({ postId: '1', handle: 'a', createdAt, views: 10_000 }, NOW);
     const initial = store.insight('1', NOW)!;
-    // 一小时后没有新观测：流速按衰减曲线下降，但预计 24h 浏览不因「未再刷到」而缩水
+    // 一小时后没有新观测：单点流速回落到 3 小时已证实下界（不再假装期间涨了 4500 浏览），预计 24h 浏览仍锚定在观测时刻
     const later = store.insight('1', NOW + HOUR)!;
+    const refreshed = createTweetStatsStore();
+    refreshed.recordTweet({ postId: '1', handle: 'a', createdAt, views: 10_000 }, NOW + HOUR);
     expect(later.observedAt).toBe(NOW);
     expect(later.projected).toBeCloseTo(initial.projected!);
-    expect(later.velocity!).toBeCloseTo(initial.velocity! * Math.pow(0.5, 1 / 8));
+    expect(later.velocity!).toBeCloseTo(refreshed.insight('1', NOW + HOUR)!.velocity!);
+    expect(later.velocity!).toBeLessThan(initial.velocity! * Math.pow(0.5, 1 / 8));
   });
 
   it('excludes replies and retweets from cold-start window detection', () => {
@@ -282,8 +346,8 @@ describe('hot threshold', () => {
     store.recordTweet({ postId: 'p', handle: 'a', createdAt, views: 10_000 }, NOW - 30 * MIN);
     store.recordTweet({ postId: 'p', handle: 'a', createdAt, views: 10_600 }, NOW);
     expect(store.hotList(NOW).map((item) => item.postId)).toEqual(['p']);
-    // 回落到 900/h（还在 70% 以上）：留在列表里
-    store.recordTweet({ postId: 'p', handle: 'a', createdAt, views: 10_900 }, NOW + 30 * MIN);
+    // 最近 30 分钟回落到 900/h（还在 70% 以上）：留在列表里
+    store.recordTweet({ postId: 'p', handle: 'a', createdAt, views: 11_050 }, NOW + 30 * MIN);
     expect(store.insight('p', NOW + 30 * MIN)?.velocity).toBeGreaterThan(1_000 * HOT_EXIT_RATIO);
     expect(store.insight('p', NOW + 30 * MIN)?.velocity).toBeLessThan(1_000);
     expect(store.hotList(NOW + 30 * MIN).map((item) => item.postId)).toEqual(['p']);

@@ -712,6 +712,7 @@ export default defineContentScript({
     ctx.setInterval(requestKeywordPackSync, KEYWORD_PACK_SYNC_MAX_AGE_MS);
     ctx.addEventListener(document, 'visibilitychange', () => {
       if (document.visibilityState === 'visible') {
+        if (modules.hot) insight.refreshAll();
         requestKeywordPackSync();
         void sync.refreshKeywordHeuristics();
         void sync

@@ -50,42 +50,97 @@ describe('velocityPerHour', () => {
     );
   });
 
-  it('uses the delta between observations when they are far enough apart', () => {
-    const v = velocityPerHour({
+  it('shrinks upward delta bursts toward the decay prior and trusts cooldown deltas directly', () => {
+    // 10h 老帖 30 分钟内从 2 万涨到 3 万：原始斜率 2 万/h，对数域向单点先验 (~1886/h) 收缩
+    const prior = modelRate(30_000, 10);
+    const w = 0.5 / (0.5 + 0.5); // Δt=0.5h，未传互动时 τ_up=0.5h
+    const upward = velocityPerHour({
       createdAt: NOW - 10 * HOUR_MS,
       views: 30_000,
       now: NOW,
       previous: { views: 20_000, at: NOW - 30 * 60_000 },
     });
-    expect(v).toBe(20_000);
+    expect(upward).toBeCloseTo(Math.pow(20_000, w) * Math.pow(prior, 1 - w));
+    expect(upward!).toBeGreaterThan(prior * 2);
+    expect(upward!).toBeLessThan(20_000);
+
+    // 降温场景：早期脉冲让先验偏高 (~10K/h)，但 30 分钟只涨 300 → 直接信任实测 600/h，不被先验拉高
+    const cooling = velocityPerHour({
+      createdAt: NOW - 1.5 * HOUR_MS,
+      views: 10_900,
+      now: NOW,
+      previous: { views: 10_600, at: NOW - 30 * 60_000 },
+    });
+    expect(cooling).toBe(600);
   });
 
-  it('falls back to the model when observations are too close or views went backwards', () => {
+  it('dampens short-window cache-lag spikes and calibrates upward trust with X vm-ranker engagement', () => {
+    // 复现线上反馈：发了 4 小时、刷新单点约 837/h 的帖子，因 X 缓存滞后在 15 分钟内补齐 2000 浏览（裸差分 8K/h）
+    const base = {
+      createdAt: NOW - 4 * HOUR_MS,
+      views: 4_000,
+      now: NOW,
+      previous: { views: 2_000, at: NOW - 15 * 60_000 },
+    };
+    const lowEngagement = velocityPerHour({
+      ...base,
+      likes: 15,
+      replies: 0,
+      retweets: 1,
+      quotes: 0,
+    })!;
+    const highEngagement = velocityPerHour({
+      ...base,
+      likes: 120,
+      replies: 20,
+      retweets: 30,
+      quotes: 8,
+    })!;
+    // 低互动帖子被压回到单点量级附近（不再虚高到 8K），高互动真破圈放行更快
+    expect(lowEngagement).toBeLessThan(1_800);
+    expect(highEngagement).toBeGreaterThan(lowEngagement);
+    expect(highEngagement).toBeLessThan(3_500);
+  });
+
+  it('falls back to the model when observations are too close, regressed, or from an unhydrated zero', () => {
     const base = { createdAt: NOW - 10 * HOUR_MS, views: 30_000, now: NOW };
     const expected = modelRate(30_000, 10);
     expect(
-      velocityPerHour({ ...base, previous: { views: 29_000, at: NOW - 5 * 60_000 } }),
+      velocityPerHour({ ...base, previous: { views: 29_000, at: NOW - 10 * 60_000 } }),
     ).toBeCloseTo(expected);
     expect(
       velocityPerHour({ ...base, previous: { views: 40_000, at: NOW - HOUR_MS } }),
     ).toBeCloseTo(expected);
+    // 已发 2 小时的老帖出现 views=0（未水合计数）后 15 分钟恢复 2000：拒绝当差分基准，避免炸成 8K/h
+    const afterZero = velocityPerHour({
+      createdAt: NOW - 2 * HOUR_MS,
+      views: 2_000,
+      now: NOW,
+      previous: { views: 0, at: NOW - 15 * 60_000 },
+    });
+    expect(afterZero).toBeCloseTo(modelRate(2_000, 2));
   });
 
-  it('decays stale observations forward to now instead of freezing them', () => {
-    const obsAt = NOW - 4 * HOUR_MS;
-    const atObs = velocityPerHour({
-      createdAt: NOW - 6 * HOUR_MS,
-      views: 10_000,
-      now: obsAt,
+  it('caps stale single observations at confirmed views instead of inventing unobserved growth', () => {
+    // 发帖 0.5h 时看到 4500 浏览（~8.8K/h），3 小时没刷新后不再按 8h 半衰期假装涨到 2 万+，直接回落到已证实基线 (~1.1K/h)
+    const freshEarly = velocityPerHour({
+      createdAt: NOW - 3.5 * HOUR_MS,
+      views: 4_500,
+      now: NOW - 3 * HOUR_MS,
     })!;
-    const decayed = velocityPerHour({
-      createdAt: NOW - 6 * HOUR_MS,
-      views: 10_000,
-      now: NOW,
-      observedAt: obsAt,
-    })!;
-    expect(decayed).toBeCloseTo(atObs * Math.pow(0.5, 4 / 8));
+    expect(freshEarly).toBeGreaterThan(8_500);
 
+    const staleSingle = velocityPerHour({
+      createdAt: NOW - 3.5 * HOUR_MS,
+      views: 4_500,
+      now: NOW,
+      observedAt: NOW - 3 * HOUR_MS,
+    })!;
+    expect(staleSingle).toBeCloseTo(modelRate(4_500, 3.5));
+    expect(staleSingle).toBeLessThan(1_300);
+
+    // 差分观测久未刷新时，高于已证实下界的溢价也会随过期半衰期快速回落
+    const obsAt = NOW - 4 * HOUR_MS;
     const diffAtObs = velocityPerHour({
       createdAt: NOW - 10 * HOUR_MS,
       views: 30_000,
@@ -99,7 +154,9 @@ describe('velocityPerHour', () => {
       observedAt: obsAt,
       previous: { views: 20_000, at: obsAt - 30 * 60_000 },
     })!;
-    expect(diffDecayed).toBeCloseTo(diffAtObs * Math.pow(0.5, 4 / 8));
+    const confirmed = modelRate(30_000, 10);
+    expect(diffDecayed).toBeGreaterThan(confirmed);
+    expect(diffDecayed).toBeLessThan(diffAtObs * Math.pow(0.5, 4 / 8));
   });
 
   it('returns null after 48 hours (X stops recommending), and for bad input', () => {

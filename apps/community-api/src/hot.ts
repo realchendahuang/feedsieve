@@ -484,13 +484,14 @@ export function boardDecay(hoursOnBoard: number): number {
 
 /**
  * 近期流速：最近一个点，和它之前至少 RECENT_GAP_MS 的点里最近的那个；
- * 没有这样的点时退回最早的点（间隔不足 10 分钟时由 velocityPerHour 走模型推算）。
+ * 没有这样的点时退回最早的点（间隔不足 velocityMinGapMs 时由 velocityPerHour 走模型推算）。
  * 传入 `now` 时会把观测时刻的流速衰减到当前，防止久未刷到的旧帖流速冻结。
  */
 export function recentVelocity(
   createdAt: number,
   points: ViewObservation[],
   now?: number,
+  engagement?: { likes?: number; retweets?: number; replies?: number; quotes?: number },
 ): { velocity: number | null; latest: ViewObservation } | null {
   const latest = points.at(-1);
   if (!latest) return null;
@@ -508,6 +509,7 @@ export function recentVelocity(
     now: now ?? latest.at,
     observedAt: latest.at,
     ...(previous ? { previous } : {}),
+    ...engagement,
   });
   return { velocity, latest };
 }
@@ -666,7 +668,12 @@ export async function computeHotBoards(
         views: median(values),
       }))
       .toSorted((a, b) => a.at - b.at);
-    const measured = recentVelocity(row.created_at, points, now);
+    const measured = recentVelocity(row.created_at, points, now, {
+      ...(row.likes !== null ? { likes: row.likes } : {}),
+      ...(row.retweets !== null ? { retweets: row.retweets } : {}),
+      ...(row.replies !== null ? { replies: row.replies } : {}),
+      ...(row.quotes !== null ? { quotes: row.quotes } : {}),
+    });
     if (!measured) continue;
     const { velocity, latest } = measured;
     // 各桶中位数里最大的那个：最新一桶只有一个落后的会话时，浏览数不会往回掉

@@ -1,5 +1,5 @@
 /**
- * 指标参数。依据见 docs/03-X推荐算法与指标设计.md（xai-org/x-algorithm @ c0101e4，2026-12-08）。
+ * 指标参数。依据见 docs/03-X推荐算法与指标设计.md（xai-org/x-algorithm @ 0045f53，2026-12-11）。
  *
  * 调用方可以整体或部分覆盖：计算函数都接受 `Partial<MetricsConfig>`，缺省字段回落到这里。
  */
@@ -9,8 +9,24 @@ export interface MetricsConfig {
    * （home-mixer/params/config.rs MAX_POST_AGE），之后基本不再有推荐流量。
    */
   velocityMaxAgeHours: number;
-  /** 两次观测至少隔这么久才用差分算流速，否则噪声太大。 */
+  /**
+   * 两次观测至少隔这么久才用差分算流速。X 的候选池 Redis 缓存（180s）与计数水合 Moka 缓存
+   * （60s）加前端预取会产生数分钟级计数滞后，间隔过短会把滞后补差放大数倍。
+   */
   velocityMinGapMs: number;
+  /**
+   * 上行差分向衰减先验收缩的等效先验时长（小时）：
+   * - 未传互动数据时用 `velocityPriorUpHours`；
+   * - 传入互动数据时，按 X vm-ranker 加权互动率在 `[velocityPriorUpMinHours, velocityPriorUpMaxHours]`
+   *   之间线性插值（互动越低越抗缓存跳变，互动越强越快放行真破圈）。
+   */
+  velocityPriorUpHours: number;
+  velocityPriorUpMinHours: number;
+  velocityPriorUpMaxHours: number;
+  /** 发帖超过这么久后出现的 views=0 视为未水合计数，不作为差分基准点。 */
+  velocityZeroBaselineGraceMs: number;
+  /** 差分观测久未刷新时，高于已证实下界的溢价按此半衰期（小时）回落，防止离线/挂机页面残留虚高。 */
+  velocityStaleHalfLifeHours: number;
   /**
    * 浏览量衰减模型（与 X「热门帖子」候选源 home-mixer/util/popular_posts.rs 一致）：
    * 累计浏览 V(t) = A·(1 − e^(−λt))，λ = ln2 / 半衰期；帖子年龄下限 floorHours。
@@ -72,7 +88,12 @@ export interface MetricsConfig {
 
 export const DEFAULT_METRICS_CONFIG: Readonly<MetricsConfig> = Object.freeze({
   velocityMaxAgeHours: 48,
-  velocityMinGapMs: 10 * 60 * 1000,
+  velocityMinGapMs: 15 * 60 * 1000,
+  velocityPriorUpHours: 0.5,
+  velocityPriorUpMinHours: 0.3,
+  velocityPriorUpMaxHours: 0.75,
+  velocityZeroBaselineGraceMs: 2 * 60 * 1000,
+  velocityStaleHalfLifeHours: 1.5,
   decayHalfLifeHours: 8,
   decayFloorHours: 0.5,
   projectionWindowHours: 24,

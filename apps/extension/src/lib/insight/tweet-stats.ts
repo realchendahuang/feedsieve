@@ -52,7 +52,8 @@ export function hotThreshold(velocities: readonly number[], base: number): numbe
   const line = sorted[Math.floor(sorted.length * ADAPTIVE_QUANTILE)]!;
   return Math.min(base, Math.max(ADAPTIVE_FLOOR_PER_HOUR, line));
 }
-/** 差分首选最大回看窗口（1 小时）与保留上限（90 分钟）；相邻采样至少隔 5 分钟避免高频轮询冲掉早期基准点。 */
+/** 差分目标回看跨度（30 分钟，与服务端热榜一致）、最大常规窗口（1 小时）与保留上限（90 分钟）；相邻采样至少隔 5 分钟避免高频轮询冲掉早期基准点。 */
+const ANCHOR_TARGET_MS = 30 * 60 * 1000;
 const ANCHOR_ROLL_MS = 60 * 60 * 1000;
 const ANCHOR_MAX_AGE_MS = 90 * 60 * 1000;
 const MIN_SAMPLE_GAP_MS = 5 * 60 * 1000;
@@ -236,26 +237,40 @@ function validObservation(value: unknown): value is ViewObservation {
 
 /**
  * 从历史观测里挑出最稳的差分基准点：
- * - 优先在 `[latest.at - ANCHOR_ROLL_MS, latest.at - minGapMs]` 里挑最早的一个（最长跨度不超过 1 小时）；
- * - 如果跨过 1 小时边界且 60 分钟内没有满足 `minGapMs` 的点，退回 `[latest.at - ANCHOR_MAX_AGE_MS, latest.at - ANCHOR_ROLL_MS]` 里最新的一个，避免窗口突然塌缩到几分钟。
+ * - 跳过老帖未水合的 `views === 0` 占位点；
+ * - 优先在 `[latest.at - ANCHOR_ROLL_MS, latest.at - ANCHOR_TARGET_MS]`（30–60 分钟）里挑最新的一个，
+ *   既压低 X 缓存滞后噪声，又甩掉更早的过时脉冲或缓存脏点；
+ * - 若还没攒满 30 分钟，在 `[latest.at - ANCHOR_TARGET_MS, latest.at - minGapMs]`（15–30 分钟）里挑最早的一个，
+ *   尽量拉长有效跨度；
+ * - 若跨过 60 分钟边界且 60 分钟内没有满足 `minGapMs` 的点，退回 `(60, 90]` 分钟里最新的一个，避免窗口塌缩。
  */
 function selectBaseline(
   history: readonly ViewObservation[],
   latest: ViewObservation,
   minGapMs: number,
+  createdAt?: number,
+  zeroGraceMs = 0,
 ): ViewObservation | null {
-  let preferred: ViewObservation | null = null;
+  let target: ViewObservation | null = null;
+  let shortSpan: ViewObservation | null = null;
   let fallback: ViewObservation | null = null;
   for (const point of history) {
     const gap = latest.at - point.at;
     if (gap < minGapMs || gap > ANCHOR_MAX_AGE_MS || point.views > latest.views) continue;
+    if (point.views === 0 && createdAt !== undefined && point.at - createdAt > zeroGraceMs) {
+      continue;
+    }
     if (gap <= ANCHOR_ROLL_MS) {
-      if (!preferred || point.at < preferred.at) preferred = point;
+      if (gap >= ANCHOR_TARGET_MS) {
+        if (!target || point.at > target.at) target = point;
+      } else if (!shortSpan || point.at < shortSpan.at) {
+        shortSpan = point;
+      }
     } else if (!fallback || point.at > fallback.at) {
       fallback = point;
     }
   }
-  return preferred ?? fallback;
+  return target ?? shortSpan ?? fallback;
 }
 
 function entryHistory(entry: TweetEntry): ViewObservation[] {
@@ -266,13 +281,30 @@ function entryHistory(entry: TweetEntry): ViewObservation[] {
   return seed;
 }
 
+function sanitizeHistory(points: readonly ViewObservation[]): ViewObservation[] {
+  const sorted = points.toSorted((a, b) => a.at - b.at);
+  const monotonic: ViewObservation[] = [];
+  for (const point of sorted) {
+    const prev = monotonic.at(-1);
+    if (!prev) {
+      monotonic.push(point);
+    } else if (point.at === prev.at) {
+      if (point.views >= prev.views) monotonic[monotonic.length - 1] = point;
+    } else if (point.views >= prev.views) {
+      monotonic.push(point);
+    }
+  }
+  return monotonic.slice(-MAX_HISTORY);
+}
+
 function recordObservation(
   entry: TweetEntry,
   observation: ViewObservation,
-  minGapMs: number,
+  config: MetricsConfig,
 ): void {
   const points = [...entryHistory(entry)];
   const last = points.at(-1);
+  if (last && observation.views < last.views) return;
   if (!last) {
     points.push(observation);
   } else if (last.at === observation.at) {
@@ -288,7 +320,13 @@ function recordObservation(
   const cutoff = observation.at - ANCHOR_MAX_AGE_MS;
   entry.history = points.filter((point) => point.at >= cutoff).slice(-MAX_HISTORY);
   entry.latest = observation;
-  entry.anchor = selectBaseline(entry.history, observation, minGapMs);
+  entry.anchor = selectBaseline(
+    entry.history,
+    observation,
+    config.velocityMinGapMs,
+    entry.stat.createdAt,
+    config.velocityZeroBaselineGraceMs,
+  );
 }
 
 export function createTweetStatsStore(
@@ -333,8 +371,14 @@ export function createTweetStatsStore(
 
   function recordTweet(stat: SanitizedTweetStat, at: number): void {
     const previous = tweets.get(stat.postId);
-    // 多个标签页的观测可能乱序到达：比已有观测还旧的，只补缺失字段，不改观测点
-    const stale = previous?.latest ? at < previous.latest.at : false;
+    // 多个标签页的观测可能乱序到达，且 X 跨端点（HomeTimeline / CachedFocalTweetQuery / TweetDetail）
+    // 偶尔返回滞后缓存的更低浏览量：比已有观测更旧或浏览量倒退的，只补缺失字段，不写观测点、不污染历史基线。
+    const regressedViews =
+      previous?.latest !== null &&
+      previous?.latest !== undefined &&
+      typeof stat.views === 'number' &&
+      stat.views < previous.latest.views;
+    const stale = (previous?.latest ? at < previous.latest.at : false) || regressedViews;
     const mergedStat = previous
       ? stale
         ? { ...stat, ...previous.stat }
@@ -349,7 +393,7 @@ export function createTweetStatsStore(
         }
       : { stat: mergedStat, latest: null, anchor: null, history: [], lastSeenAt: at };
     if (typeof stat.views === 'number' && !stale) {
-      recordObservation(entry, { views: stat.views, at }, config.velocityMinGapMs);
+      recordObservation(entry, { views: stat.views, at }, config);
     }
     touch(tweets, stat.postId, entry, MAX_TWEETS);
   }
@@ -380,8 +424,14 @@ export function createTweetStatsStore(
     const obsAge = ageHours(stat.createdAt, obsTime);
     let velocity: number | null = null;
     if (entry.latest && age !== null && age <= config.velocityMaxAgeHours) {
-      const baseline = selectBaseline(entryHistory(entry), entry.latest, config.velocityMinGapMs);
-      // 差分与单点模型都在观测时刻求值，再由 velocityPerHour 衰减到当前 now
+      const baseline = selectBaseline(
+        entryHistory(entry),
+        entry.latest,
+        config.velocityMinGapMs,
+        stat.createdAt,
+        config.velocityZeroBaselineGraceMs,
+      );
+      // 差分与单点模型都在观测时刻求值，结合 X vm-ranker 互动权重校准上行跳变，再由 velocityPerHour 衰减到当前 now
       velocity = velocityPerHour(
         {
           createdAt: stat.createdAt,
@@ -389,6 +439,10 @@ export function createTweetStatsStore(
           now,
           observedAt: entry.latest.at,
           ...(baseline ? { previous: baseline } : {}),
+          ...(stat.likes !== undefined ? { likes: stat.likes } : {}),
+          ...(stat.replies !== undefined ? { replies: stat.replies } : {}),
+          ...(stat.retweets !== undefined ? { retweets: stat.retweets } : {}),
+          ...(stat.quotes !== undefined ? { quotes: stat.quotes } : {}),
         },
         config,
       );
@@ -564,11 +618,20 @@ export function createTweetStatsStore(
     for (const item of Array.isArray(raw.tweets) ? raw.tweets.slice(-MAX_TWEETS) : []) {
       const [postId, entry] = Array.isArray(item) ? item : [];
       if (typeof postId === 'string' && entry && typeof entry === 'object' && entry.stat) {
-        const latest = validObservation(entry.latest) ? entry.latest : null;
-        const anchor = validObservation(entry.anchor) ? entry.anchor : null;
-        const history = Array.isArray(entry.history)
-          ? entry.history.filter(validObservation).slice(-MAX_HISTORY)
-          : [anchor, latest].filter((p): p is ViewObservation => p !== null);
+        const rawHistory = Array.isArray(entry.history)
+          ? entry.history.filter(validObservation)
+          : [entry.anchor, entry.latest].filter(validObservation);
+        const history = sanitizeHistory(rawHistory);
+        const latest = history.at(-1) ?? (validObservation(entry.latest) ? entry.latest : null);
+        const anchor = latest
+          ? selectBaseline(
+              history,
+              latest,
+              config.velocityMinGapMs,
+              entry.stat.createdAt,
+              config.velocityZeroBaselineGraceMs,
+            )
+          : null;
         tweets.set(postId, {
           ...entry,
           latest,
