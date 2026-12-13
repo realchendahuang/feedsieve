@@ -1,8 +1,9 @@
 import {
   contentFingerprint,
   contentFingerprintV1,
-  fingerprintText,
   fingerprintTextV1,
+  MIN_FINGERPRINT_LENGTH,
+  normalizeForFingerprintV1,
 } from './fingerprint';
 import { DEFAULT_HEURISTICS, type HeuristicRule } from './heuristics';
 import { SIMHASH_HAMMING_THRESHOLD, hammingDistance, isSimhashV1, simhashFromHex } from './simhash';
@@ -229,17 +230,24 @@ function knownSimhashBits(
 }
 
 function findNearSimhash(text: string, simhashes: ReadonlySet<string>): string | null {
-  const localV0 = fingerprintText(text);
+  // 退化的 v0 旧指纹（hashTokenLegacy）存在 21/64 位恒定坍缩，模糊匹配会误伤大量正常推文
+  // （如 @cz_binance / @amazon）；只对分布均匀的 v1 指纹（'3' 开头）做汉明距离模糊匹配，
+  // 且模糊匹配要求归一化正文 ≥ MIN_FINGERPRINT_LENGTH（12 字符），短隐语只走精确命中。
+  if (normalizeForFingerprintV1(text).length < MIN_FINGERPRINT_LENGTH) {
+    return null;
+  }
   const localV1 = fingerprintTextV1(text);
-  const localBitsV0 = localV0 ? simhashFromHex(localV0) : null;
   const localBitsV1 = localV1 ? simhashFromHex(localV1) : null;
+  if (localBitsV1 === null) {
+    return null;
+  }
   const parsedBits = knownSimhashBits(simhashes);
 
   let nearest: string | null = null;
   let nearestDist = SIMHASH_HAMMING_THRESHOLD + 1;
   for (const known of simhashes) {
-    if (!localBitsV0 && !localBitsV1) {
-      break;
+    if (!isSimhashV1(known)) {
+      continue;
     }
     let knownBits = parsedBits.get(known);
     if (knownBits === undefined) {
@@ -250,11 +258,7 @@ function findNearSimhash(text: string, simhashes: ReadonlySet<string>): string |
     if (knownBits === null) {
       continue;
     }
-    const localBits = isSimhashV1(known) ? localBitsV1 : localBitsV0;
-    if (localBits === null) {
-      continue;
-    }
-    const dist = hammingDistance(localBits, knownBits);
+    const dist = hammingDistance(localBitsV1, knownBits);
     if (dist < nearestDist) {
       nearestDist = dist;
       nearest = known;

@@ -45,25 +45,44 @@ describe('detect: community fingerprint (v0.4)', () => {
   });
 });
 
-describe('detect: simhash 话术变体（v0.5 Campaign）', () => {
-  it('换词变体（exact miss）命中 simhash 集合', () => {
+describe('detect: simhash 话术变体（v0.5 Campaign / v1 模糊收口）', () => {
+  const KNOWN_V1_FP = fingerprintTextV1(TEMPLATE_TWEET)!;
+
+  it('换词变体（exact miss）命中 v1 simhash 集合', () => {
     const variant =
       '🎉 500 usdt Giveaway！DM @brand_new_2 Claim on Tron 👉 https://t.co/zzz999 follow & repost 💥';
     const result = detect(
       { handle: 'brand_new_rebrand', text: variant },
-      { simhashes: new Set([KNOWN_TEMPLATE_FP]) },
+      { simhashes: new Set([KNOWN_V1_FP]) },
     );
     expect(result?.source).toBe('fingerprint');
     expect(result?.ruleId).toBe('community-fingerprint-sim');
     expect(result?.reason).toContain('话术变体');
   });
 
+  it('退化的 v0 旧指纹不再走模糊变体匹配（仍保留精确命中）', () => {
+    const variant =
+      '🎉 500 usdt Giveaway！DM @brand_new_2 Claim on Tron 👉 https://t.co/zzz999 follow & repost 💥';
+    expect(
+      detect(
+        { handle: 'brand_new_rebrand', text: variant },
+        { simhashes: new Set([KNOWN_TEMPLATE_FP]), heuristics: [] },
+      ),
+    ).toBeNull();
+    expect(
+      detect(
+        { handle: 'brand_new_rebrand', text: TEMPLATE_TWEET },
+        { fingerprints: new Set([KNOWN_TEMPLATE_FP]), heuristics: [] },
+      )?.ruleId,
+    ).toBe('community-fingerprint');
+  });
+
   it('exact 命中优先于 simhash（两者同时给时走 community-fingerprint）', () => {
     const result = detect(
       { handle: 'brand_new_rebrand', text: TEMPLATE_TWEET },
       {
-        fingerprints: new Set([KNOWN_TEMPLATE_FP]),
-        simhashes: new Set([KNOWN_TEMPLATE_FP]),
+        fingerprints: new Set([KNOWN_V1_FP]),
+        simhashes: new Set([KNOWN_V1_FP]),
       },
     );
     expect(result?.ruleId).toBe('community-fingerprint');
@@ -72,7 +91,7 @@ describe('detect: simhash 话术变体（v0.5 Campaign）', () => {
   it('语义不同的文本距离超阈值，不误报', () => {
     const result = detect(
       { handle: 'brand_new_rebrand', text: '今天天气不错，整理了一下项目清单。' },
-      { simhashes: new Set([KNOWN_TEMPLATE_FP]) },
+      { simhashes: new Set([KNOWN_V1_FP]) },
     );
     expect(result).toBeNull();
   });
@@ -81,9 +100,9 @@ describe('detect: simhash 话术变体（v0.5 Campaign）', () => {
     const result = detect(
       {
         handle: 'brand_new_rebrand',
-        bio: '🚀 500 usdt giveaway! DM @scammer_88 claim on tron follow & repost 🔥',
+        bio: '🚀 500 usdt giveaway! DM @scammer_88 claim on tron 👉 https://t.co/zzz999 follow & repost 🔥',
       },
-      { simhashes: new Set([KNOWN_TEMPLATE_FP]) },
+      { simhashes: new Set([KNOWN_V1_FP]) },
     );
     expect(result?.source).toBe('fingerprint');
     expect(result?.ruleId).toBe('community-fingerprint-sim');
@@ -445,6 +464,13 @@ describe('heuristic: weak-signal-combo 数字形态锚点与沙拉佐证', () =>
     expect(combo({ handle: 'john2024', displayName: 'John', text: '🍑🍑🍑🍑🍑' })).toBeUndefined();
     // 字母数字交替是强子信号
     expect(combo({ handle: 'a1b2c3d4e5', text: '哈哈哈哈哈哈哈哈' })).toBe('weak-signal-combo');
+    // X 默认自动推荐的数字后缀普通人：单条「哈哈哈哈哈」或纯中性 emoji 不再误伤
+    expect(combo({ handle: 'nobody04114', text: '哈哈哈哈哈哈哈哈' })).toBeUndefined();
+    expect(combo({ handle: 'johnche78840566', text: '😂😂😂😂😂' })).toBeUndefined();
+    // 若再叠加装饰昵称等多信号，仍能拦下
+    expect(
+      combo({ handle: 'johnche78840566', displayName: '甜心🌸💖✨', text: '😂😂😂😂😂' }),
+    ).toBe('weak-signal-combo');
   });
 
   it('word-salad shape counts as content evidence for the combo layer', () => {

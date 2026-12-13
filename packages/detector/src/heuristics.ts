@@ -388,10 +388,16 @@ export function hasBatchHandleAnchor(handle: string | undefined): boolean {
 const weakSignalCombo: HeuristicRule = {
   id: 'weak-signal-combo',
   check(input) {
-    if (!hasBatchHandleAnchor(input.handle)) {
+    const normalizedHandle = input.handle?.trim().replace(/^@+/, '').toLowerCase() ?? '';
+    const garbled = isGarbledBatchHandle(normalizedHandle);
+    const alternating = ALTERNATION_RE.test(normalizedHandle);
+    const digitBatch = !garbled && isDigitPatternBatchHandle(normalizedHandle);
+    if (!garbled && !digitBatch) {
       return null;
     }
+    const strongAnchor = garbled || alternating;
     const evidence: string[] = [];
+    let hasStrongContentEvidence = false;
     const fields = [input.text, input.bio].filter(
       (value): value is string => typeof value === 'string' && value.length > 0,
     );
@@ -402,11 +408,13 @@ const weakSignalCombo: HeuristicRule = {
       );
       if (marker) {
         evidence.push(`擦边特征（${marker[1]}）`);
+        hasStrongContentEvidence = true;
       } else if (fields.some(isPureEmojiText)) {
         evidence.push('纯 emoji 正文');
       }
       if (fields.some(isWordSaladShape)) {
         evidence.push('英文单词沙拉形状');
+        hasStrongContentEvidence = true;
       } else if (fields.some((field) => wordSaladShapeStrength(field) === 'weak')) {
         // 弱形状（2–3 词 + ≥2 emoji）永不单独定案，仅在锚点成立时作为佐证之一
         evidence.push('英文单词沙拉弱形状');
@@ -421,6 +429,12 @@ const weakSignalCombo: HeuristicRule = {
       evidence.push(`装饰昵称（${nameEmoji} 个 emoji）`);
     }
     if (evidence.length === 0) {
+      return null;
+    }
+    // 普通数字后缀账号（X 新注册自动推荐的 <name><5~8位数字> 形态，非乱码也非字母数字交替）：
+    // 正常用户在评论区回「哈哈哈哈哈」或「😂😂😂」极为常见，单凭一条弱内容证据不再打黄框，
+    // 须具备强内容证据（擦边特征 / 经典单词沙拉）或 ≥2 条独立信号叠加。
+    if (!strongAnchor && !hasStrongContentEvidence && evidence.length < 2) {
       return null;
     }
     return `批量注册特征 + ${evidence.join(' + ')}`;
