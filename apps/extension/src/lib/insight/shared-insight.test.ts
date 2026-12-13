@@ -159,6 +159,25 @@ describe('createSharedInsight', () => {
     now = NOW + 2 * HOUR + 1;
     expect(await shared.hotList('heat')).toHaveLength(0);
   });
+
+  it('exports recent monotonic observation histories for cross-tab reuse', async () => {
+    const { storage } = memoryStorage();
+    let now = NOW - 30 * 60_000;
+    const shared = createSharedInsight({ storage, broadcast: () => {}, now: () => now });
+    await shared.ingest([observation(now, 40_000, '1')]);
+    now = NOW;
+    await shared.ingest([observation(NOW - 5 * 60_000, 48_000, '1')]);
+    const histories = await shared.historiesFor(['1', '1', 'missing', 'bad']);
+    expect(histories).toEqual([
+      {
+        postId: '1',
+        history: [
+          { views: 40_000, at: NOW - 30 * 60_000 },
+          { views: 48_000, at: NOW - 5 * 60_000 },
+        ],
+      },
+    ]);
+  });
 });
 
 describe('createInsightUplink', () => {

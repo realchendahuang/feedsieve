@@ -119,6 +119,34 @@ describe('createTweetStatsStore', () => {
     expect(store.insight('p', NOW + 20 * MIN)?.velocity).toBeCloseTo(100 / (20 / 60));
   });
 
+  it('merges cross-tab histories without regressing the latest observation', () => {
+    const store = createTweetStatsStore();
+    const MIN = 60_000;
+    const createdAt = NOW - 4 * HOUR;
+    // 模拟刷新页面后只有当前这一条观测
+    store.recordTweet({ postId: 'h1', handle: 'a', createdAt, views: 4_600 }, NOW);
+    expect(store.insight('h1', NOW)?.velocityDetail?.source).toBe('estimated');
+    expect(store.hasBaseline('h1')).toBe(false);
+
+    // 合并后台 30 分钟前记下的锚点，忽略比当前更高或更晚的异常点
+    const merged = store.mergeHistories([
+      {
+        postId: 'h1',
+        history: [
+          { views: 4_100, at: NOW - 30 * MIN },
+          { views: 9_999, at: NOW - 10 * MIN },
+          { views: 5_000, at: NOW + 5 * MIN },
+        ],
+      },
+    ]);
+    expect(merged).toBe(1);
+    expect(store.hasBaseline('h1')).toBe(true);
+    const after = store.insight('h1', NOW)!;
+    expect(after.velocityDetail?.source).toBe('measured');
+    expect(after.velocityDetail?.deltaViews).toBe(500);
+    expect(after.views).toBe(4_600);
+  });
+
   it('decays idle observations conservatively to confirmed views while keeping projected views anchored', () => {
     const store = createTweetStatsStore();
     const createdAt = NOW - 2 * HOUR;

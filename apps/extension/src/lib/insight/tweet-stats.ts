@@ -9,18 +9,23 @@ import { detect, HOT_LIST_HEURISTICS } from '@feedsieve/detector';
 import {
   accountTier,
   ageHours,
+  breakoutDetail,
   breakoutRatio,
+  coldStartRemainingMs,
+  engagementRate,
   heatScore,
   isColdStartWindow,
   projectedViews,
   replyOpportunity,
   resolveConfig,
   TIER_LEVELS,
-  velocityPerHour,
+  velocityDetail,
   viralScore,
   type AccountTier,
+  type BreakoutDetail,
   type MetricsConfig,
   type ReplyOpportunity,
+  type VelocityDetail,
   type ViewObservation,
 } from '@feedsieve/metrics';
 import type { SanitizedAuthorStat, SanitizedTweetStat } from '../platform/xhr-bridge-guard';
@@ -122,7 +127,13 @@ export interface TweetInsight {
   followers?: number;
   /** 浏览/小时；算不出来为 null。 */
   velocity: number | null;
+  /** 流速来源（实测差分 / 单点估算）、差分跨度与趋势方向；无流速时省略。 */
+  velocityDetail?: VelocityDetail;
   breakout: number | null;
+  /** 破圈详情：已达破圈用实际值，新帖达置信度时可提示预计 24h 破圈潜力。 */
+  breakoutDetail: BreakoutDetail | null;
+  /** X vm-ranker 权重加权互动率；无浏览量时为 null。 */
+  engagementRate: number | null;
   heat: number | null;
   /** 发帖后小时数。 */
   ageHours?: number;
@@ -132,6 +143,8 @@ export interface TweetInsight {
   projected: number | null;
   /** 处在 X 冷启动试水期。 */
   coldStart: boolean;
+  /** 处在冷启动试水期时，距 2 小时结束剩余毫秒数；否则为 null。 */
+  coldStartRemainingMs: number | null;
   /** 爆帖指数 0–100。 */
   viral: number | null;
   /** 回复机会；窗口已过为 null。 */
@@ -422,7 +435,7 @@ export function createTweetStatsStore(
     const age = ageHours(stat.createdAt, now);
     const obsTime = entry.latest?.at ?? now;
     const obsAge = ageHours(stat.createdAt, obsTime);
-    let velocity: number | null = null;
+    let vDetail: VelocityDetail | null = null;
     if (entry.latest && age !== null && age <= config.velocityMaxAgeHours) {
       const baseline = selectBaseline(
         entryHistory(entry),
@@ -431,8 +444,8 @@ export function createTweetStatsStore(
         stat.createdAt,
         config.velocityZeroBaselineGraceMs,
       );
-      // 差分与单点模型都在观测时刻求值，结合 X vm-ranker 互动权重校准上行跳变，再由 velocityPerHour 衰减到当前 now
-      velocity = velocityPerHour(
+      // 差分与单点模型都在观测时刻求值，结合 X vm-ranker 互动权重校准上行跳变，再由 velocityDetail 衰减到当前 now
+      vDetail = velocityDetail(
         {
           createdAt: stat.createdAt,
           views: entry.latest.views,
@@ -447,7 +460,9 @@ export function createTweetStatsStore(
         config,
       );
     }
+    const velocity = vDetail?.rate ?? null;
     const breakout = breakoutRatio(stat.views, followers, config);
+    const bDetail = breakoutDetail({ views: stat.views, ageHours: obsAge, followers }, config);
     const counts = {
       ...(stat.views !== undefined ? { views: stat.views } : {}),
       ...(stat.likes !== undefined ? { likes: stat.likes } : {}),
@@ -455,6 +470,14 @@ export function createTweetStatsStore(
       ...(stat.replies !== undefined ? { replies: stat.replies } : {}),
       ...(stat.quotes !== undefined ? { quotes: stat.quotes } : {}),
       ...(stat.bookmarks !== undefined ? { bookmarks: stat.bookmarks } : {}),
+    };
+    const engRate = engagementRate(counts, config);
+    const coldInput = {
+      ageHours: age,
+      ...(stat.kind ? { kind: stat.kind } : {}),
+      ...(stat.isRetweet ? { isRetweet: true } : {}),
+      ...(followers !== undefined ? { followers } : {}),
+      ...(stat.views !== undefined ? { views: stat.views } : {}),
     };
     return {
       postId,
@@ -472,20 +495,15 @@ export function createTweetStatsStore(
       ...counts,
       ...(followers !== undefined ? { followers } : {}),
       velocity,
+      ...(vDetail ? { velocityDetail: vDetail } : {}),
       breakout,
+      breakoutDetail: bDetail,
+      engagementRate: engRate,
       heat: heatScore({ velocityPerHour: velocity, breakout, ageHours: age }, config),
       ...(age !== null ? { ageHours: age } : {}),
       projected: projectedViews(stat.views, obsAge, config),
-      coldStart: isColdStartWindow(
-        {
-          ageHours: age,
-          ...(stat.kind ? { kind: stat.kind } : {}),
-          ...(stat.isRetweet ? { isRetweet: true } : {}),
-          ...(followers !== undefined ? { followers } : {}),
-          ...(stat.views !== undefined ? { views: stat.views } : {}),
-        },
-        config,
-      ),
+      coldStart: isColdStartWindow(coldInput, config),
+      coldStartRemainingMs: coldStartRemainingMs(coldInput, config),
       viral: viralScore(
         { ageHours: obsAge, ...counts, ...(followers !== undefined ? { followers } : {}) },
         config,
@@ -648,6 +666,78 @@ export function createTweetStatsStore(
     }
   }
 
+  /** 导出指定帖子最近 90 分钟内的单调观测轨迹（跨标签页/刷新复用）。 */
+  function historiesFor(
+    postIds: readonly string[],
+    now: number,
+  ): Array<{ postId: string; history: ViewObservation[] }> {
+    const cutoff = now - ANCHOR_MAX_AGE_MS;
+    const out: Array<{ postId: string; history: ViewObservation[] }> = [];
+    for (const postId of postIds) {
+      const entry = tweets.get(postId);
+      if (!entry) continue;
+      const points = sanitizeHistory(entryHistory(entry)).filter((point) => point.at >= cutoff);
+      if (points.length > 0) out.push({ postId, history: points });
+    }
+    return out;
+  }
+
+  /** 将后台跨标签页观测历史合并到当前页已有条目（单调去噪、不拉低最新浏览数）。返回有变化的条数。 */
+  function mergeHistories(
+    records: ReadonlyArray<{ postId: string; history: readonly ViewObservation[] }>,
+  ): number {
+    let updated = 0;
+    for (const record of records) {
+      const entry = tweets.get(record.postId);
+      if (!entry?.latest || !Array.isArray(record.history) || record.history.length === 0) continue;
+      const latest = entry.latest;
+      const cutoff = latest.at - ANCHOR_MAX_AGE_MS;
+      const incoming = record.history.filter(
+        (point) =>
+          validObservation(point) &&
+          point.at >= cutoff &&
+          point.at <= latest.at &&
+          point.views <= latest.views,
+      );
+      if (incoming.length === 0) continue;
+      const before = entryHistory(entry);
+      const merged = sanitizeHistory([...before, ...incoming, latest]).filter(
+        (point) => point.at >= cutoff,
+      );
+      const changed =
+        merged.length !== before.length ||
+        merged.some(
+          (point, idx) => point.at !== before[idx]?.at || point.views !== before[idx]?.views,
+        );
+      if (!changed) continue;
+      entry.history = merged;
+      entry.anchor = selectBaseline(
+        merged,
+        latest,
+        config.velocityMinGapMs,
+        entry.stat.createdAt,
+        config.velocityZeroBaselineGraceMs,
+      );
+      updated += 1;
+    }
+    return updated;
+  }
+
+  /** 判断某条帖子在当前 store 里是否已具备跨窗差分基准（用于避免重复向后台查历史）。 */
+  function hasBaseline(postId: string): boolean {
+    const entry = tweets.get(postId);
+    if (!entry?.latest) return false;
+    return (
+      selectBaseline(
+        entryHistory(entry),
+        entry.latest,
+        config.velocityMinGapMs,
+        entry.stat.createdAt,
+        config.velocityZeroBaselineGraceMs,
+      ) !== null
+    );
+  }
+
   return {
     recordTweet,
     recordSeen,
@@ -656,6 +746,9 @@ export function createTweetStatsStore(
     insight,
     hotList,
     brief,
+    historiesFor,
+    mergeHistories,
+    hasBaseline,
     exportState,
     importState,
   };

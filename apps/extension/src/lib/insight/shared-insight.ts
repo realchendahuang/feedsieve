@@ -12,7 +12,7 @@
  * 存储位置是 storage.session：只在内存里，浏览器关闭即清空，不落盘、不上传。
  * 扩展不会为了热帖主动请求 X，数据全部来自用户自己正常浏览时 X 已经返回的响应。
  */
-import { accountTier } from '@feedsieve/metrics';
+import { accountTier, type ViewObservation } from '@feedsieve/metrics';
 import type { SanitizedAuthorStat, SanitizedTweetStat } from '../platform/xhr-bridge-guard';
 import {
   createTweetStatsStore,
@@ -26,6 +26,7 @@ import {
 export const SHARED_INSIGHT_KEY = 'insightSharedV1';
 export const INSIGHT_UPDATED_MESSAGE = 'feedsieve:insight-updated';
 export const INSIGHT_OBSERVE_MESSAGE = 'feedsieve:insight-observe';
+export const INSIGHT_HISTORIES_MESSAGE = 'feedsieve:insight-histories';
 const READ_KEY = 'insightReadV1';
 /** 已读记录上限，超出时淘汰最早的。 */
 const MAX_READ = 5_000;
@@ -245,7 +246,24 @@ export function createSharedInsight(deps: {
     return store.brief(now());
   }
 
-  return { ingest, hotList, brief, velocityOf, markRead, markSeen, readIds };
+  /** 跨标签页 / 刷新页复用：按帖子 ID 批量取最近 90 分钟内的单调观测轨迹。 */
+  async function historiesFor(
+    postIds: unknown,
+  ): Promise<Array<{ postId: string; history: ViewObservation[] }>> {
+    await load();
+    if (!Array.isArray(postIds)) return [];
+    const valid = [
+      ...new Set(
+        postIds
+          .slice(0, 100)
+          .filter((id): id is string => typeof id === 'string' && POST_ID.test(id)),
+      ),
+    ];
+    if (valid.length === 0) return [];
+    return store.historiesFor(valid, now());
+  }
+
+  return { ingest, hotList, brief, velocityOf, historiesFor, markRead, markSeen, readIds };
 }
 
 export type SharedInsight = ReturnType<typeof createSharedInsight>;

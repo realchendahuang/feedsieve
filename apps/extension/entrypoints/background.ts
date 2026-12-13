@@ -1,4 +1,5 @@
 import { syncCommunitySnapshot } from '@feedsieve/community-lists';
+import { profileBaseline, type ProfileBaseline } from '@feedsieve/metrics';
 import { handleAiCheckMessage } from '../src/lib/ai-check/client';
 import { upgradeBlockedCategories } from '../src/lib/community/category-upgrade';
 import {
@@ -22,12 +23,14 @@ import {
 } from '../src/lib/crm/interaction-memory';
 import { syncKeywordPackCatalog } from '../src/lib/detection/keyword-packs';
 import { createHotUplink } from '../src/lib/insight/hot-uplink';
+import { PROFILE_BASELINES_MESSAGE } from '../src/lib/insight/insight-sync';
 import { createProfileCatalog, PROFILE_UPDATED_MESSAGE } from '../src/lib/insight/profile-catalog';
 import { summarizeProfile } from '../src/lib/insight/profile-summary';
 import { createProfileSync } from '../src/lib/insight/profile-sync';
 import { INSIGHT_READ_MESSAGE, INSIGHT_SEEN_MESSAGE } from '../src/lib/insight/read-tracker';
 import {
   createSharedInsight,
+  INSIGHT_HISTORIES_MESSAGE,
   INSIGHT_OBSERVE_MESSAGE,
   INSIGHT_UPDATED_MESSAGE,
 } from '../src/lib/insight/shared-insight';
@@ -92,6 +95,8 @@ export default defineBackground(() => {
       });
     },
   });
+  // 已建档博主的常态基线内存缓存：供时间线悬停卡片按需查询，零网络请求；帖子库变化时失效对应 handle
+  const profileBaselineCache = new Map<string, ProfileBaseline | null>();
   // 主页洞察：打开过的博主主页各建一份本地帖子库（storage.local），和服务端的众包帖子库双向增量同步
   const profileCatalog = createProfileCatalog({
     storage: {
@@ -100,6 +105,7 @@ export default defineBackground(() => {
       remove: (keys) => browser.storage.local.remove(keys),
     },
     broadcast: (handles) => {
+      for (const h of handles) profileBaselineCache.delete(h);
       void browser.runtime.sendMessage({ type: PROFILE_UPDATED_MESSAGE, handles }).catch(() => {
         // 没有打开的弹窗 / 侧边栏
       });
@@ -246,7 +252,38 @@ export default defineBackground(() => {
         .then((entry) => (entry ? summarizeProfile(entry, Date.now()) : null));
     }
     if (msg?.type === 'feedsieve:profile-clear') {
+      profileBaselineCache.clear();
       return profileCatalog.clear().then(() => ({ cleared: true }));
+    }
+    if (msg?.type === PROFILE_BASELINES_MESSAGE) {
+      if (!modules.profile) return Promise.resolve([]);
+      const rawHandles = (message as { handles?: unknown }).handles;
+      if (!Array.isArray(rawHandles)) return Promise.resolve([]);
+      const unique = [
+        ...new Set(
+          rawHandles
+            .slice(0, 50)
+            .filter((h): h is string => typeof h === 'string' && /^[a-z0-9_]{1,15}$/i.test(h))
+            .map((h) => h.toLowerCase()),
+        ),
+      ];
+      return Promise.all(
+        unique.map(async (h): Promise<{ handle: string; baseline: ProfileBaseline } | null> => {
+          if (profileBaselineCache.has(h)) {
+            const cached = profileBaselineCache.get(h);
+            return cached ? { handle: h, baseline: cached } : null;
+          }
+          if (!(await profileCatalog.has(h))) return null;
+          const entry = await profileCatalog.get(h);
+          const baseline = entry ? profileBaseline(Object.values(entry.posts), Date.now()) : null;
+          profileBaselineCache.set(h, baseline);
+          return baseline ? { handle: h, baseline } : null;
+        }),
+      ).then((items) =>
+        items.filter(
+          (item): item is { handle: string; baseline: ProfileBaseline } => item !== null,
+        ),
+      );
     }
     if (msg?.type === 'feedsieve:profile-count') {
       return profileCatalog.size();
@@ -318,6 +355,10 @@ export default defineBackground(() => {
       return sharedInsight
         .markSeen((message as { posts?: unknown }).posts)
         .then((recorded) => ({ recorded }));
+    }
+    if (msg?.type === INSIGHT_HISTORIES_MESSAGE) {
+      if (!modules.hot) return Promise.resolve([]);
+      return sharedInsight.historiesFor((message as { postIds?: unknown }).postIds);
     }
     if (msg?.type === 'feedsieve:hot-read-ids') {
       if (!modules.hot) return Promise.resolve([]);
