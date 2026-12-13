@@ -5,7 +5,7 @@
  * 连续失败 BREAKER_TRIP 次就暂停 BREAKER_COOLDOWN_MS，避免故障时持续计费重试。
  * 状态存 meta 表（与 prober 同模式），键是 `vendor_breaker:<vendor>`；成功一次即清零。
  */
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { meta } from '../db/schema';
 
@@ -22,12 +22,41 @@ export class VendorError extends Error {
   }
 }
 
-interface BreakerState {
+export interface BreakerState {
   disabled_until?: number;
   consecutive_failures?: number;
 }
 
 const breakerKey = (vendor: string) => `vendor_breaker:${vendor}`;
+
+export function isBreakerOpen(state: BreakerState | undefined, now = Date.now()): boolean {
+  return !(state?.disabled_until && state.disabled_until > now);
+}
+
+/** 一次查询批量读取多个 provider 的熔断状态，避免每个 provider 各发一次 DB 往返。 */
+export async function readBreakers(
+  env: Cloudflare.Env,
+  vendors: readonly string[],
+): Promise<Map<string, BreakerState>> {
+  const unique = [...new Set(vendors)];
+  const result = new Map<string, BreakerState>();
+  if (unique.length === 0) return result;
+  const keyToVendor = new Map(unique.map((vendor) => [breakerKey(vendor), vendor] as const));
+  const rows = await getDb(env)
+    .select({ key: meta.key, value: meta.value })
+    .from(meta)
+    .where(inArray(meta.key, [...keyToVendor.keys()]));
+  for (const row of rows) {
+    const vendor = keyToVendor.get(row.key);
+    if (!vendor || !row.value) continue;
+    try {
+      result.set(vendor, JSON.parse(row.value) as BreakerState);
+    } catch {
+      // 忽略损坏 JSON，按干净状态处理
+    }
+  }
+  return result;
+}
 
 async function readBreaker(env: Cloudflare.Env, vendor: string): Promise<BreakerState> {
   const [row] = await getDb(env)

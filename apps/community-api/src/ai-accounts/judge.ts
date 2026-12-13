@@ -31,6 +31,7 @@ import {
   IP_DAILY_CHECKS,
   releaseLock,
   reserve,
+  reserveJudgeQuotas,
   sampleRowsFromReplies,
   syncVerdictSamples,
   toValue,
@@ -48,7 +49,7 @@ import {
   type AiVerdict,
   type ReplyEvidence,
 } from './evidence';
-import { judgeAvailability } from './providers';
+import { prepareJudgeProviders } from './providers';
 import { judgeAccount, VendorError } from './vendors';
 
 const HANDLE = /^[a-z0-9_]{1,15}$/;
@@ -369,46 +370,53 @@ export async function judgeAiAccount(
       : { status: error.status, body: { error: error.code } };
 
   // 判定模型网关：没配好（缺 AI binding / key）→ unavailable；配好但熔断全开 → paused。
-  // 放在扣额度之前：供应商不可用时不能白扣用户的每日额度。
-  const availability = await judgeAvailability(env, now);
-  if (availability === 'unavailable') {
+  // 放在扣额度之前：供应商不可用时不能白扣用户的每日额度。一次批量查完并复用给 judgeAccount。
+  const prepared = await prepareJudgeProviders(env, now);
+  if (prepared.availability === 'unavailable') {
     return fallback({ status: 503, code: 'ai_check_unavailable' });
   }
-  if (availability === 'paused') {
+  if (prepared.availability === 'paused') {
     return fallback({ status: 503, code: 'ai_check_paused' });
   }
 
-  // 单用户闸（真正拦人的）：每安装 / 每 IP 每天。缓存命中已在上面提前返回，不走到这里。
-  if (!(await reserve(env, `ai-check-install:${installHash}`, INSTALL_DAILY_CHECKS))) {
+  // 单用户闸 + 全站兜底闸合成单条 CTE 原子预扣（省 2 次 DB 往返；缓存命中已在上面提前返回）。
+  const ipKey = trimmedIp ? `ai-check-ip:${await hashIp(env.INSTALLATION_SALT, trimmedIp)}` : null;
+  const quotaOutcome = await reserveJudgeQuotas(env, {
+    installKey: `ai-check-install:${installHash}`,
+    installLimit: INSTALL_DAILY_CHECKS,
+    ipKey,
+    ipLimit: IP_DAILY_CHECKS,
+    globalKey: 'ai-check-global',
+    globalLimit: dailyBudget(env),
+  });
+  if (quotaOutcome === 'rate_limited') {
     return fallback({ status: 429, code: 'rate_limited' });
   }
-  if (
-    trimmedIp &&
-    !(await reserve(
-      env,
-      `ai-check-ip:${await hashIp(env.INSTALLATION_SALT, trimmedIp)}`,
-      IP_DAILY_CHECKS,
-    ))
-  ) {
-    return fallback({ status: 429, code: 'rate_limited' });
-  }
-  // 全站兜底闸：防 key 余额烧穿后无限打失败请求，不是业务限额。
-  if (!(await reserve(env, 'ai-check-global', dailyBudget(env)))) {
+  if (quotaOutcome === 'daily_budget_exhausted') {
     return fallback({ status: 429, code: 'daily_budget_exhausted' });
   }
 
   if (!(await acquireLock(env, handle, now))) {
     return { status: 202, body: { handle, verdict: 'pending' } };
   }
+  let lockReleased = false;
   try {
     const first = replies.slice(0, MAX_REPLIES);
     const second = replies.slice(MAX_REPLIES, MAX_UPLOAD);
-    let judged = await judgeAccount(env, first, gapsFromIds(first, gaps.slice(0, MAX_REPLIES - 1)));
+    let judged = await judgeAccount(
+      env,
+      first,
+      gapsFromIds(first, gaps.slice(0, MAX_REPLIES - 1)),
+      {
+        openVendors: prepared.openVendors,
+      },
+    );
     let used = first;
     let rounds = 1;
     if (grayZone(judged.score) && second.length >= MIN_REPLIES) {
       const again = await judgeAccount(env, second, gapsFromIds(second, []), {
         preferredProvider: judged.provider,
+        openVendors: prepared.openVendors,
       });
       judged = { ...again, score: (judged.score + again.score) / 2 };
       used = replies;
@@ -427,42 +435,44 @@ export async function judgeAiAccount(
       differentNet &&
       side(existing.verdict) !== 'none' &&
       side(existing.verdict) === side(verdict);
-    const row = await writeVerdict(env, {
-      handle,
-      xUserId,
-      verdict,
-      score: Math.round(judged.score * 100) / 100,
-      blue,
-      replyIds: used.map((r) => r.id),
-      replyHashes: await buildReplyHashes(used),
-      rhythm: {
-        ...accountRhythm,
-        median_gap: medianGap(usedGaps),
-        span,
-        authors: authorCount,
-        rounds,
-      },
-      model: judged.model,
-      judgedAt: nowS,
-      submitter: installHash,
-      submitterNet: clientNet,
-      confirmed: corroborated,
-      displayName,
-      avatarUrl,
-      comment: judged.comment,
-    });
-    /*
-     * AI 号广场的回复样本：ai / suspect 把本次参与判定的回复落库（human 清除、insufficient 不写不删，
-     * 见 saveVerdictSamples）。间隔直接用上面判定时的 usedGaps，与节奏统计同源；
-     * 扩展直传路径没有原帖 ID，parent_id 留空。
-     */
-    await syncVerdictSamples(env, handle, verdict, sampleRowsFromReplies(used, usedGaps), nowS);
-    await bump(env, corroborated ? 'ai-outcome:confirmed' : 'ai-outcome:judged');
+    const replyHashes = await buildReplyHashes(used);
+    // 结论落库、广场样本、计数与释放并发锁彼此无外键依赖：并行执行，把 4 次串行 DB 往返压成 1 次。
+    const [row] = await Promise.all([
+      writeVerdict(env, {
+        handle,
+        xUserId,
+        verdict,
+        score: Math.round(judged.score * 100) / 100,
+        blue,
+        replyIds: used.map((r) => r.id),
+        replyHashes,
+        rhythm: {
+          ...accountRhythm,
+          median_gap: medianGap(usedGaps),
+          span,
+          authors: authorCount,
+          rounds,
+        },
+        model: judged.model,
+        judgedAt: nowS,
+        submitter: installHash,
+        submitterNet: clientNet,
+        confirmed: corroborated,
+        displayName,
+        avatarUrl,
+        comment: judged.comment,
+      }),
+      syncVerdictSamples(env, handle, verdict, sampleRowsFromReplies(used, usedGaps), nowS),
+      bump(env, corroborated ? 'ai-outcome:confirmed' : 'ai-outcome:judged'),
+      releaseLock(env, handle).then(() => {
+        lockReleased = true;
+      }),
+    ]);
     return { status: 200, body: toValue(row, false) };
   } catch (error) {
     if (error instanceof VendorError) return fallback({ status: 502, code: 'upstream_failed' });
     throw error;
   } finally {
-    await releaseLock(env, handle);
+    if (!lockReleased) await releaseLock(env, handle);
   }
 }

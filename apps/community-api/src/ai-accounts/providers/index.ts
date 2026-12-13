@@ -12,7 +12,7 @@
  * 每个 provider 有独立的熔断闸；某个挂了自动轮到下一个，全挂才抛 VendorError（接口返回 502）。
  * 加新供应商：实现 providers/types.ts 的 JudgeProvider，在 providerForSpec 里加一个分支即可。
  */
-import { vendorOpen, VendorError } from '../breaker';
+import { isBreakerOpen, readBreakers, vendorOpen, VendorError } from '../breaker';
 import { createOpenAiCompatibleProvider } from './openai-compatible';
 import type { JudgeInput, JudgeProvider, JudgeResult } from './types';
 import { createTypesafeDirectProvider } from './typesafe-direct';
@@ -54,6 +54,38 @@ export function parseJudgeProviders(env: Cloudflare.Env): JudgeProvider[] {
 
 export type JudgeAvailability = 'ready' | 'unavailable' | 'paused';
 
+export interface PreparedJudgeProviders {
+  availability: JudgeAvailability;
+  /** 本次检查中处于开启（未熔断）状态的 provider.vendor 集合，供 judgeAccount 复用，省去重复查库 */
+  openVendors: Set<string>;
+}
+
+/**
+ * 一次批量读出全部已配置 provider 的熔断状态：
+ * - unavailable：一个 provider 都没配好（缺 AI binding / 缺 key）→ 503 ai_check_unavailable
+ * - paused：都配好了但熔断全开 → 503 ai_check_paused
+ * - ready：至少有一个能试，并返回 openVendors 供 judgeAccount 直接复用
+ */
+export async function prepareJudgeProviders(
+  env: Cloudflare.Env,
+  now = Date.now(),
+): Promise<PreparedJudgeProviders> {
+  const providers = parseJudgeProviders(env).filter((provider) => provider.available(env));
+  if (!providers.length) return { availability: 'unavailable', openVendors: new Set() };
+  const states = await readBreakers(
+    env,
+    providers.map((provider) => provider.vendor),
+  );
+  const openVendors = new Set<string>();
+  for (const provider of providers) {
+    if (isBreakerOpen(states.get(provider.vendor), now)) openVendors.add(provider.vendor);
+  }
+  return {
+    availability: openVendors.size > 0 ? 'ready' : 'paused',
+    openVendors,
+  };
+}
+
 /**
  * 判定链路当前能不能接新活（在扣用户额度之前查）：
  * - unavailable：一个 provider 都没配好（缺 AI binding / 缺 key）→ 503 ai_check_unavailable
@@ -64,12 +96,7 @@ export async function judgeAvailability(
   env: Cloudflare.Env,
   now = Date.now(),
 ): Promise<JudgeAvailability> {
-  const providers = parseJudgeProviders(env).filter((provider) => provider.available(env));
-  if (!providers.length) return 'unavailable';
-  const open = await Promise.all(
-    providers.map((provider) => vendorOpen(env, provider.vendor, now)),
-  );
-  return open.some(Boolean) ? 'ready' : 'paused';
+  return (await prepareJudgeProviders(env, now)).availability;
 }
 
 /**
@@ -80,7 +107,7 @@ export async function judgeAccount(
   env: Cloudflare.Env,
   replies: JudgeInput['replies'],
   gaps: JudgeInput['gaps'],
-  options: { preferredProvider?: string } = {},
+  options: { preferredProvider?: string; openVendors?: ReadonlySet<string> } = {},
 ): Promise<JudgeResult> {
   const configured = parseJudgeProviders(env).filter((provider) => provider.available(env));
   // 灰色地带补判第二轮必须锁死第一轮胜出的 provider：两个轮次换模型会把两份不同量纲的
@@ -91,7 +118,10 @@ export async function judgeAccount(
   const providers = preferred.length ? preferred : configured;
   let lastError: VendorError | null = null;
   for (const provider of providers) {
-    if (!(await vendorOpen(env, provider.vendor))) continue;
+    const isOpen = options.openVendors
+      ? options.openVendors.has(provider.vendor)
+      : await vendorOpen(env, provider.vendor);
+    if (!isOpen) continue;
     try {
       return await provider.judge(env, { replies, gaps });
     } catch (error) {

@@ -181,4 +181,65 @@ describe('OpenAI 兼容 HTTP 判定 provider（DeepSeek / 中转）', () => {
     );
     expect(result).toEqual({ status: 503, body: { error: 'ai_check_unavailable' } });
   });
+
+  it('上游 400 拒绝 reasoning_effort 时自动回退第二档，并在同实例后续请求直接跳过第一档', async () => {
+    const calls: HttpCall[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: Request | string | URL, init?: RequestInit) => {
+        const url = new URL(String(input instanceof Request ? input.url : input)).toString();
+        const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as Record<
+          string,
+          unknown
+        >;
+        calls.push({ url, body });
+        if (body.reasoning_effort !== undefined) {
+          return new Response(
+            JSON.stringify({ error: { message: 'invalid option for reasoning_effort' } }),
+            { status: 400 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            model: 'deepseek-v4.1-flash',
+            usage: { prompt_tokens: 800, completion_tokens: 30 },
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    probability: 15,
+                    comment: '口语波动明显，像真人随手回复',
+                    reason: '语气自然',
+                  }),
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }),
+    );
+
+    const envNoEffort = httpEnv({ AI_JUDGE_HTTP_BASE_URL: 'https://no-effort.test/v1' });
+    const first = await judgeAiAccount(
+      envNoEffort,
+      { installation_id: INSTALL, handle: 'effort_one', replies: replies(10) },
+      undefined,
+    );
+    expect(first.status).toBe(200);
+    // 第一次尝试带 reasoning_effort → 400 → 切第二档成功（2 次请求）
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.body.reasoning_effort).toBe('none');
+    expect(calls[1]!.body.reasoning_effort).toBeUndefined();
+
+    // 同实例第二次判定直接跳过第一档（只发 1 次请求）
+    const second = await judgeAiAccount(
+      envNoEffort,
+      { installation_id: INSTALL, handle: 'effort_two', replies: replies(10) },
+      undefined,
+    );
+    expect(second.status).toBe(200);
+    expect(calls).toHaveLength(3);
+    expect(calls[2]!.body.reasoning_effort).toBeUndefined();
+  });
 });

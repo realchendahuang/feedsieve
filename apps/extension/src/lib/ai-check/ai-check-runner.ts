@@ -59,7 +59,9 @@ const RUNNER_TEXT = {
     collecting: (n: number) => `正在翻 TA 的回复 · 已读 ${n} 条`,
     narrow: (k: number) => `回复只集中在 ${k} 个人身上，至少要回给 ${MIN_AUTHORS} 个不同的人才好判`,
     sampleValue: (n: number, k: number | null) => (k ? `${n} 条 · ${k} 人` : `${n} 条`),
-    judging: '模型正在品鉴…',
+    judging: (n: number) => `已读 ${n} 条回复，模型正在品鉴…`,
+    judgingDetail: '正在比对写法、节奏与复读痕迹…',
+    judgingSlow: '模型响应稍慢，仍在分析中…',
     samples: '样本',
     samplesWithin: (span: string) => `样本（${span}内）`,
     gap: '间隔',
@@ -112,7 +114,9 @@ const RUNNER_TEXT = {
     collecting: (n: number) => `Reading replies · ${n} so far`,
     narrow: (k: number) => `Replies only go to ${k} people; need at least ${MIN_AUTHORS}`,
     sampleValue: (n: number, k: number | null) => (k ? `${n} · ${k} people` : String(n)),
-    judging: 'The model is tasting…',
+    judging: (n: number) => `Read ${n} replies · analyzing…`,
+    judgingDetail: 'Comparing phrasing and reply rhythm…',
+    judgingSlow: 'Taking a bit longer, still analyzing…',
     samples: 'Replies',
     samplesWithin: (span: string) => `Replies (last ${span})`,
     gap: 'Gap',
@@ -257,7 +261,13 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
   let pending: string | null = null;
   let pendingForce = false;
   let activeCollector: ReplyCollector | null = null;
+  let judgingTimers: ReturnType<typeof setTimeout>[] = [];
   const t = () => RUNNER_TEXT[host.getLanguage()];
+
+  function clearJudgingTimers(): void {
+    for (const id of judgingTimers) clearTimeout(id);
+    judgingTimers = [];
+  }
 
   function showKnown(handle: string, k: Judged, postId?: string): void {
     showResult({
@@ -282,6 +292,7 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
   }
 
   function closePanel(): void {
+    clearJudgingTimers();
     token += 1;
     running = null;
     panelHandle = null;
@@ -292,6 +303,7 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
   }
 
   function shell(handle: string): HTMLElement {
+    clearJudgingTimers();
     ensureAiCheckStyles();
     panelHandle = handle;
     panelPath = location.pathname;
@@ -322,13 +334,23 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
   function showProgress(handle: string, n: number, judging: boolean): void {
     const body = shell(handle);
     const status = el('div', `fs-ai-status${judging ? ' fs-ai-pulse' : ''}`);
-    status.textContent = judging ? t().judging : t().collecting(n);
+    status.textContent = judging ? t().judging(n) : t().collecting(n);
     const track = el('div', 'fs-ai-track fs-ai-sweep');
     const fill = el('div', 'fs-ai-fill');
     fill.style.width = `${judging ? 100 : Math.max(6, (n / MAX_REPLIES) * 100)}%`;
     track.appendChild(fill);
     body.append(status, track);
-    if (!judging) {
+    if (judging) {
+      // 模型判定通常需要 3–7 秒，分阶段更新提示避免界面静止让用户误以为卡死
+      judgingTimers.push(
+        setTimeout(() => {
+          if (status.isConnected) status.textContent = t().judgingDetail;
+        }, 3_500),
+        setTimeout(() => {
+          if (status.isConnected) status.textContent = t().judgingSlow;
+        }, 8_000),
+      );
+    } else {
       const stopBtn = el('button', 'fs-ai-ghost fs-ai-stop', t().stop);
       stopBtn.type = 'button';
       stopBtn.addEventListener('click', () => {
@@ -640,7 +662,7 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
           avatarUrl: avatarOnPage(handle),
         })
         .catch(() => null),
-      sleep(1_200),
+      sleep(300),
     ])) as [AiJudgeOutcome | null, unknown];
     if (!alive()) return;
     running = null;

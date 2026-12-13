@@ -19,6 +19,11 @@ export const DEFAULT_HTTP_MODEL = 'deepseek-v4.1-flash';
  * 比整个 /judge 请求被扩展端 30s 超时掐断更可控。
  */
 const REQUEST_TIMEOUT_MS = 15_000;
+/**
+ * 记住同一 isolate 内明确拒绝 `reasoning_effort` 参数（400）的端点：
+ * 热实例内后续判定直接跳过第一档，避免每次都白跑一次 400 往返。
+ */
+const reasoningEffortUnsupportedEndpoints = new Set<string>();
 
 /**
  * 和 eval 脚本同一套提示词：判定问题与 criteria 来自 question.json，不另写一份。
@@ -104,10 +109,13 @@ export function createOpenAiCompatibleProvider(env: Cloudflare.Env): JudgeProvid
        *   这时换第二档（不带 reasoning_effort、max_tokens 1200）重试。
        * 两档各只重试一次瞬时错误（429/5xx），最终失败才记熔断。
        */
-      const variants: { maxTokens: number; reasoningEffort: 'none' | null }[] = [
-        { maxTokens: 400, reasoningEffort: 'none' },
-        { maxTokens: 1200, reasoningEffort: null },
-      ];
+      const variants: { maxTokens: number; reasoningEffort: 'none' | null }[] =
+        reasoningEffortUnsupportedEndpoints.has(endpoint)
+          ? [{ maxTokens: 1200, reasoningEffort: null }]
+          : [
+              { maxTokens: 400, reasoningEffort: 'none' },
+              { maxTokens: 1200, reasoningEffort: null },
+            ];
       let lastStatus = 0;
       for (let index = 0; index < variants.length; index += 1) {
         const variant = variants[index]!;
@@ -174,7 +182,10 @@ export function createOpenAiCompatibleProvider(env: Cloudflare.Env): JudgeProvid
             const reason = JSON.stringify(json ?? '');
             const invalidEffort =
               response.status === 400 && /reasoning_effort|invalid option/i.test(reason);
-            if (invalidEffort && index === 0) break; // 换不带 reasoning_effort 的第二档
+            if (invalidEffort && variant.reasoningEffort !== null) {
+              reasoningEffortUnsupportedEndpoints.add(endpoint);
+              break; // 换不带 reasoning_effort 的第二档
+            }
             if ((response.status === 429 || response.status >= 500) && attempt === 0) {
               await new Promise((done) => setTimeout(done, 600));
               continue;

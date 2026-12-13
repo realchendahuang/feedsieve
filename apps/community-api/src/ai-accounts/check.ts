@@ -221,6 +221,62 @@ export async function reserve(
   return used.length > 0;
 }
 
+/**
+ * 一次数据库往返按顺序预扣「安装 → IP（可选）→ 全站预算」三层额度：
+ * 前一项超限则后续项不扣（与 3 次串行 reserve 语义完全一致，省 2 次跨境 DB RTT）。
+ */
+export async function reserveJudgeQuotas(
+  env: Cloudflare.Env,
+  input: {
+    installKey: string;
+    installLimit: number;
+    ipKey: string | null;
+    ipLimit: number;
+    globalKey: string;
+    globalLimit: number;
+  },
+): Promise<'ok' | 'rate_limited' | 'daily_budget_exhausted'> {
+  if (input.installLimit < 1 || (input.ipKey && input.ipLimit < 1)) {
+    return 'rate_limited';
+  }
+  const day = utcToday();
+  const usage = trainingSampleUsage;
+  const step = (identity: string, limit: number, prevCte: string | null) => {
+    const gate = prevCte ? sql`WHERE EXISTS (SELECT 1 FROM ${sql.identifier(prevCte)})` : sql``;
+    return sql`
+      INSERT INTO ${usage} (identity, day, count)
+      SELECT ${identity}::text, ${day}::text, 1::int
+      ${gate}
+      ON CONFLICT (identity, day) DO UPDATE SET count = ${usage.count} + 1
+      WHERE ${usage.count} + 1 <= ${limit}::int
+      RETURNING 1 AS ok`;
+  };
+  const ctes: ReturnType<typeof sql>[] = [
+    sql`c_install AS (${step(input.installKey, input.installLimit, null)})`,
+  ];
+  let userGate = 'c_install';
+  if (input.ipKey) {
+    ctes.push(sql`c_ip AS (${step(input.ipKey, input.ipLimit, userGate)})`);
+    userGate = 'c_ip';
+  }
+  if (input.globalLimit < 1) {
+    const rows = await getDb(env).execute<{ user_ok: boolean }>(
+      sql`WITH ${sql.join(ctes, sql`, `)} SELECT EXISTS (SELECT 1 FROM ${sql.identifier(userGate)}) AS user_ok`,
+    );
+    return rows[0]?.user_ok ? 'daily_budget_exhausted' : 'rate_limited';
+  }
+  ctes.push(sql`c_global AS (${step(input.globalKey, input.globalLimit, userGate)})`);
+  const rows = await getDb(env).execute<{ user_ok: boolean; global_ok: boolean }>(
+    sql`WITH ${sql.join(ctes, sql`, `)}
+      SELECT
+        EXISTS (SELECT 1 FROM ${sql.identifier(userGate)}) AS user_ok,
+        EXISTS (SELECT 1 FROM c_global) AS global_ok`,
+  );
+  if (!rows[0]?.user_ok) return 'rate_limited';
+  if (!rows[0]?.global_ok) return 'daily_budget_exhausted';
+  return 'ok';
+}
+
 export async function acquireLock(
   env: Cloudflare.Env,
   handle: string,
