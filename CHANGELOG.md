@@ -7,6 +7,37 @@
 
 ## [Unreleased]
 
+## [0.21.1] — 2026-12-14
+
+### 优化
+
+- **30 天活跃社区名单瘦身与扩展体积减半**：
+  - 社区黑名单引入 30 天活跃窗口与众包判死机制：连续 30 天无新拉黑票、无规则命中且无存活信号的陈年老号休眠出榜（数据留库，再次出现自动复活），来自 ≥2 个独立网段的注销/冻结观测自动清退，内置签名快照从 5,249 条精简至 698 条活跃账号（`official.json` 从 3.4 MB 降至 633 KB），Chrome / Firefox 扩展整包从 5.12 MB 降至 2.22 MB，批量拉黑命中率显著提升。
+- **AI 味判定提速与分阶段等待提示**：
+  - 判定接口合并供应商熔断查询、用单条 CTE 原子预扣配额并并行落库写样本与释放锁，将判定链路数据库往返从 12 次压缩至 4 次，并在热实例内跳过 400 拒绝 `reasoning_effort` 的无效首档。
+  - 扩展端 AI 判定卡将固定 1.2 秒动画垫片降至 300 毫秒，等待模型返回期间按 3.5 秒 / 8 秒分阶段展示收集条数与比对进度，避免界面静止让人误以为卡死。
+- **官网黑名单公示页服务端分页 SSR 瘦身**：
+  - `/lists/blacklist` 改为服务端按页切片与防抖搜索，首屏仅序列化第 1 页 100 条并标注「近 30 天活跃」口径，HTML 体积从 1.36 MB 降至 105 KB。
+
+### 修复
+
+- **收紧两类高频误标规则**：
+  - 近似话术指纹模糊匹配（`community-fingerprint-sim`）跳过位分布已退化的旧版 `v0` 指纹，仅对健康 `v1` 指纹做汉明距离匹配（精确命中仍兼容 `v0/v1`），消除对正常大号与普通帖子的连坐误伤。
+  - `weak-signal-combo` 区分强批量随机串与普通数字尾缀账号（如 `name123456`）：普通数字尾缀发「哈哈哈哈哈」或纯 emoji 不再误标，需强擦边/沙拉特征或 ≥2 条独立内容信号。
+- **修复共享出口 IP 429 误杀与扩展端无效重试**：
+  - 放宽单 IP 每日上报/抢救上限至 400 / 200（兼容代理共享出口 IP，入榜仍受多网段独立性约束），所有 429 响应统一返回 `retry_after_ms` 与 `Retry-After` 头。
+  - 扩展端社区贡献同步（`contribute`）与主页观测同步（`profile-sync`）收到 429 后按端点持久化退避至配额刷新，冷却期内不再重复发请求且各端点互不阻塞；主页观测默认上报间隔调长至 15 分钟。
+- **修复悬停诊断卡长账号名溢出**：
+  - 修复流速悬停诊断卡遇到长账号名时右侧值列溢出的样式问题。
+
+### 工程
+
+- **Cloudflare Workers CPU 与数据库瘦身**：
+  - `clusterCampaigns` 改为 3-band 抽屉索引 + 并查集；恢复签名快照 R2 快路径与 `prev → latest` 增量预生成；定时任务调为每 2 小时、快照保留 7 天，并新增 `profile_posts` 180 天冷裁剪（主键 Snowflake 游标分批清理普通旧帖，永久保留 ≥5 万浏览爆款帖与置顶帖）。
+  - 移除每请求 Drizzle relational schema 重建，把非主路径模块移出冷启动求值链。
+- **依赖安全更新**：
+  - 在 `pnpm-workspace.yaml` 钉紧 `cross-spawn`、`css-what`、`minimatch`、`ws` 修复版，清掉开发依赖链中的中/高/严重 Dependabot 告警。
+
 ## [0.21.0] — 2026-12-13
 
 ### 新增
@@ -833,7 +864,8 @@
 - 首个可用版本：黄框标注（内置名单 + 启发式，带理由）、顺手拉黑、待拉黑列表、一键批量拉黑（持久队列）、一键撤销、本地统计。
 - WXT + React 19 + MV3 最小权限架构；X DOM fixtures 锁定 reader→detector 契约；95 个单元测试；pre-push 本地质量门禁。
 
-[Unreleased]: https://github.com/realchendahuang/feedsieve/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/realchendahuang/feedsieve/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/realchendahuang/feedsieve/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/realchendahuang/feedsieve/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/realchendahuang/feedsieve/compare/v0.19.4...v0.20.0
 [0.19.4]: https://github.com/realchendahuang/feedsieve/compare/v0.19.3...v0.19.4
