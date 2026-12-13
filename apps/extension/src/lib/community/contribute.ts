@@ -39,7 +39,10 @@ export interface ContributionItem {
 const INSTALLATION_KEY = 'installationId';
 const BACKLOG_KEY = 'pendingContributions';
 const LABEL_SYNC_STATE_KEY = 'communityLabelSyncStateV1';
+const RATE_LIMIT_UNTIL_KEY = 'communityRateLimitUntilV1';
 const MAX_BATCH = 50;
+const RATE_LIMIT_FALLBACK_MIN_MS = 30 * 60 * 1000;
+const RATE_LIMIT_MAX_MS = 24 * 60 * 60 * 1000;
 
 type LocalLabel =
   | {
@@ -229,7 +232,7 @@ export async function contributeKeywordPhrases(
     return;
   }
   let backlog = await getBacklog();
-  if (backlog.length > 0) {
+  if (backlog.length > 0 && !(await isEndpointRateLimited('/v1/reports'))) {
     const installationId = await getInstallationId();
     const version = browser.runtime.getManifest().version;
     while (backlog.length > 0) {
@@ -245,6 +248,9 @@ export async function contributeKeywordPhrases(
           }),
         });
         if (!response.ok) {
+          if (response.status === 429) {
+            await noteEndpointRateLimit('/v1/reports', response);
+          }
           break;
         }
         backlog = backlog.slice(batch.length);
@@ -271,6 +277,9 @@ export async function rescueHandle(
     if (!settings.autoContribute) {
       return false;
     }
+    if (await isEndpointRateLimited('/v1/rescues')) {
+      return false;
+    }
     const installationId = await getInstallationId();
     const version = browser.runtime.getManifest().version;
     const response = await fetch(`${COMMUNITY_API_BASE}/v1/rescues`, {
@@ -291,6 +300,9 @@ export async function rescueHandle(
       }),
     });
     if (!response.ok) {
+      if (response.status === 429) {
+        await noteEndpointRateLimit('/v1/rescues', response);
+      }
       return false;
     }
     const body = (await response.json()) as {
@@ -340,98 +352,106 @@ async function runLocalLabelSync(): Promise<LabelSyncSummary> {
 
   const installationId = await getInstallationId();
   const version = browser.runtime.getManifest().version;
+  const rateLimits = await getRateLimitUntil();
+  const now = Date.now();
 
-  for (const batch of chunk(
-    pending.filter(
-      (label): label is Extract<LocalLabel, { label: 'blocked' }> => label.label === 'blocked',
-    ),
-  )) {
-    const successful = await postLabelBatch(
-      '/v1/reports',
-      {
-        installation_id: installationId,
-        client_version: version,
-        reports: batch.map((label) =>
-          reportPayload({
-            handle: label.handle,
-            xUserId: label.xUserId,
-            category: label.category,
-            contentFingerprint: label.contentFingerprint,
-            linkDomains: label.linkDomains,
-            detectionSource: label.detectionSource,
-            ruleId: label.ruleId,
-            signalIds: label.signalIds,
-            evidencePostId: label.evidencePostId,
-            liveness: label.liveness,
-            tweetText: label.tweetText,
-            displayName: label.displayName,
-            bio: label.bio,
+  if ((rateLimits['/v1/reports'] ?? 0) <= now) {
+    for (const batch of chunk(
+      pending.filter(
+        (label): label is Extract<LocalLabel, { label: 'blocked' }> => label.label === 'blocked',
+      ),
+    )) {
+      const successful = await postLabelBatch(
+        '/v1/reports',
+        {
+          installation_id: installationId,
+          client_version: version,
+          reports: batch.map((label) =>
+            reportPayload({
+              handle: label.handle,
+              xUserId: label.xUserId,
+              category: label.category,
+              contentFingerprint: label.contentFingerprint,
+              linkDomains: label.linkDomains,
+              detectionSource: label.detectionSource,
+              ruleId: label.ruleId,
+              signalIds: label.signalIds,
+              evidencePostId: label.evidencePostId,
+              liveness: label.liveness,
+              tweetText: label.tweetText,
+              displayName: label.displayName,
+              bio: label.bio,
+            }),
+          ),
+        },
+        new Set(['recorded', 'duplicate']),
+      );
+      for (const label of batch) {
+        if (successful.has(label.handle)) {
+          state[label.handle] = labelSignature(label);
+          summary.blocked++;
+        }
+      }
+      await setLabelSyncState(state);
+      if (successful.size < batch.length) break;
+    }
+  }
+
+  if ((rateLimits['/v1/rescues'] ?? 0) <= now) {
+    for (const batch of chunk(
+      pending.filter(
+        (label): label is Extract<LocalLabel, { label: 'allowed' }> => label.label === 'allowed',
+      ),
+    )) {
+      const successful = await postLabelBatch(
+        '/v1/rescues',
+        {
+          installation_id: installationId,
+          client_version: version,
+          rescues: batch.map((label) => {
+            // 本地自定义关键词的命中理由含用户输入的短语（可能是人名、手机号等
+            // 私密文本），上传侧只报「命中了自定义关键词」这个事实，不带短语。
+            const isCustomKeyword = label.ruleId?.startsWith('keyword:custom:') ?? false;
+            const detectionReason =
+              label.detectionReason && isCustomKeyword ? '命中自定义关键词' : label.detectionReason;
+            return {
+              handle: label.handle,
+              ...(label.xUserId ? { x_user_id: label.xUserId } : {}),
+              ...(label.detectionSource ? { detection_source: label.detectionSource } : {}),
+              ...(label.ruleId ? { rule_id: label.ruleId } : {}),
+              ...(detectionReason ? { detection_reason: detectionReason } : {}),
+            };
           }),
-        ),
-      },
-      new Set(['recorded', 'duplicate']),
-    );
-    for (const label of batch) {
-      if (successful.has(label.handle)) {
-        state[label.handle] = labelSignature(label);
-        summary.blocked++;
+        },
+        new Set(['recorded', 'duplicate', 'unknown']),
+      );
+      for (const label of batch) {
+        if (successful.has(label.handle)) {
+          state[label.handle] = labelSignature(label);
+          summary.allowed++;
+        }
       }
+      await setLabelSyncState(state);
+      if (successful.size < batch.length) break;
     }
-    await setLabelSyncState(state);
-    if (successful.size < batch.length) break;
   }
 
-  for (const batch of chunk(
-    pending.filter(
-      (label): label is Extract<LocalLabel, { label: 'allowed' }> => label.label === 'allowed',
-    ),
-  )) {
-    const successful = await postLabelBatch(
-      '/v1/rescues',
-      {
-        installation_id: installationId,
-        client_version: version,
-        rescues: batch.map((label) => {
-          // 本地自定义关键词的命中理由含用户输入的短语（可能是人名、手机号等
-          // 私密文本），上传侧只报「命中了自定义关键词」这个事实，不带短语。
-          const isCustomKeyword = label.ruleId?.startsWith('keyword:custom:') ?? false;
-          const detectionReason =
-            label.detectionReason && isCustomKeyword ? '命中自定义关键词' : label.detectionReason;
-          return {
-            handle: label.handle,
-            ...(label.xUserId ? { x_user_id: label.xUserId } : {}),
-            ...(label.detectionSource ? { detection_source: label.detectionSource } : {}),
-            ...(label.ruleId ? { rule_id: label.ruleId } : {}),
-            ...(detectionReason ? { detection_reason: detectionReason } : {}),
-          };
-        }),
-      },
-      new Set(['recorded', 'duplicate', 'unknown']),
-    );
-    for (const label of batch) {
-      if (successful.has(label.handle)) {
-        state[label.handle] = labelSignature(label);
-        summary.allowed++;
+  if ((rateLimits['/v1/labels/retract'] ?? 0) <= now) {
+    for (const batch of chunk(retractions)) {
+      const successful = await postLabelBatch(
+        '/v1/labels/retract',
+        { installation_id: installationId, handles: batch },
+        new Set(['retracted', 'absent']),
+      );
+      for (const handle of batch) {
+        if (successful.has(handle)) {
+          delete state[handle];
+          summary.retracted++;
+        }
       }
+      await setLabelSyncState(state);
+      if (successful.size < batch.length) break;
     }
-    await setLabelSyncState(state);
-    if (successful.size < batch.length) break;
-  }
-
-  for (const batch of chunk(retractions)) {
-    const successful = await postLabelBatch(
-      '/v1/labels/retract',
-      { installation_id: installationId, handles: batch },
-      new Set(['retracted', 'absent']),
-    );
-    for (const handle of batch) {
-      if (successful.has(handle)) {
-        delete state[handle];
-        summary.retracted++;
-      }
-    }
-    await setLabelSyncState(state);
-    if (successful.size < batch.length) break;
   }
 
   summary.pending =
@@ -525,7 +545,12 @@ async function postLabelBatch(
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
-    if (!response.ok) return new Set();
+    if (!response.ok) {
+      if (response.status === 429) {
+        await noteEndpointRateLimit(path, response);
+      }
+      return new Set();
+    }
     const payload = (await response.json()) as {
       results?: Array<{ handle?: string; status?: string }>;
     };
@@ -590,4 +615,72 @@ async function getBacklog(): Promise<ContributionItem[]> {
   const result = await browser.storage.local.get(BACKLOG_KEY);
   const value = result[BACKLOG_KEY];
   return Array.isArray(value) ? (value as ContributionItem[]) : [];
+}
+
+function clampMs(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function msUntilNextUtcMidnight(now: number): number {
+  const next = new Date(now);
+  next.setUTCHours(24, 0, 0, 0);
+  return next.getTime() - now;
+}
+
+async function getRateLimitUntil(): Promise<Record<string, number>> {
+  const result = await browser.storage.local.get(RATE_LIMIT_UNTIL_KEY);
+  const value = result[RATE_LIMIT_UNTIL_KEY];
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).filter(
+      (entry): entry is [string, number] =>
+        typeof entry[1] === 'number' && Number.isFinite(entry[1]),
+    ),
+  );
+}
+
+async function isEndpointRateLimited(path: string, now = Date.now()): Promise<boolean> {
+  const until = await getRateLimitUntil();
+  return (until[path] ?? 0) > now;
+}
+
+/**
+ * 收到 429 后按服务端返回的 retry_after_ms / Retry-After 写入端点级冷却时间；
+ * 若服务端未提供则退避到下一个 UTC 零点（至少 30 分钟），避免本地待同步队列在配额用满后反复撞墙。
+ */
+async function noteEndpointRateLimit(
+  path: string,
+  response: Response,
+  now = Date.now(),
+): Promise<void> {
+  let retryMs: number | null = null;
+  try {
+    const body = (await response.json()) as { retry_after_ms?: unknown };
+    if (
+      typeof body?.retry_after_ms === 'number' &&
+      Number.isFinite(body.retry_after_ms) &&
+      body.retry_after_ms > 0
+    ) {
+      retryMs = clampMs(body.retry_after_ms, 1_000, RATE_LIMIT_MAX_MS);
+    }
+  } catch {
+    // 非 JSON 响应继续看 Retry-After 头
+  }
+  if (retryMs === null) {
+    const header = response.headers?.get('retry-after');
+    const seconds = header ? Number(header) : Number.NaN;
+    if (Number.isFinite(seconds) && seconds > 0) {
+      retryMs = clampMs(seconds * 1_000, 1_000, RATE_LIMIT_MAX_MS);
+    }
+  }
+  if (retryMs === null) {
+    retryMs = clampMs(msUntilNextUtcMidnight(now), RATE_LIMIT_FALLBACK_MIN_MS, RATE_LIMIT_MAX_MS);
+  }
+  const current = await getRateLimitUntil();
+  const next: Record<string, number> = {};
+  for (const [key, value] of Object.entries(current)) {
+    if (value > now) next[key] = value;
+  }
+  next[path] = now + retryMs;
+  await browser.storage.local.set({ [RATE_LIMIT_UNTIL_KEY]: next });
 }

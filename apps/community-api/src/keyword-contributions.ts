@@ -4,7 +4,7 @@ import { keywordContribUsage, keywordContributions } from './db/schema';
 import { installationHash } from './labels';
 import { hashIp } from './lib/hash';
 import { collateC, compareText, stripNul } from './lib/sql';
-import { nowSeconds, utcToday } from './lib/time';
+import { msUntilUtcMidnight, nowSeconds, utcToday } from './lib/time';
 
 /**
  * 关键词贡献：用户在关键词页显式把自己的自定义短语匿名提交给运营审阅。
@@ -29,7 +29,7 @@ export interface KeywordContributionResult {
 
 export type ProcessKeywordContributionResult =
   | { ok: true; results: KeywordContributionResult[] }
-  | { ok: false; httpStatus: 400 | 413 | 429; error: string };
+  | { ok: false; httpStatus: 400 | 413 | 429; error: string; retryAfterMs?: number };
 
 export interface ProcessKeywordContributionInput {
   body: unknown;
@@ -155,7 +155,12 @@ export async function processKeywordContributions(
       })
       .returning({ submissionKey: keywordContribUsage.submissionKey });
     if (reserved.length === 0) {
-      return { ok: false, httpStatus: 429, error: 'rate_limited' };
+      return {
+        ok: false,
+        httpStatus: 429,
+        error: 'rate_limited',
+        retryAfterMs: msUntilUtcMidnight(),
+      };
     }
   }
 

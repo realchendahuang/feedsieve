@@ -35,6 +35,7 @@ const MAX_PAGES = 30;
 const MIN_GROWTH = 20;
 /** 拉取失败后，同一个博主隔这么久再试（失败时不能每条观测都重拉）。 */
 const PULL_RETRY_MS = 60 * 1000;
+const RATE_LIMIT_MAX_MS = 24 * 60 * 60 * 1000;
 const MIN_GROWTH_RATIO = 0.05;
 const SESSION_KEY = 'profileSessionV1';
 /** 待上报的博主与上次上报时间：storage.session，service worker 被回收也不丢。 */
@@ -146,6 +147,27 @@ function shuffle<T>(list: T[]): void {
   }
 }
 
+async function readRetryAfterMs(response: Response): Promise<number | null> {
+  try {
+    const body = (await response.json()) as { retry_after_ms?: unknown };
+    if (
+      typeof body?.retry_after_ms === 'number' &&
+      Number.isFinite(body.retry_after_ms) &&
+      body.retry_after_ms > 0
+    ) {
+      return Math.min(RATE_LIMIT_MAX_MS, body.retry_after_ms);
+    }
+  } catch {
+    // 非 JSON 时看 Retry-After 头
+  }
+  const header = response.headers?.get('retry-after');
+  const seconds = header ? Number(header) : Number.NaN;
+  if (Number.isFinite(seconds) && seconds > 0) {
+    return Math.min(RATE_LIMIT_MAX_MS, seconds * 1_000);
+  }
+  return null;
+}
+
 export function createProfileSync(deps: ProfileSyncDeps) {
   const now = deps.now ?? (() => Date.now());
   const randomId = deps.randomId ?? (() => crypto.randomUUID());
@@ -153,6 +175,8 @@ export function createProfileSync(deps: ProfileSyncDeps) {
   const pulling = new Map<string, Promise<void>>();
   const pullFailedAt = new Map<string, number>();
   let lastUploadAt: number | null = null;
+  let uploadBlockedUntil = 0;
+  let pullBlockedUntil = 0;
   let uploading: Promise<void> | null = null;
   let loaded: Promise<void> | null = null;
 
@@ -160,9 +184,11 @@ export function createProfileSync(deps: ProfileSyncDeps) {
     loaded ??= (deps.stateStorage?.get(STATE_KEY) ?? Promise.resolve<Record<string, unknown>>({}))
       .then((result) => {
         const state = result[STATE_KEY] as
-          | { lastUploadAt?: unknown; pending?: unknown }
+          | { lastUploadAt?: unknown; uploadBlockedUntil?: unknown; pending?: unknown }
           | undefined;
         if (typeof state?.lastUploadAt === 'number') lastUploadAt = state.lastUploadAt;
+        if (typeof state?.uploadBlockedUntil === 'number')
+          uploadBlockedUntil = state.uploadBlockedUntil;
         if (Array.isArray(state?.pending)) {
           for (const handle of state.pending) if (typeof handle === 'string') pending.add(handle);
         }
@@ -177,7 +203,7 @@ export function createProfileSync(deps: ProfileSyncDeps) {
   function saveState(): Promise<void> {
     if (!deps.stateStorage) return Promise.resolve();
     return deps.stateStorage
-      .set({ [STATE_KEY]: { lastUploadAt, pending: [...pending] } })
+      .set({ [STATE_KEY]: { lastUploadAt, uploadBlockedUntil, pending: [...pending] } })
       .catch(() => undefined);
   }
 
@@ -224,10 +250,17 @@ export function createProfileSync(deps: ProfileSyncDeps) {
       }
       const failedAt = pullFailedAt.get(handle);
       if (failedAt !== undefined && now() - failedAt < PULL_RETRY_MS) return;
+      if (now() < pullBlockedUntil) return;
       let cursor = entry.remoteCursor;
       for (let page = 0; page < MAX_PAGES; page++) {
         const response = await deps.fetchProfile(handle, cursor).catch(() => null);
         if (!response?.ok) {
+          if (response?.status === 429) {
+            const retryMs = await readRetryAfterMs(response);
+            if (retryMs !== null) {
+              pullBlockedUntil = now() + Math.max(PULL_RETRY_MS, retryMs);
+            }
+          }
           pullFailedAt.set(handle, now());
           return;
         }
@@ -327,6 +360,13 @@ export function createProfileSync(deps: ProfileSyncDeps) {
       if (!response.ok) {
         // 请求本身不合格（400 / 413）：重试也一样，丢掉
         if (response.status === 400 || response.status === 413) continue;
+        // 429 带 retry_after_ms / Retry-After 时退避到冷却期结束，避免每 15 分钟反复撞墙
+        if (response.status === 429) {
+          const retryMs = await readRetryAfterMs(response);
+          if (retryMs !== null) {
+            uploadBlockedUntil = now() + Math.max(PROFILE_UPLOAD_INTERVAL_MS, retryMs);
+          }
+        }
         // 限额用完或服务器出错：没报成功的博主留着，下个周期再试
         for (const item of posts.slice(i)) pending.add(item.handle);
         for (const account of [...accountChunk, ...accountQueue]) pending.add(account.handle);
@@ -357,6 +397,7 @@ export function createProfileSync(deps: ProfileSyncDeps) {
     if (
       uploading ||
       pending.size === 0 ||
+      now() < uploadBlockedUntil ||
       now() - (lastUploadAt ?? 0) < PROFILE_UPLOAD_INTERVAL_MS
     ) {
       return;

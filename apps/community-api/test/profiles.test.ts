@@ -2,12 +2,21 @@ import { env } from 'cloudflare:workers';
 import { count, eq, like } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getDb } from '../src/db/client';
-import { accounts, profileAccounts, profilePosts, trainingSampleUsage } from '../src/db/schema';
+import {
+  accounts,
+  meta,
+  profileAccounts,
+  profilePosts,
+  trainingSampleUsage,
+} from '../src/db/schema';
 import worker from '../src/index';
 import {
+  cleanupOldProfilePosts,
   getProfile,
   ingestProfileObservations,
   PROFILE_PAGE_LIMIT,
+  PROFILE_PRUNE_AGE_DAYS,
+  PROFILE_PRUNE_VIRAL_VIEWS,
   PROFILE_READ_IP_DAILY_LIMIT,
   PROFILE_SETTLE_MS,
   cleanupProfileCounters,
@@ -60,6 +69,7 @@ beforeEach(async () => {
     db.delete(profilePosts),
     db.delete(profileAccounts),
     db.delete(trainingSampleUsage).where(like(trainingSampleUsage.identity, 'profile-%')),
+    db.delete(meta).where(eq(meta.key, 'profile_posts_prune_cursor_v1')),
   ]);
 });
 
@@ -408,5 +418,38 @@ describe('GET /v1/profiles/:handle', () => {
       posts: [],
       complete: true,
     });
+  });
+
+  it('prunes old non-viral non-pinned posts in cursor batches while keeping viral, pinned, and recent posts', async () => {
+    const old1 = NOW - (PROFILE_PRUNE_AGE_DAYS + 30) * DAY;
+    const old2 = NOW - (PROFILE_PRUNE_AGE_DAYS + 20) * DAY;
+    const old3 = NOW - (PROFILE_PRUNE_AGE_DAYS + 10) * DAY;
+    const old4 = NOW - (PROFILE_PRUNE_AGE_DAYS + 5) * DAY;
+    const recent = NOW - 10 * DAY;
+
+    await ingest([
+      post(old1, 1_000, {}, 1), // 旧普通帖 → 删
+      post(old2, PROFILE_PRUNE_VIRAL_VIEWS, {}, 2), // 旧爆款帖（≥5万）→ 留
+      post(old3, 500, { pinned: true }, 3), // 旧置顶帖 → 留
+      post(old4, 2_000, {}, 4), // 旧普通帖 → 删
+      post(recent, 100, {}, 5), // 180 天内新帖 → 留
+    ]);
+
+    // 分批裁剪（每批扫 2 行）：第一批扫 old1(删) + old2(爆款留)
+    const r1 = await cleanupOldProfilePosts(env, NOW, 2);
+    expect(r1).toEqual({ scanned: 2, deleted: 1 });
+
+    // 第二批接着游标扫 old3(置顶留) + old4(删)
+    const r2 = await cleanupOldProfilePosts(env, NOW, 2);
+    expect(r2).toEqual({ scanned: 2, deleted: 1 });
+
+    // 第三批已追平到 cutoff：0 行可扫，不会重复扫旧爆款/置顶帖
+    const r3 = await cleanupOldProfilePosts(env, NOW, 2);
+    expect(r3).toEqual({ scanned: 0, deleted: 0 });
+
+    const remaining = await getProfile(env, 'alice', undefined, LATER);
+    expect(remaining!.posts.map((p) => p.post_id).toSorted()).toEqual(
+      [snowflake(old2, 2), snowflake(old3, 3), snowflake(recent, 5)].toSorted(),
+    );
   });
 });

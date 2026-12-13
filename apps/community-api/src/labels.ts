@@ -10,6 +10,7 @@ import {
 } from './lib/consensus-v2';
 import { hashInstallationId } from './lib/hash';
 import { collateC, compareText } from './lib/sql';
+import { msUntilUtcMidnight } from './lib/time';
 import { validateRescue } from './lib/validate';
 import { deriveStatus } from './rating';
 
@@ -149,7 +150,7 @@ export interface RetractResult {
 
 export type RetractBatchResult =
   | { ok: true; results: RetractResult[] }
-  | { ok: false; httpStatus: 400 | 413 | 429; error: string };
+  | { ok: false; httpStatus: 400 | 413 | 429; error: string; retryAfterMs?: number };
 
 /** 本地名单删除后撤回当前票；原始审计证据不删除。 */
 export async function processRetractionBatch(
@@ -233,7 +234,12 @@ export async function processRetractionBatch(
       })
       .returning({ id: installations.id });
     if (reserved.length === 0) {
-      return { ok: false, httpStatus: 429, error: 'rate_limited' };
+      return {
+        ok: false,
+        httpStatus: 429,
+        error: 'rate_limited',
+        retryAfterMs: msUntilUtcMidnight(),
+      };
     }
   }
 

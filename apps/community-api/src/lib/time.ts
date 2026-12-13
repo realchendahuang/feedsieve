@@ -7,3 +7,10 @@ export function utcToday(): string {
 export function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
 }
+
+/** 距下一个 UTC 零点的毫秒数（至少 1 秒）：供 429 限流响应告知客户端精确退避时长。 */
+export function msUntilUtcMidnight(now = Date.now()): number {
+  const next = new Date(now);
+  next.setUTCHours(24, 0, 0, 0);
+  return Math.max(1_000, next.getTime() - now);
+}

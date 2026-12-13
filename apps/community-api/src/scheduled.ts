@@ -2,7 +2,7 @@ import { lt, sql } from 'drizzle-orm';
 import { describeDbError, getDb } from './db/client';
 import { trainingSampleUsage } from './db/schema';
 import { cleanupHotData } from './hot';
-import { cleanupProfileCounters } from './profiles';
+import { cleanupOldProfilePosts, cleanupProfileCounters } from './profiles';
 import { autoMuteNoisyRules, cleanupRuleHits } from './rule-hits';
 /**
  * 定时任务编排（自 index.ts 抽出）：快照日更 + 热榜清理 + 死账号探活。
@@ -81,6 +81,17 @@ export async function runScheduledCron(env: Cloudflare.Env, cron = FULL_CRON): P
   await cleanupProfileCounters(env).catch((error) =>
     console.error(`[community-api] cron profile counter cleanup failed: ${describeDbError(error)}`),
   );
+  await cleanupOldProfilePosts(env)
+    .then(({ scanned, deleted }) => {
+      if (deleted > 0) {
+        console.info(
+          `[community-api] cron profile posts pruned: deleted=${deleted} scanned=${scanned}`,
+        );
+      }
+    })
+    .catch((error) =>
+      console.error(`[community-api] cron profile posts prune failed: ${describeDbError(error)}`),
+    );
   await cleanupOldSnapshots(env).catch((error) =>
     console.error(`[community-api] cron snapshot cleanup failed: ${describeDbError(error)}`),
   );

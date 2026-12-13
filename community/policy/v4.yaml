@@ -91,8 +91,8 @@ limits:
   daily_rescue_base: 50
   daily_min: 10
   max_batch: 50
-  daily_ip_report_limit: 200
-  daily_ip_rescue_limit: 100
+  daily_ip_report_limit: 400
+  daily_ip_rescue_limit: 200
   daily_alias_cap: 10
   max_aliases_per_account: 10
 

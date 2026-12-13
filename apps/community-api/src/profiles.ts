@@ -38,6 +38,7 @@ import { and, eq, inArray, like, lt, lte, sql, type AnyColumn } from 'drizzle-or
 import { getDb, retryOnConflict } from './db/client';
 import {
   accounts as communityAccounts,
+  meta,
   profileAccounts,
   profilePosts,
   trainingSampleUsage,
@@ -45,7 +46,7 @@ import {
 import { hotSalt } from './hot';
 import { hashInstallationId, hashIp } from './lib/hash';
 import { compareText, stripNul } from './lib/sql';
-import { utcToday } from './lib/time';
+import { msUntilUtcMidnight, utcToday } from './lib/time';
 import { chargeUsageBatch, chargeUsageInOrder } from './lib/usage';
 
 /** 一次请求最多这么多条帖子 / 账号。 */
@@ -271,7 +272,8 @@ function foldAccounts(accounts: ProfileAccountInput[]): ProfileAccountInput[] {
 
 type IngestResult =
   | { status: 200; body: { accepted: number; rejected: number } }
-  | { status: 400 | 429; body: { error: string } };
+  | { status: 400; body: { error: string } }
+  | { status: 429; body: { error: string; retry_after_ms: number } };
 
 export async function ingestProfileObservations(
   env: Cloudflare.Env,
@@ -316,7 +318,10 @@ export async function ingestProfileObservations(
   if (ip) limits.push([`profile-ip:${await hashIp(salt, ip)}`, IP_DAILY_LIMIT]);
   const day = utcToday();
   if (!(await chargeUsageInOrder(db, day, posts.length + accounts.length, limits))) {
-    return { status: 429, body: { error: 'rate_limited' } };
+    return {
+      status: 429,
+      body: { error: 'rate_limited', retry_after_ms: msUntilUtcMidnight(now) },
+    };
   }
   // 同一个 IP 给同一个博主每天最多报这么多条：一个人刷不爆某个博主的帖子库
   // 合并成一条多行 UPSERT（按 handle 排序保证锁序），省去逐博主串行往返
@@ -676,7 +681,7 @@ export async function getProfile(
 
 /**
  * cron：主页相关的限额计数只有当天的有用（同一 IP × 博主一天一行，量最大），过了当天就删；
- * 其余计数表项仍按 7 天清理（scheduled.ts）。不删任何帖子数据。
+ * 其余计数表项仍按 7 天清理（scheduled.ts）。
  */
 export async function cleanupProfileCounters(env: Cloudflare.Env): Promise<void> {
   await getDb(env)
@@ -684,4 +689,103 @@ export async function cleanupProfileCounters(env: Cloudflare.Env): Promise<void>
     .where(
       and(like(trainingSampleUsage.identity, 'profile-%'), lt(trainingSampleUsage.day, utcToday())),
     );
+}
+
+/** 超过 180 天且非爆款、非置顶的普通历史帖按主键游标分批裁剪，防止小磁盘 PostgreSQL 无限膨胀。 */
+export const PROFILE_PRUNE_AGE_DAYS = 180;
+export const PROFILE_PRUNE_VIRAL_VIEWS = 50_000;
+export const PROFILE_PRUNE_SCAN_BATCH = 5_000;
+const PROFILE_PRUNE_RESET_MS = 7 * 24 * 60 * 60 * 1000;
+const PROFILE_PRUNE_CURSOR_KEY = 'profile_posts_prune_cursor_v1';
+
+interface ProfilePruneCursor {
+  cursor: string;
+  nextResetAt: number;
+}
+
+/** 把毫秒时间戳换算成 Twitter Snowflake 下界（用于 profile_posts 主键范围扫描）。 */
+export function snowflakeCutoffForTime(ms: number): string {
+  const delta = BigInt(Math.max(0, Math.floor(ms) - TWITTER_EPOCH));
+  return (delta << 22n).toString();
+}
+
+/**
+ * cron：低成本分批裁剪 180 天前且浏览量 < 5 万、未置顶的冷历史帖。
+ * - 利用 `post_id` 主键（Twitter Snowflake 时间单调有序）做范围索引扫描，不建额外索引、不全表扫描；
+ * - 每次最多扫 `PROFILE_PRUNE_SCAN_BATCH`（5000）行并在 `meta` 表推进游标，避开已保留的旧爆款帖；
+ * - 追平水位后每 7 天归零重扫一次，兜底后来新翻到的旧帖。
+ */
+export async function cleanupOldProfilePosts(
+  env: Cloudflare.Env,
+  now = Date.now(),
+  batchSize = PROFILE_PRUNE_SCAN_BATCH,
+): Promise<{ scanned: number; deleted: number }> {
+  const db = getDb(env);
+  const cutoff = snowflakeCutoffForTime(now - PROFILE_PRUNE_AGE_DAYS * 24 * 60 * 60 * 1000);
+  const [stored] = await db
+    .select({ value: meta.value })
+    .from(meta)
+    .where(eq(meta.key, PROFILE_PRUNE_CURSOR_KEY));
+  let state: ProfilePruneCursor = { cursor: '0', nextResetAt: now + PROFILE_PRUNE_RESET_MS };
+  if (stored?.value) {
+    try {
+      const parsed = JSON.parse(stored.value) as Partial<ProfilePruneCursor>;
+      if (typeof parsed.cursor === 'string' && /^\d{1,20}$/.test(parsed.cursor)) {
+        state = {
+          cursor: parsed.cursor,
+          nextResetAt:
+            typeof parsed.nextResetAt === 'number' && Number.isFinite(parsed.nextResetAt)
+              ? parsed.nextResetAt
+              : now + PROFILE_PRUNE_RESET_MS,
+        };
+      }
+    } catch {
+      // 忽略损坏游标，从头开始
+    }
+  }
+  // 距离上次完整清扫满 7 天时把游标归零，回收最近 7 天里被用户翻老主页补录进来的超龄冷帖
+  if (now >= state.nextResetAt) {
+    state = { cursor: '0', nextResetAt: now + PROFILE_PRUNE_RESET_MS };
+  }
+  const rows = await db.execute<{
+    scanned: number;
+    max_post_id: string | null;
+    deleted: number;
+  }>(sql`
+    WITH scanned AS (
+      SELECT post_id, views, flags
+      FROM ${profilePosts}
+      WHERE post_id > ${state.cursor}::bigint AND post_id < ${cutoff}::bigint
+      ORDER BY post_id ASC
+      LIMIT ${batchSize}::int
+    ),
+    deleted AS (
+      DELETE FROM ${profilePosts}
+      WHERE post_id IN (
+        SELECT post_id FROM scanned
+        WHERE (views IS NULL OR views < ${PROFILE_PRUNE_VIRAL_VIEWS}::bigint)
+          AND (flags & ${PINNED_BIT}::smallint) = 0
+      )
+      RETURNING post_id
+    )
+    SELECT
+      (SELECT count(*)::int FROM scanned) AS scanned,
+      (SELECT max(post_id)::text FROM scanned) AS max_post_id,
+      (SELECT count(*)::int FROM deleted) AS deleted`);
+  const scanned = rows[0]?.scanned ?? 0;
+  const deleted = rows[0]?.deleted ?? 0;
+  const maxPostId = rows[0]?.max_post_id;
+  // 本批扫满说明 cutoff 之前还有待扫区间，游标停在 max_post_id；否则说明已追平到 cutoff
+  const nextCursor =
+    scanned >= batchSize && maxPostId
+      ? maxPostId
+      : BigInt(cutoff) > BigInt(state.cursor)
+        ? cutoff
+        : state.cursor;
+  const nextState: ProfilePruneCursor = { cursor: nextCursor, nextResetAt: state.nextResetAt };
+  await db
+    .insert(meta)
+    .values({ key: PROFILE_PRUNE_CURSOR_KEY, value: JSON.stringify(nextState) })
+    .onConflictDoUpdate({ target: meta.key, set: { value: sql`excluded.value` } });
+  return { scanned, deleted };
 }

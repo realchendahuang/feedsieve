@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { getDb } from '../src/db/client';
 import worker from '../src/index';
 import { hashInstallationId, hashIp } from '../src/lib/hash';
+import { POLICY } from '../src/reports';
 
 const ORIGIN = 'https://api.example.com';
 
@@ -265,7 +266,7 @@ describe('POST /v1/reports', () => {
     const today = new Date().toISOString().slice(0, 10);
     const ipHash = await hashIp(env.INSTALLATION_SALT, ip);
     await getDb(env).execute(
-      sql`INSERT INTO ip_usage (ip_hash, day, reports_today) VALUES (${ipHash}, ${today}, 200)`,
+      sql`INSERT INTO ip_usage (ip_hash, day, reports_today) VALUES (${ipHash}, ${today}, ${POLICY.dailyIpReportLimit})`,
     );
 
     const res = await worker.fetch(
@@ -280,7 +281,10 @@ describe('POST /v1/reports', () => {
       env,
     );
     expect(res.status).toBe(429);
-    // 未配 IP 头（或本地 curl）不受 IP 门影响，安装配额仍生效
+    expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+    const limitedBody = await res.json<{ error: string; retry_after_ms?: number }>();
+    expect(limitedBody.error).toBe('rate_limited');
+    expect(limitedBody.retry_after_ms).toBeGreaterThan(0);
     const noIp = await post({
       installation_id: 'sybil-aaaa-4000-8000-aaaaaaaaaaa2',
       reports: [report('sybil_user')],

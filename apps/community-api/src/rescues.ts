@@ -4,7 +4,7 @@ import { accounts, activeLabels, installations, rescues } from './db/schema';
 import { installationHash, refreshAccountsFromLabels, type AccountLabel } from './labels';
 import { hashIp, optionalIpNetHash } from './lib/hash';
 import { collateC, compareText, stripNul } from './lib/sql';
-import { nowSeconds, utcToday } from './lib/time';
+import { msUntilUtcMidnight, nowSeconds, utcToday } from './lib/time';
 import { validateRescue } from './lib/validate';
 import { POLICY } from './reports';
 
@@ -25,7 +25,7 @@ export interface RescueResult {
 
 export type ProcessRescueResult =
   | { ok: true; results: RescueResult[] }
-  | { ok: false; httpStatus: 400 | 413 | 429; error: string };
+  | { ok: false; httpStatus: 400 | 413 | 429; error: string; retryAfterMs?: number };
 
 /**
  * 误标票：认为某条社区标注可能误伤时投出。
@@ -193,7 +193,12 @@ export async function processRescueBatch(
     }
     const reserved = await db.execute(statement);
     if (reserved.length === 0) {
-      return { ok: false, httpStatus: 429, error: 'rate_limited' };
+      return {
+        ok: false,
+        httpStatus: 429,
+        error: 'rate_limited',
+        retryAfterMs: msUntilUtcMidnight(),
+      };
     }
   }
 

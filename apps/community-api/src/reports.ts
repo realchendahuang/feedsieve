@@ -5,7 +5,7 @@ import { installationHash, refreshAccountsFromLabels, type AccountLabel } from '
 import { healthUpsertQuery, type HealthObservation } from './lib/account-health';
 import { hashIp, optionalIpNetHash } from './lib/hash';
 import { collateC, compareText, stripNul } from './lib/sql';
-import { nowSeconds, utcToday } from './lib/time';
+import { msUntilUtcMidnight, nowSeconds, utcToday } from './lib/time';
 import { validateReport, type ValidReport } from './lib/validate';
 
 const HANDLE_RE = /^[a-z0-9_]{1,15}$/;
@@ -21,8 +21,8 @@ export const POLICY = {
   trustDecay: 0.1,
   trustFloor: 0.2,
   maxBatch: 50, // 单请求条数上限
-  dailyIpReportLimit: 200, // 单 IP（CF-Connecting-IP 加盐哈希）每日上报上限：安装自报 ID 不可信，防止无限换 ID 绕过单安装配额
-  dailyIpRescueLimit: 100, // 单 IP 每日抢救上限：防止换随机 UUID 洗白或刷进 verified
+  dailyIpReportLimit: 400, // 单 IP（CF-Connecting-IP 加盐哈希）每日上报上限：兼容机场/代理共享出口 IP，同时防止无限换 ID 量产垃圾（入榜仍需 ≥2 独立网段）
+  dailyIpRescueLimit: 200, // 单 IP 每日抢救上限：兼容共享出口 IP，防止换随机 UUID 洗白或刷进 verified
   aliasesPerDay: 10, // 单安装每日别名声明上限：超出后静默跳过，票仍计入正主
   aliasConsensusMinInstalls: 3, // 别名晋升进 accounts.aliases 所需的最少独立安装数
   aliasConsensusMinNets: 2, // 别名晋升所需的最少不同 IP 网段数（IPv4 /24、IPv6 /48）
@@ -106,7 +106,7 @@ export interface ReportResult {
 
 export type ProcessBatchResult =
   | { ok: true; results: ReportResult[] }
-  | { ok: false; httpStatus: 400 | 413 | 429; error: string };
+  | { ok: false; httpStatus: 400 | 413 | 429; error: string; retryAfterMs?: number };
 
 export async function processReportBatch(
   env: Cloudflare.Env,
@@ -283,7 +283,12 @@ export async function processReportBatch(
     }
     const reserved = await db.execute(statement);
     if (reserved.length === 0) {
-      return { ok: false, httpStatus: 429, error: 'rate_limited' };
+      return {
+        ok: false,
+        httpStatus: 429,
+        error: 'rate_limited',
+        retryAfterMs: msUntilUtcMidnight(),
+      };
     }
   }
 

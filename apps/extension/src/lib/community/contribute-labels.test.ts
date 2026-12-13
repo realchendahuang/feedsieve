@@ -219,4 +219,57 @@ describe('本地黑白名单同步', () => {
       detection_source: 'manual',
     });
   });
+
+  it('429 限流按端点退避：冷却期内跳过重发且不阻塞其他端点，过期后恢复', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-13T10:00:00Z'));
+      storage.blockedAccounts = [{ handle: 'limited_block', blockedAt: 100, category: 'other' }];
+      storage.allowlist = [{ handle: 'allowed_user', addedAt: 200 }];
+
+      // /v1/reports 返回 429 + 2 小时冷却；/v1/rescues 仍正常成功
+      fetchMock
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ error: 'rate_limited', retry_after_ms: 2 * 3_600_000 }), {
+            status: 429,
+            headers: { 'content-type': 'application/json' },
+          }),
+        )
+        .mockResolvedValueOnce(resultResponse([{ handle: 'allowed_user', status: 'unknown' }]));
+
+      await expect(syncLocalLabels()).resolves.toEqual({
+        blocked: 0,
+        allowed: 1,
+        retracted: 0,
+        pending: 1,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      // 1 小时后仍在冷却期内：不再请求 /v1/reports
+      fetchMock.mockClear();
+      vi.advanceTimersByTime(3_600_000);
+      await expect(syncLocalLabels()).resolves.toEqual({
+        blocked: 0,
+        allowed: 0,
+        retracted: 0,
+        pending: 1,
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      // 冷却期结束后恢复同步
+      vi.advanceTimersByTime(3_600_000 + 1_000);
+      fetchMock.mockResolvedValueOnce(
+        resultResponse([{ handle: 'limited_block', status: 'recorded' }]),
+      );
+      await expect(syncLocalLabels()).resolves.toEqual({
+        blocked: 1,
+        allowed: 0,
+        retracted: 0,
+        pending: 0,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -8,6 +8,7 @@ import { accounts, activeLabels, meta } from './db/schema';
 import { getHotBoards, ingestObservations } from './hot';
 import { hashInstallationId, sha256Hex } from './lib/hash';
 import { isAdminHost } from './lib/hosts';
+import { msUntilUtcMidnight } from './lib/time';
 import { chargeProfileRead, getProfile, ingestProfileObservations } from './profiles';
 import { ingestRuleHits } from './rule-hits';
 import {
@@ -278,6 +279,9 @@ export function createApp() {
         await c.req.json().catch(() => null),
         c.req.header('cf-connecting-ip'),
       );
+      if (result.status === 429) {
+        c.header('Retry-After', String(Math.max(1, Math.ceil(result.body.retry_after_ms / 1000))));
+      }
       return c.json(result.body, result.status);
     },
   );
@@ -287,8 +291,10 @@ export function createApp() {
   app.get('/v1/profiles/:handle', async (c) => {
     const ip = c.req.header('cf-connecting-ip');
     if (!(await chargeProfileRead(c.env, ip))) {
+      const retryAfterMs = msUntilUtcMidnight();
       c.header('Cache-Control', 'no-store');
-      return c.json({ error: 'rate_limited' }, 429);
+      c.header('Retry-After', String(Math.max(1, Math.ceil(retryAfterMs / 1000))));
+      return c.json({ error: 'rate_limited', retry_after_ms: retryAfterMs }, 429);
     }
     const result = await getProfile(c.env, c.req.param('handle'), c.req.query('cursor'));
     if (!result) {
@@ -312,6 +318,13 @@ export function createApp() {
     const result = await processReportBatch(c.env, body, c.req.header('cf-connecting-ip'));
     c.header('Cache-Control', 'no-store');
     if (!result.ok) {
+      if (result.retryAfterMs !== undefined) {
+        c.header('Retry-After', String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
+        return c.json(
+          { error: result.error, retry_after_ms: result.retryAfterMs },
+          result.httpStatus,
+        );
+      }
       return c.json({ error: result.error }, result.httpStatus);
     }
     // 快照异步化：只落库并置脏，由 cron 合并生成（见 snapshot.ts SNAPSHOT_MIN_INTERVAL_S）；
@@ -476,6 +489,13 @@ export function createApp() {
     ).processRescueBatch(c.env, body, c.req.header('cf-connecting-ip'));
     c.header('Cache-Control', 'no-store');
     if (!result.ok) {
+      if (result.retryAfterMs !== undefined) {
+        c.header('Retry-After', String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
+        return c.json(
+          { error: result.error, retry_after_ms: result.retryAfterMs },
+          result.httpStatus,
+        );
+      }
       return c.json({ error: result.error }, result.httpStatus);
     }
     return c.json({
@@ -497,6 +517,13 @@ export function createApp() {
     });
     c.header('Cache-Control', 'no-store');
     if (!result.ok) {
+      if (result.retryAfterMs !== undefined) {
+        c.header('Retry-After', String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
+        return c.json(
+          { error: result.error, retry_after_ms: result.retryAfterMs },
+          result.httpStatus,
+        );
+      }
       return c.json({ error: result.error }, result.httpStatus);
     }
     return c.json({ results: result.results });
@@ -507,6 +534,13 @@ export function createApp() {
     const result = await (await loadLabels()).processRetractionBatch(c.env, body);
     c.header('Cache-Control', 'no-store');
     if (!result.ok) {
+      if (result.retryAfterMs !== undefined) {
+        c.header('Retry-After', String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
+        return c.json(
+          { error: result.error, retry_after_ms: result.retryAfterMs },
+          result.httpStatus,
+        );
+      }
       return c.json({ error: result.error }, result.httpStatus);
     }
     return c.json({

@@ -331,4 +331,29 @@ describe('createProfileSync', () => {
     expect(t.post).not.toHaveBeenCalled();
     expect(t.fetchProfile).not.toHaveBeenCalled();
   });
+
+  it('respects retry_after_ms on 429 before attempting another upload', async () => {
+    const t = setup();
+    t.post.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: 'rate_limited', retry_after_ms: 2 * 3_600_000 }), {
+        status: 429,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    await t.observe({ profile: 'alice', tweets: [tweet('11', 300)] });
+    t.advance(PROFILE_FIRST_UPLOAD_DELAY_MS);
+    await t.observe({});
+    expect(t.post).toHaveBeenCalledTimes(1);
+
+    // 常规 15 分钟周期内不重试
+    t.advance(PROFILE_UPLOAD_INTERVAL_MS);
+    await t.observe({});
+    expect(t.post).toHaveBeenCalledTimes(1);
+
+    // 冷却期结束后恢复上传
+    t.advance(2 * 3_600_000);
+    await t.observe({});
+    expect(t.post).toHaveBeenCalledTimes(2);
+    expect(t.uploads.at(-1)!.posts.map((p) => p.post_id)).toEqual(['11']);
+  });
 });
