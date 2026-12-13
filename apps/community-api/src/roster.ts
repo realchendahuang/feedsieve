@@ -54,6 +54,20 @@ export interface RosterPayload {
   whitelist: { maintained: RosterWhitelistEntry[]; verified: RosterVerifiedEntry[] };
 }
 
+/** 黑名单公示页按页返回的数据切片：避免把全量黑名单 + 白名单序列化进 SSR HTML。 */
+export interface BlacklistPageData {
+  snapshot_version: string;
+  generated_at: string;
+  signed: boolean;
+  total_count: number;
+  filtered_count: number;
+  page: number;
+  page_size: number;
+  entries: RosterBlacklistEntry[];
+}
+
+export const BLACKLIST_PAGE_SIZE = 100;
+
 function asStringArray(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === 'string')
@@ -176,5 +190,42 @@ export async function getPublicRoster(env: Cloudflare.Env): Promise<RosterPayloa
     whitelist: { maintained, verified },
   };
   rosterMemo = { version: payload.snapshot_version, value: payload };
+  sortedBlacklistMemo = null;
   return payload;
+}
+
+let sortedBlacklistMemo: { version: string; entries: RosterBlacklistEntry[] } | null = null;
+
+/** 按净票降序缓存当前快照版本的黑名单列表，服务端分页/搜索零重复排序。 */
+function sortedBlacklistOf(roster: RosterPayload): RosterBlacklistEntry[] {
+  if (sortedBlacklistMemo && sortedBlacklistMemo.version === roster.snapshot_version) {
+    return sortedBlacklistMemo.entries;
+  }
+  const entries = roster.blacklist.entries.toSorted((a, b) => b.net_votes - a.net_votes);
+  sortedBlacklistMemo = { version: roster.snapshot_version, entries };
+  return entries;
+}
+
+/** 从公示快照里切出黑名单单页（支持按 handle 子串搜索）。 */
+export function sliceBlacklistPage(
+  roster: RosterPayload,
+  options: { page?: number; query?: string; pageSize?: number } = {},
+): BlacklistPageData {
+  const pageSize = Math.max(1, Math.min(200, Math.floor(options.pageSize ?? BLACKLIST_PAGE_SIZE)));
+  const q = (options.query ?? '').trim().toLowerCase().replace(/^@/, '');
+  const sorted = sortedBlacklistOf(roster);
+  const filtered = q ? sorted.filter((entry) => entry.handle.toLowerCase().includes(q)) : sorted;
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const requestedPage = Number.isFinite(options.page) ? Math.floor(options.page!) : 0;
+  const page = Math.max(0, Math.min(requestedPage, pages - 1));
+  return {
+    snapshot_version: roster.snapshot_version,
+    generated_at: roster.generated_at,
+    signed: roster.signed,
+    total_count: roster.blacklist.count,
+    filtered_count: filtered.length,
+    page,
+    page_size: pageSize,
+    entries: filtered.slice(page * pageSize, (page + 1) * pageSize),
+  };
 }

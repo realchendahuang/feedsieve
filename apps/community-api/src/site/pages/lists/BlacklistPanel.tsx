@@ -1,27 +1,106 @@
 import { categoryLabel } from '@feedsieve/shared';
-import { Fragment, useMemo, useState } from 'react';
-import type { RosterBlacklistEntry } from '../../../roster';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import type { BlacklistPageData, RosterBlacklistEntry } from '../../../roster';
 import { cn } from './../../lib/utils';
 import { HandleLink, fmtDate } from './lists-common';
 
+export interface BlacklistServerPaging {
+  filteredCount: number;
+  page: number;
+  pageSize: number;
+  onFetchPage: (input: { page: number; query: string }) => Promise<BlacklistPageData | null>;
+}
+
 /**
  * 黑名单公示面板：搜索 + 100/页分页 + 行展开明细（维护者说明 / 证据帖 / 外链 / 历史名）。
- * 数据来自 SSR loader（RosterPayload），搜索/分页为客户端状态，行为口径不变。
+ * 支持服务端按页拉取（SSR 首屏仅序列化第 1 页 100 条），也兼容直接传入全量 entries 的本地模式。
  */
-export function BlacklistPanel({ entries }: { entries: RosterBlacklistEntry[] }) {
+export function BlacklistPanel({
+  entries,
+  serverPaging,
+}: {
+  entries: RosterBlacklistEntry[];
+  serverPaging?: BlacklistServerPaging;
+}) {
   const [query, setQuery] = useState('');
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(serverPaging?.page ?? 0);
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  const PAGE_SIZE = 100;
+  const [remoteState, setRemoteState] = useState<{
+    entries: RosterBlacklistEntry[];
+    filteredCount: number;
+    page: number;
+    pageSize: number;
+  } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const reqIdRef = useRef(0);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const PAGE_SIZE = serverPaging?.pageSize ?? 100;
 
-  const sorted = useMemo(() => entries.toSorted((a, b) => b.net_votes - a.net_votes), [entries]);
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, []);
+
+  const fetchServerPage = (nextPage: number, nextQuery: string) => {
+    if (!serverPaging) return;
+    const reqId = ++reqIdRef.current;
+    setLoading(true);
+    void serverPaging
+      .onFetchPage({ page: nextPage, query: nextQuery })
+      .then((result) => {
+        if (reqId !== reqIdRef.current || !result) return;
+        setRemoteState({
+          entries: result.entries,
+          filteredCount: result.filtered_count,
+          page: result.page,
+          pageSize: result.page_size,
+        });
+        setPage(result.page);
+      })
+      .finally(() => {
+        if (reqId === reqIdRef.current) setLoading(false);
+      });
+  };
+
+  const sorted = useMemo(
+    () => (serverPaging ? entries : entries.toSorted((a, b) => b.net_votes - a.net_votes)),
+    [entries, serverPaging],
+  );
   const filtered = useMemo(() => {
+    if (serverPaging) return remoteState?.entries ?? entries;
     const q = query.trim().toLowerCase().replace(/^@/, '');
     return q ? sorted.filter((e) => e.handle.toLowerCase().includes(q)) : sorted;
-  }, [sorted, query]);
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, pages - 1);
-  const rows = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  }, [sorted, query, serverPaging, remoteState, entries]);
+
+  const totalFiltered = serverPaging
+    ? (remoteState?.filteredCount ?? serverPaging.filteredCount)
+    : filtered.length;
+  const effectivePageSize = serverPaging ? (remoteState?.pageSize ?? PAGE_SIZE) : PAGE_SIZE;
+  const pages = Math.max(1, Math.ceil(totalFiltered / effectivePageSize));
+  const safePage = serverPaging
+    ? Math.min(remoteState?.page ?? page, pages - 1)
+    : Math.min(page, pages - 1);
+  const rows = serverPaging
+    ? filtered
+    : filtered.slice(safePage * effectivePageSize, (safePage + 1) * effectivePageSize);
+
+  const handleQueryChange = (nextQuery: string) => {
+    setQuery(nextQuery);
+    setPage(0);
+    if (!serverPaging) return;
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      fetchServerPage(0, nextQuery);
+    }, 200);
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    setPage(nextPage);
+    if (serverPaging) {
+      fetchServerPage(nextPage, query);
+    }
+  };
 
   return (
     <div>
@@ -29,17 +108,14 @@ export function BlacklistPanel({ entries }: { entries: RosterBlacklistEntry[] })
         <input
           type="search"
           value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setPage(0);
-          }}
+          onChange={(e) => handleQueryChange(e.target.value)}
           placeholder="搜账号"
           aria-label="搜索黑名单账号"
           id="blacklist-search"
           className="h-9 w-56 rounded-full border border-line bg-surface px-4 text-sm outline-none focus:border-gold focus:ring-[3px] focus:ring-ring/30"
         />
       </div>
-      <div className="overflow-hidden panel-card">
+      <div className={cn('overflow-hidden panel-card transition-opacity', loading && 'opacity-60')}>
         <table className="w-full text-sm" id="blacklist-table">
           <thead>
             <tr className="border-b border-line/70 text-left text-xs text-mist">
@@ -131,25 +207,25 @@ export function BlacklistPanel({ entries }: { entries: RosterBlacklistEntry[] })
             })}
           </tbody>
         </table>
-        {filtered.length === 0 && <p className="px-4 py-10 text-center text-mist">无匹配</p>}
+        {totalFiltered === 0 && <p className="px-4 py-10 text-center text-mist">无匹配</p>}
       </div>
       {pages > 1 && (
         <div className="mt-4 flex items-center justify-center gap-3 text-sm text-mist">
           <button
             type="button"
-            disabled={safePage <= 0}
-            onClick={() => setPage(safePage - 1)}
+            disabled={safePage <= 0 || loading}
+            onClick={() => handlePageChange(safePage - 1)}
             className="rounded-full border border-line px-4 py-1.5 transition-colors hover:bg-soft-surface disabled:opacity-40"
           >
             上一页
           </button>
           <span className="tabular-nums">
-            第 {safePage + 1} / {pages} 页 · {filtered.length} 条
+            第 {safePage + 1} / {pages} 页 · {totalFiltered} 条
           </span>
           <button
             type="button"
-            disabled={safePage >= pages - 1}
-            onClick={() => setPage(safePage + 1)}
+            disabled={safePage >= pages - 1 || loading}
+            onClick={() => handlePageChange(safePage + 1)}
             className="rounded-full border border-line px-4 py-1.5 transition-colors hover:bg-soft-surface disabled:opacity-40"
           >
             下一页

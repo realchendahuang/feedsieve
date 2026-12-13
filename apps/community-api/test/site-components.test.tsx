@@ -7,7 +7,7 @@
 
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { RosterPayload } from '../src/roster';
+import { sliceBlacklistPage, type RosterPayload } from '../src/roster';
 import { InstallButtons, StoreLinks } from '../src/site/components/InstallButtons';
 import { handlesToClipboard } from '../src/site/pages/AiSquarePage';
 import { ERROR_TEXT } from '../src/site/pages/lists/ApplyPage';
@@ -66,6 +66,28 @@ describe('黑名单面板', () => {
     expect(html).toContain('机器人');
     expect(html).toContain('维护者');
     expect(html).toContain('7');
+  });
+
+  it('sliceBlacklistPage 按净票降序分页并支持 handle 子串过滤', () => {
+    const base = rosterSample();
+    base.blacklist.entries = [
+      { ...base.blacklist.entries[0]!, handle: 'low_bot', net_votes: 3 },
+      { ...base.blacklist.entries[0]!, handle: 'top_spam', net_votes: 12 },
+      { ...base.blacklist.entries[0]!, handle: 'mid_spam', net_votes: 6 },
+    ];
+    base.blacklist.count = 3;
+
+    const p0 = sliceBlacklistPage(base, { page: 0, pageSize: 2 });
+    expect(p0.total_count).toBe(3);
+    expect(p0.filtered_count).toBe(3);
+    expect(p0.entries.map((e) => e.handle)).toEqual(['top_spam', 'mid_spam']);
+
+    const p1 = sliceBlacklistPage(base, { page: 1, pageSize: 2 });
+    expect(p1.entries.map((e) => e.handle)).toEqual(['low_bot']);
+
+    const searched = sliceBlacklistPage(base, { query: '@SPAM', pageSize: 10 });
+    expect(searched.filtered_count).toBe(2);
+    expect(searched.entries.map((e) => e.handle)).toEqual(['top_spam', 'mid_spam']);
   });
 });
 
