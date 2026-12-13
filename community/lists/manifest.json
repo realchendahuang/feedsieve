@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
   "policy_version": 4,
-  "snapshot_version": "2026.11.09.17",
-  "generated_at": "2026-11-09T14:48:36.792Z",
+  "snapshot_version": "2026.12.13.22",
+  "generated_at": "2026-12-13T16:00:28.002Z",
   "policy": {
     "version": 4,
     "blocklist": {
@@ -12,6 +12,8 @@
       "independence": {
         "consensus_v2_strong": true,
         "min_distinct_days": 2,
+        "min_temporal_span_seconds": 86400,
+        "min_distinct_networks": 2,
         "unconditional_net_votes": 5
       },
       "corroborated": {
@@ -20,7 +22,9 @@
         "min_rule_hit_networks_7d": 3,
         "same_template_campaign": true
       },
-      "exclude_dead_accounts": true
+      "exclude_dead_accounts": true,
+      "active_window_days": 30,
+      "crowd_dead_min_networks": 2
     },
     "rule_feedback": {
       "window_days": 14,
@@ -34,7 +38,9 @@
       "daily_min": 10,
       "max_batch": 50,
       "daily_ip_report_limit": 200,
-      "daily_alias_cap": 10
+      "daily_ip_rescue_limit": 100,
+      "daily_alias_cap": 10,
+      "max_aliases_per_account": 10
     },
     "reporter_trust": {
       "default": 1,
@@ -50,18 +56,18 @@
   "files": [
     {
       "path": "official.json",
-      "sha256": "9a4a869c037fc774a3ca4d103c412b4aea66ed4dfa99f685b4410ea3c981c041",
-      "entries": 6283
+      "sha256": "a5ccedc98f84b1879299843160ff27b743669c18f1c5441fbb22d2b568952a1c",
+      "entries": 698
     },
     {
       "path": "blocklist.yaml",
-      "sha256": "11ba7463d8a6ff7ff2c5dba7eeee56f5e69f8d60e1a2456f1223d026a3ed2d6f",
-      "entries": 6283
+      "sha256": "d7e0d465246436feebdcc1d7e2c7369c329ddad22001ccce6baabfd8477cb018",
+      "entries": 698
     }
   ],
   "signature": {
     "key_id": "release-1",
     "alg": "ed25519",
-    "sig": "Xd6ylM3v5F00P+68nAwKUHHwN92753BftywYANVdinI/A8QpPj+goTRWiMMEiMMn//oMovzbwLclv6armLw/Ag=="
+    "sig": "YeJwMaZMXwXNJicN7s/IJsAUSRTVJL3rDNA4Lxla/TPkWvY2PawYNlSdfUr57mPfOejEtORcC/TloKGtzUrJBA=="
   }
 }
