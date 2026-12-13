@@ -22,7 +22,7 @@ import type { CatalogEntry, CatalogPost, RemoteProfile } from './profile-catalog
  */
 import type { InsightObservation } from './shared-insight';
 
-export const PROFILE_UPLOAD_INTERVAL_MS = 5 * 60 * 1000;
+export const PROFILE_UPLOAD_INTERVAL_MS = 15 * 60 * 1000;
 export const PROFILE_FIRST_UPLOAD_DELAY_MS = 60 * 1000;
 export const PROFILE_PULL_INTERVAL_MS = 30 * 60 * 1000;
 /** 和服务端 MAX_PROFILE_POSTS_PER_REQUEST 一致。 */

@@ -7,7 +7,7 @@ import {
   type VerifiedEntry,
   type WhitelistEntry,
 } from '@feedsieve/community-lists';
-import { and, desc, eq, inArray, isNotNull, like, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, like, notInArray, or, sql } from 'drizzle-orm';
 import { inferCategory } from './category-inference';
 import { describeDbError, getDb } from './db/client';
 import { accountHealth, accounts, meta, snapshots } from './db/schema';
@@ -27,10 +27,11 @@ export const SNAPSHOT_SCHEMA_VERSION = 2;
 /** 入榜政策版本（community/policy/v4.yaml），写进快照 body 与 manifest。 */
 export const SNAPSHOT_POLICY_VERSION = LISTING_POLICY.version;
 /**
- * 两版快照之间至少隔这么久（cron 每 30 分钟检查一次）。原来是「当日一版」，
- * 新上榜的号最晚要等到第二天；现在扩展按增量同步（/v1/snapshots/delta），发得勤也不费流量。
+ * 两版快照之间至少隔这么久（cron 每 2 小时检查一次）。
+ * 配合 30 天活跃窗口与增量同步（/v1/snapshots/delta），每 2 小时合并发布既保证时效，
+ * 又大幅减少版本碎片、提高边缘缓存命中率并降低 PG/R2 存储压力。
  */
-export const SNAPSHOT_MIN_INTERVAL_S = 25 * 60;
+export const SNAPSHOT_MIN_INTERVAL_S = 115 * 60;
 // 键名与包名单独放在 snapshot-keys.ts：上报端点只要那两个 meta 键，
 // 不该为此把整个快照模块（生成/签名/YAML）拉进冷启动。
 export {
@@ -57,35 +58,61 @@ const MIN_CAMPAIGN_ACCOUNTS = 2;
  * 存 meta 表供 O(1) 点读，取代每次轮询的全表排序扫。
  */
 const SNAPSHOT_R2_PREFIX = 'snapshots';
+const SNAPSHOT_DELTAS_R2_PREFIX = `${SNAPSHOT_R2_PREFIX}/deltas`;
 
-async function r2Text(env: Cloudflare.Env, key: string): Promise<string | null> {
+async function r2Text(
+  env: Cloudflare.Env,
+  key: string,
+  requireSigned = false,
+): Promise<string | null> {
   const object = await env.KEYWORD_PACKS?.get(key);
   if (!object) return null;
+  if (requireSigned && object.customMetadata?.signed === '0') return null;
   return object.text();
 }
 
-/** 快照文件分发到 R2（对齐词库发布模式）。 */
+/** 快照文件分发到 R2（对齐词库发布模式；顺带预写上一版到本版的增量 delta 供全球机房直读）。 */
 async function publishSnapshotToR2(
   env: Cloudflare.Env,
   version: string,
   machineFile: SnapshotFile,
   yamlFile: SnapshotFile,
   manifest: Record<string, unknown>,
+  prevDelta?: { from: string; body: string } | null,
 ): Promise<void> {
   if (!env.KEYWORD_PACKS) return;
-  await Promise.all([
-    env.KEYWORD_PACKS.put(`${SNAPSHOT_R2_PREFIX}/${version}/${SNAPSHOT_PACK}`, machineFile.body),
+  const customMetadata = { signed: manifest.signature ? '1' : '0', version };
+  const writes: Promise<unknown>[] = [
+    env.KEYWORD_PACKS.put(`${SNAPSHOT_R2_PREFIX}/${version}/${SNAPSHOT_PACK}`, machineFile.body, {
+      customMetadata,
+    }),
     env.KEYWORD_PACKS.put(
       `${SNAPSHOT_R2_PREFIX}/${version}/${PUBLIC_BLOCKLIST_PACK}`,
       yamlFile.body,
+      { customMetadata },
     ),
-    env.KEYWORD_PACKS.put(`${SNAPSHOT_R2_PREFIX}/latest.json`, machineFile.body),
-    env.KEYWORD_PACKS.put(`${SNAPSHOT_R2_PREFIX}/latest.yaml`, yamlFile.body),
+    env.KEYWORD_PACKS.put(`${SNAPSHOT_R2_PREFIX}/latest.json`, machineFile.body, {
+      customMetadata,
+    }),
+    env.KEYWORD_PACKS.put(`${SNAPSHOT_R2_PREFIX}/latest.yaml`, yamlFile.body, {
+      customMetadata,
+    }),
     env.KEYWORD_PACKS.put(
       `${SNAPSHOT_R2_PREFIX}/latest-manifest.json`,
       `${JSON.stringify(manifest, null, 2)}\n`,
+      { customMetadata },
     ),
-  ]);
+  ];
+  if (prevDelta) {
+    writes.push(
+      env.KEYWORD_PACKS.put(
+        `${SNAPSHOT_DELTAS_R2_PREFIX}/${prevDelta.from}__${version}.json`,
+        prevDelta.body,
+        { customMetadata },
+      ),
+    );
+  }
+  await Promise.all(writes);
 }
 
 /** 记录最新版本指针（meta 表，O(1) 点读）。 */
@@ -127,75 +154,125 @@ export interface SnapshotEntry {
   listed_by?: 'corroborated';
 }
 
-function hamming(a: string, b: string): number {
-  let x = BigInt(`0x${a}`) ^ BigInt(`0x${b}`);
-  let n = 0;
-  while (x !== 0n) {
-    x &= x - 1n;
-    n++;
+const SIMHASH_HEX_RE = /^[0-9a-f]{16}$/i;
+
+/** 32 位无符号整数 popcount（SWAR 算法，零分配）。 */
+function popcount32(x: number): number {
+  let v = x - ((x >>> 1) & 0x55555555);
+  v = (v & 0x33333333) + ((v >>> 2) & 0x33333333);
+  return (((v + (v >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+}
+
+function pushBand(map: Map<number, number[]>, key: number, idx: number): void {
+  let list = map.get(key);
+  if (!list) {
+    list = [];
+    map.set(key, list);
   }
-  return n;
+  list.push(idx);
 }
 
 /**
- * Campaign 聚类（v0.5）：按指纹汉明距离把账号归簇。
+ * Campaign 聚类（v0.5）：按指纹汉明距离 <= 2 把账号归簇。
+ *
+ * 算法：64-bit SimHash 拆成 3 个互不重叠的段（22 + 21 + 21 bits）。由抽屉原理，
+ * 任意两个汉明距离 <= 2 的 64-bit 指纹必定至少有一段完全相同；只在同桶候选对上用
+ * 32 位整数 popcount 验证距离，再用并查集求传递闭包，复杂度从 O(F^2) + BigInt
+ * 降至近似 O(F)，数千指纹仅需 ~2ms CPU。
  *
  * - 输入：指纹 -> 上报该指纹的账号（已过 ≥2 安装门槛），+ 各账号 report_count
  * - 输出：account -> { entryId: 簇内 report_count 最高的账号, size: 簇内账号数 }
  * - 只有簇内 >= 2 个账号才产生 campaign（单账号无「网络」语义）
- * - 同一账号上报多个相近指纹时去重（防自环）
  * - 代表性：簇内证据最强的账号（report_count 最高；并列时 handle 字典序）
- *
- * 指纹是 SimHash 位向量（64bit hex），距离 <= 阈值视为同一话术模板的变体；
- * 簇 = 共享同一模板的账号集合，它们协同推送同一条垃圾内容 -> 一个 Campaign。
- * 快照代表条目（campaign_entry_id）由调用方对每个 account 反向填回。
  */
 function clusterCampaigns(
   inputs: Map<string, string[]>,
   reportCounts: Map<string, number>,
 ): Map<string, { entryId: string; size: number }> {
-  // 指纹 -> 去重账号集合（排序稳定）
-  const fpAccounts = new Map<string, string[]>();
+  const fps: string[] = [];
+  const fpAccountsList: string[][] = [];
   for (const [fp, handles] of inputs) {
-    const unique = [...new Set(handles)].toSorted();
-    fpAccounts.set(fp, unique);
+    if (!SIMHASH_HEX_RE.test(fp)) continue;
+    fps.push(fp);
+    fpAccountsList.push([...new Set(handles)]);
   }
-  const fps = [...fpAccounts.keys()];
-  const visitedFp = new Set<string>();
+  const count = fps.length;
   const result = new Map<string, { entryId: string; size: number }>();
+  if (count === 0) return result;
 
-  for (let i = 0; i < fps.length; i++) {
-    const fp = fps[i];
-    if (fp === undefined || visitedFp.has(fp)) {
-      continue;
+  const hiArr = new Uint32Array(count);
+  const loArr = new Uint32Array(count);
+  const band0 = new Map<number, number[]>();
+  const band1 = new Map<number, number[]>();
+  const band2 = new Map<number, number[]>();
+
+  for (let i = 0; i < count; i++) {
+    const fp = fps[i]!;
+    const hi = Number.parseInt(fp.slice(0, 8), 16) >>> 0;
+    const lo = Number.parseInt(fp.slice(8, 16), 16) >>> 0;
+    hiArr[i] = hi;
+    loArr[i] = lo;
+    // 3 disjoint bands covering 64 bits: 22 + 21 + 21 bits（距离 <= 2 必至少命中一桶）
+    pushBand(band0, hi >>> 10, i);
+    pushBand(band1, ((hi & 0x3ff) << 11) | (lo >>> 21), i);
+    pushBand(band2, lo & 0x1fffff, i);
+  }
+
+  const parent = new Int32Array(count);
+  for (let i = 0; i < count; i++) parent[i] = i;
+  const find = (x: number): number => {
+    let cur = x;
+    while (parent[cur] !== cur) {
+      parent[cur] = parent[parent[cur]!]!;
+      cur = parent[cur]!;
     }
-    // 当前簇：从本指纹出发，把彼此距离 <= 阈值的指纹的账号并入
-    // （传递归簇：变体链 A-B-C，A 近 B、B 近 C 算一簇）
-    const clusterFps = new Set<string>([fp]);
-    const clusterAccounts = new Set<string>(fpAccounts.get(fp) ?? []);
-    visitedFp.add(fp);
-    for (let j = i + 1; j < fps.length; j++) {
-      const candidate = fps[j];
-      if (candidate === undefined || visitedFp.has(candidate)) {
-        continue;
-      }
-      const near = [...clusterFps].some((f) => hamming(f, candidate) <= SIMHASH_HAMMING_THRESHOLD);
-      if (near) {
-        clusterFps.add(candidate);
-        for (const h of fpAccounts.get(candidate) ?? []) {
-          clusterAccounts.add(h);
+    return cur;
+  };
+  const union = (a: number, b: number) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent[ra] = rb;
+  };
+
+  for (const band of [band0, band1, band2]) {
+    for (const bucket of band.values()) {
+      if (bucket.length < 2) continue;
+      for (let a = 0; a < bucket.length; a++) {
+        const ia = bucket[a]!;
+        const ha = hiArr[ia]!;
+        const la = loArr[ia]!;
+        for (let b = a + 1; b < bucket.length; b++) {
+          const ib = bucket[b]!;
+          if (find(ia) === find(ib)) continue;
+          if (
+            popcount32(ha ^ hiArr[ib]!) + popcount32(la ^ loArr[ib]!) <=
+            SIMHASH_HAMMING_THRESHOLD
+          ) {
+            union(ia, ib);
+          }
         }
-        visitedFp.add(candidate);
       }
     }
-    if (clusterAccounts.size < MIN_CAMPAIGN_ACCOUNTS) {
-      continue;
+  }
+
+  const clusters = new Map<number, Set<string>>();
+  for (let i = 0; i < count; i++) {
+    const root = find(i);
+    let members = clusters.get(root);
+    if (!members) {
+      members = new Set<string>();
+      clusters.set(root, members);
     }
+    for (const h of fpAccountsList[i]!) members.add(h);
+  }
+
+  for (const clusterAccounts of clusters.values()) {
+    if (clusterAccounts.size < MIN_CAMPAIGN_ACCOUNTS) continue;
     // 代表条目：簇内 report_count 最高（并列取 handle 字典序）
     const sortedAccounts = [...clusterAccounts].toSorted((a, b) => {
       const ra = reportCounts.get(a) ?? 0;
       const rb = reportCounts.get(b) ?? 0;
-      return rb - ra || a.localeCompare(b);
+      return rb - ra || compareText(a, b);
     });
     const entryId = sortedAccounts[0];
     if (entryId === undefined) continue;
@@ -430,17 +507,37 @@ export async function generateSnapshot(
   // 规则命中佐证 + 误伤静音（rule-hits.ts）；已静音规则的命中不算佐证
   const ruleMutes = await readRuleMutes(env);
   const mutedRules = mutedRuleIds(ruleMutes);
-  const [hitSignals, deadRows] = await Promise.all([
+  const activeCutoff = Math.floor(now.getTime() / 1000) - LISTING_POLICY.activeWindowSeconds;
+  const [hitSignals, healthRows] = await Promise.all([
     loadHitSignals(env, now.getTime(), new Set(mutedRules)),
     db
-      .select({ handle: accountHealth.handle })
+      .select({
+        handle: accountHealth.handle,
+        state: accountHealth.state,
+        confirmedAliveAt: accountHealth.confirmedAliveAt,
+      })
       .from(accountHealth)
-      .where(eq(accountHealth.state, 'dead')),
+      .where(
+        or(eq(accountHealth.state, 'dead'), gte(accountHealth.confirmedAliveAt, activeCutoff)),
+      ),
   ]);
-  const deadHandles = new Set(deadRows.map((row) => row.handle));
+  const deadHandles = new Set<string>();
+  const recentlyAliveHandles = new Set<string>();
+  for (const row of healthRows) {
+    if (row.state === 'dead') deadHandles.add(row.handle);
+    else if (row.confirmedAliveAt !== null && row.confirmedAliveAt >= activeCutoff) {
+      recentlyAliveHandles.add(row.handle);
+    }
+  }
   const listedBy = new Map<string, 'consensus' | 'corroborated'>();
   const accountRows = allAccountRows.filter((row) => {
     const reportNet = aggregates.reportNetsByHandle.get(row.handle);
+    const lastReportAt = aggregates.lastReportAtByHandle.get(row.handle);
+    const lastActivityAt = lastReportAt && lastReportAt > 0 ? lastReportAt : row.updated_at;
+    const stale =
+      lastActivityAt < activeCutoff &&
+      !hitSignals.has(row.handle) &&
+      !recentlyAliveHandles.has(row.handle);
     const reason = listingReason(
       {
         report_count: row.report_count,
@@ -452,6 +549,7 @@ export async function generateSnapshot(
         tagged_reports: reportNet?.tagged ?? 0,
         mature_reports: aggregates.matureBlockedByHandle.get(row.handle) ?? 0,
         dead: deadHandles.has(row.handle),
+        stale,
       },
       hitSignals.get(row.handle),
     );
@@ -522,9 +620,13 @@ export async function generateSnapshot(
     allAccountRows.map((row) => [row.handle, row.report_count] as const),
   );
   const { fingerprintsByHandle, domainsByHandle } = aggregates;
-  // 指纹簇（Campaign）：每个指纹的账号（已达标），汉明距离归簇
+  // 指纹簇（Campaign）：只对本次实际入榜账号的活跃指纹聚类（排除休眠与未入榜账号），避免虚增规模与无效计算
+  const activeHandles = new Set(accountRows.map((row) => row.handle));
+  for (const maintained of maintainedEntries) activeHandles.add(maintained.handle);
   const evidenceFpAccounts = new Map<string, string[]>();
-  for (const [handle, fps] of fingerprintsByHandle) {
+  for (const handle of activeHandles) {
+    const fps = fingerprintsByHandle.get(handle);
+    if (!fps) continue;
     for (const fp of fps) {
       const list = evidenceFpAccounts.get(fp) ?? [];
       list.push(handle);
@@ -796,10 +898,24 @@ export async function generateSnapshot(
     env,
     entries.map((entry) => entry.handle),
   );
+  // 顺手预生成一份「上一版 → 本版」delta 一并写入 R2，绝大部分扩展增量同步直接 1ms R2 命中
+  let prevDelta: { from: string; body: string } | null = null;
+  if (lastVersion && lastBody && compareManifestVersions(lastVersion, version) < 0) {
+    try {
+      const deltaText = JSON.stringify(buildSnapshotDelta(lastBody, machineFile.body));
+      if (deltaText.length <= Math.max(machineFile.body.length * DELTA_MAX_RATIO, 64_000)) {
+        prevDelta = { from: lastVersion, body: deltaText };
+      }
+    } catch {
+      prevDelta = null;
+    }
+  }
   // R2 分发：失败不阻断发布（数据库仍权威，读端自动回退 files_json）
-  await publishSnapshotToR2(env, version, machineFile, yamlFile, manifest).catch((error) => {
-    console.error(`[community-api] snapshot R2 publish failed: ${describeDbError(error)}`);
-  });
+  await publishSnapshotToR2(env, version, machineFile, yamlFile, manifest, prevDelta).catch(
+    (error) => {
+      console.error(`[community-api] snapshot R2 publish failed: ${describeDbError(error)}`);
+    },
+  );
 
   return {
     version,
@@ -835,7 +951,7 @@ async function syncListedFlags(env: Cloudflare.Env, handles: string[]): Promise<
 }
 
 /** 最近这么多秒内是否发布过快照（任何日期）。 */
-async function publishedWithin(env: Cloudflare.Env, seconds: number): Promise<boolean> {
+export async function publishedWithin(env: Cloudflare.Env, seconds: number): Promise<boolean> {
   const [row] = await getDb(env)
     .select({ created_at: snapshots.createdAt })
     .from(snapshots)
@@ -934,15 +1050,59 @@ async function latestSnapshotRow(env: Cloudflare.Env): Promise<{
   return fallback ?? null;
 }
 
-export async function getLatestSnapshot(env: Cloudflare.Env): Promise<{ manifest: string } | null> {
-  // 快路径：R2 latest-manifest（发布时写入，命中即不查库）
-  if (env.REQUIRE_SIGNED_SNAPSHOTS !== '1') {
-    const r2Manifest = await r2Text(env, `${SNAPSHOT_R2_PREFIX}/latest-manifest.json`);
-    if (r2Manifest !== null) {
-      return { manifest: r2Manifest };
-    }
+/** 只读最新快照 manifest（DB 回退专用：不拖几 MB 的 files_json 列）。 */
+async function latestSnapshotManifestRow(env: Cloudflare.Env): Promise<{
+  version: string;
+  manifest_json: string;
+} | null> {
+  const db = getDb(env);
+  const requireSigned = env.REQUIRE_SIGNED_SNAPSHOTS === '1';
+  const columns = {
+    version: snapshots.version,
+    manifest_json: snapshots.manifestJson,
+  };
+  const [row] = await db
+    .select(columns)
+    .from(snapshots)
+    .where(
+      and(
+        eq(
+          snapshots.version,
+          sql`(select ${meta.value} from ${meta} where ${meta.key} = ${SNAPSHOT_LATEST_KEY})`,
+        ),
+        requireSigned ? isNotNull(snapshots.signatureJson) : undefined,
+      ),
+    );
+  if (row) return row;
+  const [fallback] = await db
+    .select(columns)
+    .from(snapshots)
+    .where(requireSigned ? isNotNull(snapshots.signatureJson) : undefined)
+    .orderBy(
+      sql`substr(${snapshots.version}, 1, 10) collate "C" desc`,
+      sql`substr(${snapshots.version}, 12)::bigint desc`,
+    )
+    .limit(1);
+  return fallback ?? null;
+}
+
+function hasManifestSignature(manifestText: string): boolean {
+  try {
+    const parsed = JSON.parse(manifestText) as { signature?: unknown };
+    return typeof parsed.signature === 'object' && parsed.signature !== null;
+  } catch {
+    return false;
   }
-  const row = await latestSnapshotRow(env);
+}
+
+export async function getLatestSnapshot(env: Cloudflare.Env): Promise<{ manifest: string } | null> {
+  const requireSigned = env.REQUIRE_SIGNED_SNAPSHOTS === '1';
+  // 快路径：R2 latest-manifest（发布时写入，带签名校验，命中即不碰数据库）
+  const r2Manifest = await r2Text(env, `${SNAPSHOT_R2_PREFIX}/latest-manifest.json`, requireSigned);
+  if (r2Manifest !== null && (!requireSigned || hasManifestSignature(r2Manifest))) {
+    return { manifest: r2Manifest };
+  }
+  const row = await latestSnapshotManifestRow(env);
   return row ? { manifest: row.manifest_json } : null;
 }
 
@@ -957,15 +1117,13 @@ export async function getSnapshotFile(
   ) {
     return null;
   }
-  // 快路径：R2 版本化文件（不可变缓存）。requireSigned 时文件本身不携带签名信息，
-  // 校验语义在 manifest（latestSnapshotRow 已按 signature 过滤），这里仍走数据库点读。
-  if (env.REQUIRE_SIGNED_SNAPSHOTS !== '1') {
-    const r2Body = await r2Text(env, `${SNAPSHOT_R2_PREFIX}/${version}/${path}`);
-    if (r2Body !== null) {
-      return r2Body;
-    }
-  }
   const requireSigned = env.REQUIRE_SIGNED_SNAPSHOTS === '1';
+  // 快路径：R2 版本化文件（不可变缓存；客户端按已签名 manifest 的 SHA-256 验完整文件，
+  // 且 publishSnapshotToR2 带 customMetadata.signed 标记，无需为了验签回退拖 PG 整列 files_json）。
+  const r2Body = await r2Text(env, `${SNAPSHOT_R2_PREFIX}/${version}/${path}`, requireSigned);
+  if (r2Body !== null) {
+    return r2Body;
+  }
   const [row] = await getDb(env)
     .select({ filesJson: snapshots.filesJson })
     .from(snapshots)
@@ -984,16 +1142,15 @@ export async function getLatestSnapshotFile(
   env: Cloudflare.Env,
   path: typeof SNAPSHOT_PACK | typeof PUBLIC_BLOCKLIST_PACK,
 ): Promise<string | null> {
+  const requireSigned = env.REQUIRE_SIGNED_SNAPSHOTS === '1';
   // 快路径：R2 latest 指针文件（blocklist/latest.json|.yaml = 最新文件体）
-  if (env.REQUIRE_SIGNED_SNAPSHOTS !== '1') {
-    const latestKey =
-      path === PUBLIC_BLOCKLIST_PACK
-        ? `${SNAPSHOT_R2_PREFIX}/latest.yaml`
-        : `${SNAPSHOT_R2_PREFIX}/latest.json`;
-    const r2Body = await r2Text(env, latestKey);
-    if (r2Body !== null) {
-      return r2Body;
-    }
+  const latestKey =
+    path === PUBLIC_BLOCKLIST_PACK
+      ? `${SNAPSHOT_R2_PREFIX}/latest.yaml`
+      : `${SNAPSHOT_R2_PREFIX}/latest.json`;
+  const r2Body = await r2Text(env, latestKey, requireSigned);
+  if (r2Body !== null) {
+    return r2Body;
   }
   const row = await latestSnapshotRow(env);
   if (!row) return null;
@@ -1002,10 +1159,10 @@ export async function getLatestSnapshotFile(
 }
 
 const SNAPSHOT_VERSION_RE = /^\d{4}\.\d{2}\.\d{2}\.\d{1,4}$/;
-/** 快照版本保留 14 天：现在一天最多 48 版，比这更旧的扩展直接下全量。最新一版永远保留。 */
-const SNAPSHOT_RETENTION_S = 14 * 86_400;
+/** 快照版本保留 7 天：比这更旧的扩展直接下瘦身后的全量包。最新一版永远保留。 */
+const SNAPSHOT_RETENTION_S = 7 * 86_400;
 
-/** cron：删掉 14 天前的快照版本（数据库行 + R2 版本文件），最新一版不删。 */
+/** cron：删掉 7 天前的快照版本（数据库行 + R2 版本文件与关联 delta），最新一版不删。 */
 export async function cleanupOldSnapshots(
   env: Cloudflare.Env,
   nowMs = Date.now(),
@@ -1023,6 +1180,7 @@ export async function cleanupOldSnapshots(
   await db.delete(snapshots).where(inArray(snapshots.version, versions));
   const keywordPacks = env.KEYWORD_PACKS;
   if (keywordPacks) {
+    const expiredSet = new Set(versions);
     await Promise.all(
       versions.map((version) =>
         keywordPacks
@@ -1033,6 +1191,27 @@ export async function cleanupOldSnapshots(
           .catch(() => undefined),
       ),
     );
+    // 顺手清理涉及过期版本的缓存 delta 文件，防止 R2 残留积累
+    try {
+      const listed = await keywordPacks.list({
+        prefix: `${SNAPSHOT_DELTAS_R2_PREFIX}/`,
+        limit: 1000,
+      });
+      const staleDeltas = listed.objects
+        .map((obj) => obj.key)
+        .filter((key) => {
+          const name = key.slice(`${SNAPSHOT_DELTAS_R2_PREFIX}/`.length).replace(/\.json$/, '');
+          const [from, to] = name.split('__');
+          return (
+            (from !== undefined && expiredSet.has(from)) || (to !== undefined && expiredSet.has(to))
+          );
+        });
+      if (staleDeltas.length > 0) {
+        await keywordPacks.delete(staleDeltas).catch(() => undefined);
+      }
+    } catch {
+      // list/delete 失败不影响主清理流程
+    }
   }
   return versions.length;
 }
@@ -1041,6 +1220,7 @@ const DELTA_MAX_RATIO = 0.5;
 
 /**
  * 两版之间的增量（见 packages/community-lists/src/delta.ts）。版本不可变，结果可以永久缓存。
+ * 优先命中 R2 预生成/共享缓存的 delta（全球机房只算一次）；未命中时实时计算并回填 R2。
  * 任一版本不存在、from 不早于 to、增量过大时返回 null，扩展会退回下载全量。
  */
 export async function getSnapshotDelta(
@@ -1055,6 +1235,11 @@ export async function getSnapshotDelta(
   ) {
     return null;
   }
+  const deltaKey = `${SNAPSHOT_DELTAS_R2_PREFIX}/${from}__${to}.json`;
+  const cachedDelta = await r2Text(env, deltaKey);
+  if (cachedDelta !== null) {
+    return cachedDelta;
+  }
   const [base, target] = await Promise.all([
     getSnapshotFile(env, from, SNAPSHOT_PACK),
     getSnapshotFile(env, to, SNAPSHOT_PACK),
@@ -1064,7 +1249,9 @@ export async function getSnapshotDelta(
     const delta = buildSnapshotDelta(base, target);
     const text = JSON.stringify(delta);
     // 小快照（测试、冷启动）不卡比例：省不了多少，但也不该逼扩展下全量
-    return text.length <= Math.max(target.length * DELTA_MAX_RATIO, 64_000) ? text : null;
+    if (text.length > Math.max(target.length * DELTA_MAX_RATIO, 64_000)) return null;
+    await env.KEYWORD_PACKS?.put(deltaKey, text).catch(() => undefined);
+    return text;
   } catch {
     return null;
   }

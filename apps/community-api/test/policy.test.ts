@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import policyYaml from '../../community/policy/v4.yaml?raw';
+import { CROWD_DEAD_MIN_NETS } from '../src/lib/account-health';
 import { CONSENSUS_V2_POLICY } from '../src/lib/consensus-v2';
 import { LISTING_POLICY } from '../src/lib/listing';
 import { SCORE_POLICY } from '../src/lib/score';
@@ -57,6 +58,8 @@ describe('policy yaml ↔ code constants', () => {
     expect(yaml).toContain(`min_temporal_span_seconds: ${LISTING_POLICY.minTemporalSpanSeconds}`);
     expect(yaml).toContain(`min_distinct_networks: ${LISTING_POLICY.minDistinctNetworks}`);
     expect(yaml).toContain(`unconditional_net_votes: ${LISTING_POLICY.unconditionalNetVotes}`);
+    expect(yaml).toContain(`active_window_days: ${LISTING_POLICY.activeWindowDays}`);
+    expect(yaml).toContain(`crowd_dead_min_networks: ${CROWD_DEAD_MIN_NETS}`);
     expect(yaml).toContain(`min_net_votes: ${RULE_HIT_POLICY.corroboratedMinNet}`);
     expect(yaml).toContain(`min_rule_hit_networks_7d: ${RULE_HIT_POLICY.corroboratedMinNets}`);
     expect(yaml).toContain(`min_accounts: ${RULE_HIT_POLICY.campaignMinAccounts}`);

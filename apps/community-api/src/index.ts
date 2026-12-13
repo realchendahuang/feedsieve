@@ -9,8 +9,6 @@ import { getHotBoards, ingestObservations } from './hot';
 import { hashInstallationId, sha256Hex } from './lib/hash';
 import { isAdminHost } from './lib/hosts';
 import { chargeProfileRead, getProfile, ingestProfileObservations } from './profiles';
-import { POLICY, processReportBatch, publicPolicy } from './reports';
-import { processRescueBatch } from './rescues';
 import { ingestRuleHits } from './rule-hits';
 import {
   PUBLIC_BLOCKLIST_PACK,
@@ -38,6 +36,8 @@ function lazy<T>(load: () => Promise<T>): () => Promise<T> {
     }));
 }
 
+const loadReports = lazy(() => import('./reports'));
+const loadRescues = lazy(() => import('./rescues'));
 const loadSnapshot = lazy(() => import('./snapshot'));
 const loadRoster = lazy(() => import('./roster'));
 const loadAiCheck = lazy(() => import('./ai-accounts/check'));
@@ -308,13 +308,14 @@ export function createApp() {
 
   app.post('/v1/reports', async (c) => {
     const body = await c.req.json().catch(() => undefined);
+    const { POLICY, processReportBatch } = await loadReports();
     const result = await processReportBatch(c.env, body, c.req.header('cf-connecting-ip'));
     c.header('Cache-Control', 'no-store');
     if (!result.ok) {
       return c.json({ error: result.error }, result.httpStatus);
     }
-    // 快照异步化：只落库并置脏，由 cron 每 30 分钟合并生成（两版至少隔 25 分钟，见 snapshot.ts
-    // SNAPSHOT_MIN_INTERVAL_S）；响应返回当前有效版本。置脏+读版本并成一次 batch（见 markDirtyAndReadSnapshotVersion）。
+    // 快照异步化：只落库并置脏，由 cron 合并生成（见 snapshot.ts SNAPSHOT_MIN_INTERVAL_S）；
+    // 响应返回当前有效版本。置脏+读版本并发发出（见 markDirtyAndReadSnapshotVersion）。
     const snapshotVersion = await markDirtyAndReadSnapshotVersion(c.env);
     return c.json({
       policy: {
@@ -470,7 +471,9 @@ export function createApp() {
 
   app.post('/v1/rescues', async (c) => {
     const body = await c.req.json().catch(() => undefined);
-    const result = await processRescueBatch(c.env, body, c.req.header('cf-connecting-ip'));
+    const result = await (
+      await loadRescues()
+    ).processRescueBatch(c.env, body, c.req.header('cf-connecting-ip'));
     c.header('Cache-Control', 'no-store');
     if (!result.ok) {
       return c.json({ error: result.error }, result.httpStatus);
@@ -514,7 +517,8 @@ export function createApp() {
 
   // 公开政策：阈值不藏在后端黑箱里。数据只在部署/政策变更时更新，
   // 无须每次轮询都打 Worker/D1。
-  app.get('/v1/policy', (c) => {
+  app.get('/v1/policy', async (c) => {
+    const { publicPolicy } = await loadReports();
     c.header('Cache-Control', 'public, max-age=0, s-maxage=300');
     return c.json(publicPolicy());
   });

@@ -1,4 +1,3 @@
-import { detect, HOT_LIST_HEURISTICS } from '@feedsieve/detector';
 import {
   ageHours,
   breakoutRatio,
@@ -512,8 +511,13 @@ export function recentVelocity(
   return { velocity, latest };
 }
 
-function isSpam(row: HotPostRow): boolean {
-  return (
+/** 从库里算两个榜（不读写 meta）。按需加载 detector，避免把整套启发式规则拉进高频 POST /v1/observations 冷启动。 */
+export async function computeHotBoards(
+  env: Cloudflare.Env,
+  now = Date.now(),
+): Promise<{ threshold: number; rising: Candidate[]; day: Candidate[] }> {
+  const { detect, HOT_LIST_HEURISTICS } = await import('@feedsieve/detector');
+  const isSpam = (row: HotPostRow): boolean =>
     detect(
       {
         handle: row.handle,
@@ -521,15 +525,7 @@ function isSpam(row: HotPostRow): boolean {
         ...(row.snippet ? { text: row.snippet } : {}),
       },
       { heuristics: HOT_LIST_HEURISTICS },
-    ) !== null
-  );
-}
-
-/** 从库里算两个榜（不读写 meta）。 */
-export async function computeHotBoards(
-  env: Cloudflare.Env,
-  now = Date.now(),
-): Promise<{ threshold: number; rising: Candidate[]; day: Candidate[] }> {
+    ) !== null;
   const db = getDb(env);
   const notBlocklisted = notExists(
     db

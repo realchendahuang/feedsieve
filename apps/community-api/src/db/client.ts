@@ -9,9 +9,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import * as schema from './schema';
 
-export type Db = PostgresJsDatabase<typeof schema>;
+export type Db = PostgresJsDatabase;
 /** 事务里拿到的句柄，和 Db 用法一样 */
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export type DbOrTx = Db | Tx;
@@ -29,7 +28,8 @@ function connect(env: Cloudflare.Env): { db: Db; client: postgres.Sql } {
     max: 5,
     // 省掉连接时查询自定义类型的那次往返
     fetch_types: false,
-    prepare: true,
+    // Workers 每请求短连接不复用到下个请求，关闭 prepared statement 避免每条新语句额外 Parse/Describe 开销
+    prepare: false,
     connect_timeout: 10,
     types: {
       // count(*) / sum() 返回 int8 / numeric，按 JS number 读（数值都远小于 2^53）
@@ -47,7 +47,8 @@ function connect(env: Cloudflare.Env): { db: Db; client: postgres.Sql } {
       },
     },
   });
-  return { db: drizzle(client, { schema }), client };
+  // 业务全用 core query builder（未用 db.query.*），不传 38 张表的 schema，省去每请求重建关系图 CPU
+  return { db: drizzle(client), client };
 }
 
 /** 当前作用域的数据库句柄（第一次调用时连接） */

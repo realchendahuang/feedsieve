@@ -19,13 +19,16 @@ async function reportWithLiveness(
   installationId: string,
   handle: string,
   liveness: 'alive' | 'dead' | undefined,
+  ip?: string,
 ) {
   const report: Record<string, unknown> = { handle, reason: 'adult_gray_traffic' };
   if (liveness !== undefined) report.liveness = liveness;
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (ip) headers['cf-connecting-ip'] = ip;
   const res = await worker.fetch(
     new Request(`${ORIGIN}/v1/reports`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers,
       body: JSON.stringify({
         installation_id: installationId,
         reports: [report],
@@ -94,5 +97,20 @@ describe('击杀时刻探活入库（account_health）', () => {
     const body = await res.json<{ results: Array<{ status: string; error?: string }> }>();
     expect(body.results[0]).toMatchObject({ status: 'rejected', error: 'invalid_liveness' });
     expect(await readHealth('handle_ok')).toBeNull();
+  });
+
+  it('众包多网段判死：同网段多安装仍为 unknown，≥2 个独立网段上报 dead 自动收敛为 dead 终态', async () => {
+    // 同网段 198.51.100.x 两个不同安装报 dead：防单人刷死号，保持 unknown
+    await reportWithLiveness('inst-dead-net1a', 'crowd_dead_user', 'dead', '198.51.100.11');
+    await reportWithLiveness('inst-dead-net1b', 'crowd_dead_user', 'dead', '198.51.100.22');
+    const sameNet = await readHealth('crowd_dead_user');
+    expect(sameNet?.state).toBe('unknown');
+    expect(sameNet?.terminal_checked_at).toBeNull();
+
+    // 第二个独立网段 203.0.113.x 再报 dead：满足 ≥2 独立网段共识，自动落 dead 终态
+    await reportWithLiveness('inst-dead-net2', 'crowd_dead_user', 'dead', '203.0.113.55');
+    const confirmedDead = await readHealth('crowd_dead_user');
+    expect(confirmedDead?.state).toBe('dead');
+    expect(confirmedDead?.terminal_checked_at).not.toBeNull();
   });
 });

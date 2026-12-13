@@ -12,7 +12,7 @@
  *   举报横跨多个日期，或存在 ≥2 个独立安装一致上报的内容指纹/域名。
  */
 
-import { and, asc, count, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { CategoryVoteRow } from '../category-inference';
 import { getDb } from '../db/client';
 import { activeLabels, installations, reports, rescues } from '../db/schema';
@@ -336,6 +336,8 @@ export interface CommunityAggregates {
   daysByHandle: Map<string, number>;
   /** 每个账号拉黑票的最早到最晚时间跨度（秒） */
   spanByHandle: Map<string, number>;
+  /** 每个账号最新一条有效拉黑票的时间（Unix 秒），供活跃窗口 TTL 判定 */
+  lastReportAtByHandle: Map<string, number>;
   /** 每个账号当前拉黑票的网段统计 */
   reportNetsByHandle: Map<string, HandleNetStats>;
   /** 每个账号当前拉黑票中注册满 probationDays(7天) 的成熟安装数 */
@@ -353,8 +355,13 @@ export const SNAPSHOT_EVIDENCE = {
   minInstalls: 2,
 } as const;
 
+/** 指纹保鲜窗口（秒）：只聚类和下发最近 30 天内仍有上报的话术指纹，淘汰过期垃圾模板。 */
+const FINGERPRINT_ACTIVE_WINDOW_S = 30 * 86_400;
+
 export async function loadCommunityAggregates(env: Cloudflare.Env): Promise<CommunityAggregates> {
   const db = getDb(env);
+  const now = Math.floor(Date.now() / 1000);
+  const fpSince = now - FINGERPRINT_ACTIVE_WINDOW_S;
   const [labelRows, dayRows, fpRows, domainRows, evidenceRows, voteRows, rescueNetRows] =
     await Promise.all([
       // v2 权重：每张当前票对应的安装 trust 与成熟度
@@ -367,12 +374,13 @@ export async function loadCommunityAggregates(env: Cloudflare.Env): Promise<Comm
         })
         .from(activeLabels)
         .innerJoin(installations, eq(installations.id, activeLabels.installationId)),
-      // 日去重 + 真实时间跨度 + 网段独立性（快照 days/nets + v2 distinctDays/span 共用）
+      // 日去重 + 真实时间跨度 + 最新举报时间 + 网段独立性（快照 days/nets/activeWindow + v2 共用）
       db
         .select({
           handle: reports.handle,
           days: distinctDays,
           spanSeconds: temporalSpanSeconds,
+          lastReportAt: sql<number>`coalesce(max(${reports.createdAt}), 0)`.mapWith(Number),
           total: sql<number>`count(*)`.mapWith(Number),
           tagged: sql<number>`count(${reports.ipNet})`.mapWith(Number),
           distinctNets: sql<number>`count(distinct ${reports.ipNet})`.mapWith(Number),
@@ -381,12 +389,13 @@ export async function loadCommunityAggregates(env: Cloudflare.Env): Promise<Comm
         .innerJoin(activeLabels, blockedReportOn)
         .groupBy(reports.handle),
       // 内容指纹（快照前 N + v2 独立性共用；reports 唯一索引保证一行 = 独立安装）。
+      // 仅统计最近 30 天内上报的有效指纹，淘汰过期垃圾话术，降低聚类与客户端匹配负担。
       // 指纹按字节序比较（collate "C"），与 SQLite 的 BINARY 排序一致。
       db
         .select({ handle: reports.handle, fp: sql<string>`${reports.contentFingerprint}` })
         .from(reports)
         .innerJoin(activeLabels, blockedReportOn)
-        .where(isNotNull(reports.contentFingerprint))
+        .where(and(isNotNull(reports.contentFingerprint), gte(reports.createdAt, fpSince)))
         .groupBy(reports.handle, reports.contentFingerprint)
         .having(sql`count(*) >= ${SNAPSHOT_EVIDENCE.minInstalls}`)
         .orderBy(
@@ -453,7 +462,6 @@ export async function loadCommunityAggregates(env: Cloudflare.Env): Promise<Comm
         .groupBy(activeLabels.handle),
     ]);
 
-  const now = Math.floor(Date.now() / 1000);
   const ageDays = (firstSeenAt: number): number => Math.max(0, (now - firstSeenAt) / 86400);
 
   // v2 输入与成熟安装计数组装
@@ -473,10 +481,12 @@ export async function loadCommunityAggregates(env: Cloudflare.Env): Promise<Comm
   }
   const daysByHandle = new Map<string, number>();
   const spanByHandle = new Map<string, number>();
+  const lastReportAtByHandle = new Map<string, number>();
   const reportNetsByHandle = new Map<string, HandleNetStats>();
   for (const row of dayRows) {
     daysByHandle.set(row.handle, row.days);
     spanByHandle.set(row.handle, row.spanSeconds);
+    lastReportAtByHandle.set(row.handle, row.lastReportAt);
     reportNetsByHandle.set(row.handle, {
       total: row.total,
       tagged: row.tagged,
@@ -572,6 +582,7 @@ export async function loadCommunityAggregates(env: Cloudflare.Env): Promise<Comm
     domainsByHandle,
     daysByHandle,
     spanByHandle,
+    lastReportAtByHandle,
     reportNetsByHandle,
     matureBlockedByHandle,
     rescueNetsByHandle,

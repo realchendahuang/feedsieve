@@ -21,7 +21,13 @@ export interface HealthObservation {
   xUserId: string | null;
   state: AccountHealthState;
   source: AccountHealthSource;
+  /** 客户端 kill-report 上报 dead 时的 IP 网段哈希（16 位 hex）；≥2 个独立网段即收敛为 dead 终态 */
+  deadReporterNet?: string | null;
 }
+
+/** 众包判死所需的最少独立 IP 网段数（单笔/单网段只记 unknown，防止单人恶意把活号踢出名单）。 */
+export const CROWD_DEAD_MIN_NETS = 2;
+const MAX_STORED_DEAD_NETS = 5;
 
 /**
  * 同批次去重（一条多行 UPSERT 里同 handle 出现两次会报错，也违反逐条推演语义），
@@ -40,6 +46,10 @@ export function healthUpsertQuery(
       continue;
     }
     seen.add(observation.handle);
+    const deadNets =
+      observation.state === 'unknown' && observation.deadReporterNet
+        ? JSON.stringify([observation.deadReporterNet])
+        : '[]';
     rows.push({
       handle: observation.handle,
       xUserId: observation.xUserId ?? null,
@@ -48,6 +58,7 @@ export function healthUpsertQuery(
       probeCount: 1,
       confirmedAliveAt: observation.state === 'alive' ? now : null,
       terminalCheckedAt: observation.state === 'dead' ? now : null,
+      deadReporterNets: deadNets,
       updatedAt: now,
     });
   }
@@ -57,6 +68,27 @@ export function healthUpsertQuery(
   // 按主键排序：并发批量 UPSERT 以相同顺序锁行，避免死锁
   rows.sort((a, b) => compareText(a.handle, b.handle));
   const isDead = sql`${accountHealth.state} = 'dead'`;
+  // 合并已有与本次 dead 网段集合（仅保留前 MAX_STORED_DEAD_NETS 个独立网段）；收到 alive 时清零重计
+  const mergedDeadNets = sql`coalesce((
+    select jsonb_agg(v)::text from (
+      select distinct v
+      from jsonb_array_elements_text(${accountHealth.deadReporterNets}::jsonb || excluded.dead_reporter_nets::jsonb) as t(v)
+      limit ${MAX_STORED_DEAD_NETS}
+    ) s
+  ), '[]')`;
+  const crowdDeadReached = sql`(
+    excluded.state = 'unknown'
+    and excluded.dead_reporter_nets <> '[]'
+    and (
+      select count(distinct v)
+      from jsonb_array_elements_text(${accountHealth.deadReporterNets}::jsonb || excluded.dead_reporter_nets::jsonb) as t(v)
+    ) >= ${CROWD_DEAD_MIN_NETS}
+  )`;
+  const nextState = sql`case
+    when ${isDead} then 'dead'
+    when ${crowdDeadReached} then 'dead'
+    else excluded.state
+  end`;
   return getDb(env)
     .insert(accountHealth)
     .values(rows)
@@ -64,11 +96,21 @@ export function healthUpsertQuery(
       target: accountHealth.handle,
       set: {
         xUserId: sql`coalesce(${accountHealth.xUserId}, excluded.x_user_id)`,
-        state: sql`case when ${isDead} then 'dead' else excluded.state end`,
+        state: nextState,
         source: sql`case when ${isDead} then ${accountHealth.source} else excluded.source end`,
         probeCount: sql`${accountHealth.probeCount} + 1`,
         confirmedAliveAt: sql`case when excluded.state = 'alive' then excluded.updated_at else ${accountHealth.confirmedAliveAt} end`,
-        terminalCheckedAt: sql`case when ${isDead} then ${accountHealth.terminalCheckedAt} when excluded.state = 'dead' then excluded.updated_at else ${accountHealth.terminalCheckedAt} end`,
+        terminalCheckedAt: sql`case
+          when ${isDead} then ${accountHealth.terminalCheckedAt}
+          when excluded.state = 'dead' or ${crowdDeadReached} then excluded.updated_at
+          else ${accountHealth.terminalCheckedAt}
+        end`,
+        deadReporterNets: sql`case
+          when ${isDead} then ${accountHealth.deadReporterNets}
+          when excluded.state = 'alive' then '[]'
+          when excluded.dead_reporter_nets <> '[]' then ${mergedDeadNets}
+          else ${accountHealth.deadReporterNets}
+        end`,
         updatedAt: sql`case when ${isDead} then ${accountHealth.updatedAt} else excluded.updated_at end`,
       },
     });

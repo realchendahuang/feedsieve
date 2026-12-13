@@ -75,6 +75,8 @@ export const accountHealth = pgTable(
     probeCount: integer('probe_count').notNull().default(0),
     confirmedAliveAt: ts('confirmed_alive_at'),
     terminalCheckedAt: ts('terminal_checked_at'),
+    /** JSON 数组：上报该账号为 dead 的去重 IP 网段哈希（≥2 个独立网段即自动收敛为 dead 终态） */
+    deadReporterNets: text('dead_reporter_nets').notNull().default('[]'),
     updatedAt: ts('updated_at').notNull(),
   },
   (t) => [
@@ -86,6 +88,7 @@ export const accountHealth = pgTable(
       'ck_account_health_source',
       sql`${t.source} in ('kill-report', 'cron-prober', 'passive-signal')`,
     ),
+    check('ck_account_health_dead_nets', sql`jsonb_typeof(${t.deadReporterNets}::jsonb) = 'array'`),
   ],
 );
 

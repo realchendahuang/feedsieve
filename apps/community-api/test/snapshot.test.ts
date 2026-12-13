@@ -691,4 +691,50 @@ describe('snapshot pipeline', () => {
     ).entries.map((entry) => entry.handle);
     expect(monoHandles).toContain('cand_user');
   });
+
+  it('30 天活跃窗口 TTL：超期无活跃信号的社区账号自动休眠移出快照，收到新举报后自动复活', async () => {
+    const ids = [
+      'ttl00001-4000-8000-eeeeeeeeeeee',
+      'ttl00002-4000-8000-eeeeeeeeeeee',
+      'ttl00003-4000-8000-eeeeeeeeeeee',
+    ];
+    for (let i = 0; i < ids.length; i += 1) {
+      await report(ids[i]!, 'dormant_user', {}, `198.51.${60 + i}.1`);
+    }
+    const activePub = await generateSnapshot(env, 0, { bypassDailyOnce: true });
+    const activeHandles = (
+      JSON.parse(activePub.files[SNAPSHOT_PACK]!.body) as { entries: { handle: string }[] }
+    ).entries.map((e) => e.handle);
+    expect(activeHandles).toContain('dormant_user');
+
+    // 将历史举报和账号更新时间整体拨回 35 天前，模拟长期无活跃
+    const staleTs = Math.floor(Date.now() / 1000) - 35 * 86_400;
+    await getDb(env).execute(
+      sql`UPDATE reports SET created_at = ${staleTs} WHERE handle = 'dormant_user'`,
+    );
+    await getDb(env).execute(
+      sql`UPDATE accounts SET updated_at = ${staleTs} WHERE handle = 'dormant_user'`,
+    );
+    const dormantPub = await generateSnapshot(env, 0, { bypassDailyOnce: true });
+    const dormantHandles = (
+      JSON.parse(dormantPub.files[SNAPSHOT_PACK]!.body) as { entries: { handle: string }[] }
+    ).entries.map((e) => e.handle);
+    expect(dormantHandles).not.toContain('dormant_user');
+
+    // 顺带验证上一版 → 本版的预生成 delta 已写入 R2 且可读取
+    if (env.KEYWORD_PACKS) {
+      const preDelta = await env.KEYWORD_PACKS.get(
+        `snapshots/deltas/${activePub.version}__${dormantPub.version}.json`,
+      );
+      expect(preDelta).not.toBeNull();
+    }
+
+    // 新收到 1 条举报 → 历史票数仍在库里，下一版自动复活上榜
+    await report('ttl00004-4000-8000-eeeeeeeeeeee', 'dormant_user', {}, '198.51.69.1');
+    const revivedPub = await generateSnapshot(env, 0, { bypassDailyOnce: true });
+    const revivedHandles = (
+      JSON.parse(revivedPub.files[SNAPSHOT_PACK]!.body) as { entries: { handle: string }[] }
+    ).entries.map((e) => e.handle);
+    expect(revivedHandles).toContain('dormant_user');
+  });
 });

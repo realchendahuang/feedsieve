@@ -27,6 +27,10 @@ export const LISTING_POLICY = {
   minDistinctNetworks: POLICY.minDistinctNetworks,
   /** 净票达到这个数时（仍须满足多网段 + 含成熟安装），不再要求跨 2 天 */
   unconditionalNetVotes: 5,
+  /** 活跃窗口（天）：超过此窗口无新拉黑票、无规则命中且无存活信号的社区账号休眠移出下发快照（数据留库，新举报自动复活） */
+  activeWindowDays: 30,
+  /** 活跃窗口（秒） */
+  activeWindowSeconds: 30 * 86_400,
 } as const;
 
 export interface NetworkIndependenceInput {
@@ -65,8 +69,10 @@ export interface ListingInput {
   tagged_reports?: number;
   /** 参与当前拉黑票的成熟安装数（注册满 7 天）；纯新安装凑出的 net >= 5 不可绕过观察期 */
   mature_reports?: number;
-  /** 探活确认已注销 / 冻结 */
+  /** 探活或众包多网段共识确认已注销 / 冻结 */
   dead: boolean;
+  /** 超出活跃窗口（30 天无新举报、无规则命中且无存活信号）：休眠移出下发快照，历史数据留库 */
+  stale?: boolean;
 }
 
 export type ListingReason = 'consensus' | 'corroborated';
@@ -75,7 +81,7 @@ export function listingReason(
   account: ListingInput,
   signal: HitSignal | undefined,
 ): ListingReason | null {
-  if (account.dead) return null;
+  if (account.dead || account.stale) return null;
   const net = account.report_count - account.rescue_count;
   const netOk = hasNetworkIndependence({
     distinctNets: account.distinct_nets ?? 0,

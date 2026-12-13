@@ -62,6 +62,8 @@ const PUBLIC_POLICY = Object.freeze({
       same_template_campaign: true,
     },
     exclude_dead_accounts: true,
+    active_window_days: 30,
+    crowd_dead_min_networks: 2,
   },
   rule_feedback: {
     window_days: 14,
@@ -547,12 +549,12 @@ export async function processReportBatch(
     touchedHandles.set(canonical, { ...r, handle: canonical });
   }
 
-  // 击杀时刻探活结果（#2 定稿）：随开火票写 account_health。
+  // 击杀时刻探活结果：随开火票写 account_health。
   // 键取正主（canonical），探测物理对象是用户上报的 handle：换号别名场景下
   // 两者经 x_user_id 关联，正主一条足以表达存活口径。
-  // 单笔客户端上报不能锁死终态（2026-09-12 收口）：kill-report 的 dead 只落
-  // unknown 标记，由 cron-prober 的「kill-report 待复核」队列重验后才进 dead
-  // 终态；alive 是探活的正向结果，照常直写。
+  // 单笔客户端 dead 上报不能锁死终态，只落 unknown 并记入独立 IP 网段哈希；
+  // 累计 ≥2 个不同网段上报 dead 时由 account_health UPSERT 原子收敛为 dead 终态，
+  // alive 是正向存活结果，照常直写并清空之前的疑似 dead 网段记录。
   const healthObservations: HealthObservation[] = [];
   for (const [, report] of touchedHandles) {
     if (report.liveness === null) continue;
@@ -561,6 +563,7 @@ export async function processReportBatch(
       xUserId: report.xUserId,
       state: report.liveness === 'dead' ? 'unknown' : 'alive',
       source: 'kill-report',
+      deadReporterNet: report.liveness === 'dead' ? clientNet : null,
     });
   }
 

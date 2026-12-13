@@ -14,12 +14,16 @@ import {
   generateSnapshot,
   cleanupOldSnapshots,
   markSnapshotDirty,
+  publishedWithin,
   readSnapshotDirty,
   clearSnapshotDirty,
 } from './snapshot';
 
-/** 每小时整点跑全量编排；其余 cron（半点）只发快照，让新上榜的号半小时内下发。 */
-export const FULL_CRON = '0 * * * *';
+/** 每 2 小时整点跑全量编排（清理 + 静音 + 按需快照）；兼容保留旧常量名。 */
+export const FULL_CRON = '0 */2 * * *';
+
+/** 兜底日刷周期：无新举报时每天至少重算一次，确保超 30 天无活跃信号的账号按时休眠出榜。 */
+const DAILY_REFRESH_INTERVAL_S = 24 * 3600;
 
 // 定时发布是异步化的消费端：有脏标记才生成；内容未变时复用版本并清除标记。
 // 生成失败不清标记 → 下一周期自然重试；生成期间到达的新变更（值已变）也保留。
@@ -49,12 +53,11 @@ export async function scheduledAutoPublish(env: Cloudflare.Env): Promise<void> {
 }
 
 /**
- * cron 全量编排：快照日更 + 死账号定向探活。
- * 抽成单函数供两个环境入口共用（index.ts 测试入口 / server.ts 生产入口）：
- * 新增定时消费端只改这里，别再出现 server 独有探活而 index 静默丢掉的漂移
- * （2026-09-12 体检发现的隐患）。
+ * cron 全量编排：清理 + 规则误伤闭环 + 按需快照发布。
+ * 注：服务端数据中心 IP 探活（prober.ts）因 X 风控持续熔断已从定时任务下线，
+ * 改由「30 天活跃窗口自然休眠 + 客户端多网段 dead 共识」完成死号清退。
  */
-/** 只发快照的轻量 cron；其余（包括本地手动触发传空串）一律走全量编排。 */
+/** 只发快照的轻量 cron（兼容保留）；其余一律走全量编排。 */
 export const PUBLISH_ONLY_CRON = '30 * * * *';
 
 export async function runScheduledCron(env: Cloudflare.Env, cron = FULL_CRON): Promise<void> {
@@ -71,7 +74,7 @@ export async function runScheduledCron(env: Cloudflare.Env, cron = FULL_CRON): P
         sql`to_char((now() at time zone 'utc') - interval '7 days', 'YYYY-MM-DD')`,
       ),
     );
-  // 全站热榜只需要最近 48 小时的观测；失败只记日志，下小时重试
+  // 全站热榜只需要最近 48 小时的观测；失败只记日志，下轮重试
   await cleanupHotData(env).catch((error) =>
     console.error(`[community-api] cron hot cleanup failed: ${describeDbError(error)}`),
   );
@@ -84,17 +87,17 @@ export async function runScheduledCron(env: Cloudflare.Env, cron = FULL_CRON): P
   await cleanupRuleHits(env).catch((error) =>
     console.error(`[community-api] cron rule hit cleanup failed: ${describeDbError(error)}`),
   );
-  // 规则误伤闭环：误伤率超线的规则静音，随这一轮快照下发
-  await autoMuteNoisyRules(env)
-    .then((muted) => {
-      if (muted.length > 0) console.info(`[community-api] auto-muted rules: ${muted.join(', ')}`);
-    })
-    .catch((error) =>
-      console.error(`[community-api] cron rule auto-mute failed: ${describeDbError(error)}`),
-    );
-  // 规则命中每时每刻都在进来（佐证上榜、分类会变）：整点无条件重算一次，内容没变就复用版本
-  await markSnapshotDirty(env).catch(() => undefined);
+  // 规则误伤闭环：误伤率超线的规则静音，有新静音时触发快照刷新
+  const muted = await autoMuteNoisyRules(env).catch((error) => {
+    console.error(`[community-api] cron rule auto-mute failed: ${describeDbError(error)}`);
+    return [] as string[];
+  });
+  if (muted.length > 0) {
+    console.info(`[community-api] auto-muted rules: ${muted.join(', ')}`);
+    await markSnapshotDirty(env).catch(() => undefined);
+  } else if (!(await publishedWithin(env, DAILY_REFRESH_INTERVAL_S))) {
+    // 无举报/静音变更时每天兜底置脏一次，让满 30 天无活跃信号的账号按时休眠出榜
+    await markSnapshotDirty(env).catch(() => undefined);
+  }
   await scheduledAutoPublish(env);
-  const { probeAccountHealthScheduled } = await import('./prober');
-  await probeAccountHealthScheduled(env);
 }

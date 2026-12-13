@@ -33,7 +33,7 @@
     "run_worker_first": true,
   },
   "triggers": {
-    "crons": ["0 * * * *", "30 * * * *"],
+    "crons": ["0 */2 * * *"],
   },
   // 公开 vars 是 host 门控字符串（非密钥）：本地 dev gates SSR 页面路由，
   // 生产部署的真实值在 wrangler.local.jsonc 覆盖（支持 CSV 多域名）。

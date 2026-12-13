@@ -61,7 +61,7 @@ describe('snapshot publish interval', () => {
     expect((await latestVersion()).startsWith(`${todayStamp()}.`)).toBe(true);
   });
 
-  it('距上一版不到 25 分钟内容又变 → deferred 返回上一版，不落新行，公开端点仍服务上一版', async () => {
+  it('距上一版不到最小发布间隔内容又变 → deferred 返回上一版，不落新行，公开端点仍服务上一版', async () => {
     const baseline = await generateSnapshot(env);
     const rowsBefore = await countTodayRows();
     expect(baseline.deferred).not.toBe(true);

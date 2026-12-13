@@ -57,6 +57,8 @@ export async function autoRateAccounts(
       handle: accounts.handle,
       x_user_id: accounts.xUserId,
       status: accounts.status,
+      status_v2: accounts.statusV2,
+      consensus_v2: accounts.consensusV2,
       report_count: accounts.reportCount,
       rescue_count: accounts.rescueCount,
     })
@@ -79,8 +81,11 @@ export async function autoRateAccounts(
         xUserId: row.x_user_id ?? null,
       });
     }
-    // consensus v2 影子：全表重算，与入榜逻辑无关
+    // consensus v2 影子：只在状态或分数真正变化时加入 UPDATE，避免每次把 4 万+ 未变化行打包进大 SQL
     const v2 = computeConsensusV2(v2Inputs.get(row.handle) ?? EMPTY_CONSENSUS_V2_INPUT);
+    if (!statusChanged && v2.status === row.status_v2 && v2.score === row.consensus_v2) {
+      continue;
+    }
     updates.push(
       sql`(${row.handle}::text, ${target}::text, ${statusChanged}::boolean, ${v2.status}::text, ${v2.score}::double precision)`,
     );

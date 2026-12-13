@@ -32,3 +32,28 @@ export async function chargeUsageInOrder(
   const rows = await db.execute(statement);
   return rows.length > 0;
 }
+
+/**
+ * 独立并行扣多项共享同一上限的日限额（如同一 IP 对多个博主的每日限额）：
+ * 一条多行 UPSERT 一次往返，逐行判断不超限才更新，返回成功扣款的 identity 集合。
+ * 调用方需预先按 identity 排序以保证并发锁序一致。
+ */
+export async function chargeUsageBatch(
+  db: DbOrTx,
+  day: string,
+  limit: number,
+  items: ReadonlyArray<readonly [identity: string, units: number]>,
+): Promise<Set<string>> {
+  if (items.length === 0) return new Set();
+  const usage = trainingSampleUsage;
+  const rows = await db
+    .insert(usage)
+    .values(items.map(([identity, units]) => ({ identity, day, count: units })))
+    .onConflictDoUpdate({
+      target: [usage.identity, usage.day],
+      set: { count: sql`${usage.count} + excluded.count` },
+      setWhere: sql`${usage.count} + excluded.count <= ${limit}::int`,
+    })
+    .returning({ identity: usage.identity });
+  return new Set(rows.map((row) => row.identity));
+}

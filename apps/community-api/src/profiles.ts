@@ -46,7 +46,7 @@ import { hotSalt } from './hot';
 import { hashInstallationId, hashIp } from './lib/hash';
 import { compareText, stripNul } from './lib/sql';
 import { utcToday } from './lib/time';
-import { chargeUsageInOrder } from './lib/usage';
+import { chargeUsageBatch, chargeUsageInOrder } from './lib/usage';
 
 /** 一次请求最多这么多条帖子 / 账号。 */
 export const MAX_PROFILE_POSTS_PER_REQUEST = 200;
@@ -319,14 +319,23 @@ export async function ingestProfileObservations(
     return { status: 429, body: { error: 'rate_limited' } };
   }
   // 同一个 IP 给同一个博主每天最多报这么多条：一个人刷不爆某个博主的帖子库
-  if (ip) {
+  // 合并成一条多行 UPSERT（按 handle 排序保证锁序），省去逐博主串行往返
+  if (ip && posts.length > 0) {
     const ipHash = await hashIp(salt, ip);
     const perHandle = new Map<string, number>();
     for (const post of posts) perHandle.set(post.handle, (perHandle.get(post.handle) ?? 0) + 1);
+    const sortedEntries = [...perHandle].toSorted((x, y) => compareText(x[0], y[0]));
+    const allowedIdentities = await chargeUsageBatch(
+      db,
+      day,
+      IP_HANDLE_DAILY_LIMIT,
+      sortedEntries.map(
+        ([handle, units]) => [`profile-ip-handle:${ipHash}:${handle}`, units] as const,
+      ),
+    );
     const refused = new Set<string>();
-    for (const [handle, units] of [...perHandle].toSorted((x, y) => compareText(x[0], y[0]))) {
-      const identity = `profile-ip-handle:${ipHash}:${handle}`;
-      if (!(await chargeUsageInOrder(db, day, units, [[identity, IP_HANDLE_DAILY_LIMIT]]))) {
+    for (const [handle] of sortedEntries) {
+      if (!allowedIdentities.has(`profile-ip-handle:${ipHash}:${handle}`)) {
         refused.add(handle);
       }
     }
@@ -422,9 +431,10 @@ export async function ingestProfileObservations(
   ].toSorted((x, y) => compareText(x.handle, y.handle));
 
   await retryOnConflict(async () => {
-    // 先写资料（拿到作者编号），再写帖子
+    // 先写资料并直接 RETURNING 拿到作者编号，省掉紧跟其后的一次额外 SELECT 往返
+    const ids = new Map<string, number>();
     if (accountRows.length > 0) {
-      await db
+      const upserted = await db
         .insert(a)
         .values(accountRows)
         .onConflictDoUpdate({
@@ -446,17 +456,11 @@ export async function ingestProfileObservations(
             joinedAt: sql`coalesce(excluded.joined_at, ${a.joinedAt})`,
             updatedAt: sql`${now}::bigint`,
           },
-        });
+        })
+        .returning({ handle: a.handle, id: a.id });
+      for (const row of upserted) ids.set(row.handle, row.id);
     }
     if (posts.length === 0) return;
-    const ids = new Map(
-      (
-        await db
-          .select({ handle: a.handle, id: a.id })
-          .from(a)
-          .where(inArray(a.handle, [...new Set(posts.map((post) => post.handle))]))
-      ).map((row) => [row.handle, row.id]),
-    );
     const rows = posts.flatMap((post) => {
       const creatorId = ids.get(post.handle);
       if (creatorId === undefined) return [];

@@ -30,6 +30,10 @@ community_blocklist:
       min_accounts: 3
       min_networks: 3
   exclude_dead_accounts: true
+  # 活跃窗口：连续 30 天无新拉黑票、无规则命中且无存活信号的社区账号休眠移出下发快照（数据留库，有新信号自动复活）
+  active_window_days: 30
+  # 众包判死：来自 ≥2 个不同 IP 网段的 dead 观测自动确认已注销/冻结，不再下发
+  crowd_dead_min_networks: 2
 
 # consensus v2：每张票按「安装信任 × 安装成熟度」加权（新安装 7 天内从 0.15 线性爬升到 1），
 # 加权净票 ≥ 2.5，且拉黑票横跨 ≥ 2 天或有 ≥ 2 个安装一致的内容指纹 / 外链域名
@@ -92,10 +96,10 @@ limits:
   daily_alias_cap: 10
   max_aliases_per_account: 10
 
-# 发布：至少隔 25 分钟发一版（cron 每 30 分钟检查），扩展每 30 分钟按增量同步
+# 发布：至少隔 115 分钟发一版（cron 每 2 小时检查），历史版本保留 7 天，扩展按增量同步
 publishing:
-  min_interval_minutes: 25
-  version_retention_days: 14
+  min_interval_minutes: 115
+  version_retention_days: 7
   client_sync_minutes: 30
   delta_sync: true
 

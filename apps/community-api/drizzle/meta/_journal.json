@@ -113,6 +113,13 @@
       "when": 1796968646159,
       "tag": "0015_community_governance_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797175884736,
+      "tag": "0016_account_health_crowd_dead",
+      "breakpoints": true
     }
   ]
 }

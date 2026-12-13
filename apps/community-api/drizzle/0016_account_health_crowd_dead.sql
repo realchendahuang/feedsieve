@@ -1,0 +1,2 @@
+ALTER TABLE "account_health" ADD COLUMN "dead_reporter_nets" text DEFAULT '[]' NOT NULL;--> statement-breakpoint
+ALTER TABLE "account_health" ADD CONSTRAINT "ck_account_health_dead_nets" CHECK (jsonb_typeof("account_health"."dead_reporter_nets"::jsonb) = 'array');
