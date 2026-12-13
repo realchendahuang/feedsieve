@@ -861,25 +861,33 @@ export function ensureStyles(): void {
       position: fixed;
       z-index: 2147483646;
       display: none;
+      box-sizing: border-box;
       min-width: 200px;
-      max-width: 300px;
+      max-width: min(324px, calc(100vw - 16px));
       padding: 10px 12px;
       border-radius: 12px;
       background: rgba(15, 20, 25, 0.96);
       color: #e7e9ea;
       box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
       font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      overflow-wrap: anywhere;
       pointer-events: none;
     }
     .fs-hovercard[data-open] { display: block; }
     .fs-hc-title { font-weight: 700; color: #fff; margin-bottom: 6px; }
     .fs-hc-rows {
       display: grid;
-      grid-template-columns: auto 1fr;
+      grid-template-columns: auto minmax(0, 1fr);
       gap: 3px 14px;
+      align-items: baseline;
     }
     .fs-hc-label { color: #8b98a5; white-space: nowrap; }
-    .fs-hc-value { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .fs-hc-value {
+      min-width: 0;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
     .fs-hc-note { margin-top: 7px; color: #ffd400; font-size: 12px; }
     .fs-hc-foot {
       margin-top: 8px;

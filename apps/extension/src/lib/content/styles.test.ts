@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { detectPageTheme, syncPageTheme } from './styles';
+import { detectPageTheme, ensureStyles, syncPageTheme } from './styles';
 
 afterEach(() => {
   document.documentElement.removeAttribute('data-theme');
@@ -8,6 +8,7 @@ afterEach(() => {
   document.body.removeAttribute('data-theme');
   document.documentElement.style.backgroundColor = '';
   document.body.style.backgroundColor = '';
+  document.getElementById('feedsieve-mark-styles')?.remove();
   vi.restoreAllMocks();
 });
 
@@ -117,5 +118,17 @@ describe('detectPageTheme', () => {
     document.documentElement.setAttribute('data-theme', 'dark');
     syncPageTheme();
     expect(document.documentElement.getAttribute('data-feedsieve-theme')).toBe('dark');
+  });
+});
+
+describe('ensureStyles hovercard layout', () => {
+  it('允许长 @handle 值在悬停卡片列内折行，不撑破 .fs-hovercard 右边界', () => {
+    ensureStyles();
+    const css = document.getElementById('feedsieve-mark-styles')?.textContent ?? '';
+    expect(css).toContain('grid-template-columns: auto minmax(0, 1fr);');
+    const valueRule = /\.fs-hc-value\s*\{([^}]+)\}/.exec(css)?.[1] ?? '';
+    expect(valueRule).toContain('min-width: 0;');
+    expect(valueRule).toContain('overflow-wrap: anywhere;');
+    expect(valueRule).not.toContain('white-space: nowrap');
   });
 });
