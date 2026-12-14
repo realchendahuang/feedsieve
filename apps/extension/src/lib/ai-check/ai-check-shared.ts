@@ -93,10 +93,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 export function ensureAiCheckStyles(): void {
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = `
+  const css = `
     [${TAB_ATTR}] .fs-ai-tab-pct { margin-left: 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
     #${PANEL_ID} {
       position: fixed; top: 72px; right: 24px; z-index: 2147483000; width: 324px; box-sizing: border-box;
@@ -197,5 +194,13 @@ export function ensureAiCheckStyles(): void {
       #${PANEL_ID}, .fs-ai-sweep::after, .fs-ai-pulse { animation: none; }
     }
   `;
+  const existing = document.getElementById(STYLE_ID);
+  if (existing) {
+    if (existing.textContent !== css) existing.textContent = css;
+    return;
+  }
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = css;
   document.head.appendChild(style);
 }

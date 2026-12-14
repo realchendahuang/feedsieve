@@ -119,6 +119,20 @@ describe('detectPageTheme', () => {
     syncPageTheme();
     expect(document.documentElement.getAttribute('data-feedsieve-theme')).toBe('dark');
   });
+
+  it('ensureStyles 会覆写旧版本残留的样式表内容', () => {
+    stubMatchMedia(false);
+    const stale = document.createElement('style');
+    stale.id = 'feedsieve-mark-styles';
+    stale.textContent = '/* stale */';
+    document.documentElement.appendChild(stale);
+
+    ensureStyles();
+
+    const updated = document.getElementById('feedsieve-mark-styles');
+    expect(updated).toBe(stale);
+    expect(updated?.textContent).toContain('--fs-tone-bg');
+  });
 });
 
 describe('ensureStyles hovercard layout', () => {

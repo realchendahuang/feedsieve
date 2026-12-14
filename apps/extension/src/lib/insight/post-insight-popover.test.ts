@@ -53,6 +53,7 @@ describe('createPostInsightPopover', () => {
 
   afterEach(() => {
     document.body.innerHTML = '';
+    document.getElementById('feedsieve-post-insight-styles')?.remove();
   });
 
   it('renders 6 exact counts, clickable quotes/retweets links, ratios, weight bar and updates live', () => {
@@ -91,9 +92,22 @@ describe('createPostInsightPopover', () => {
       getAuthor: (h) => store.author(h),
     });
 
+    const stale = document.createElement('style');
+    stale.id = 'feedsieve-post-insight-styles';
+    stale.textContent = '/* stale */';
+    document.documentElement.appendChild(stale);
+
     const anchor = document.createElement('button');
     document.body.appendChild(anchor);
     popover.open({ postId: '1800000000000000101', anchor });
+
+    // 打开时自动刷新独立样式表，避免重载扩展后残留旧样式导致布局错乱
+    expect(document.getElementById('feedsieve-post-insight-styles')?.textContent).toContain(
+      '.fs-pi-score-item',
+    );
+    expect(document.getElementById('feedsieve-post-insight-styles')?.textContent).toContain(
+      'superellipse(1.75)',
+    );
 
     const panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
     expect(panel).not.toBeNull();
