@@ -443,9 +443,47 @@ ol {
   font-variant-numeric: tabular-nums;
 }
 
+.masthead-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
 .masthead-tool {
   align-self: center;
-  margin-left: auto;
+}
+
+.section-nav button.icon-button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+  border-radius: var(--tone-radius-sm);
+}
+
+.section-nav button.icon-button.is-active {
+  background: var(--hover);
+  color: var(--tone-accent);
+}
+
+.section-nav button.icon-button.is-active::after {
+  display: none;
+}
+
+.studio-empty-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 240px;
+}
+
+.studio-empty-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 /* 二级导航：分组 tab（屏蔽）下的子栏目，比一级更轻 */

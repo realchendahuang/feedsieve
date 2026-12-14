@@ -164,9 +164,9 @@ describe('发帖页只读排期台', () => {
     expect(sendToXPage).toHaveBeenCalledWith({ type: OPEN_SCHEDULED_MESSAGE });
   });
 
-  it('齿轮打开发帖模块设置', async () => {
+  it('齿轮打开排期模块设置', async () => {
     const rootEl = await renderWriteView();
-    const button = rootEl.querySelector<HTMLButtonElement>('[aria-label="发帖设置"]');
+    const button = rootEl.querySelector<HTMLButtonElement>('[aria-label="排期设置"]');
     if (!button) throw new Error('settings button not found');
     await act(async () => button.click());
     expect(onOpenSettings).toHaveBeenCalled();

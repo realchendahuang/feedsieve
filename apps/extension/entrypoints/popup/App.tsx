@@ -38,19 +38,19 @@ import {
 } from '../../src/lib/settings/module-settings';
 import {
   enabledModules,
-  groupOf,
-  isModuleId,
   MODULE_GROUPS,
-  MODULES,
   moduleById,
+  type ModuleGroupId,
   type ModuleId,
 } from '../../src/lib/settings/modules';
 import HotView from './views/HotView';
 import type { GlobalPage, SettingsPage } from './views/settings/pages';
 import { isGlobalPage } from './views/settings/pages';
-// 其余视图按需加载：打开弹窗只要热帖这一屏，没理由先把五个界面全部解析一遍。
+// 其余视图按需加载：打开弹窗只要热帖这一屏，没理由先把所有界面全部解析一遍。
 // 首屏多出的那次 chunk 读取在扩展本地几乎察觉不到，省下的是每次打开都要付的解析时间。
 const ProfileView = lazy(() => import('./views/ProfileView'));
+const StudioOverviewView = lazy(() => import('./views/StudioOverviewView'));
+const StudioContentView = lazy(() => import('./views/StudioContentView'));
 const AiView = lazy(() => import('./views/AiView').then((module) => ({ default: module.AiView })));
 const WriteView = lazy(() =>
   import('./views/WriteView').then((module) => ({ default: module.WriteView })),
@@ -72,25 +72,136 @@ import {
 import ToastHost from './views/ToastHost';
 
 /**
- * 顶部栏目：功能模块各占一格，同组的模块（水军 / 伪人）合并成「降噪」一格，
- * 组内用二级 tab 切换；「禁语」也挂在「降噪」下。最后是常驻的「调校（设置）」。
- * tab 是否出现由模块总开关决定，顺序由 MODULES / MODULE_GROUPS 注册表决定。
+ * 顶栏 3 格场景分组：发现（热帖/博主）· 创作（概览/内容/排期）· 屏蔽（黑名单/AI 号/静音词），
+ * 设置收进顶栏最右侧齿轮图标。分组是否出现由组内模块开关决定，顺序由 MODULE_GROUPS 注册表决定。
  */
-type PopupView = ModuleId | 'global' | 'mute';
-/** 顶栏 tab 的 id：分组 tab（降噪）不对应单个模块。 */
-type TopTabId = PopupView | 'noise';
+type PopupView =
+  | 'hot'
+  | 'profile'
+  | 'studioOverview'
+  | 'studioContent'
+  | 'write'
+  | 'filter'
+  | 'ai'
+  | 'mute'
+  | 'global';
+/** 顶栏激活态：三个场景分组之一，或右上角设置齿轮。 */
+type TopTabId = ModuleGroupId | 'global';
 
-/** 这个视图是否属于「降噪」分组（关键词也算）。 */
-function inNoiseGroup(view: PopupView): boolean {
-  if (view === 'mute') return true;
-  return isModuleId(view) && groupOf(view) !== undefined;
+function moduleOfView(view: PopupView): ModuleId | null {
+  switch (view) {
+    case 'hot':
+    case 'profile':
+    case 'write':
+    case 'filter':
+    case 'ai':
+      return view;
+    case 'studioOverview':
+    case 'studioContent':
+      return 'studio';
+    case 'mute':
+    case 'global':
+      return null;
+  }
 }
 
-/** 模块被关掉后的落点：同组还有开着的就留在组里，其余回调校。 */
-function fallbackViewFor(module: ModuleId, settings: ModuleSettings | null): PopupView {
-  if (!groupOf(module)) return 'global';
-  const sibling = enabledModules(settings).find((item) => groupOf(item.id));
-  return sibling?.id ?? 'mute';
+function groupOfView(view: PopupView): ModuleGroupId | null {
+  switch (view) {
+    case 'hot':
+    case 'profile':
+      return 'discover';
+    case 'studioOverview':
+    case 'studioContent':
+    case 'write':
+      return 'creator';
+    case 'filter':
+    case 'ai':
+    case 'mute':
+      return 'noise';
+    case 'global':
+      return null;
+  }
+}
+
+function isViewEnabled(view: PopupView, settings: ModuleSettings | null): boolean {
+  if (!settings) return true;
+  const moduleId = moduleOfView(view);
+  return moduleId === null ? true : moduleById(moduleId).enabled(settings);
+}
+
+function subViewsForGroup(groupId: ModuleGroupId, settings: ModuleSettings | null): PopupView[] {
+  const isOn = (id: ModuleId): boolean => !settings || moduleById(id).enabled(settings);
+  switch (groupId) {
+    case 'discover':
+      return [
+        ...(isOn('hot') ? (['hot'] as const) : []),
+        ...(isOn('profile') ? (['profile'] as const) : []),
+      ];
+    case 'creator':
+      return [
+        ...(isOn('studio') ? (['studioOverview', 'studioContent'] as const) : []),
+        ...(isOn('write') ? (['write'] as const) : []),
+      ];
+    case 'noise':
+      return [
+        ...(isOn('filter') ? (['filter'] as const) : []),
+        ...(isOn('ai') ? (['ai'] as const) : []),
+        'mute',
+      ];
+  }
+}
+
+/** 当前视图所属模块被关掉后的落点：优先留在本组，其余跳到其它可用组，最后退到设置。 */
+function fallbackViewFor(view: PopupView, settings: ModuleSettings | null): PopupView {
+  const group = groupOfView(view);
+  if (group) {
+    const sibling = subViewsForGroup(group, settings)[0];
+    if (sibling) return sibling;
+  }
+  for (const candidate of MODULE_GROUPS) {
+    const first = subViewsForGroup(candidate.id, settings)[0];
+    if (first && first !== 'mute') return first;
+  }
+  return 'global';
+}
+
+function isStudioContentUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return (
+      (parsed.hostname === 'x.com' || parsed.hostname === 'www.x.com') &&
+      /^\/i\/account_analytics\/content(\/|$)/.test(parsed.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isStudioUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return (
+      (parsed.hostname === 'x.com' || parsed.hostname === 'www.x.com') &&
+      /^\/i\/(account_analytics|jf\/creators)(\/|$)/.test(parsed.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function parsePanelViewRequest(value: string | null): PopupView | null {
+  switch (value) {
+    case 'profile':
+    case 'studioOverview':
+    case 'studioContent':
+    case 'write':
+    case 'hot':
+      return value;
+    default:
+      return null;
+  }
 }
 
 const PAGE_MARKED_MESSAGE = { type: 'feedsieve:page-marked-list' } as const;
@@ -101,7 +212,7 @@ interface InitialRoute {
   moduleSettingsOpen: ModuleId | null;
 }
 
-/** 旧链接参数兼容：`?view=lists&list=blocked`、`?view=keywords` 等。 */
+/** 旧链接参数兼容：`?view=lists&list=blocked`、`?view=keywords`、`?view=studio` 等。 */
 function initialRoute(): InitialRoute {
   const params = new URLSearchParams(globalThis.location?.search ?? '');
   const list = params.get('list');
@@ -111,6 +222,11 @@ function initialRoute(): InitialRoute {
       return { view: 'filter', page: 'global', moduleSettingsOpen: null };
     case 'profile':
       return { view: 'profile', page: 'global', moduleSettingsOpen: null };
+    case 'studio':
+    case 'studioOverview':
+      return { view: 'studioOverview', page: 'global', moduleSettingsOpen: null };
+    case 'studioContent':
+      return { view: 'studioContent', page: 'global', moduleSettingsOpen: null };
     case 'ai':
       return { view: 'ai', page: 'global', moduleSettingsOpen: null };
     case 'write':
@@ -181,13 +297,17 @@ export default function App() {
   const [language, setLanguage] = useState<UiLanguage>(defaultUiLanguage);
   const [route] = useState(initialRoute);
   const [view, setView] = useState<PopupView>(route.view);
-  // 从「降噪」切到别的栏目再切回来，停在刚才那个二级 tab。
-  // 记在 ref 里：它只是下次点「降噪」时的落点，不需要为它再渲染一次。
-  const lastNoiseView = useRef<PopupView>(inNoiseGroup(route.view) ? route.view : 'filter');
+  // 每个顶栏分组各自记住最近停留的二级 tab，切去别的组再回来停在原处。
+  const lastGroupView = useRef<Record<ModuleGroupId, PopupView>>({
+    discover: groupOfView(route.view) === 'discover' ? route.view : 'hot',
+    creator: groupOfView(route.view) === 'creator' ? route.view : 'studioOverview',
+    noise: groupOfView(route.view) === 'noise' ? route.view : 'filter',
+  });
 
-  /** 切视图；落在「屏蔽」里时顺手记住是哪个二级 tab。 */
+  /** 切视图；落在任意分组里时顺手记住该组最近的二级 tab。 */
   const showView = useCallback((next: PopupView): void => {
-    if (inNoiseGroup(next)) lastNoiseView.current = next;
+    const group = groupOfView(next);
+    if (group) lastGroupView.current[group] = next;
     setView(next);
   }, []);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(route.page);
@@ -248,44 +368,51 @@ export default function App() {
   );
   const modulesReady = modules !== null;
 
-  // 默认落点：链接指定的模块 → 当前是 X 主页则「主页」→ 热帖 → 第一个启用的模块 → 调校。
+  // 默认落点：链接指定的视图 → 当前在创作者工作室/分析页则落创作 → 在博主主页则落博主 → 热帖 → 首个可用模块 → 设置。
   // 只在模块开关第一次加载时判断一次；之后切 tab 或开关模块都不再重置当前视图。
   useEffect(() => {
     if (!modules) return;
     let active = true;
     const enabled = enabledModules(modules);
     const enabledIds = new Set(enabled.map((module) => module.id));
-    const apply = (profileDefault: boolean): void => {
+    const apply = (tabUrl?: string): void => {
       if (!active) return;
       let next = route.view;
-      if (isModuleId(next) && !enabledIds.has(next)) next = fallbackViewFor(next, modules);
+      if (!isViewEnabled(next, modules)) next = fallbackViewFor(next, modules);
       if (!hasExplicitView && route.view === 'hot') {
-        if (profileDefault && enabledIds.has('profile')) next = 'profile';
+        if (isStudioContentUrl(tabUrl) && enabledIds.has('studio')) next = 'studioContent';
+        else if (isStudioUrl(tabUrl) && enabledIds.has('studio')) next = 'studioOverview';
+        else if (isProfileUrl(tabUrl) && enabledIds.has('profile')) next = 'profile';
         else if (enabledIds.has('hot')) next = 'hot';
-        else next = enabled[0]?.id ?? 'global';
+        else next = fallbackViewFor('hot', modules);
       }
       showView(next);
+      const nextModule = moduleOfView(next);
       if (next === 'global') {
         setSettingsPage(isGlobalPage(route.page) ? route.page : 'global');
         setModuleSettingsOpen(null);
-      } else if (route.moduleSettingsOpen === next && enabledIds.has(next)) {
-        setModuleSettingsOpen(next);
+      } else if (
+        nextModule &&
+        route.moduleSettingsOpen === nextModule &&
+        enabledIds.has(nextModule)
+      ) {
+        setModuleSettingsOpen(nextModule);
         setSettingsPage(route.page);
       }
       setViewReady(true);
     };
     if (hasExplicitView) {
-      apply(false);
+      apply(undefined);
       return () => {
         active = false;
       };
     }
     // 兜底：个别环境里 tabs.query 迟迟不 settle 时，不能一直空着
-    const timer = setTimeout(() => apply(false), 400);
+    const timer = setTimeout(() => apply(undefined), 400);
     void Promise.resolve()
       .then(() => browser.tabs.query({ active: true, currentWindow: true }))
-      .then((tabs) => apply(isProfileUrl(tabs[0]?.url)))
-      .catch(() => apply(false))
+      .then((tabs) => apply(tabs[0]?.url))
+      .catch(() => apply(undefined))
       .finally(() => clearTimeout(timer));
     return () => {
       active = false;
@@ -295,12 +422,16 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modulesReady]);
 
-  // 从主页资料卡下的洞察行打开侧边栏：落到「主页」视图；侧边栏已经开着时跟着切过去
+  // 从主页洞察行或创作者工作室原位条打开侧边栏：落到对应视图；侧边栏已打开时跟着切过去
   useEffect(() => {
     const session = (browser.storage as { session?: typeof browser.storage.local }).session;
     if (!session) return;
     const apply = (value: unknown): void => {
-      if (readPanelViewRequest(value, Date.now()) === 'profile') setView('profile');
+      const target = parsePanelViewRequest(readPanelViewRequest(value, Date.now()));
+      if (target) {
+        showView(target);
+        setModuleSettingsOpen(null);
+      }
     };
     void session
       .get(PANEL_VIEW_REQUEST_KEY)
@@ -313,7 +444,7 @@ export default function App() {
     };
     browser.storage.onChanged?.addListener(onChanged);
     return () => browser.storage.onChanged?.removeListener(onChanged);
-  }, []);
+  }, [showView]);
 
   const applyCommunitySnapshotState = useCallback(
     (snapshot: Awaited<ReturnType<typeof getCommunitySnapshot>>): void => {
@@ -536,8 +667,8 @@ export default function App() {
       setModules((prev) => (prev ? { ...prev, ...patch } : prev));
       const next = await setModuleSettings(patch);
       setModules(next);
-      // 当前正在看的模块被关掉：立即挪到还开着的同级视图，不留在已不存在的 tab 上
-      if (isModuleId(view) && !moduleById(view).enabled(next)) {
+      // 当前正在看的模块被关掉：立即挪到同组或其它可用视图，不留在已不存在的视图上
+      if (!isViewEnabled(view, next)) {
         showView(fallbackViewFor(view, next));
         setSettingsPage('global');
         setModuleSettingsOpen(null);
@@ -551,65 +682,74 @@ export default function App() {
     [view, moduleSettingsOpen, showView],
   );
 
-  // 顶栏：未分组的模块各占一格；分组的模块共用一格「降噪」。
-  // 即使组内模块全关掉，「降噪」也还在——关键词是常驻入口，不属于任何模块开关。
-  // 名字取得偏诗意，所以每一格都带一句 title：hover 时能落到具体功能上。
-  const tabs: Array<{ id: TopTabId; label: string; title: string }> = [];
-  const seenGroups = new Set<string>();
-  for (const module of MODULES) {
-    const group = groupOf(module.id);
-    if (group) {
-      if (seenGroups.has(group.id)) continue;
-      seenGroups.add(group.id);
-      tabs.push({ id: group.id, label: t[group.labelKey], title: t.noiseTabTitle });
-      continue;
-    }
-    if (modules && !module.enabled(modules)) continue;
-    tabs.push({
-      id: module.id,
-      label: t[module.labelKey],
-      title: module.titleKey ? t[module.titleKey] : t[module.labelKey],
-    });
-  }
-  // 调校（设置）为常驻入口，不属于模块开关
-  tabs.push({ id: 'global', label: t.globalNav, title: t.globalTabTitle });
-
-  // 降噪下的二级 tab：组内模块按 MODULE_GROUPS 的顺序，关键词永远最后
-  const noiseTabs: Array<{ id: PopupView; label: string }> = [];
+  // 顶栏 3 格分组：仅展示组内仍有可用子项的分组；设置收进最右侧齿轮图标。
+  const tabs: Array<{ id: ModuleGroupId; label: string; title: string }> = [];
   for (const group of MODULE_GROUPS) {
-    for (const id of group.moduleIds) {
-      const module = moduleById(id);
-      if (modules && !module.enabled(modules)) continue;
-      noiseTabs.push({ id, label: t[module.labelKey] });
+    if (group.alwaysVisible || subViewsForGroup(group.id, modules).length > 0) {
+      tabs.push({ id: group.id, label: t[group.labelKey], title: t[group.titleKey] });
     }
   }
-  noiseTabs.push({ id: 'mute', label: t.muteNav });
 
   // 外部窗口关掉模块时也要立刻生效：不依赖 effect 里的 setState，直接派生当前可渲染的视图
   const effectiveView: PopupView =
-    modules && isModuleId(view) && !moduleById(view).enabled(modules)
-      ? fallbackViewFor(view, modules)
-      : view;
-  const activeTab: TopTabId = inNoiseGroup(effectiveView) ? 'noise' : effectiveView;
+    modules && !isViewEnabled(view, modules) ? fallbackViewFor(view, modules) : view;
+  const activeGroup = groupOfView(effectiveView);
+  const activeTab: TopTabId = activeGroup ?? 'global';
 
+  const subTabLabel = (subView: PopupView): string => {
+    switch (subView) {
+      case 'hot':
+        return t.hot;
+      case 'profile':
+        return t.profileNav;
+      case 'studioOverview':
+        return t.studioOverviewNav;
+      case 'studioContent':
+        return t.studioContentNav;
+      case 'write':
+        return t.writeNav;
+      case 'filter':
+        return t.filterNav;
+      case 'ai':
+        return t.aiNav;
+      case 'mute':
+        return t.muteNav;
+      case 'global':
+        return t.globalNav;
+    }
+  };
+
+  const activeSubTabs: Array<{ id: PopupView; label: string }> = activeGroup
+    ? subViewsForGroup(activeGroup, modules).map((id) => ({ id, label: subTabLabel(id) }))
+    : [];
+
+  const effectiveViewModule = moduleOfView(effectiveView);
   const effectiveModuleSettingsOpen =
     moduleSettingsOpen &&
     modules &&
-    effectiveView === moduleSettingsOpen &&
+    effectiveViewModule === moduleSettingsOpen &&
     moduleById(moduleSettingsOpen).enabled(modules)
       ? moduleSettingsOpen
       : null;
 
-  function selectSection(section: TopTabId): void {
-    if (section === 'noise') {
-      // 回到上次停留的二级 tab；那个模块被关掉了就退到组里第一个
-      const remembered = lastNoiseView.current;
-      const target = noiseTabs.some((tab) => tab.id === remembered) ? remembered : noiseTabs[0]?.id;
-      if (!target) return;
-      showView(target);
-    } else {
-      showView(section);
+  function selectTopTab(section: TopTabId): void {
+    if (section === 'global') {
+      showView('global');
+      setModuleSettingsOpen(null);
+      setSettingsPage('global');
+      return;
     }
+    const candidates = subViewsForGroup(section, modules);
+    const remembered = lastGroupView.current[section];
+    const target = candidates.includes(remembered) ? remembered : candidates[0];
+    if (!target) return;
+    showView(target);
+    setModuleSettingsOpen(null);
+    setSettingsPage('global');
+  }
+
+  function selectSubView(next: PopupView): void {
+    showView(next);
     setModuleSettingsOpen(null);
     setSettingsPage('global');
   }
@@ -622,26 +762,16 @@ export default function App() {
   return (
     <main className="popup">
       <header className="masthead">
-        {/* 顶部只留栏目：不放商标和名字（侧边栏顶部 Chrome 已经显示了图标和名字，
-            弹窗里也不需要）。关于信息在设置最底下 */}
+        {/* 顶栏 3 格场景导航 + 右上角工具图标（侧边栏 / 全局设置齿轮） */}
         <nav className="section-nav" aria-label={t.primaryNavigation}>
           {tabs.map((tab) => (
-            /* 设置也是普通一格（原来是个齿轮）：文字 tab 才和其余五格一致，
-               名字取得诗意，所以读屏名补上「设置」，title 给出里面有什么。 */
             <button
               key={tab.id}
               type="button"
-              className={`${activeTab === tab.id ? 'is-active' : ''}${
-                tab.id === 'global' ? ' nav-settings' : ''
-              }`.trim()}
-              aria-label={
-                tab.id === 'global' && tab.label !== t.settings
-                  ? `${tab.label}，${t.settings}`
-                  : undefined
-              }
+              className={activeTab === tab.id ? 'is-active' : undefined}
               aria-current={activeTab === tab.id ? 'page' : undefined}
               title={tab.title}
-              onClick={() => selectSection(tab.id)}
+              onClick={() => selectTopTab(tab.id)}
             >
               <span>{tab.label}</span>
               {tab.id === 'noise' && activeTab !== 'noise' && pageCount ? (
@@ -649,35 +779,47 @@ export default function App() {
               ) : null}
             </button>
           ))}
-          {canOpenSidePanel && !isSidePanel ? (
-            // 侧边栏模式不提供切回弹窗的按钮：关闭面板会连带杀掉刚打开的 action popup
+          <div className="masthead-tools">
+            {canOpenSidePanel && !isSidePanel ? (
+              // 侧边栏模式不提供切回弹窗的按钮：关闭面板会连带杀掉刚打开的 action popup
+              <button
+                type="button"
+                className="icon-button masthead-tool"
+                title={t.openSidePanel}
+                aria-label={t.openSidePanel}
+                onClick={() => void handleOpenSidePanel()}
+              >
+                <AppIcon name="sidepanel" size={16} />
+              </button>
+            ) : null}
             <button
               type="button"
-              className="icon-button masthead-tool"
-              title={t.openSidePanel}
-              aria-label={t.openSidePanel}
-              onClick={() => void handleOpenSidePanel()}
+              className={`icon-button masthead-tool nav-settings${activeTab === 'global' ? ' is-active' : ''}`}
+              title={t.globalTabTitle}
+              aria-label={t.settings}
+              aria-current={activeTab === 'global' ? 'page' : undefined}
+              onClick={() => selectTopTab('global')}
             >
-              <AppIcon name="sidepanel" size={16} />
+              <AppIcon name="settings" size={16} />
             </button>
-          ) : null}
+          </div>
         </nav>
-        {/* 「降噪」的二级 tab：水军 / 伪人 / 禁语 */}
-        {activeTab === 'noise' ? (
+        {/* 当前分组有 ≥2 个可用子项时渲染二级导航；仅剩 1 项时不占多余行高 */}
+        {activeGroup && activeSubTabs.length >= 2 ? (
           <nav className="section-subnav" aria-label={t.secondaryNavigation}>
-            {noiseTabs.map((tab) => (
+            {activeSubTabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
-                className={effectiveView === tab.id ? 'is-active' : ''}
+                className={effectiveView === tab.id ? 'is-active' : undefined}
                 aria-current={effectiveView === tab.id ? 'page' : undefined}
-                /* 徽章里的数字不进可读名称：读屏念「水军，本页 5 条」而不是「水军5」 */
+                /* 徽章里的数字不进可读名称：读屏念「黑名单，本页 5 条」而不是「黑名单5」 */
                 aria-label={
                   tab.id === 'filter' && pageCount
                     ? `${tab.label}，本页 ${Math.min(pageCount, 99)} 条`
                     : undefined
                 }
-                onClick={() => selectSection(tab.id)}
+                onClick={() => selectSubView(tab.id)}
               >
                 <span>{tab.label}</span>
                 {tab.id === 'filter' && pageCount ? (
@@ -707,6 +849,18 @@ export default function App() {
               notify={notify}
               sendToXPage={sendToXPage}
               onOpenSettings={() => openModuleSettings('profile')}
+            />
+          ) : null}
+          {viewReady && effectiveView === 'studioOverview' && !effectiveModuleSettingsOpen ? (
+            <StudioOverviewView
+              language={language}
+              onOpenSettings={() => openModuleSettings('studio')}
+            />
+          ) : null}
+          {viewReady && effectiveView === 'studioContent' && !effectiveModuleSettingsOpen ? (
+            <StudioContentView
+              language={language}
+              onOpenSettings={() => openModuleSettings('studio')}
             />
           ) : null}
           {viewReady && effectiveView === 'write' && !effectiveModuleSettingsOpen ? (
@@ -747,7 +901,7 @@ export default function App() {
           ) : null}
           {viewReady &&
           effectiveModuleSettingsOpen &&
-          effectiveView === effectiveModuleSettingsOpen ? (
+          effectiveViewModule === effectiveModuleSettingsOpen ? (
             <ModuleSettingsView
               module={moduleById(effectiveModuleSettingsOpen)}
               page={settingsPage}

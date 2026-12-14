@@ -44,10 +44,10 @@ export interface InsightObservation {
 
 /**
  * 只有公开浏览场景里看到的帖子才能进全站热榜：首页、搜索、个人主页、帖子详情、探索。
- * 私信、通知、书签、列表、社群、设置页面上看到的内容带着个人上下文，不上报。
+ * 私信、通知、书签、列表、社群、设置与创作者工作室/分析后台页面带着个人上下文或私有指标，不上报。
  */
 export function isShareablePath(pathname: string): boolean {
-  return !/^\/(messages|notifications|settings|i\/(bookmarks|lists|communities|chat|grok))(\/|$)/.test(
+  return !/^\/(messages|notifications|settings|i\/(bookmarks|lists|communities|chat|grok|account_analytics|jf))(\/|$)/.test(
     pathname,
   );
 }

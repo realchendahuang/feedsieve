@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createInsightUplink,
   createSharedInsight,
+  isShareablePath,
   SHARED_INSIGHT_KEY,
   type SharedInsightStorage,
 } from './shared-insight';
@@ -192,5 +193,17 @@ describe('createInsightUplink', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]![0]).toHaveLength(2);
+  });
+});
+
+describe('isShareablePath', () => {
+  it('excludes private settings and creator studio / analytics pages', () => {
+    expect(isShareablePath('/home')).toBe(true);
+    expect(isShareablePath('/alice/status/123')).toBe(true);
+    expect(isShareablePath('/i/account_analytics')).toBe(false);
+    expect(isShareablePath('/i/account_analytics/content')).toBe(false);
+    expect(isShareablePath('/i/jf/creators/studio')).toBe(false);
+    expect(isShareablePath('/i/jf/creators/original_content_rewards')).toBe(false);
+    expect(isShareablePath('/messages')).toBe(false);
   });
 });

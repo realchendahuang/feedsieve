@@ -106,22 +106,27 @@ function navRow(root: HTMLElement, label: string): HTMLButtonElement {
   return row;
 }
 
-/** 打开某个模块的齿轮页（tab 仍高亮该模块）。 */
+/** 打开某个模块的齿轮页（先进入对应顶栏分组，再切到二级 tab 并点齿轮）。 */
 async function openModuleSettings(
   root: HTMLElement,
   navLabel: string,
   gearLabel = `${navLabel}设置`,
 ): Promise<void> {
   await waitForLazy(() => root.querySelector('.section-nav button') !== null, 400);
-  // 黑名单 / AI 号 合并进了「屏蔽」：先点顶栏那一格，再点它的二级 tab
-  if (
-    ['黑名单', 'Spam', 'AI 号', 'AI'].includes(navLabel) &&
-    !root.querySelector('.section-subnav')
-  ) {
+  const groupForLabel = (label: string): string[] | null => {
+    if (['热帖', 'Hot', '博主', 'Profile'].includes(label)) return ['发现', 'Discover'];
+    if (['概览', 'Overview', '内容', 'Content', '排期', 'Schedule'].includes(label)) {
+      return ['创作', 'Studio'];
+    }
+    if (['黑名单', 'Spam', 'AI 号', 'AI'].includes(label)) return ['屏蔽', 'Filter'];
+    return null;
+  };
+  const groupLabels = groupForLabel(navLabel);
+  if (groupLabels) {
     const groupTab = [...root.querySelectorAll<HTMLButtonElement>('.section-nav button')].find(
-      (button) => ['屏蔽', 'Filter'].includes(button.textContent?.trim() ?? ''),
+      (button) => groupLabels.includes(button.textContent?.trim() ?? ''),
     );
-    if (!groupTab) throw new Error('block tab not found');
+    if (!groupTab) throw new Error(`group tab not found for ${navLabel}`);
     await act(async () => groupTab.click());
     await waitForLazy(() => root.querySelector('.section-subnav button') !== null);
   }
@@ -169,7 +174,7 @@ async function openSettingsPage(root: HTMLElement, label: string): Promise<void>
     return;
   }
   if (label === '发帖辅助') {
-    await openModuleSettings(root, '发帖');
+    await openModuleSettings(root, '排期');
     return;
   }
   if (label === '数据与隐私') {
@@ -310,11 +315,36 @@ describe('popup App 渲染冒烟', () => {
       root.render(React.createElement(App));
     });
     await waitForCondition(
-      () => rootEl.querySelector('.section-nav .is-active')?.textContent === '博主',
+      () => rootEl.querySelector('.section-subnav .is-active')?.textContent === '博主',
     );
-    expect(rootEl.querySelector('.section-nav .is-active')?.textContent).toBe('博主');
+    expect(rootEl.querySelector('.section-nav .is-active')?.textContent).toBe('发现');
+    expect(rootEl.querySelector('.section-subnav .is-active')?.textContent).toBe('博主');
     // 判断完之前不渲染热帖：热帖页的工具栏一次都没出现过
     expect(rootEl.querySelector('.hot-view')).toBeNull();
+  });
+
+  it('opens on studio content/overview when active tab is X Creator Studio', async () => {
+    (browser.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
+      {
+        id: 1,
+        active: true,
+        url: 'https://x.com/i/account_analytics/content?type=all&days=90',
+      },
+    ]);
+    Object.defineProperty(window, 'innerHeight', { value: 600, configurable: true });
+    history.replaceState(null, '', '/');
+    const rootEl = document.createElement('div');
+    document.body.append(rootEl);
+    const root = ReactDOM.createRoot(rootEl);
+    mountedRoots.push(root);
+    await act(async () => {
+      root.render(React.createElement(App));
+    });
+    await waitForCondition(
+      () => rootEl.querySelector('.section-subnav .is-active')?.textContent === '内容',
+    );
+    expect(rootEl.querySelector('.section-nav .is-active')?.textContent).toBe('创作');
+    expect(rootEl.querySelector('.section-subnav .is-active')?.textContent).toBe('内容');
   });
 
   it('renders header and empty page-marked hint without throwing', async () => {
@@ -331,8 +361,7 @@ describe('popup App 渲染冒烟', () => {
     const nav = [...rootEl.querySelectorAll('.section-nav button')].map(
       (button) => button.getAttribute('aria-label') ?? button.textContent,
     );
-    // 拾穗的内容还没准备好，这一版先不挂入口
-    expect(nav).toEqual(['热帖', '博主', '发帖', '屏蔽', '设置']);
+    expect(nav).toEqual(['发现', '创作', '屏蔽', '设置']);
     expect(
       [...rootEl.querySelectorAll('.section-subnav button')].map((button) => button.textContent),
     ).toEqual(['黑名单', 'AI 号', '静音词']);
@@ -434,7 +463,7 @@ describe('popup App 渲染冒烟', () => {
       moduleSettingsV1: expect.objectContaining({ aiCheck: false }),
     });
 
-    await openModuleSettings(rootEl, '发帖');
+    await openModuleSettings(rootEl, '排期');
     const composeToggle = rootEl.querySelector<HTMLInputElement>(
       'input[role="switch"][aria-label="发帖辅助"]',
     );
@@ -459,12 +488,12 @@ describe('popup App 渲染冒烟', () => {
 
   it('二级页标题已经含父级名时，返回按钮不再重复一遍', async () => {
     const rootEl = renderApp();
-    await openModuleSettings(rootEl, '发帖');
+    await openModuleSettings(rootEl, '排期');
     const head = rootEl.querySelector('.subpage-head')!;
-    expect(head.querySelector('h2')?.textContent).toBe('发帖设置');
-    // 标题里已经有「发帖」，返回按钮只留箭头，读屏名不变
+    expect(head.querySelector('h2')?.textContent).toBe('排期设置');
+    // 标题里已经有「排期」，返回按钮只留箭头，读屏名不变
     expect(head.querySelector('.back-button')?.textContent).toBe('');
-    expect(head.querySelector('.back-button')?.getAttribute('aria-label')).toBe('返回 · 发帖');
+    expect(head.querySelector('.back-button')?.getAttribute('aria-label')).toBe('返回 · 排期');
 
     // 父级名和标题不是一个词的二级页，返回按钮照旧写父级名
     await openGlobal(rootEl);
@@ -491,29 +520,52 @@ describe('popup App 渲染冒烟', () => {
     expect(rootEl.querySelector('.section-nav .is-active')?.textContent).toBe('屏蔽');
 
     // 切到别的栏目再回「屏蔽」：停在刚才的静音词
-    await act(async () => buttonWithText(rootEl, '热帖').click());
-    await waitForLazy(() => rootEl.querySelector('.section-subnav') === null);
+    await act(async () => buttonWithText(rootEl, '发现').click());
+    await waitForLazy(() => activeSubtab() === '热帖');
     await act(async () => buttonWithText(rootEl, '屏蔽').click());
     await waitForLazy(() => activeSubtab() === '静音词');
     expect(activeSubtab()).toBe('静音词');
   });
 
-  it('关闭模块后 tab 立即消失', async () => {
+  it('关闭模块后对应子 tab 立即消失，整组关闭时顶栏分组消失', async () => {
+    const store: Record<string, unknown> = {
+      uiLanguage: 'zh',
+      communitySnapshotV2: communitySnapshot([]),
+    };
+    (browser.storage.local.get as ReturnType<typeof vi.fn>).mockImplementation(async () => ({
+      ...store,
+    }));
+    storageSet.mockImplementation(async (patch: Record<string, unknown>) => {
+      Object.assign(store, patch);
+    });
     const rootEl = renderApp();
     await openGlobal(rootEl);
     const hotSwitch = rootEl.querySelector<HTMLInputElement>(
       'input[role="switch"][aria-label="热帖"]',
     )!;
+    const profileSwitch = rootEl.querySelector<HTMLInputElement>(
+      'input[role="switch"][aria-label="博主"]',
+    )!;
     await act(async () => {
       hotSwitch.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    // 仅关「热帖」时「发现」仍在（还有博主）
+    expect(rootEl.querySelector('.section-nav .is-active')?.getAttribute('aria-label')).toBe(
+      '设置',
+    );
+    await act(async () => {
+      profileSwitch.click();
       await new Promise((r) => setTimeout(r, 0));
     });
     const nav = [...rootEl.querySelectorAll('.section-nav button')].map(
       (button) => button.getAttribute('aria-label') ?? button.textContent,
     );
-    expect(nav).not.toContain('热帖');
+    expect(nav).not.toContain('发现');
     expect(nav).toContain('设置');
-    expect(rootEl.querySelector('.section-nav .is-active')?.textContent).toBe('设置');
+    expect(rootEl.querySelector('.section-nav .is-active')?.getAttribute('aria-label')).toBe(
+      '设置',
+    );
   });
 
   it('发帖节奏：发帖辅助二级页里改每小时条数写回本机', async () => {
@@ -1394,8 +1446,9 @@ describe('popup App 渲染冒烟', () => {
     mountedRoots.push(root2);
     await act(async () => root2.render(React.createElement(App)));
     await waitForCondition(
-      () => second.querySelector('.section-nav .is-active')?.textContent === '热帖',
+      () => second.querySelector('.section-subnav .is-active')?.textContent === '热帖',
     );
-    expect(second.querySelector('.section-nav .is-active')?.textContent).toBe('热帖');
+    expect(second.querySelector('.section-nav .is-active')?.textContent).toBe('发现');
+    expect(second.querySelector('.section-subnav .is-active')?.textContent).toBe('热帖');
   });
 });

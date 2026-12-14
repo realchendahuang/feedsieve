@@ -80,6 +80,7 @@ const UI_SETTING_KEYS: ReadonlyArray<keyof UiSettings> = [
 const MODULE_SETTING_KEYS: ReadonlyArray<keyof ModuleSettings> = [
   'hot',
   'profile',
+  'studio',
   'write',
   'aiCheck',
   'filter',

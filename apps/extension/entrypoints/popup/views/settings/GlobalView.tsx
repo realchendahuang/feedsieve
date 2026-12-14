@@ -64,6 +64,8 @@ function moduleHint(t: (typeof UI_COPY)[UiLanguage], module: ModuleDef): string 
       return t.moduleHotHint;
     case 'profile':
       return t.moduleProfileHint;
+    case 'studio':
+      return t.moduleStudioHint;
     case 'write':
       return t.moduleWriteHint;
     case 'ai':

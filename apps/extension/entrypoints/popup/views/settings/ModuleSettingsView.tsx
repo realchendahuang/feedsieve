@@ -207,6 +207,8 @@ export default function ModuleSettingsView({
         return t.profileSettings;
       case 'accountNotes':
         return t.crmAllNotes;
+      case 'studioSettings':
+        return t.studioSettings;
       case 'writeSettings':
         return t.writeSettings;
       case 'aiSettings':
@@ -348,6 +350,19 @@ export default function ModuleSettingsView({
 
       {page === 'accountNotes' ? (
         <AllNotesDirectory language={language} notify={notify} openTab={openTab} />
+      ) : null}
+
+      {page === 'studioSettings' ? (
+        <section className="group">
+          <Row label={t.studioNav} hint={t.moduleStudioHint}>
+            <Toggle
+              checked={modules?.studio ?? true}
+              disabled={modules === null}
+              label={t.studioNav}
+              onChange={(studio) => onUpdateModule({ studio })}
+            />
+          </Row>
+        </section>
       ) : null}
 
       {page === 'writeSettings' ? (

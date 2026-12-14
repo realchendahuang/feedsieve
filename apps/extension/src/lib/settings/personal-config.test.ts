@@ -282,6 +282,7 @@ describe('个人配置备份与迁移', () => {
       modules: {
         hot: true,
         profile: false,
+        studio: true,
         write: true,
         aiCheck: false,
         filter: true,
