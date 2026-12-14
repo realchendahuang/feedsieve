@@ -71,7 +71,9 @@ function toFormValues(entry: AccountEntry): AccountFormValues {
 }
 
 function fieldError(message: string | undefined) {
-  return message ? <p className="text-xs font-medium text-destructive">{message}</p> : null;
+  return message ? (
+    <p className="text-[length:var(--tone-text-sm)] font-medium text-destructive">{message}</p>
+  ) : null;
 }
 
 function AccountEditorDialog({

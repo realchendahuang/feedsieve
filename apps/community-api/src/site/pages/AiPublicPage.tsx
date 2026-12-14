@@ -112,7 +112,9 @@ export function AiPublicPage({
             </a>
           ) : null}
           {detail?.judgedAt ? (
-            <p className="mt-4 text-xs text-fog">收录时间 {dayString(detail.judgedAt)}</p>
+            <p className="mt-4 text-[length:var(--tone-text-sm)] text-fog">
+              收录时间 {dayString(detail.judgedAt)}
+            </p>
           ) : null}
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -131,7 +133,7 @@ export function AiPublicPage({
 
         <BlockGuide handle={data.handle} />
 
-        <p className="mt-4 text-center text-xs text-fog">
+        <p className="mt-4 text-center text-[length:var(--tone-text-sm)] text-fog">
           以上内容来自维护者审计收录，仅供「是否值得屏蔽」参考，不构成事实认定；认为误判可申诉。
         </p>
       </main>
@@ -212,7 +214,7 @@ export function AiPublicPage({
               }}
             >
               <span
-                className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow"
+                className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--tone-bg-surface)] shadow"
                 style={{ left: `${flavor.percent}%`, boxShadow: '0 0 0 2px var(--ink)' }}
               />
             </div>
@@ -326,7 +328,7 @@ export function AiPublicPage({
         </>
       ) : null}
 
-      <p className="mt-4 text-center text-xs text-fog">
+      <p className="mt-4 text-center text-[length:var(--tone-text-sm)] text-fog">
         {evidence
           ? '以上内容来自该账号的公开回复，仅供「是否值得屏蔽」参考，不构成事实认定；认为误判可申诉。'
           : '福滤娃读这个账号最近的公开回复，交给模型判一次是不是 AI 代写，仅供娱乐参考，不代表对任何人的评价。'}
@@ -493,7 +495,7 @@ function SamplesSection({ entry }: { entry: AiSquareEntry }) {
                   {truncated ? '…' : ''}
                 </p>
                 {sample.parentText ? (
-                  <p className="mt-1 text-xs break-words text-mist">
+                  <p className="mt-1 text-[length:var(--tone-text-sm)] break-words text-mist">
                     回复原帖：{sample.parentText}
                   </p>
                 ) : null}

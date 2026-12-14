@@ -123,7 +123,9 @@ function ruleToForm(rule: KeywordRule): RuleFormValues {
 }
 
 function fieldError(message: string | undefined) {
-  return message ? <p className="text-xs font-medium text-destructive">{message}</p> : null;
+  return message ? (
+    <p className="text-[length:var(--tone-text-sm)] font-medium text-destructive">{message}</p>
+  ) : null;
 }
 
 type DialogShellProps = {
@@ -278,7 +280,9 @@ function RuleEditorDialog({
         </div>
       </div>
       {errors.root?.message ? (
-        <p className="text-xs font-medium text-destructive">{errors.root.message}</p>
+        <p className="text-[length:var(--tone-text-sm)] font-medium text-destructive">
+          {errors.root.message}
+        </p>
       ) : null}
     </DialogShell>
   );

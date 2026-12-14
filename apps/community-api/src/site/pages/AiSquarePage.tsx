@@ -303,8 +303,8 @@ function AuditInfo({ audit, compact = false }: { audit: AiSquareAudit; compact?:
       <p
         className={
           compact
-            ? 'mt-2 line-clamp-2 text-xs leading-relaxed text-mist'
-            : 'mt-2 line-clamp-3 text-xs leading-relaxed text-mist'
+            ? 'mt-2 line-clamp-2 text-[length:var(--tone-text-sm)] leading-relaxed text-mist'
+            : 'mt-2 line-clamp-3 text-[length:var(--tone-text-sm)] leading-relaxed text-mist'
         }
       >
         {audit.note}
@@ -432,22 +432,22 @@ function SquareCard({ entry, now }: { entry: AiSquareEntry; now: number }) {
           <Chip>长度变异 {rhythm.cv.toFixed(2)}</Chip>
         </div>
       ) : entry.origin === 'maintainer' ? null : (
-        <p className="mt-3 text-xs text-fog">暂无互动指标</p>
+        <p className="mt-3 text-[length:var(--tone-text-sm)] text-fog">暂无互动指标</p>
       )}
 
       {latest ? (
         <div className="mt-3 rounded-[var(--radius-sm)] bg-[var(--wash)] px-3 py-2">
-          <p className="line-clamp-2 text-xs leading-relaxed text-mist">
+          <p className="line-clamp-2 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
             {latest.text}
             {latestLong ? '…' : ''}
           </p>
-          <p className="mt-1 text-xs text-fog">
+          <p className="mt-1 text-[length:var(--tone-text-sm)] text-fog">
             {agoString(latest.postedAt, now)}
             {latest.gapSeconds != null ? ` · 间隔 ${fmtGap(latest.gapSeconds)}` : ''}
           </p>
         </div>
       ) : entry.origin === 'maintainer' ? null : (
-        <p className="mt-3 text-xs text-fog">暂无回复样本</p>
+        <p className="mt-3 text-[length:var(--tone-text-sm)] text-fog">暂无回复样本</p>
       )}
 
       <div className="mt-4 flex items-center gap-2 border-t border-line/60 pt-3">
