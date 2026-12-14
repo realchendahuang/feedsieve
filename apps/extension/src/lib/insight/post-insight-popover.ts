@@ -41,20 +41,20 @@ type PostInsightTab = 'overview' | 'algorithm' | 'engagement' | 'replies';
 
 const POST_INSIGHT_CSS = `
   .${POST_INSIGHT_POPOVER_CLASS} {
-    --fs-pi-bg: rgba(253, 253, 252, 0.96);
+    --fs-pi-bg: #ffffff;
     --fs-pi-surface: #ffffff;
-    --fs-pi-subtle: #f7f7f5;
-    --fs-pi-recessed: #f2f2ef;
-    --fs-pi-hover: rgba(26, 26, 23, 0.055);
-    --fs-pi-ink: #1a1a17;
-    --fs-pi-ink-secondary: #4e4d49;
-    --fs-pi-ink-muted: #5b5a55;
-    --fs-pi-border: #e3e3e0;
-    --fs-pi-border-subtle: rgba(26, 26, 23, 0.075);
-    --fs-pi-border-strong: #d8d8d3;
-    --fs-pi-primary: #1a1a17;
-    --fs-pi-primary-hover: #2e2e2a;
-    --fs-pi-on-primary: #fdfdfc;
+    --fs-pi-subtle: #fafafa;
+    --fs-pi-recessed: #f5f5f5;
+    --fs-pi-hover: rgba(0, 0, 0, 0.045);
+    --fs-pi-ink: #171717;
+    --fs-pi-ink-secondary: #404040;
+    --fs-pi-ink-muted: #6b6b6b;
+    --fs-pi-border: #e5e5e5;
+    --fs-pi-border-subtle: rgba(0, 0, 0, 0.07);
+    --fs-pi-border-strong: #d4d4d4;
+    --fs-pi-primary: #171717;
+    --fs-pi-primary-hover: #2b2b2b;
+    --fs-pi-on-primary: #ffffff;
     --fs-pi-accent: #cc3a1d;
     --fs-pi-accent-ink: #b92c11;
     --fs-pi-accent-soft: #feebe7;
@@ -65,19 +65,18 @@ const POST_INSIGHT_CSS = `
     --fs-pi-warning-ink: #945400;
     --fs-pi-info: #006fca;
     --fs-pi-ai: #5b5bd6;
-    --fs-pi-track: rgba(26, 26, 23, 0.085);
-    --fs-pi-tick: rgba(26, 26, 23, 0.3);
-    --fs-pi-shadow-xs: 0 0 0 1px rgba(26, 26, 23, 0.06), 0 1px 2px rgba(26, 26, 23, 0.05);
+    --fs-pi-track: rgba(0, 0, 0, 0.075);
+    --fs-pi-tick: rgba(0, 0, 0, 0.28);
+    --fs-pi-shadow-xs: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
     --fs-pi-shadow-shell:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.88),
-      0 22px 54px -12px rgba(26, 26, 23, 0.18),
-      0 4px 12px -2px rgba(26, 26, 23, 0.06),
-      0 0 0 1px rgba(26, 26, 23, 0.09);
+      0 20px 50px -12px rgba(0, 0, 0, 0.16),
+      0 4px 14px -2px rgba(0, 0, 0, 0.06),
+      0 0 0 1px rgba(0, 0, 0, 0.08);
     --fs-pi-bevel-primary:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.2),
-      inset 0 -1px 0 0 rgba(26, 26, 23, 0.2),
-      0 1px 2px rgba(26, 26, 23, 0.14);
-    --fs-pi-focus: 0 0 0 2px #fdfdfc, 0 0 0 4px #cc3a1d, 0 0 0 6px rgba(204, 58, 29, 0.2);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.16),
+      inset 0 -1px 0 0 rgba(0, 0, 0, 0.2),
+      0 1px 2px rgba(0, 0, 0, 0.12);
+    --fs-pi-focus: 0 0 0 2px #ffffff, 0 0 0 4px #cc3a1d, 0 0 0 6px rgba(204, 58, 29, 0.2);
     --fs-pi-z-popover: 2147483646;
     --fs-pi-ease: cubic-bezier(0.23, 1, 0.32, 1);
     --fs-pi-sans:
@@ -95,8 +94,6 @@ const POST_INSIGHT_CSS = `
     border-radius: 18px;
     corner-shape: superellipse(1.75);
     background: var(--fs-pi-bg);
-    backdrop-filter: blur(24px) saturate(150%);
-    -webkit-backdrop-filter: blur(24px) saturate(150%);
     color: var(--fs-pi-ink);
     box-shadow: var(--fs-pi-shadow-shell);
     color-scheme: light;
@@ -114,20 +111,20 @@ const POST_INSIGHT_CSS = `
     from { opacity: 0.35; }
   }
   html[data-feedsieve-theme='dark'] .${POST_INSIGHT_POPOVER_CLASS} {
-    --fs-pi-bg: rgba(24, 24, 23, 0.96);
-    --fs-pi-surface: #222220;
-    --fs-pi-subtle: #151514;
-    --fs-pi-recessed: rgba(240, 240, 236, 0.05);
-    --fs-pi-hover: rgba(240, 240, 236, 0.08);
-    --fs-pi-ink: #f0f0ec;
-    --fs-pi-ink-secondary: #cfcdc6;
-    --fs-pi-ink-muted: #adaba3;
-    --fs-pi-border: #2e2d2a;
-    --fs-pi-border-subtle: rgba(240, 240, 236, 0.08);
-    --fs-pi-border-strong: #3e3d39;
-    --fs-pi-primary: #f0f0ec;
-    --fs-pi-primary-hover: #deded8;
-    --fs-pi-on-primary: #111110;
+    --fs-pi-bg: #161618;
+    --fs-pi-surface: #1f1f23;
+    --fs-pi-subtle: #121214;
+    --fs-pi-recessed: rgba(255, 255, 255, 0.055);
+    --fs-pi-hover: rgba(255, 255, 255, 0.08);
+    --fs-pi-ink: #f4f4f5;
+    --fs-pi-ink-secondary: #d4d4d8;
+    --fs-pi-ink-muted: #a1a1aa;
+    --fs-pi-border: #2c2c31;
+    --fs-pi-border-subtle: rgba(255, 255, 255, 0.08);
+    --fs-pi-border-strong: #3f3f46;
+    --fs-pi-primary: #f4f4f5;
+    --fs-pi-primary-hover: #e4e4e7;
+    --fs-pi-on-primary: #111113;
     --fs-pi-accent: #e54d2e;
     --fs-pi-accent-ink: #ff977d;
     --fs-pi-accent-soft: rgba(204, 58, 29, 0.18);
@@ -138,21 +135,21 @@ const POST_INSIGHT_CSS = `
     --fs-pi-warning-ink: #ffca16;
     --fs-pi-info: #70b8ff;
     --fs-pi-ai: #b1a9ff;
-    --fs-pi-track: rgba(240, 240, 236, 0.1);
-    --fs-pi-tick: rgba(240, 240, 236, 0.34);
+    --fs-pi-track: rgba(255, 255, 255, 0.1);
+    --fs-pi-tick: rgba(255, 255, 255, 0.34);
     --fs-pi-shadow-xs:
       inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
       0 1px 3px rgba(0, 0, 0, 0.45),
-      0 0 0 1px rgba(240, 240, 236, 0.08);
+      0 0 0 1px rgba(255, 255, 255, 0.08);
     --fs-pi-shadow-shell:
       inset 0 1px 0 0 rgba(255, 255, 255, 0.085),
       0 24px 56px -12px rgba(0, 0, 0, 0.78),
-      0 0 0 1px rgba(240, 240, 236, 0.11);
+      0 0 0 1px rgba(255, 255, 255, 0.11);
     --fs-pi-bevel-primary:
       inset 0 1px 0 0 rgba(255, 255, 255, 0.42),
-      inset 0 -1px 0 0 rgba(17, 17, 16, 0.16),
+      inset 0 -1px 0 0 rgba(0, 0, 0, 0.2),
       0 1px 3px rgba(0, 0, 0, 0.4);
-    --fs-pi-focus: 0 0 0 2px #111110, 0 0 0 4px #e54d2e, 0 0 0 6px rgba(229, 77, 46, 0.3);
+    --fs-pi-focus: 0 0 0 2px #161618, 0 0 0 4px #e54d2e, 0 0 0 6px rgba(229, 77, 46, 0.3);
     color-scheme: dark;
   }
 
@@ -1020,28 +1017,26 @@ const POST_INSIGHT_CSS = `
     text-align: center;
   }
 
-  /* 瞬时 Tone 悬浮解释浮签（承接全部说明文案） */
+  /* 瞬时悬浮解释浮签（承接全部说明文案） */
   .fs-pi-tip {
     --fs-pi-z-tip: 2147483647;
     position: fixed;
     z-index: var(--fs-pi-z-tip);
     max-width: min(276px, calc(100vw - 16px));
     padding: 7px 10px;
-    border: 1px solid rgba(240, 240, 236, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 9px;
     corner-shape: superellipse(1.75);
-    background: rgba(26, 26, 23, 0.95);
-    backdrop-filter: blur(14px) saturate(150%);
-    -webkit-backdrop-filter: blur(14px) saturate(150%);
-    color: #fdfdfc;
+    background: #171717;
+    color: #ffffff;
     font: 12px/1.45 var(--fs-pi-sans);
-    box-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.36);
+    box-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.32);
     pointer-events: none;
     white-space: pre-line;
   }
   html[data-feedsieve-theme='dark'] .fs-pi-tip {
-    background: rgba(34, 34, 32, 0.96);
-    color: #f0f0ec;
+    background: #27272a;
+    color: #f4f4f5;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 34px -6px rgba(0, 0, 0, 0.72);
   }
 
@@ -1113,16 +1108,6 @@ const POST_INSIGHT_CSS = `
     .fs-pi-body { min-height: 0; }
   }
 
-  @media (prefers-reduced-transparency: reduce) {
-    .${POST_INSIGHT_POPOVER_CLASS} {
-      background: #fdfdfc;
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-    }
-    html[data-feedsieve-theme='dark'] .${POST_INSIGHT_POPOVER_CLASS} {
-      background: #191918;
-    }
-  }
   @media (prefers-reduced-motion: reduce) {
     .${POST_INSIGHT_POPOVER_CLASS},
     .fs-pi-body { animation: none; }

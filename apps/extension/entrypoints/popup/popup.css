@@ -90,28 +90,28 @@
 :root {
   color-scheme: light dark;
 
-  /* ---------- Tone UI v12.0 Official Light Tokens (Radix Sand + Tomato) ---------- */
-  --tone-bg: #fdfdfc;
-  --tone-bg-subtle: #f9f9f8;
-  --tone-bg-recessed: #f3f3f2;
+  /* ---------- Tone UI v12.0 Pure White Neutral Light Tokens + Tomato Accent ---------- */
+  --tone-bg: #ffffff;
+  --tone-bg-subtle: #fafafa;
+  --tone-bg-recessed: #f5f5f5;
   --tone-bg-surface: #ffffff;
   --tone-bg-popover: #ffffff;
   --tone-bg-elevated: #ffffff;
-  --tone-bg-hover: rgba(26, 26, 23, 0.045);
-  --tone-bg-active: rgba(26, 26, 23, 0.08);
-  --tone-bg-muted: rgba(26, 26, 23, 0.05);
+  --tone-bg-hover: rgba(0, 0, 0, 0.045);
+  --tone-bg-active: rgba(0, 0, 0, 0.08);
+  --tone-bg-muted: rgba(0, 0, 0, 0.05);
   --tone-bg-selected: rgba(204, 58, 29, 0.09);
-  --tone-switch-track: #d0cfc9;
+  --tone-switch-track: #d4d4d4;
 
-  --tone-ink: #1a1a17;
-  --tone-ink-secondary: #4e4d49;
-  --tone-ink-muted: #5b5a55;
-  --tone-ink-faint: #6e6d68;
-  --tone-ink-disabled: #a9a8a2;
+  --tone-ink: #171717;
+  --tone-ink-secondary: #404040;
+  --tone-ink-muted: #6b6b6b;
+  --tone-ink-faint: #737373;
+  --tone-ink-disabled: #a3a3a3;
 
-  --tone-primary: #1a1a17;
-  --tone-primary-hover: #2e2e2a;
-  --tone-ink-on-primary: #fdfdfc;
+  --tone-primary: #171717;
+  --tone-primary-hover: #2b2b2b;
+  --tone-ink-on-primary: #ffffff;
 
   --tone-accent: #cc3a1d;
   --tone-accent-hover: #b73116;
@@ -121,10 +121,10 @@
   --tone-accent-ring: rgba(204, 58, 29, 0.24);
   --tone-ink-on-accent: #ffffff;
 
-  --tone-border: #e3e3e0;
-  --tone-border-subtle: rgba(26, 26, 23, 0.06);
-  --tone-border-strong: #d8d8d3;
-  --tone-border-hover: #c5c4be;
+  --tone-border: #e5e5e5;
+  --tone-border-subtle: rgba(0, 0, 0, 0.07);
+  --tone-border-strong: #d4d4d4;
+  --tone-border-hover: #bfbfbf;
 
   --tone-success: #1a7e64;
   --tone-success-ink: #156f57;
@@ -3498,28 +3498,28 @@ input:not([type]):focus-visible,
 
   :root {
     color-scheme: dark;
-    /* ---------- Tone UI v12.0 Official Dark Tokens (Radix Sand Dark + Tomato) ---------- */
-    --tone-bg: #111110;
-    --tone-bg-subtle: #141413;
-    --tone-bg-recessed: #131312;
-    --tone-bg-surface: #191918;
-    --tone-bg-popover: #1e1e1c;
-    --tone-bg-elevated: #222220;
-    --tone-bg-hover: rgba(240, 240, 236, 0.065);
-    --tone-bg-active: rgba(240, 240, 236, 0.11);
-    --tone-bg-muted: rgba(240, 240, 236, 0.08);
+    /* ---------- Tone UI v12.0 Pure Neutral Dark Tokens + Tomato Accent ---------- */
+    --tone-bg: #111113;
+    --tone-bg-subtle: #141417;
+    --tone-bg-recessed: #161619;
+    --tone-bg-surface: #18181b;
+    --tone-bg-popover: #1f1f23;
+    --tone-bg-elevated: #27272a;
+    --tone-bg-hover: rgba(255, 255, 255, 0.065);
+    --tone-bg-active: rgba(255, 255, 255, 0.11);
+    --tone-bg-muted: rgba(255, 255, 255, 0.08);
     --tone-bg-selected: rgba(229, 77, 46, 0.16);
-    --tone-switch-track: #3a3935;
+    --tone-switch-track: #3f3f46;
 
-    --tone-ink: #f0f0ec;
-    --tone-ink-secondary: #cfcdc6;
-    --tone-ink-muted: #adaba3;
-    --tone-ink-faint: #8d8b83;
-    --tone-ink-disabled: #696861;
+    --tone-ink: #f4f4f5;
+    --tone-ink-secondary: #d4d4d8;
+    --tone-ink-muted: #a1a1aa;
+    --tone-ink-faint: #71717a;
+    --tone-ink-disabled: #52525b;
 
-    --tone-primary: #f0f0ec;
-    --tone-primary-hover: #deded8;
-    --tone-ink-on-primary: #111110;
+    --tone-primary: #f4f4f5;
+    --tone-primary-hover: #e4e4e7;
+    --tone-ink-on-primary: #111113;
 
     --tone-accent: #c43519;
     --tone-accent-hover: #d33e20;
@@ -3528,10 +3528,10 @@ input:not([type]):focus-visible,
     --tone-accent-border: rgba(229, 77, 46, 0.36);
     --tone-accent-ring: rgba(229, 77, 46, 0.34);
 
-    --tone-border: #2e2d2a;
-    --tone-border-subtle: rgba(240, 240, 236, 0.075);
-    --tone-border-strong: #3e3d39;
-    --tone-border-hover: #52504b;
+    --tone-border: #2c2c31;
+    --tone-border-subtle: rgba(255, 255, 255, 0.08);
+    --tone-border-strong: #3f3f46;
+    --tone-border-hover: #52525b;
 
     --tone-success: #17785e;
     --tone-success-ink: #1fd8a4;
