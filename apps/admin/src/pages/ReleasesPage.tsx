@@ -44,49 +44,49 @@ export function ReleasesPage() {
       ) : releases.isError ? (
         <LoadError error={releases.error} onRetry={() => void releases.refetch()} />
       ) : releases.data.length === 0 ? (
-        <div className="mt-6 flex h-44 flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-muted/20 text-sm text-muted-foreground">
+        <div className="mt-6 flex h-44 flex-col items-center justify-center gap-2 rounded-[var(--tone-radius-lg)] border border-dashed border-[var(--tone-border-strong)] bg-[var(--tone-bg-subtle)] text-[length:var(--tone-text-caption)] text-[var(--tone-ink-muted)]">
           暂无记录
         </div>
       ) : (
-        <div className="mt-5 overflow-hidden rounded-xl border bg-card shadow-xs">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>类型</TableHead>
-                <TableHead>版本</TableHead>
-                <TableHead>维护者</TableHead>
-                <TableHead>时间</TableHead>
-                <TableHead className="w-20 text-right">操作</TableHead>
+        <Table containerClassName="mt-5">
+          <TableHeader>
+            <TableRow>
+              <TableHead>类型</TableHead>
+              <TableHead>版本</TableHead>
+              <TableHead>维护者</TableHead>
+              <TableHead>时间</TableHead>
+              <TableHead className="w-20 text-right">操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {releases.data.map((release) => (
+              <TableRow key={release.id}>
+                <TableCell>
+                  <Badge
+                    variant={release.kind === 'accounts' ? 'default' : 'secondary'}
+                    className="text-xs"
+                  >
+                    {release.kind === 'accounts' ? '名单' : '词库'}
+                  </Badge>
+                </TableCell>
+                <TableCell className="tone-tabular font-mono text-xs font-semibold text-[var(--tone-ink)]">
+                  {release.version}
+                </TableCell>
+                <TableCell className="text-[var(--tone-ink-muted)]">
+                  {release.actor_email}
+                </TableCell>
+                <TableCell className="tone-tabular text-xs text-[var(--tone-ink-muted)]">
+                  {new Date(release.created_at * 1000).toLocaleString('zh-CN')}
+                </TableCell>
+                <TableCell className="text-right">
+                  <Button variant="ghost" size="sm" onClick={() => setPending(release)}>
+                    回退
+                  </Button>
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {releases.data.map((release) => (
-                <TableRow key={release.id}>
-                  <TableCell>
-                    <Badge
-                      variant={release.kind === 'accounts' ? 'default' : 'secondary'}
-                      className="text-xs"
-                    >
-                      {release.kind === 'accounts' ? '名单' : '词库'}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="font-mono text-xs font-semibold text-foreground">
-                    {release.version}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">{release.actor_email}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {new Date(release.created_at * 1000).toLocaleString('zh-CN')}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <Button variant="ghost" size="sm" onClick={() => setPending(release)}>
-                      回退
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <ConfirmDialog
         open={pending !== null}

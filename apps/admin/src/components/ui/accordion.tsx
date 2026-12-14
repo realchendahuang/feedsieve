@@ -57,7 +57,7 @@ function AccordionTrigger({
       <BaseAccordion.Trigger
         data-slot="accordion-trigger"
         className={cn(
-          'tone-focus flex flex-1 cursor-pointer items-center justify-between gap-4 rounded-[var(--tone-radius-md)] py-3.5 text-left text-[length:var(--tone-text-caption)] font-medium text-[var(--tone-ink)] transition-colors duration-[var(--tone-dur-micro)] hover:text-[var(--tone-ink)] disabled:pointer-events-none disabled:opacity-45 [&[data-panel-open]>svg]:rotate-180',
+          'tone-focus flex min-h-0 flex-1 cursor-pointer items-center justify-between gap-4 rounded-[var(--tone-radius-md)] border-0 bg-transparent px-0 py-3.5 text-left text-[length:var(--tone-text-caption)] font-medium text-[var(--tone-ink)] shadow-none transition-colors duration-[var(--tone-dur-micro)] hover:bg-transparent hover:text-[var(--tone-ink)] disabled:pointer-events-none disabled:opacity-45 [&[data-panel-open]>svg]:rotate-180',
           className,
         )}
         {...props}

@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -124,7 +125,9 @@ function ruleToForm(rule: KeywordRule): RuleFormValues {
 
 function fieldError(message: string | undefined) {
   return message ? (
-    <p className="text-[length:var(--tone-text-sm)] font-medium text-destructive">{message}</p>
+    <p className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-danger-ink)]">
+      {message}
+    </p>
   ) : null;
 }
 
@@ -280,7 +283,7 @@ function RuleEditorDialog({
         </div>
       </div>
       {errors.root?.message ? (
-        <p className="text-[length:var(--tone-text-sm)] font-medium text-destructive">
+        <p className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-danger-ink)]">
           {errors.root.message}
         </p>
       ) : null}
@@ -408,7 +411,7 @@ export function KeywordsPage() {
       </PageHeader>
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <div className="relative w-full max-w-xs">
-          <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-[var(--tone-ink-faint)]" />
           <Input
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
@@ -432,7 +435,7 @@ export function KeywordsPage() {
       ) : keywords.isError ? (
         <LoadError error={keywords.error} onRetry={() => void keywords.refetch()} />
       ) : visiblePacks.length === 0 ? (
-        <div className="mt-6 grid h-44 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">
+        <div className="mt-6 flex h-44 flex-col items-center justify-center rounded-[var(--tone-radius-lg)] border border-dashed border-[var(--tone-border-strong)] bg-[var(--tone-bg-subtle)] text-[length:var(--tone-text-caption)] text-[var(--tone-ink-muted)]">
           {needle ? '无匹配' : '词库为空'}
         </div>
       ) : (
@@ -468,7 +471,7 @@ export function KeywordsPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="text-destructive hover:text-destructive"
+                      className="text-[var(--tone-danger-ink)] hover:bg-[var(--tone-danger-soft)] hover:text-[var(--tone-danger-ink)]"
                       disabled={removeMutation.isPending}
                       onClick={() =>
                         setRemoving({ kind: 'pack', id: pack.id, label: pack.name_zh })
@@ -480,65 +483,67 @@ export function KeywordsPage() {
                 </div>
                 <AccordionContent>
                   {packRules.length === 0 ? (
-                    <p className="py-2 text-sm text-muted-foreground">无规则</p>
+                    <p className="py-2 text-[length:var(--tone-text-caption)] text-[var(--tone-ink-muted)]">
+                      无规则
+                    </p>
                   ) : (
                     <>
-                      <div className="overflow-hidden rounded-lg border">
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>词组</TableHead>
-                              <TableHead>分词</TableHead>
-                              <TableHead>间隔</TableHead>
-                              <TableHead className="w-32 text-right">操作</TableHead>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>词组</TableHead>
+                            <TableHead>分词</TableHead>
+                            <TableHead>间隔</TableHead>
+                            <TableHead className="w-32 text-right">操作</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {shownRules.map((rule) => (
+                            <TableRow key={rule.id}>
+                              <TableCell className="font-medium text-[var(--tone-ink)]">
+                                {rule.phrase}
+                              </TableCell>
+                              <TableCell className="text-[var(--tone-ink-muted)]">
+                                {rule.terms?.join(' · ') ?? '—'}
+                              </TableCell>
+                              <TableCell className="tone-tabular text-[var(--tone-ink-muted)]">
+                                {rule.max_gap ?? '—'}
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <div className="inline-flex justify-end gap-1">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setRuleEditor({ open: true, rule })}
+                                  >
+                                    编辑
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-[var(--tone-danger-ink)] hover:bg-[var(--tone-danger-soft)] hover:text-[var(--tone-danger-ink)]"
+                                    disabled={removeMutation.isPending}
+                                    onClick={() =>
+                                      setRemoving({
+                                        kind: 'rule',
+                                        id: rule.id,
+                                        label: rule.phrase,
+                                      })
+                                    }
+                                  >
+                                    移除
+                                  </Button>
+                                </div>
+                              </TableCell>
                             </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {shownRules.map((rule) => (
-                              <TableRow key={rule.id}>
-                                <TableCell className="font-medium">{rule.phrase}</TableCell>
-                                <TableCell className="text-muted-foreground">
-                                  {rule.terms?.join(' · ') ?? '—'}
-                                </TableCell>
-                                <TableCell className="text-muted-foreground">
-                                  {rule.max_gap ?? '—'}
-                                </TableCell>
-                                <TableCell className="text-right">
-                                  <div className="inline-flex justify-end gap-1">
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => setRuleEditor({ open: true, rule })}
-                                    >
-                                      编辑
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      className="text-destructive hover:text-destructive"
-                                      disabled={removeMutation.isPending}
-                                      onClick={() =>
-                                        setRemoving({
-                                          kind: 'rule',
-                                          id: rule.id,
-                                          label: rule.phrase,
-                                        })
-                                      }
-                                    >
-                                      移除
-                                    </Button>
-                                  </div>
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </div>
+                          ))}
+                        </TableBody>
+                      </Table>
                       {packRules.length > shownRules.length ? (
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="mt-2 w-full text-muted-foreground"
+                          className="mt-2 w-full text-[var(--tone-ink-muted)]"
                           onClick={() => setShowAll((prev) => ({ ...prev, [pack.id]: true }))}
                         >
                           显示全部 {packRules.length} 条
@@ -616,50 +621,54 @@ function DetectorConfigSection() {
   }
 
   return (
-    <div className="mt-4 rounded-lg border p-4">
-      <div className="flex items-center gap-1.5">
-        <h3 className="text-sm font-medium">检测参数</h3>
-        <Hint text="乱码批量号 / 词沙拉 / 组合门槛等天级参数，随词库发布链签名下发到扩展；保存后立即重发布词库。" />
-        <div className="ml-auto flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={saveMutation.isPending || draft === null}
-            onClick={() => {
-              try {
-                submit(JSON.parse(current));
-              } catch {
-                toast.error('参数不是合法 JSON');
-              }
-            }}
-          >
-            保存
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={saveMutation.isPending}
-            onClick={() => {
-              setDraft(null);
-              submit(null);
-            }}
-          >
-            清除（回退内置）
-          </Button>
+    <Card className="mt-4 py-0">
+      <CardContent className="p-4">
+        <div className="flex items-center gap-1.5">
+          <h3 className="text-[length:var(--tone-text-caption)] font-semibold text-[var(--tone-ink)]">
+            检测参数
+          </h3>
+          <Hint text="乱码批量号 / 词沙拉 / 组合门槛等天级参数，随词库发布链签名下发到扩展；保存后立即重发布词库。" />
+          <div className="ml-auto flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={saveMutation.isPending || draft === null}
+              onClick={() => {
+                try {
+                  submit(JSON.parse(current));
+                } catch {
+                  toast.error('参数不是合法 JSON');
+                }
+              }}
+            >
+              保存
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={saveMutation.isPending}
+              onClick={() => {
+                setDraft(null);
+                submit(null);
+              }}
+            >
+              清除（回退内置）
+            </Button>
+          </div>
         </div>
-      </div>
-      {config.isPending ? (
-        <Loading rows={2} />
-      ) : config.isError ? (
-        <LoadError error={config.error} onRetry={() => void config.refetch()} />
-      ) : (
-        <Textarea
-          className="mt-3 min-h-40 font-mono text-xs"
-          spellCheck={false}
-          value={current}
-          onChange={(event) => setDraft(event.target.value)}
-        />
-      )}
-    </div>
+        {config.isPending ? (
+          <Loading rows={2} />
+        ) : config.isError ? (
+          <LoadError error={config.error} onRetry={() => void config.refetch()} />
+        ) : (
+          <Textarea
+            className="mt-3 min-h-40 font-mono text-xs"
+            spellCheck={false}
+            value={current}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        )}
+      </CardContent>
+    </Card>
   );
 }

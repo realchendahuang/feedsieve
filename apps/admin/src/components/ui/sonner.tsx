@@ -7,21 +7,31 @@ import {
 } from 'lucide-react';
 import * as React from 'react';
 import { Toaster as Sonner, type ToasterProps } from 'sonner';
+import { useTheme } from '@/components/theme-provider';
 
-// 后台跟随 Tone UI 浅色 Radix Sand 令牌体系
-const Toaster = ({ ...props }: ToasterProps) => {
+const Toaster = ({ theme, ...props }: ToasterProps) => {
+  const { resolved } = useTheme();
   return (
     <Sonner
-      theme="light"
+      theme={theme ?? resolved}
       className="toaster group"
       position="top-center"
       duration={2600}
       icons={{
-        success: <CircleCheckIcon className="size-4 text-[var(--tone-success)]" strokeWidth={1.5} />,
-        info: <InfoIcon className="size-4 text-[var(--tone-info)]" strokeWidth={1.5} />,
-        warning: <TriangleAlertIcon className="size-4 text-[var(--tone-warning-ink)]" strokeWidth={1.5} />,
-        error: <OctagonXIcon className="size-4 text-[var(--tone-danger)]" strokeWidth={1.5} />,
-        loading: <Loader2Icon className="size-4 animate-spin text-[var(--tone-ink-muted)]" strokeWidth={1.5} />,
+        success: (
+          <CircleCheckIcon className="size-4 text-[var(--tone-success-ink)]" strokeWidth={1.5} />
+        ),
+        info: <InfoIcon className="size-4 text-[var(--tone-info-ink)]" strokeWidth={1.5} />,
+        warning: (
+          <TriangleAlertIcon className="size-4 text-[var(--tone-warning-ink)]" strokeWidth={1.5} />
+        ),
+        error: <OctagonXIcon className="size-4 text-[var(--tone-danger-ink)]" strokeWidth={1.5} />,
+        loading: (
+          <Loader2Icon
+            className="size-4 animate-spin text-[var(--tone-ink-muted)]"
+            strokeWidth={1.5}
+          />
+        ),
       }}
       style={
         {

@@ -64,10 +64,10 @@ function DialogContent({
         {showCloseButton && (
           <BaseDialog.Close
             data-slot="dialog-close"
-            className="tone-pressable tone-press-icon tone-focus absolute top-4 right-4 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-[var(--tone-ink-secondary)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)] disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className="tone-pressable tone-press-icon tone-focus absolute top-4 right-4 inline-flex size-8 min-h-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--tone-ink-secondary)] shadow-none hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)] disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon strokeWidth={1.5} absoluteStrokeWidth />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">关闭</span>
           </BaseDialog.Close>
         )}
       </BaseDialog.Popup>
@@ -101,7 +101,7 @@ function DialogFooter({
     >
       {children}
       {showCloseButton && (
-        <BaseDialog.Close render={<Button variant="outline" />}>Close</BaseDialog.Close>
+        <BaseDialog.Close render={<Button variant="outline" />}>关闭</BaseDialog.Close>
       )}
     </div>
   );

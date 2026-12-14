@@ -35,7 +35,7 @@ export function VerifiedPage() {
         }}
       >
         <div className="relative w-full">
-          <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-[var(--tone-ink-faint)]" />
           <Input
             value={q}
             onChange={(event) => setQ(event.target.value)}
@@ -51,12 +51,16 @@ export function VerifiedPage() {
       ) : response.isError ? (
         <LoadError error={response.error} onRetry={() => void response.refetch()} />
       ) : entries.length === 0 ? (
-        <div className="mt-10 flex flex-col items-center gap-2 text-center text-sm text-muted-foreground">
-          <ShieldCheck className="size-8 opacity-40" />
-          <p>{needle ? '没有匹配的账号' : '还没有验证为正常的账号'}</p>
+        <div className="mt-6 flex h-44 flex-col items-center justify-center gap-2 rounded-[var(--tone-radius-lg)] border border-dashed border-[var(--tone-border-strong)] bg-[var(--tone-bg-subtle)] text-center text-[length:var(--tone-text-caption)] text-[var(--tone-ink-muted)]">
+          <ShieldCheck
+            className="size-7 text-[var(--tone-ink-faint)]"
+            strokeWidth={1.5}
+            absoluteStrokeWidth
+          />
+          <span>{needle ? '没有匹配的账号' : '还没有验证为正常的账号'}</span>
         </div>
       ) : (
-        <Table className="mt-5">
+        <Table containerClassName="mt-5">
           <TableHeader>
             <TableRow>
               <TableHead>账号</TableHead>
@@ -70,17 +74,23 @@ export function VerifiedPage() {
             {entries.map((entry) => (
               <TableRow key={entry.handle}>
                 <TableCell>
-                  <span className="font-medium">@{entry.handle}</span>
+                  <span className="font-medium text-[var(--tone-ink)]">@{entry.handle}</span>
                   {entry.x_user_id ? (
-                    <span className="ml-2 text-xs text-muted-foreground">id {entry.x_user_id}</span>
+                    <span className="ml-2 font-mono text-xs text-[var(--tone-ink-muted)]">
+                      id {entry.x_user_id}
+                    </span>
                   ) : null}
                 </TableCell>
                 <TableCell className="tone-tabular text-right font-semibold text-[var(--tone-success-ink)]">
                   {entry.net_votes}
                 </TableCell>
-                <TableCell className="text-right">{entry.rescue_count}</TableCell>
-                <TableCell className="text-right">{entry.report_count}</TableCell>
-                <TableCell className="text-right text-muted-foreground">
+                <TableCell className="tone-tabular text-right text-[var(--tone-ink-muted)]">
+                  {entry.rescue_count}
+                </TableCell>
+                <TableCell className="tone-tabular text-right text-[var(--tone-ink-muted)]">
+                  {entry.report_count}
+                </TableCell>
+                <TableCell className="text-right text-xs text-[var(--tone-ink-muted)]">
                   {formatAgo(entry.updated_at)}
                 </TableCell>
               </TableRow>

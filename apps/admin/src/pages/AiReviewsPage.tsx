@@ -64,19 +64,28 @@ export function AiReviewsPage() {
         <>
           <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {OUTCOME_LABELS.map(([key, label]) => (
-              <div key={key} className="rounded-md border px-3 py-2">
-                <dt className="text-xs text-muted-foreground">{label} · 7 天</dt>
-                <dd className="text-lg font-semibold tabular-nums">{outcomes[key] ?? 0}</dd>
+              <div
+                key={key}
+                className="rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-card)] px-3.5 py-2.5 shadow-[var(--tone-shadow-border),var(--tone-shadow-xs)] dark:shadow-[var(--tone-specular-top),var(--tone-shadow-border),var(--tone-shadow-xs)]"
+              >
+                <dt className="text-xs text-[var(--tone-ink-muted)]">{label} · 7 天</dt>
+                <dd className="tone-tabular mt-0.5 text-lg font-semibold text-[var(--tone-ink)]">
+                  {outcomes[key] ?? 0}
+                </dd>
               </div>
             ))}
           </dl>
           {items.length === 0 ? (
-            <div className="mt-10 flex flex-col items-center gap-2 text-center text-sm text-muted-foreground">
-              <Bot className="size-8 opacity-40" />
-              <p>没有待复核的账号</p>
+            <div className="mt-6 flex h-44 flex-col items-center justify-center gap-2 rounded-[var(--tone-radius-lg)] border border-dashed border-[var(--tone-border-strong)] bg-[var(--tone-bg-subtle)] text-center text-[length:var(--tone-text-caption)] text-[var(--tone-ink-muted)]">
+              <Bot
+                className="size-7 text-[var(--tone-ink-faint)]"
+                strokeWidth={1.5}
+                absoluteStrokeWidth
+              />
+              <span>没有待复核的账号</span>
             </div>
           ) : (
-            <Table className="mt-5">
+            <Table containerClassName="mt-5">
               <TableHeader>
                 <TableRow>
                   <TableHead>账号</TableHead>
@@ -118,7 +127,7 @@ function ReviewRow({
     <TableRow>
       <TableCell>
         <a
-          className="font-medium hover:underline"
+          className="font-medium text-[var(--tone-ink)] no-underline hover:underline"
           href={`https://x.com/${encodeURIComponent(item.handle)}/with_replies`}
           target="_blank"
           rel="noreferrer"
@@ -133,22 +142,24 @@ function ReviewRow({
               {VERDICT_LABELS[item.verdict] ?? item.verdict}
             </Badge>
             {item.score !== null ? (
-              <span className="text-muted-foreground tabular-nums">
+              <span className="tone-tabular text-[var(--tone-ink-muted)]">
                 {Math.round(item.score * 100)}%
               </span>
             ) : null}
-            {item.confirmed ? null : <span className="text-xs text-muted-foreground">未确认</span>}
+            {item.confirmed ? null : (
+              <span className="text-xs text-[var(--tone-ink-muted)]">未确认</span>
+            )}
           </span>
         ) : (
-          <span className="text-muted-foreground">只有投票</span>
+          <span className="text-[var(--tone-ink-muted)]">只有投票</span>
         )}
       </TableCell>
-      <TableCell className="text-right tabular-nums">
+      <TableCell className="tone-tabular text-right text-[var(--tone-ink-muted)]">
         {item.ai_count} / {item.human_count}
       </TableCell>
       <TableCell className="max-w-xs">
         {item.appeals.length ? (
-          <ul className="space-y-1 text-sm">
+          <ul className="space-y-1 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-secondary)]">
             {item.appeals.map((a) => (
               <li key={a.id} className="line-clamp-2" title={a.statement}>
                 {a.statement}
@@ -156,10 +167,10 @@ function ReviewRow({
             ))}
           </ul>
         ) : (
-          <span className="text-muted-foreground">—</span>
+          <span className="text-[var(--tone-ink-faint)]">—</span>
         )}
       </TableCell>
-      <TableCell className="text-right text-muted-foreground">
+      <TableCell className="text-right text-xs text-[var(--tone-ink-muted)]">
         {item.judged_at ? formatAgo(item.judged_at) : '—'}
       </TableCell>
       <TableCell className="text-right">

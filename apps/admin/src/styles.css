@@ -1,58 +1,28 @@
+@layer theme, base, tone, components, utilities;
 @import 'tailwindcss';
-@import '@feedsieve/shared/tone-tokens.css';
+@import '@feedsieve/shared/tone.css';
 @import '@feedsieve/shared/tone-tailwind-v4.css';
 @import './styles/tone-fonts.css';
 
 /* ============================================================
    FeedSieve 维护后台设计系统 — Tone UI v12.0 (TN-BRAND-111)
-   单源真值：@feedsieve/shared/tone-tokens.css + tone-tailwind-v4.css
-   Radix Sand 暖白画布（#f7f7f5 托 #ffffff 卡片，#f2f2ef 实色侧边栏）、
-   Pure Ink Monochrome（obsidian #1a1a17 / #eeeeec）、
+   单源真值：@feedsieve/shared/tone.css + tone-tailwind-v4.css
+   Radix Sand 暖中性画布（浅 #f7f7f5 / 深 #111110，实色侧边栏，双模式 AA+ 对比度）、
+   Pure Ink Monochrome（obsidian #1a1a17 / #f0f0ec）、
    自托管双语旗舰字体（Instrument Sans + Inter v4.1 + MiSans VF + IBM Plex Mono）。
    ============================================================ */
 
 @theme inline {
-  --font-sans: var(--tone-font-sans);
-  --font-display: var(--tone-font-display);
-  --font-mono: var(--tone-font-mono);
-
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-
-  --radius-sm: var(--tone-radius-sm);
-  --radius-md: var(--tone-radius-md);
-  --radius-lg: var(--tone-radius-lg);
-  --radius-xl: var(--tone-radius-xl);
+  --color-chart-1: var(--tone-chart-1);
+  --color-chart-2: var(--tone-chart-2);
+  --color-chart-3: var(--tone-chart-3);
+  --color-chart-4: var(--tone-chart-4);
+  --color-chart-5: var(--tone-chart-5);
+  --color-sidebar-primary: var(--tone-primary);
+  --color-sidebar-primary-foreground: var(--tone-ink-on-primary);
+  --color-sidebar-accent: var(--tone-bg-hover);
+  --color-sidebar-accent-foreground: var(--tone-ink);
+  --color-sidebar-ring: var(--tone-ring);
 }
 
 @layer base {
@@ -61,6 +31,11 @@
   }
   html {
     background-color: var(--tone-bg);
+    color-scheme: light;
+  }
+  html.dark,
+  html[data-tone-mode='dark'] {
+    color-scheme: dark;
   }
   body {
     background-color: var(--tone-bg);

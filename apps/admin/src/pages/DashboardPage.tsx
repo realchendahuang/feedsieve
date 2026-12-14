@@ -131,7 +131,7 @@ export function DashboardPage() {
               <MetricCard key={metric.label} metric={metric} />
             ))}
           </div>
-          <div className="mt-5 inline-flex items-center gap-2 rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] px-4 py-2.5 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)] shadow-[var(--tone-shadow-border),var(--tone-shadow-xs)]">
+          <div className="mt-5 inline-flex items-center gap-2 rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] px-4 py-2.5 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)] shadow-[var(--tone-shadow-border),var(--tone-shadow-xs)] dark:shadow-[var(--tone-specular-top),var(--tone-shadow-border),var(--tone-shadow-xs)]">
             <Tag className="size-3.5 text-[var(--tone-ink-secondary)]" strokeWidth={1.5} />
             <span>名单快照版本</span>
             <strong className="font-mono font-medium text-[var(--tone-ink)]">

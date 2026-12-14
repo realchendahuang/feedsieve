@@ -1,15 +1,25 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
-function Table({ className, ...props }: React.ComponentProps<'table'>) {
+function Table({
+  className,
+  containerClassName,
+  ...props
+}: React.ComponentProps<'table'> & { containerClassName?: string }) {
   return (
     <div
       data-slot="table-container"
-      className="tone-scrollbar relative w-full overflow-x-auto rounded-[var(--tone-radius-lg)] bg-[var(--tone-bg-card)] shadow-[var(--tone-shadow-border),var(--tone-shadow-card)]"
+      className={cn(
+        'tone-scrollbar relative w-full overflow-x-auto rounded-[var(--tone-radius-lg)] bg-[var(--tone-bg-card)] shadow-[var(--tone-shadow-border),var(--tone-shadow-card)] dark:shadow-[var(--tone-specular-top),var(--tone-shadow-border),var(--tone-shadow-card)]',
+        containerClassName,
+      )}
     >
       <table
         data-slot="table"
-        className={cn('w-full caption-bottom text-[length:var(--tone-text-caption)]', className)}
+        className={cn(
+          'w-full caption-bottom rounded-none border-0 bg-transparent text-[length:var(--tone-text-caption)]',
+          className,
+        )}
         {...props}
       />
     </div>

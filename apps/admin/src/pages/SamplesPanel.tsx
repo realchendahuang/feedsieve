@@ -1,10 +1,12 @@
 import { SEMANTIC_TAGS, type SampleVerdict } from '@feedsieve/shared';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { LoadError, Loading } from '../components/layout';
-import { Button } from '../components/ui/button';
-import { Input } from '../components/ui/input';
-import { Textarea } from '../components/ui/textarea';
 import { getSamples, reviewSample, type SampleEntry } from '../lib/api';
 
 const actions = {
@@ -73,8 +75,15 @@ export function SamplesPanel() {
   return (
     <section className="mt-6 space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="font-semibold">证据样本</h2>
-        <Button disabled={exporting} onClick={() => void exportSamples()}>
+        <h2 className="text-[length:var(--tone-text-caption)] font-semibold text-[var(--tone-ink-secondary)]">
+          证据样本
+        </h2>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={exporting}
+          onClick={() => void exportSamples()}
+        >
           {exporting ? '导出中…' : '导出样本'}
         </Button>
       </div>
@@ -88,12 +97,18 @@ export function SamplesPanel() {
           {query.data.entries.map((entry) => (
             <SampleCard key={`${entry.id}-${entry.review_id}`} entry={entry} />
           ))}
-          {!query.data.entries.length && <div className="p-6 text-muted-foreground">暂无样本</div>}
+          {!query.data.entries.length && (
+            <div className="flex h-32 items-center justify-center rounded-[var(--tone-radius-lg)] border border-dashed border-[var(--tone-border-strong)] bg-[var(--tone-bg-subtle)] text-[length:var(--tone-text-caption)] text-[var(--tone-ink-muted)]">
+              暂无样本
+            </div>
+          )}
           <div className="flex gap-2">
-            <Button disabled={!after} onClick={() => setAfter(0)}>
+            <Button variant="outline" size="sm" disabled={!after} onClick={() => setAfter(0)}>
               第一页
             </Button>
             <Button
+              variant="outline"
+              size="sm"
               disabled={!query.data.entries.length}
               onClick={() => setAfter(query.data.next_cursor ?? 0)}
             >
@@ -118,14 +133,24 @@ function SampleCard({ entry }: { entry: SampleEntry }) {
     onSuccess: () => cache.invalidateQueries({ queryKey: ['samples'] }),
   });
   const s = entry.sample;
+  const familyId = `sample-family-${entry.id}`;
+  const noteId = `sample-note-${entry.id}`;
   return (
-    <article className="space-y-3 rounded-xl border bg-card p-4">
-      <div className="flex flex-wrap gap-3">
-        <strong>
+    <article className="space-y-3.5 rounded-[var(--tone-radius-lg)] bg-[var(--tone-bg-card)] p-5 text-[var(--tone-ink)] shadow-[var(--tone-shadow-border),var(--tone-shadow-card)] dark:shadow-[var(--tone-specular-top),var(--tone-shadow-border),var(--tone-shadow-card)]">
+      <div className="flex flex-wrap items-center gap-2">
+        <strong className="font-semibold text-[var(--tone-ink)]">
           {s.displayName || s.handle} @{s.handle}
         </strong>
-        <span>{actions[s.action]}</span>
-        <span>
+        <Badge variant="secondary">{actions[s.action]}</Badge>
+        <Badge
+          variant={
+            entry.verdict === 'spam'
+              ? 'destructive'
+              : entry.verdict === 'normal'
+                ? 'secondary'
+                : 'outline'
+          }
+        >
           {entry.verdict === 'spam'
             ? '已审：垃圾'
             : entry.verdict === 'normal'
@@ -133,50 +158,72 @@ function SampleCard({ entry }: { entry: SampleEntry }) {
               : entry.verdict === 'uncertain'
                 ? '已审：不确定'
                 : '待复核'}
-        </span>
+        </Badge>
       </div>
-      <div className="break-words whitespace-pre-wrap">{s.text ?? '正文未采集'}</div>
-      {s.bio && <div className="break-words whitespace-pre-wrap">简介：{s.bio}</div>}
-      <div className="text-sm text-muted-foreground">
+      <div className="text-[length:var(--tone-text-caption)] break-words whitespace-pre-wrap text-[var(--tone-ink)]">
+        {s.text ?? '正文未采集'}
+      </div>
+      {s.bio && (
+        <div className="text-[length:var(--tone-text-sm)] break-words whitespace-pre-wrap text-[var(--tone-ink-secondary)]">
+          简介：{s.bio}
+        </div>
+      )}
+      <div className="tone-tabular text-xs text-[var(--tone-ink-muted)]">
         {new Date(s.observedAt).toLocaleString('zh-CN')} · 扩展 {s.clientVersion} · 词库{' '}
         {s.catalogVersion ?? '未知'} · {s.detection.ruleId ?? s.detection.source ?? '未命中'}
       </div>
-      {s.truncated.length > 0 && <div role="status">证据已截断：{s.truncated.join('、')}</div>}
-      {s.postId && (
-        <a
-          className="underline"
-          href={`https://x.com/${s.handle}/status/${s.postId}`}
-          target="_blank"
-          rel="noreferrer"
+      {s.truncated.length > 0 && (
+        <div
+          role="status"
+          className="inline-flex rounded-[var(--tone-radius-sm)] bg-[var(--tone-warning-soft)] px-2.5 py-1 text-xs text-[var(--tone-warning-ink)]"
         >
-          原帖
-        </a>
+          证据已截断：{s.truncated.join('、')}
+        </div>
+      )}
+      {s.postId && (
+        <div>
+          <a
+            className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink)] underline underline-offset-4"
+            href={`https://x.com/${s.handle}/status/${s.postId}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            原帖
+          </a>
+        </div>
       )}
       <div className="flex flex-wrap gap-4">
         {(['spam', 'normal', 'uncertain'] as const).map((v, i) => (
-          <label key={v}>
+          <label
+            key={v}
+            className="inline-flex cursor-pointer items-center gap-1.5 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-secondary)]"
+          >
             <input
               type="radio"
               name={`verdict-${entry.id}`}
               checked={verdict === v}
               onChange={() => setVerdict(v)}
-            />{' '}
+            />
             {['垃圾内容', '正常内容', '不确定'][i]}
           </label>
         ))}
       </div>
-      <label className="block">
-        模板家族 ID
+      <div className="grid gap-1.5">
+        <Label htmlFor={familyId}>模板家族 ID</Label>
         <Input
+          id={familyId}
           value={family}
           onChange={(e) => setFamily(e.target.value)}
           placeholder="例如 profile-contact-001"
           maxLength={80}
         />
-      </label>
+      </div>
       <div className="flex flex-wrap gap-4">
         {SEMANTIC_TAGS.map((tag) => (
-          <label key={tag}>
+          <label
+            key={tag}
+            className="inline-flex cursor-pointer items-center gap-1.5 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-secondary)]"
+          >
             <input
               type="checkbox"
               checked={selectedTags.includes(tag)}
@@ -185,16 +232,22 @@ function SampleCard({ entry }: { entry: SampleEntry }) {
                   e.target.checked ? [...selectedTags, tag] : selectedTags.filter((x) => x !== tag),
                 )
               }
-            />{' '}
+            />
             {tags[tag]}
           </label>
         ))}
       </div>
-      <label className="block">
-        复核依据
-        <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
-      </label>
+      <div className="grid gap-1.5">
+        <Label htmlFor={noteId}>复核依据</Label>
+        <Textarea
+          id={noteId}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={1000}
+        />
+      </div>
       <Button
+        size="sm"
         disabled={mutation.isPending || !/^[a-z0-9][a-z0-9_-]{0,79}$/.test(family) || !note.trim()}
         onClick={() => mutation.mutate()}
       >

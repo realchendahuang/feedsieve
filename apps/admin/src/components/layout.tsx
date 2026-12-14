@@ -1,20 +1,26 @@
 import { Link, Outlet } from '@tanstack/react-router';
 import {
+  CircleAlert,
   ClipboardList,
   History,
   Inbox,
   LayoutDashboard,
   MessageSquareWarning,
-  CircleAlert,
+  Monitor,
+  Moon,
   Settings,
   ShieldCheck,
+  Sun,
   UserRoundX,
   UserSearch,
 } from 'lucide-react';
 import React from 'react';
+import { useTheme } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cycleTheme, type ThemeMode } from '@/lib/theme';
+import { cn } from '@/lib/utils';
 import { errorText } from '../lib/errors';
 
 const navigation = [
@@ -29,8 +35,71 @@ const navigation = [
   { to: '/settings', label: '设置', icon: Settings },
 ] as const;
 
+const THEME_OPTIONS: ReadonlyArray<{ value: ThemeMode; label: string; icon: React.ElementType }> = [
+  { value: 'system', label: '跟随系统', icon: Monitor },
+  { value: 'light', label: '浅色', icon: Sun },
+  { value: 'dark', label: '深色', icon: Moon },
+];
+
+const THEME_LABEL: Record<ThemeMode, string> = {
+  system: '跟随系统',
+  light: '浅色',
+  dark: '深色',
+};
+
 const navItemClass =
-  'tone-focus group flex items-center gap-2.5 rounded-[var(--tone-radius-md)] px-3 py-2 text-[length:var(--tone-text-caption)] font-normal whitespace-nowrap text-[var(--tone-ink-secondary)] transition-colors duration-[var(--tone-dur-micro)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)] data-[status=active]:bg-[var(--tone-bg-surface)] data-[status=active]:font-medium data-[status=active]:text-[var(--tone-ink)] data-[status=active]:shadow-[var(--tone-shadow-xs)]';
+  'tone-focus group flex items-center gap-2.5 rounded-[var(--tone-radius-md)] px-3 py-2 text-[length:var(--tone-text-caption)] font-normal whitespace-nowrap text-[var(--tone-ink-secondary)] no-underline transition-colors duration-[var(--tone-dur-micro)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)] data-[status=active]:bg-[var(--tone-bg-surface)] data-[status=active]:font-medium data-[status=active]:text-[var(--tone-ink)] data-[status=active]:shadow-[var(--tone-shadow-xs)]';
+
+function ThemeSwitcher() {
+  const { mode, setMode } = useTheme();
+  const nextMode = cycleTheme(mode);
+  const ActiveIcon = mode === 'dark' ? Moon : mode === 'light' ? Sun : Monitor;
+
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="ml-auto shrink-0 md:hidden"
+        onClick={() => setMode(nextMode)}
+        aria-label={`外观：${THEME_LABEL[mode]}，切换为${THEME_LABEL[nextMode]}`}
+        title={`外观：${THEME_LABEL[mode]}`}
+      >
+        <ActiveIcon className="size-4" strokeWidth={1.5} absoluteStrokeWidth />
+      </Button>
+      <div
+        role="radiogroup"
+        aria-label="外观模式"
+        className="mt-auto hidden grid-cols-3 gap-0.5 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5 md:grid"
+      >
+        {THEME_OPTIONS.map(({ value, label, icon: Icon }) => {
+          const active = mode === value;
+          return (
+            <Button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              aria-label={label}
+              title={label}
+              variant="ghost"
+              size="xs"
+              onClick={() => setMode(value)}
+              className={cn(
+                'h-7 w-full rounded-[var(--tone-radius-sm)] px-0 text-[var(--tone-ink-muted)] shadow-none',
+                active
+                  ? 'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)] hover:bg-[var(--tone-bg-surface)]'
+                  : 'hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]',
+              )}
+            >
+              <Icon className="size-3.5" strokeWidth={1.5} absoluteStrokeWidth />
+            </Button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
 
 export function Layout() {
   return (
@@ -39,9 +108,9 @@ export function Layout() {
       className="relative flex min-h-svh flex-col bg-[var(--tone-bg)] md:flex-row"
     >
       {/* 实色暖灰侧边栏（Tone UI 严禁给侧边栏加玻璃模糊与装饰性光晕） */}
-      <aside className="tone-vt-persist-sidebar flex shrink-0 flex-row items-center gap-4 border-b border-[var(--tone-border)] bg-[var(--tone-bg-sidebar)] px-4 py-3 md:w-56 md:flex-col md:items-stretch md:gap-6 md:border-r md:border-b-0 md:px-3.5 md:py-6">
-        <div className="flex items-center gap-2.5 px-1.5 py-0.5">
-          <div className="flex size-8 items-center justify-center rounded-[var(--tone-radius-md)] bg-[var(--tone-primary)] text-[var(--tone-ink-on-primary)] shadow-[var(--tone-bevel-primary)]">
+      <aside className="tone-vt-persist-sidebar flex shrink-0 flex-row items-center gap-3 border-b border-[var(--tone-border)] bg-[var(--tone-bg-sidebar)] px-4 py-3 md:w-56 md:flex-col md:items-stretch md:gap-6 md:border-r md:border-b-0 md:px-3.5 md:py-6">
+        <div className="flex shrink-0 items-center gap-2.5 px-1.5 py-0.5">
+          <span className="inline-flex size-8 items-center justify-center rounded-[var(--tone-radius-md)] bg-[var(--tone-primary)] text-[var(--tone-ink-on-primary)] shadow-[var(--tone-bevel-primary)]">
             <svg
               aria-hidden="true"
               className="size-4"
@@ -55,7 +124,7 @@ export function Layout() {
               <path d="M12 3.25 5 6.1v5.15c0 4.3 2.82 7.7 7 9.5 4.18-1.8 7-5.2 7-9.5V6.1L12 3.25Z" />
               <path d="m8.6 12 2.15 2.15 4.75-5" />
             </svg>
-          </div>
+          </span>
           <div className="flex items-center gap-1.5">
             <span className="text-[length:var(--tone-text-base)] font-semibold text-[var(--tone-ink)]">
               FeedSieve
@@ -67,7 +136,7 @@ export function Layout() {
         </div>
         <nav
           aria-label="管理导航"
-          className="tone-no-scrollbar flex gap-1 overflow-x-auto md:flex-col"
+          className="tone-no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto md:flex-none md:flex-col"
         >
           {navigation.map(({ to, label, icon: Icon }) => (
             <Link key={to} to={to} className={navItemClass}>
@@ -80,6 +149,7 @@ export function Layout() {
             </Link>
           ))}
         </nav>
+        <ThemeSwitcher />
       </aside>
       <main className="tone-vt-main relative min-w-0 flex-1 px-5 py-7 md:px-8 lg:px-12">
         <div className="mx-auto w-full max-w-6xl">
@@ -104,7 +174,7 @@ export function Hint({ text }: { text: string }) {
   return (
     <Tooltip>
       <TooltipTrigger
-        className="tone-focus inline-flex cursor-help items-center rounded-full text-[var(--tone-ink-faint)] transition-colors hover:text-[var(--tone-ink)]"
+        className="tone-focus inline-flex min-h-0 cursor-help items-center rounded-full border-0 bg-transparent p-0 text-[var(--tone-ink-faint)] shadow-none transition-colors hover:bg-transparent hover:text-[var(--tone-ink)]"
         aria-label={text}
       >
         <CircleAlert className="size-3.5" strokeWidth={1.5} absoluteStrokeWidth />

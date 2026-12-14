@@ -77,7 +77,7 @@ export function CommunityAccountsPage() {
       <PageHeader title="社区候选" />
       <form className="mt-5 flex flex-wrap items-center gap-2" onSubmit={applyFilters}>
         <div className="relative w-full max-w-xs">
-          <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-[var(--tone-ink-faint)]" />
           <Input
             value={q}
             onChange={(event) => setQ(event.target.value)}
@@ -128,92 +128,92 @@ export function CommunityAccountsPage() {
       ) : response.isError ? (
         <LoadError error={response.error} onRetry={() => void response.refetch()} />
       ) : entries.length === 0 ? (
-        <div className="mt-6 flex h-44 flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-muted/20 text-sm text-muted-foreground">
+        <div className="mt-6 flex h-44 flex-col items-center justify-center gap-2 rounded-[var(--tone-radius-lg)] border border-dashed border-[var(--tone-border-strong)] bg-[var(--tone-bg-subtle)] text-[length:var(--tone-text-caption)] text-[var(--tone-ink-muted)]">
           {needle ? '无匹配' : '暂无社区候选'}
         </div>
       ) : (
         <>
-          <div className="mt-4 overflow-hidden rounded-xl border bg-card shadow-xs">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>账号</TableHead>
-                  <TableHead>分类</TableHead>
-                  <TableHead className="w-16 text-right">净票</TableHead>
-                  <TableHead className="w-16 text-right">拉黑</TableHead>
-                  <TableHead className="w-16 text-right">抢救</TableHead>
-                  <TableHead className="w-20 text-right">指纹/域名</TableHead>
-                  <TableHead className="w-20 text-right">命中网段</TableHead>
-                  <TableHead>来源</TableHead>
-                  <TableHead className="w-28">更新</TableHead>
-                  <TableHead className="w-24 text-right">操作</TableHead>
+          <Table containerClassName="mt-4">
+            <TableHeader>
+              <TableRow>
+                <TableHead>账号</TableHead>
+                <TableHead>分类</TableHead>
+                <TableHead className="w-16 text-right">净票</TableHead>
+                <TableHead className="w-16 text-right">拉黑</TableHead>
+                <TableHead className="w-16 text-right">抢救</TableHead>
+                <TableHead className="w-20 text-right">指纹/域名</TableHead>
+                <TableHead className="w-20 text-right">命中网段</TableHead>
+                <TableHead>来源</TableHead>
+                <TableHead className="w-28">更新</TableHead>
+                <TableHead className="w-24 text-right">操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {entries.map((entry) => (
+                <TableRow key={entry.handle}>
+                  <TableCell className="font-semibold text-[var(--tone-ink)]">
+                    @{entry.handle}
+                  </TableCell>
+                  <TableCell className="text-[var(--tone-ink-muted)]">{entry.category}</TableCell>
+                  <TableCell className="text-right">
+                    <span
+                      className={
+                        entry.listed
+                          ? 'tone-tabular font-semibold text-[var(--tone-success-ink)]'
+                          : 'tone-tabular font-semibold text-[var(--tone-ink)]'
+                      }
+                    >
+                      {entry.net_votes}
+                    </span>
+                  </TableCell>
+                  <TableCell className="tone-tabular text-right text-[var(--tone-ink-muted)]">
+                    {entry.blocked_installs}
+                  </TableCell>
+                  <TableCell className="tone-tabular text-right text-[var(--tone-ink-muted)]">
+                    {entry.allowed_installs}
+                  </TableCell>
+                  <TableCell className="tone-tabular text-right text-[var(--tone-ink-muted)]">
+                    {entry.fingerprints > 0 || entry.domains > 0
+                      ? `${entry.fingerprints}/${entry.domains}`
+                      : '—'}
+                  </TableCell>
+                  <TableCell className="tone-tabular text-right text-[var(--tone-ink-muted)]">
+                    {entry.hit_networks_7d > 0 ? entry.hit_networks_7d : '—'}
+                  </TableCell>
+                  <TableCell>
+                    {entry.sources.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {entry.sources.map((source) => (
+                          <Badge key={source} variant="secondary" className="text-xs">
+                            {SOURCE_LABELS[source] ?? source}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-[var(--tone-ink-faint)]">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-xs text-[var(--tone-ink-muted)]">
+                    {formatAgo(entry.updated_at)}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        void navigate({
+                          to: '/accounts',
+                          search: { draft: entry.handle, category: entry.category },
+                        })
+                      }
+                    >
+                      转维护
+                    </Button>
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {entries.map((entry) => (
-                  <TableRow key={entry.handle}>
-                    <TableCell className="font-semibold text-foreground">@{entry.handle}</TableCell>
-                    <TableCell className="text-muted-foreground">{entry.category}</TableCell>
-                    <TableCell className="text-right">
-                      <span
-                        className={
-                          entry.listed
-                            ? 'tone-tabular font-semibold text-[var(--tone-success-ink)]'
-                            : 'tone-tabular font-semibold'
-                        }
-                      >
-                        {entry.net_votes}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-right text-muted-foreground">
-                      {entry.blocked_installs}
-                    </TableCell>
-                    <TableCell className="text-right text-muted-foreground">
-                      {entry.allowed_installs}
-                    </TableCell>
-                    <TableCell className="text-right text-muted-foreground">
-                      {entry.fingerprints > 0 || entry.domains > 0
-                        ? `${entry.fingerprints}/${entry.domains}`
-                        : '—'}
-                    </TableCell>
-                    <TableCell className="text-right text-muted-foreground">
-                      {entry.hit_networks_7d > 0 ? entry.hit_networks_7d : '—'}
-                    </TableCell>
-                    <TableCell>
-                      {entry.sources.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
-                          {entry.sources.map((source) => (
-                            <Badge key={source} variant="secondary" className="text-xs">
-                              {SOURCE_LABELS[source] ?? source}
-                            </Badge>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      {formatAgo(entry.updated_at)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          void navigate({
-                            to: '/accounts',
-                            search: { draft: entry.handle, category: entry.category },
-                          })
-                        }
-                      >
-                        转维护
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </Table>
           <div className="mt-3 flex items-center justify-end gap-2">
             <Button
               variant="outline"

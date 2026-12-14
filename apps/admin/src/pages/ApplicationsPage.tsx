@@ -27,7 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { LoadError, Loading, PageHeader } from '../components/layout';
+import { Hint, LoadError, Loading, PageHeader } from '../components/layout';
 import { decideApplication, getApplications } from '../lib/api';
 import { formatAgo } from '../lib/format';
 
@@ -117,62 +117,68 @@ export function ApplicationsPage() {
       ) : response.isError ? (
         <LoadError error={response.error} onRetry={() => void response.refetch()} />
       ) : entries.length === 0 ? (
-        <div className="mt-6 flex h-44 flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-muted/20 text-sm text-muted-foreground">
+        <div className="mt-6 flex h-44 flex-col items-center justify-center gap-2 rounded-[var(--tone-radius-lg)] border border-dashed border-[var(--tone-border-strong)] bg-[var(--tone-bg-subtle)] text-[length:var(--tone-text-caption)] text-[var(--tone-ink-muted)]">
           暂无申请
         </div>
       ) : (
-        <div className="mt-4 overflow-hidden rounded-xl border bg-card shadow-xs">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>账号</TableHead>
-                <TableHead className="w-20">类型</TableHead>
-                <TableHead>陈述</TableHead>
-                <TableHead className="w-24">状态</TableHead>
-                <TableHead className="w-24">提交</TableHead>
-                <TableHead className="w-32 text-right">操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {entries.map((entry) => (
-                <TableRow key={entry.id}>
-                  <TableCell className="font-semibold text-foreground">@{entry.handle}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {KIND_LABELS[entry.kind] ?? entry.kind}
-                  </TableCell>
-                  <TableCell
-                    className="max-w-xs truncate text-muted-foreground"
-                    title={entry.statement}
+        <Table containerClassName="mt-4">
+          <TableHeader>
+            <TableRow>
+              <TableHead>账号</TableHead>
+              <TableHead className="w-20">类型</TableHead>
+              <TableHead>陈述</TableHead>
+              <TableHead className="w-24">状态</TableHead>
+              <TableHead className="w-24">提交</TableHead>
+              <TableHead className="w-32 text-right">操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {entries.map((entry) => (
+              <TableRow key={entry.id}>
+                <TableCell className="font-semibold text-[var(--tone-ink)]">
+                  @{entry.handle}
+                </TableCell>
+                <TableCell className="text-[var(--tone-ink-muted)]">
+                  {KIND_LABELS[entry.kind] ?? entry.kind}
+                </TableCell>
+                <TableCell
+                  className="max-w-xs truncate text-[var(--tone-ink-muted)]"
+                  title={entry.statement}
+                >
+                  {entry.statement}
+                </TableCell>
+                <TableCell>
+                  <Badge
+                    variant={
+                      entry.status === 'approved'
+                        ? 'secondary'
+                        : entry.status === 'rejected'
+                          ? 'destructive'
+                          : 'outline'
+                    }
+                    className="text-xs"
                   >
-                    {entry.statement}
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={entry.status === 'approved' ? 'secondary' : 'outline'}
-                      className="text-xs"
-                    >
-                      {STATUS_LABELS[entry.status] ?? entry.status}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {formatAgo(entry.created_at)}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {entry.status === 'pending' || entry.status === 'verified' ? (
-                      <Button variant="ghost" size="sm" onClick={() => openReview(entry)}>
-                        处理
-                      </Button>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">
-                        {entry.decision_note || '—'}
-                      </span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+                    {STATUS_LABELS[entry.status] ?? entry.status}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-xs text-[var(--tone-ink-muted)]">
+                  {formatAgo(entry.created_at)}
+                </TableCell>
+                <TableCell className="text-right">
+                  {entry.status === 'pending' || entry.status === 'verified' ? (
+                    <Button variant="ghost" size="sm" onClick={() => openReview(entry)}>
+                      处理
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-[var(--tone-ink-muted)]">
+                      {entry.decision_note || '—'}
+                    </span>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
 
       <Dialog open={review != null} onOpenChange={(open) => (open ? null : setReview(null))}>
@@ -182,9 +188,14 @@ export function ApplicationsPage() {
               @{review?.handle} · {review ? (KIND_LABELS[review.kind] ?? review.kind) : ''}
             </DialogTitle>
           </DialogHeader>
-          <p className="text-sm text-muted-foreground">{review?.statement}</p>
+          <p className="text-[length:var(--tone-text-caption)] text-[var(--tone-ink-secondary)]">
+            {review?.statement}
+          </p>
           <div className="grid gap-2">
-            <Label htmlFor="decision-note">备注（可选，展示在处理记录）</Label>
+            <Label htmlFor="decision-note">
+              处理备注
+              <Hint text="可选，将公开展示在处理记录中" />
+            </Label>
             <Input
               id="decision-note"
               value={note}

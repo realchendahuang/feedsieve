@@ -3,11 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#f7f7f5" />
     <title>FeedSieve 维护后台</title>
+    <script>
+      (function () {
+        try {
+          var m = 'system';
+          try {
+            m = localStorage.getItem('feedsieve:theme') || 'system';
+          } catch (e) {}
+          var d =
+            m === 'dark' ||
+            (m !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var r = document.documentElement;
+          r.classList.toggle('dark', d);
+          r.dataset.themeMode = m;
+          r.dataset.toneMode = d ? 'dark' : 'light';
+          var t = document.querySelector('meta[name="theme-color"]');
+          if (t) t.setAttribute('content', d ? '#111110' : '#f7f7f5');
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body>
+  <body class="tone-app">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

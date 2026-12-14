@@ -1,13 +1,13 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
-/** Tone UI v12.0 卡片：Radix Sand 画布上浮起纯白面，采用 Shadow-Border 替代生硬黑框 */
+/** Tone UI v12.0 卡片：Radix Sand 画布上浮起卡片面，Shadow-Border + 暗色顶部高光 */
 function Card({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="card"
       className={cn(
-        'flex flex-col gap-5 rounded-[var(--tone-radius-lg)] bg-[var(--tone-bg-card)] py-5 text-[var(--tone-ink)] shadow-[var(--tone-shadow-border),var(--tone-shadow-card)]',
+        'flex flex-col gap-5 rounded-[var(--tone-radius-lg)] bg-[var(--tone-bg-card)] py-5 text-[var(--tone-ink)] shadow-[var(--tone-shadow-border),var(--tone-shadow-card)] dark:shadow-[var(--tone-specular-top),var(--tone-shadow-border),var(--tone-shadow-card)]',
         className,
       )}
       {...props}

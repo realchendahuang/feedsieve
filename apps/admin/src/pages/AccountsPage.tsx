@@ -72,7 +72,9 @@ function toFormValues(entry: AccountEntry): AccountFormValues {
 
 function fieldError(message: string | undefined) {
   return message ? (
-    <p className="text-[length:var(--tone-text-sm)] font-medium text-destructive">{message}</p>
+    <p className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-danger-ink)]">
+      {message}
+    </p>
   ) : null;
 }
 
@@ -249,7 +251,7 @@ export function AccountsPage() {
       </PageHeader>
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <div className="relative w-full max-w-xs">
-          <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-[var(--tone-ink-faint)]" />
           <Input
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
@@ -263,56 +265,56 @@ export function AccountsPage() {
       ) : accounts.isError ? (
         <LoadError error={accounts.error} onRetry={() => void accounts.refetch()} />
       ) : entries.length === 0 ? (
-        <div className="mt-6 flex h-44 flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-muted/20 text-sm text-muted-foreground">
+        <div className="mt-6 flex h-44 flex-col items-center justify-center gap-2 rounded-[var(--tone-radius-lg)] border border-dashed border-[var(--tone-border-strong)] bg-[var(--tone-bg-subtle)] text-[length:var(--tone-text-caption)] text-[var(--tone-ink-muted)]">
           {needle ? '无匹配' : '名单为空'}
         </div>
       ) : (
-        <div className="mt-4 overflow-hidden rounded-xl border bg-card shadow-xs">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>账号</TableHead>
-                <TableHead>分类</TableHead>
-                <TableHead className="max-w-md">备注</TableHead>
-                <TableHead className="w-32 text-right">操作</TableHead>
+        <Table containerClassName="mt-4">
+          <TableHeader>
+            <TableRow>
+              <TableHead>账号</TableHead>
+              <TableHead>分类</TableHead>
+              <TableHead className="max-w-md">备注</TableHead>
+              <TableHead className="w-32 text-right">操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {entries.map((entry) => (
+              <TableRow key={entry.handle}>
+                <TableCell className="font-semibold text-[var(--tone-ink)]">
+                  @{entry.handle}
+                </TableCell>
+                <TableCell>
+                  <Badge variant="secondary" className="text-xs font-normal">
+                    {entry.category}
+                  </Badge>
+                </TableCell>
+                <TableCell className="max-w-md truncate text-[var(--tone-ink-muted)]">
+                  {entry.note}
+                </TableCell>
+                <TableCell className="text-right">
+                  <div className="inline-flex justify-end gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setEditor({ open: true, entry })}
+                    >
+                      编辑
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-[var(--tone-danger-ink)] hover:bg-[var(--tone-danger-soft)] hover:text-[var(--tone-danger-ink)]"
+                      onClick={() => setRemoving(entry)}
+                    >
+                      移除
+                    </Button>
+                  </div>
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {entries.map((entry) => (
-                <TableRow key={entry.handle}>
-                  <TableCell className="font-semibold text-foreground">@{entry.handle}</TableCell>
-                  <TableCell>
-                    <Badge variant="secondary" className="text-xs font-normal">
-                      {entry.category}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="max-w-md truncate text-muted-foreground">
-                    {entry.note}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="inline-flex justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setEditor({ open: true, entry })}
-                      >
-                        编辑
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => setRemoving(entry)}
-                      >
-                        移除
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+            ))}
+          </TableBody>
+        </Table>
       )}
       <AccountEditorDialog
         key={editor.entry?.handle ?? `new-${editor.defaults?.handle ?? ''}`}
