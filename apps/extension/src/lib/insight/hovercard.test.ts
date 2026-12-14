@@ -63,6 +63,32 @@ describe('徽标悬停卡片', () => {
     expect(card()?.hasAttribute('data-open') ?? false).toBe(false);
   });
 
+  it('存在打开的实时洞察或备注浮层时静默不弹悬停卡，避免双弹窗重叠', () => {
+    vi.useFakeTimers();
+    const target = badge();
+    const hovercard = createHovercard({
+      resolve: (el) =>
+        el === target
+          ? { anchor: target, content: { title: '量级', rows: [['粉丝', '1万']] } }
+          : null,
+    });
+    hovercard.listen();
+
+    const popover = document.createElement('div');
+    popover.className = 'fs-post-insight';
+    document.body.appendChild(popover);
+
+    hover(target);
+    vi.advanceTimersByTime(200);
+    expect(card()?.hasAttribute('data-open') ?? false).toBe(false);
+
+    popover.remove();
+    hover(target);
+    vi.advanceTimersByTime(200);
+    expect(card()?.hasAttribute('data-open')).toBe(true);
+    hovercard.unlisten();
+  });
+
   it('unlisten 可以重复调用', () => {
     const hovercard = createHovercard({ resolve: () => null });
     hovercard.listen();

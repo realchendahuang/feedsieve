@@ -422,10 +422,6 @@ export function createInsightDecorations(deps: {
   onArticle?: (article: Element) => void;
   /** 当前所在主页的主人和他的基线（主页洞察）；不在主页、样本不够时返回 null。 */
   profileBaseline?: () => { handle: string; baseline: ProfileBaseline; sample: number } | null;
-  /** 本地已建档博主的常态基线：让首页/详情页悬停卡片也能展示相对常态倍率与自己帖子诊断。 */
-  knownBaseline?: (handle: string) => ProfileBaseline | null;
-  /** 当前登录账号（小写 handle）：命中自己帖子时流速悬停卡自动切到创作者诊断视角。 */
-  getSelfHandle?: () => string | null | undefined;
   /** 点击推文右上角流速胶囊或数据图标时打开实时单帖洞察浮层。 */
   onOpenPostInsight?: (request: { postId: string; anchor: HTMLElement }) => void;
   /** 全页装饰刷新后通知已打开的单帖洞察浮层实时重绘。 */
@@ -446,39 +442,10 @@ export function createInsightDecorations(deps: {
     );
   }
 
-  /**
-   * 流速卡片里的相对常态倍数：优先用当前主页基线，否则复用本地帖子库已知博主基线。
-   * 回复不计算相对常态（基线仅含原创与引用）。
-   */
-  function relativeMultiple(anchor: Element, insight: TweetInsight) {
-    const profile = deps.profileBaseline?.();
-    const article = anchor.closest(tweetSelectors.article);
-    const item = article ? extractTweetIdentity(article) : null;
-    const handle = (item?.author.handle ?? insight.handle).toLowerCase();
-    if (profile && profile.handle === handle) {
-      return statMultiple(insight, profile.baseline);
-    }
-    const known = deps.knownBaseline?.(handle);
-    return known ? statMultiple(insight, known) : null;
-  }
-
+  // 流速胶囊改为点击直接展开单帖实时洞察浮层，不再叠一层悬停卡片（避免悬停+点击双弹窗重叠）；
+  // 量级与主页倍数继续使用悬停卡片展示博主概览与中位基线。
   const hovercard = createHovercard({
     resolve(target) {
-      const pill = target.closest<HTMLElement>(`.${VELOCITY_CLASS}`);
-      if (pill) {
-        const postId = pill.getAttribute(VELOCITY_ATTR) ?? '';
-        const insight = store.insight(postId, now());
-        if (!insight) return null;
-        const selfHandle = deps.getSelfHandle?.()?.toLowerCase();
-        const isSelf = Boolean(selfHandle && insight.handle.toLowerCase() === selfHandle);
-        return {
-          anchor: pill,
-          content: velocityHover(insight, getLanguage(), {
-            multiple: relativeMultiple(pill, insight),
-            isSelf,
-          }),
-        };
-      }
       const badge = target.closest<HTMLElement>(`.${MULTIPLE_CLASS}`);
       if (badge) {
         const profile = deps.profileBaseline?.();

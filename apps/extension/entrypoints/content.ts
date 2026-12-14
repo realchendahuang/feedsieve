@@ -276,8 +276,6 @@ export default defineContentScript({
         if (modules.hot) readTracker.watch(article);
       },
       profileBaseline: () => profileInsight.baseline(),
-      knownBaseline: (handle) => knownBaselines.get(handle),
-      getSelfHandle: () => state.selfHandle,
       onOpenPostInsight: (request) => {
         if (contentInvalidated) return;
         void lazyPostInsight.open(request).catch((error) => {

@@ -93,6 +93,7 @@ const COPY = {
     diagBookmarkRich: '🔖 收藏转化高，偏干货/强回访内容',
     diagLikesHeavy: '💡 以纯点赞为主，讨论与二次转发较少',
     diagLowEngagement: '⚠️ 浏览偏高但互动率偏低，可能偏被动曝光',
+    diagCooling: '📉 近期实测增速明显回落，热度趋缓',
     diagDebate: '⚡ 回复多于点赞，讨论争议度较高',
     replyOpp: (hours: string, replies: number) => `💬 回复窗口剩 ${hours} · 当前 ${replies} 条回复`,
     repliesTitle: '已加载评论体检',
@@ -155,6 +156,7 @@ const COPY = {
     diagBookmarkRich: '🔖 High bookmark conversion — strong reference value',
     diagLikesHeavy: '💡 Mostly likes — low discussion and reshare depth',
     diagLowEngagement: '⚠️ High views with low engagement — mostly passive reach',
+    diagCooling: '📉 Measured growth has slowed recently',
     diagDebate: '⚡ More replies than likes — elevated debate / ratio',
     replyOpp: (hours: string, replies: number) =>
       `💬 ${hours} left in window · ${replies} replies so far`,
@@ -469,6 +471,8 @@ function buildDiagnostics(
     const opp = insight.opportunity;
     if (opp && opp.hoursLeft >= 4 && opp.remainingViews >= 3_000 && opp.score >= 80) {
       notes.push(c.replyOpp(formatHoursShort(opp.hoursLeft, language), opp.competition));
+    } else if (insight.velocityDetail?.trend === 'cooling') {
+      notes.push(c.diagCooling);
     } else if (diag === 'low_engagement') {
       notes.push(c.diagLowEngagement);
     }

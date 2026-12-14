@@ -6,6 +6,12 @@
  */
 export const HOVERCARD_CLASS = 'fs-hovercard';
 const SHOW_DELAY_MS = 120;
+/** 存在可交互浮层时静默悬停卡，避免悬停小卡与点击浮层重叠抢焦点。 */
+const ACTIVE_POPOVER_SELECTOR = '.fs-post-insight, .fs-note-popover';
+
+function hasBlockingPopover(): boolean {
+  return document.querySelector(ACTIVE_POPOVER_SELECTOR) !== null;
+}
 
 export interface HoverContent {
   title: string;
@@ -92,6 +98,10 @@ export function createHovercard(options: {
   }
 
   function onOver(event: MouseEvent): void {
+    if (hasBlockingPopover()) {
+      if (current) hide();
+      return;
+    }
     const target = event.target instanceof Element ? event.target : null;
     const hit = target ? options.resolve(target) : null;
     if (!hit) {
@@ -102,7 +112,7 @@ export function createHovercard(options: {
     current = hit.anchor;
     window.clearTimeout(timer);
     timer = window.setTimeout(() => {
-      if (current !== hit.anchor || !hit.anchor.isConnected) return;
+      if (current !== hit.anchor || !hit.anchor.isConnected || hasBlockingPopover()) return;
       // 悬停那一刻再取一次，拿最新数据
       const fresh = options.resolve(hit.anchor) ?? hit;
       place(render(fresh.content), hit.anchor);

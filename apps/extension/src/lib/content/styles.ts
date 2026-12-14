@@ -1446,7 +1446,7 @@ export function ensureStyles(): void {
     /* 备注轻编辑浮层（按需懒加载 chunks/lazy-note-editor.js） */
     .fs-note-popover {
       position: fixed;
-      z-index: 2147483645;
+      z-index: 2147483647;
       box-sizing: border-box;
       display: flex;
       flex-direction: column;
@@ -1751,7 +1751,7 @@ export function ensureStyles(): void {
     /* 单帖实时数据洞察浮层（按需懒加载 chunks/lazy-post-insight.js） */
     .fs-post-insight {
       position: fixed;
-      z-index: 2147483645;
+      z-index: 2147483647;
       box-sizing: border-box;
       display: flex;
       flex-direction: column;

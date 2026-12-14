@@ -456,8 +456,9 @@ describe('hover content', () => {
     expect(cooling.notes?.some((n) => n.includes('回落'))).toBe(true);
   });
 
-  it('uses knownBaseline in timeline hovercards even outside the author profile page', async () => {
+  it('does not pop a hovercard on velocity pills so click-to-open post insights never overlaps', async () => {
     const store = createTweetStatsStore();
+    store.recordAuthor({ handle: 'alice', followers: 12_000 });
     store.recordTweet(
       { postId: '77', handle: 'alice', createdAt: NOW - 3 * HOUR, views: 12_000, kind: 'original' },
       NOW,
@@ -466,19 +467,21 @@ describe('hover content', () => {
       store,
       getLanguage: () => 'zh',
       now: () => NOW,
-      knownBaseline: (handle) =>
-        handle === 'alice' ? { medianViews: 4_000, medianLikes: 50, sample: 20 } : null,
-      getSelfHandle: () => 'alice',
     });
     const article = tweetArticle('alice', '77');
     decorations.decorate(article, { postId: '77', author: { handle: 'alice' } });
     decorations.listenHover();
+
     const pill = article.querySelector<HTMLElement>('.fs-velocity')!;
     pill.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 150));
-    const card = document.querySelector<HTMLElement>('.fs-hovercard');
-    expect(card?.textContent).toContain('我的帖子诊断');
-    expect(card?.textContent).toContain('相对常态');
+    expect(document.querySelector('.fs-hovercard')?.hasAttribute('data-open') ?? false).toBe(false);
+
+    // 量级标签继续支持悬停看博主概况
+    const tier = article.querySelector<HTMLElement>('.fs-tier')!;
+    tier.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(document.querySelector('.fs-hovercard')?.textContent).toContain('粉丝');
     decorations.dispose();
   });
 });
