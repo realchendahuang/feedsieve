@@ -44,7 +44,7 @@ export function RescuePanel({
                     <a
                       href="/lists/whitelist"
                       title="该账号已迁入推荐白名单：命中即一票豁免"
-                      className="ml-2 rounded-full bg-gold/10 px-2 py-0.5 align-middle text-[11px] font-semibold text-gold-deep transition-colors hover:text-gold"
+                      className="ml-2 rounded-full bg-gold/10 px-2 py-0.5 align-middle text-xs font-semibold text-gold-deep transition-colors hover:text-gold"
                     >
                       已入册
                     </a>
@@ -52,7 +52,9 @@ export function RescuePanel({
                 </td>
                 <td className="px-4 py-2.5 text-right tabular-nums">{entry.rescue_count}</td>
                 <td className="px-4 py-2.5 text-right tabular-nums">{entry.report_count}</td>
-                <td className="px-4 py-2.5 text-right font-bold tabular-nums">{entry.net_votes}</td>
+                <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
+                  {entry.net_votes}
+                </td>
                 <td className="px-4 py-2.5 text-mist tabular-nums">{fmtDate(entry.updated_at)}</td>
               </tr>
             ))}

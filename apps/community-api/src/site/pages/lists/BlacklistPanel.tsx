@@ -112,7 +112,7 @@ export function BlacklistPanel({
           placeholder="搜账号"
           aria-label="搜索黑名单账号"
           id="blacklist-search"
-          className="h-9 w-56 rounded-full border border-line bg-surface px-4 text-sm outline-none focus:border-gold focus:ring-[3px] focus:ring-ring/30"
+          className="tone-focus h-9 w-56 rounded-full border border-line bg-surface px-4 text-sm focus:border-gold focus:ring-[3px] focus:ring-ring/30"
         />
       </div>
       <div className={cn('overflow-hidden panel-card transition-opacity', loading && 'opacity-60')}>
@@ -167,7 +167,7 @@ export function BlacklistPanel({
                     </td>
                     <td className="px-4 py-2.5 text-right tabular-nums">{entry.report_count}</td>
                     <td className="px-4 py-2.5 text-right tabular-nums">{entry.rescue_count}</td>
-                    <td className="px-4 py-2.5 text-right font-bold tabular-nums">
+                    <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
                       {entry.net_votes}
                     </td>
                     <td className="px-4 py-2.5 text-mist tabular-nums">

@@ -21,7 +21,8 @@ export function TopLoadingBar() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-[2px] origin-left animate-[loadbar_0.9s_cubic-bezier(0.16,1,0.3,1)_infinite] bg-gradient-to-r from-gold-warm via-gold to-gold-deep"
+      className="pointer-events-none fixed inset-x-0 top-0 h-[2px] origin-left animate-[loadbar_0.9s_cubic-bezier(0.16,1,0.3,1)_infinite] bg-gradient-to-r from-gold-warm via-gold to-gold-deep"
+      style={{ zIndex: 'var(--tone-z-tooltip)' }}
     />
   );
 }

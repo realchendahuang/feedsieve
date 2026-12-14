@@ -20,7 +20,7 @@ export function SiteFooter() {
                 height={32}
                 className="size-8 rounded-full"
               />
-              <span className="text-base font-bold tracking-tight text-ink">{SITE_NAME}</span>
+              <span className="text-base font-semibold tracking-tight text-ink">{SITE_NAME}</span>
             </div>
             <p className="text-sm leading-relaxed font-medium text-ink">
               用了福滤娃，评论区不骚了，好帖也不漏了。
@@ -40,7 +40,7 @@ export function SiteFooter() {
 
           {/* 中间：名单与数据 */}
           <div className="space-y-3 lg:col-span-3">
-            <h3 className="text-xs font-semibold tracking-wider text-fog uppercase">名单与词库</h3>
+            <h3 className="text-xs font-semibold text-fog">名单与词库</h3>
             <ul className="space-y-2 text-sm font-medium text-mist">
               <li>
                 <FooterLink to="/lists/blacklist">黑名单全量公示</FooterLink>
@@ -62,7 +62,7 @@ export function SiteFooter() {
 
           {/* 右侧：文档与社区 */}
           <div className="space-y-3 lg:col-span-3">
-            <h3 className="text-xs font-semibold tracking-wider text-fog uppercase">文档与社区</h3>
+            <h3 className="text-xs font-semibold text-fog">文档与社区</h3>
             <ul className="space-y-2 text-sm font-medium text-mist">
               <li>
                 <a

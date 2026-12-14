@@ -21,11 +21,11 @@ export function WeeklyPicks() {
     <section className="mt-20">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wider text-gold uppercase">
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold">
             <Newspaper className="size-4" />
             <span>小筛子周刊 · 福滤娃出品</span>
           </div>
-          <h2 className="mt-2 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
             本周 X 精选
           </h2>
           <p className="mt-2 max-w-xl text-sm text-mist">
@@ -34,7 +34,7 @@ export function WeeklyPicks() {
         </div>
         <a
           href="/weekly/"
-          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground transition hover:opacity-90"
+          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
         >
           逛逛小筛子周刊 <ArrowRight className="size-4" />
         </a>
@@ -45,9 +45,9 @@ export function WeeklyPicks() {
           <a
             key={p.id}
             href={`/weekly/p/${p.id}`}
-            className="flex flex-col panel-card p-5 transition-all hover:scale-[1.01]"
+            className="flex flex-col panel-card p-5 transition-transform hover:scale-[1.01]"
           >
-            <div className="flex items-center gap-2 text-[11px] font-bold">
+            <div className="flex items-center gap-2 text-xs font-semibold">
               <span
                 className={`rounded-md px-1.5 py-px leading-5 ${KIND_CLS[p.kind] ?? KIND_CLS.original}`}
               >
@@ -60,12 +60,12 @@ export function WeeklyPicks() {
                 </span>
               )}
             </div>
-            <h3 className="mt-2.5 line-clamp-2 text-[15px] leading-snug font-bold text-ink">
+            <h3 className="mt-2.5 line-clamp-2 text-[15px] leading-snug font-semibold text-ink">
               {p.title}
             </h3>
             {p.source ? (
               <div className="mt-3 rounded-xl bg-soft-surface px-3 py-2.5 text-xs leading-relaxed text-mist ring-1 ring-line/70">
-                <div className="flex items-center gap-1 font-bold text-ink">
+                <div className="flex items-center gap-1 font-semibold text-ink">
                   <span className="truncate">{p.source.authorName ?? p.source.authorHandle}</span>
                   {p.source.whitelisted && (
                     <BadgeCheck className="size-3.5 shrink-0 text-gold" aria-label="福滤娃白名单" />

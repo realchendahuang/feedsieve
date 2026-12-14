@@ -53,7 +53,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('text-xl font-bold tracking-tight', className)}
+      className={cn('text-xl font-semibold tracking-tight', className)}
       {...props}
     />
   );
@@ -68,7 +68,7 @@ function DialogCloseX() {
   return (
     <DialogClose
       aria-label="关闭"
-      className="absolute top-4 right-4 rounded-full p-1.5 text-mist transition-all duration-150 hover:bg-wash-strong hover:text-ink active:scale-90"
+      className="absolute top-4 right-4 rounded-full p-1.5 text-mist transition-[background-color,color,transform] duration-150 hover:bg-wash-strong hover:text-ink active:scale-90"
     >
       <X className="size-4" />
     </DialogClose>

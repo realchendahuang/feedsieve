@@ -85,7 +85,7 @@ function WeeklyBar() {
       <div className="mx-auto flex h-9 max-w-5xl items-center gap-2 px-[clamp(18px,2.2vw,34px)] text-xs">
         <BookOpen className="size-3.5 shrink-0" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">
-          <b className="font-bold">小筛子周刊</b>
+          <b className="font-semibold">小筛子周刊</b>
           <span className="hidden sm:inline">
             ：福滤娃出品。X、公众号、GitHub、博客上的好内容，筛过一遍，每周五成刊。
           </span>
@@ -93,7 +93,7 @@ function WeeklyBar() {
         </span>
         <a
           href="/weekly/"
-          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gold px-2.5 py-0.5 font-bold text-white transition hover:opacity-90 dark:text-black"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gold px-2.5 py-0.5 font-semibold text-white transition-opacity hover:opacity-90 dark:text-black"
         >
           去看看
           <ArrowRight className="size-3" aria-hidden="true" />
@@ -129,7 +129,7 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
               height={30}
               className="size-[30px] rounded-full"
             />
-            <span className="text-sm font-bold tracking-tight">{SITE_NAME}</span>
+            <span className="text-sm font-semibold tracking-tight">{SITE_NAME}</span>
           </Link>
 
           {/* 中间：导航（移动端横滑，桌面居中） */}

@@ -25,7 +25,7 @@ function WhitelistCard({ entry }: { entry: RosterWhitelistEntry }) {
       href={xProfileUrl(entry.handle)}
       target="_blank"
       rel="noopener noreferrer"
-      className="group flex h-full flex-col overflow-hidden rounded-2xl bg-surface shadow-[var(--panel-elev)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-gold/40 focus-visible:outline-none"
+      className="group flex h-full flex-col overflow-hidden rounded-2xl bg-surface shadow-[var(--panel-elev)] transition-[background-color,border-color,color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-gold/40 focus-visible:outline-none"
     >
       <div
         className="size-full h-14 bg-gradient-to-r from-gold/15 via-surface to-surface sm:h-16"
@@ -53,7 +53,7 @@ function WhitelistCard({ entry }: { entry: RosterWhitelistEntry }) {
         >
           {entry.note}
         </p>
-        <div className="mt-auto pt-2 text-[11px] text-mist tabular-nums">
+        <div className="mt-auto pt-2 text-xs text-mist tabular-nums">
           入册 {fmtDate(entry.added_at)}
         </div>
       </div>

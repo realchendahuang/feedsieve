@@ -55,7 +55,7 @@ export function ListPageHeader({
     <div className="border-b border-line/60 pb-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink">{title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
           {meta && <p className="mt-1 text-sm text-mist">{meta}</p>}
         </div>
         {aside != null && <div className="flex flex-wrap items-center gap-3">{aside}</div>}

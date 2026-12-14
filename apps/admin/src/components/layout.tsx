@@ -30,7 +30,7 @@ const navigation = [
 ] as const;
 
 const navItemClass =
-  'group flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-all duration-150 hover:bg-amber-500/10 hover:text-amber-950 dark:hover:text-amber-100 data-[status=active]:bg-amber-500/15 data-[status=active]:font-semibold data-[status=active]:text-amber-900 dark:data-[status=active]:text-amber-300 data-[status=active]:shadow-xs';
+  'group flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors duration-150 hover:bg-amber-500/10 hover:text-amber-950 dark:hover:text-amber-100 data-[status=active]:bg-amber-500/15 data-[status=active]:font-semibold data-[status=active]:text-amber-900 dark:data-[status=active]:text-amber-300 data-[status=active]:shadow-xs';
 
 export function Layout() {
   return (
@@ -55,10 +55,10 @@ export function Layout() {
           </div>
           <div className="flex flex-col">
             <div className="flex items-center gap-1.5">
-              <span className="text-base font-extrabold tracking-tight text-foreground">
+              <span className="text-base font-semibold tracking-tight text-foreground">
                 FeedSieve
               </span>
-              <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] font-bold tracking-wider text-amber-700 uppercase dark:text-amber-400">
+              <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
                 Admin
               </span>
             </div>
@@ -85,7 +85,7 @@ export function Layout() {
 export function PageHeader({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
-      <h1 className="text-2xl font-extrabold tracking-tight text-foreground">{title}</h1>
+      <h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
       {children ? <div className="flex flex-wrap items-center gap-2">{children}</div> : null}
     </header>
   );

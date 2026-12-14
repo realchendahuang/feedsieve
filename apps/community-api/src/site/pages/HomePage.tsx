@@ -49,7 +49,7 @@ export default function HomePage() {
         </div>
 
         {/* 标语主标题 */}
-        <h1 className="mt-5 text-4xl leading-[1.15] font-extrabold tracking-tight text-ink sm:text-6xl">
+        <h1 className="mt-5 text-4xl leading-[1.15] font-semibold tracking-tight text-ink sm:text-6xl">
           用了福滤娃，
           <br />
           <span className="bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 bg-clip-text text-transparent dark:from-amber-400 dark:via-amber-500 dark:to-amber-600">
@@ -74,7 +74,7 @@ export default function HomePage() {
             href={GITHUB_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:bg-wash-strong inline-flex h-12 items-center gap-2 rounded-full border border-line/70 bg-surface px-7 text-sm font-semibold text-ink shadow-[var(--panel-elev)] transition-all active:scale-98"
+            className="hover:bg-wash-strong inline-flex h-12 items-center gap-2 rounded-full border border-line/70 bg-surface px-7 text-sm font-semibold text-ink shadow-[var(--panel-elev)] transition-[background-color,transform] active:scale-98"
           >
             <GithubIcon className="size-4 text-ink" />
             <span>GitHub 开源仓库</span>
@@ -91,7 +91,7 @@ export default function HomePage() {
         <div className="glow-gold relative mx-auto mt-12 max-w-4xl">
           <div className="overflow-hidden window-frame">
             {/* 模拟浏览器标题栏 */}
-            <div className="flex h-10 items-center justify-between border-b border-line/60 bg-soft-surface/90 px-4 backdrop-blur-sm">
+            <div className="flex h-10 items-center justify-between border-b border-line/60 bg-soft-surface px-4">
               <div className="flex items-center gap-1.5">
                 <span className="size-3 rounded-full bg-[#ff5f56]" />
                 <span className="size-3 rounded-full bg-[#ffbd2e]" />
@@ -120,19 +120,19 @@ export default function HomePage() {
           {/* 视窗下方的悬浮标签 */}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 text-xs sm:gap-3">
             <span className="pill-badge text-ink">
-              <span className="font-bold text-gold">🧹</span> 黄推标出 · 原生拉黑全端同步
+              <span className="font-semibold text-gold">🧹</span> 黄推标出 · 原生拉黑全端同步
             </span>
             <span className="pill-badge text-ink">
-              <span className="font-bold text-gold">🔥</span> 每条帖子的流速 · 热帖榜
+              <span className="font-semibold text-gold">🔥</span> 每条帖子的流速 · 热帖榜
             </span>
             <span className="pill-badge text-ink">
-              <span className="font-bold text-gold">🔍</span> 博主爆款倍数 · 内容与时段规律
+              <span className="font-semibold text-gold">🔍</span> 博主爆款倍数 · 内容与时段规律
             </span>
             <span className="pill-badge text-ink">
-              <span className="font-bold text-gold">🗓</span> 发帖时间表 · 下一个空档
+              <span className="font-semibold text-gold">🗓</span> 发帖时间表 · 下一个空档
             </span>
             <span className="pill-badge text-ink">
-              <span className="font-bold text-gold">🤖</span> AI 味检测 · 多人复核
+              <span className="font-semibold text-gold">🤖</span> AI 味检测 · 多人复核
             </span>
           </div>
         </div>
@@ -172,11 +172,11 @@ export default function HomePage() {
       {/* 3.6 看得准 · 挖得深：热帖与博主主页 */}
       <section className="mt-20">
         <div className="text-center">
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wider text-gold uppercase">
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold">
             <TrendingUp className="size-4 text-gold" />
             <span>看得准 · 挖得深</span>
           </div>
-          <h2 className="mt-2 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
             哪条正在火、谁的哪条最好，一眼看清
           </h2>
           <p className="mx-auto mt-2 max-w-xl text-sm text-mist">
@@ -233,11 +233,11 @@ export default function HomePage() {
       {/* 4. 清干净 BENTO GRID */}
       <section className="mt-20">
         <div className="text-center">
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wider text-gold uppercase">
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold">
             <Filter className="size-4 text-gold" />
             <span>清干净</span>
           </div>
-          <h2 className="mt-2 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
             只框不藏，拉黑交给你
           </h2>
           <p className="mx-auto mt-2 max-w-xl text-sm text-mist">
@@ -251,9 +251,9 @@ export default function HomePage() {
             <div>
               <div className="flex items-center gap-2 text-gold">
                 <Filter className="size-5" />
-                <span className="text-xs font-bold tracking-wider uppercase">证据明牌</span>
+                <span className="text-xs font-semibold">证据明牌</span>
               </div>
-              <h3 className="mt-2 text-xl font-bold text-ink">
+              <h3 className="mt-2 text-xl font-semibold text-ink">
                 只框不藏：推文原汁原味展示，判断权永远归你
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-mist">
@@ -265,17 +265,17 @@ export default function HomePage() {
             <div className="mt-5 rounded-xl border-2 border-gold/80 bg-gold-surface/30 p-4 dark:bg-gold-surface/10">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <div className="flex size-8 items-center justify-center rounded-full bg-mist/20 text-xs font-bold">
+                  <div className="flex size-8 items-center justify-center rounded-full bg-mist/20 text-xs font-semibold">
                     媚
                   </div>
                   <div>
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-ink">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
                       <span>娇妻媚儿（私信看主页）</span>
-                      <span className="py-0.2 rounded bg-gold/20 px-1.5 text-[10px] font-semibold text-gold-deep">
+                      <span className="py-0.2 rounded bg-gold/20 px-1.5 text-xs font-semibold text-gold-deep">
                         黄推特征命中
                       </span>
                     </div>
-                    <div className="text-[11px] text-fog">@jiaoqi_meir888 · 刚刚</div>
+                    <div className="text-xs text-fog">@jiaoqi_meir888 · 刚刚</div>
                   </div>
                 </div>
                 <div className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">
@@ -285,7 +285,7 @@ export default function HomePage() {
               <p className="mt-2.5 font-sans text-xs leading-relaxed text-ink/90">
                 那一夜你没有拒绝我，我以为这就是爱情……点我置顶链接看更多私密小视频 🔞👇
               </p>
-              <div className="mt-2 text-[11px] font-medium text-gold-deep">
+              <div className="mt-2 text-xs font-medium text-gold-deep">
                 ⚠️ 判定依据：匹配成人引流话术库 · 含外部跳转短链
               </div>
             </div>
@@ -296,9 +296,11 @@ export default function HomePage() {
             <div>
               <div className="flex items-center gap-2 text-gold">
                 <Zap className="size-5" />
-                <span className="text-xs font-bold tracking-wider uppercase">真拉黑</span>
+                <span className="text-xs font-semibold">真拉黑</span>
               </div>
-              <h3 className="mt-2 text-xl font-bold text-ink">原生 Block：手机平板全端同步清净</h3>
+              <h3 className="mt-2 text-xl font-semibold text-ink">
+                原生 Block：手机平板全端同步清净
+              </h3>
               <p className="mt-2 text-sm leading-relaxed text-mist">
                 为什么不做本地隐藏？因为本地隐藏是掩耳盗铃，只在当前浏览器把 DOM 节点设为 display:
                 none，换个手机刷推依然骑脸。福滤娃直接调取 X 官方原生 Block
@@ -326,9 +328,9 @@ export default function HomePage() {
             <div>
               <div className="flex items-center gap-2 text-gold">
                 <Lock className="size-5" />
-                <span className="text-xs font-bold tracking-wider uppercase">密码学防投毒</span>
+                <span className="text-xs font-semibold">密码学防投毒</span>
               </div>
-              <h3 className="mt-2 text-xl font-bold text-ink">
+              <h3 className="mt-2 text-xl font-semibold text-ink">
                 纯数学验签：Ed25519 签名防篡改与透明开源
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-mist">
@@ -367,17 +369,17 @@ export default function HomePage() {
       {/* 5. 对比表格：为什么选择福滤娃？ */}
       <section className="mt-20">
         <div className="text-center">
-          <h2 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+          <h2 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
             传统屏蔽方案 vs 福滤娃
           </h2>
           <p className="mt-2 text-sm text-mist">告别掩耳盗铃，拥抱安全、全端同步的现代清理方案。</p>
         </div>
 
         <div className="mt-8 overflow-hidden rounded-2xl border border-line/70 bg-surface shadow-[var(--panel-elev)]">
-          <div className="grid grid-cols-3 border-b border-line/60 bg-soft-surface/80 p-4 text-xs font-bold text-ink sm:text-sm">
+          <div className="grid grid-cols-3 border-b border-line/60 bg-soft-surface/80 p-4 text-xs font-semibold text-ink sm:text-sm">
             <div>维度</div>
             <div className="text-mist">传统脚本 / 隐藏插件</div>
-            <div className="font-extrabold text-gold">福滤娃 FeedSieve</div>
+            <div className="font-semibold text-gold">福滤娃 FeedSieve</div>
           </div>
           <div className="divide-y divide-line/50 text-xs sm:text-sm">
             <ComparisonRow
@@ -412,14 +414,14 @@ export default function HomePage() {
       {/* 5.5 数据从哪来：主页分析的三种取数方式 */}
       <section className="mt-20">
         <div className="text-center">
-          <h2 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">数据从哪来</h2>
+          <h2 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">数据从哪来</h2>
           <p className="mt-2 text-sm text-mist">
             分析博主的工具不少，拿数据的方式决定了你的 X 账号安不安全。
           </p>
         </div>
 
         <div className="mt-8 overflow-hidden rounded-2xl border border-line/70 bg-surface shadow-[var(--panel-elev)]">
-          <div className="grid grid-cols-3 border-b border-line/60 bg-soft-surface/80 p-4 text-xs font-bold text-ink sm:text-sm">
+          <div className="grid grid-cols-3 border-b border-line/60 bg-soft-surface/80 p-4 text-xs font-semibold text-ink sm:text-sm">
             <div>做法</div>
             <div className="text-mist">能看多少</div>
             <div className="text-mist">对你账号的风险</div>
@@ -444,11 +446,11 @@ export default function HomePage() {
       {/* 6. 交互式 FAQ 折叠区 */}
       <section className="mt-20">
         <div className="text-center">
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wider text-gold uppercase">
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold">
             <Shield className="size-4 text-gold" />
             <span>问答与解惑</span>
           </div>
-          <h2 className="mt-2 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
             常见问题解答
           </h2>
           <p className="mt-2 text-sm text-mist">
@@ -528,7 +530,7 @@ export default function HomePage() {
       <section className="mt-20">
         <div className="relative overflow-hidden rounded-3xl border border-gold/40 bg-gradient-to-b from-gold-surface/40 to-surface p-8 text-center shadow-[var(--panel-elev)] sm:p-12">
           <div className="mx-auto max-w-2xl">
-            <h2 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+            <h2 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
               评论区清净了，好帖也不再错过
             </h2>
             <p className="mt-3 text-base leading-relaxed text-mist">
@@ -542,7 +544,7 @@ export default function HomePage() {
               />
               <Link
                 to="/guide"
-                className="hover:bg-wash-strong inline-flex h-12 items-center rounded-full border border-line/70 bg-surface px-6 text-sm font-semibold text-ink shadow-sm transition-all"
+                className="hover:bg-wash-strong inline-flex h-12 items-center rounded-full border border-line/70 bg-surface px-6 text-sm font-semibold text-ink shadow-sm transition-colors"
               >
                 查看新手教程
               </Link>
@@ -550,7 +552,7 @@ export default function HomePage() {
                 href={GITHUB_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:bg-wash-strong inline-flex h-12 items-center gap-2 rounded-full border border-line/70 bg-surface px-6 text-sm font-semibold text-mist shadow-sm transition-all hover:text-ink"
+                className="hover:bg-wash-strong inline-flex h-12 items-center gap-2 rounded-full border border-line/70 bg-surface px-6 text-sm font-semibold text-mist shadow-sm transition-colors hover:text-ink"
               >
                 <GithubIcon className="size-4" />
                 <span>Star 支持一下</span>
@@ -582,9 +584,9 @@ function StatCard({
 }) {
   const isInternal = link.startsWith('/');
   const content = (
-    <div className="h-full panel-card p-5 transition-all hover:scale-[1.01] hover:shadow-md">
-      <div className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">{number}</div>
-      <div className="mt-1 text-sm font-bold text-gold">{label}</div>
+    <div className="h-full panel-card p-5 transition-[box-shadow,transform] hover:scale-[1.01] hover:shadow-md">
+      <div className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">{number}</div>
+      <div className="mt-1 text-sm font-semibold text-gold">{label}</div>
       <div className="mt-1 text-xs leading-relaxed text-mist">{desc}</div>
     </div>
   );
@@ -629,9 +631,9 @@ function ShowcaseCard({
       <div className="min-w-0">
         <div className="flex items-center gap-2 text-gold">
           {icon}
-          <span className="text-xs font-bold tracking-wider uppercase">{kicker}</span>
+          <span className="text-xs font-semibold">{kicker}</span>
         </div>
-        <h3 className="mt-2 text-lg font-bold text-ink">{title}</h3>
+        <h3 className="mt-2 text-lg font-semibold text-ink">{title}</h3>
         <ul className="mt-3 space-y-2 text-sm leading-relaxed text-mist">
           {points.map((point) => (
             <li key={point} className="flex items-start gap-2">
@@ -660,7 +662,9 @@ function SourceRow({
     <div
       className={`grid grid-cols-3 items-center gap-2 p-4 ${highlight ? 'bg-gold-surface/30 font-semibold text-ink' : 'text-mist'}`}
     >
-      <div className={highlight ? 'font-bold text-gold' : 'font-bold text-ink'}>{method}</div>
+      <div className={highlight ? 'font-semibold text-gold' : 'font-semibold text-ink'}>
+        {method}
+      </div>
       <div className="text-xs leading-relaxed">{reach}</div>
       <div className="flex items-start gap-1.5 text-xs leading-relaxed">
         {highlight ? (
@@ -677,7 +681,7 @@ function SourceRow({
 function ComparisonRow({ dimension, bad, good }: { dimension: string; bad: string; good: string }) {
   return (
     <div className="grid grid-cols-3 items-center gap-2 p-4">
-      <div className="font-bold text-ink">{dimension}</div>
+      <div className="font-semibold text-ink">{dimension}</div>
       <div className="flex items-start gap-1.5 text-xs leading-relaxed text-mist">
         <XCircle className="mt-0.5 size-4 shrink-0 text-rose-500" />
         <span>{bad}</span>
@@ -692,8 +696,8 @@ function ComparisonRow({ dimension, bad, good }: { dimension: string; bad: strin
 
 function FaqItem({ q, a }: { q: string; a: ReactNode }) {
   return (
-    <details className="group rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)] transition-all">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-bold text-ink select-none">
+    <details className="group rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)] transition-colors">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-ink select-none">
         <span>{q}</span>
         <ChevronDown className="size-4 shrink-0 text-fog transition-transform duration-200 group-open:rotate-180" />
       </summary>

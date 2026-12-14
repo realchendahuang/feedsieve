@@ -8,12 +8,16 @@ import { toast } from '../components/ui/toast';
 import { initialOf } from '../lib/utils';
 import { xProfileUrl } from '../site';
 
-const TONE = { ai: '#ff4d6d', mixed: '#e09a00', human: '#16b981' } as const;
+const TONE = {
+  ai: 'var(--tone-danger-ink)',
+  mixed: 'var(--tone-warning-ink)',
+  human: 'var(--tone-success-ink)',
+} as const;
 
 /** 广场口径的档位标签：AI 号红 / 疑似 AI 琥珀，始终带文字，不只靠颜色区分 */
 const KIND_TONE = {
-  ai: { label: 'AI 号', color: '#ff4d6d' },
-  suspect: { label: '疑似 AI', color: '#e09a00' },
+  ai: { label: 'AI 号', color: 'var(--tone-danger-ink)' },
+  suspect: { label: '疑似 AI', color: 'var(--tone-warning-ink)' },
 } as const;
 
 function formatSpan(seconds: number): string {
@@ -55,8 +59,8 @@ export function AiPublicPage({
       <main className="mx-auto max-w-3xl px-[clamp(18px,2.2vw,34px)] pt-10 pb-16">
         <section className="rounded-[var(--radius)] bg-surface p-[clamp(20px,4vw,40px)] shadow-[var(--panel-elev)]">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-bold text-gold">维护者审计收录</p>
-            <span className="rounded-full bg-[var(--wash-strong)] px-2.5 py-0.5 text-[11px] font-bold text-mist">
+            <p className="text-sm font-semibold text-gold">维护者审计收录</p>
+            <span className="rounded-full bg-[var(--wash-strong)] px-2.5 py-0.5 text-xs font-semibold text-mist">
               {categoryLabel(audit.category)}
             </span>
           </div>
@@ -68,12 +72,14 @@ export function AiPublicPage({
                 className="size-16 rounded-full object-cover ring-[3px] ring-gold/40"
               />
             ) : (
-              <span className="bg-wash-strong grid size-16 place-items-center rounded-full text-2xl font-bold text-ink ring-[3px] ring-gold/40">
+              <span className="bg-wash-strong grid size-16 place-items-center rounded-full text-2xl font-semibold text-ink ring-[3px] ring-gold/40">
                 {initialOf(auditName)}
               </span>
             )}
             <div className="min-w-0">
-              <h1 className="truncate text-2xl font-bold tracking-tight text-ink">{auditName}</h1>
+              <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">
+                {auditName}
+              </h1>
               <a
                 href={xProfileUrl(data.handle)}
                 target="_blank"
@@ -147,7 +153,7 @@ export function AiPublicPage({
     <main className="mx-auto max-w-3xl px-[clamp(18px,2.2vw,34px)] pt-10 pb-16">
       <section className="rounded-[var(--radius)] bg-surface p-[clamp(20px,4vw,40px)] shadow-[var(--panel-elev)]">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-bold" style={{ color }}>
+          <p className="text-sm font-semibold" style={{ color }}>
             {kicker}
           </p>
           {evidence ? <KindChip kind={kind} /> : null}
@@ -162,14 +168,14 @@ export function AiPublicPage({
             />
           ) : (
             <span
-              className="bg-wash-strong grid size-16 place-items-center rounded-full text-2xl font-bold text-ink"
+              className="bg-wash-strong grid size-16 place-items-center rounded-full text-2xl font-semibold text-ink"
               style={{ boxShadow: `0 0 0 3px ${color}` }}
             >
               {initialOf(name)}
             </span>
           )}
           <div className="min-w-0">
-            <h1 className="truncate text-2xl font-bold tracking-tight text-ink">{name}</h1>
+            <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">{name}</h1>
             <a
               href={xProfileUrl(data.handle)}
               target="_blank"
@@ -186,15 +192,18 @@ export function AiPublicPage({
           <>
             <p className="mt-8 text-sm font-semibold text-mist">AI 味</p>
             <p
-              className="text-7xl leading-none font-black tracking-tight tabular-nums"
+              className="text-7xl leading-none font-semibold tracking-tight tabular-nums"
               style={{ color }}
             >
               {flavor.percent}
-              <span className="ml-1 text-3xl font-extrabold">%</span>
+              <span className="ml-1 text-3xl font-semibold">%</span>
             </p>
             <div
               className="relative mt-5 h-2 rounded-full"
-              style={{ background: 'linear-gradient(90deg,#16b981,#e09a00,#ff4d6d)' }}
+              style={{
+                background:
+                  'linear-gradient(90deg,var(--tone-success),var(--tone-warning),var(--tone-danger))',
+              }}
             >
               <span
                 className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow"
@@ -203,7 +212,7 @@ export function AiPublicPage({
             </div>
             <p className="mt-6">
               <span
-                className="rounded-full px-3 py-1 text-sm font-bold text-black"
+                className="rounded-full px-3 py-1 text-sm font-semibold text-white dark:text-[#111110]"
                 style={{ background: color }}
               >
                 {flavor.level}
@@ -235,7 +244,7 @@ export function AiPublicPage({
           </>
         ) : data.state === 'human' ? (
           <div className="mt-8">
-            <p className="text-5xl font-black tracking-tight" style={{ color }}>
+            <p className="text-5xl font-semibold tracking-tight" style={{ color }}>
               真人
             </p>
             <p className="mt-3 text-lg font-semibold text-ink">
@@ -247,7 +256,7 @@ export function AiPublicPage({
           </div>
         ) : data.state === 'contested' ? (
           <div className="mt-8">
-            <p className="text-4xl font-black tracking-tight" style={{ color }}>
+            <p className="text-4xl font-semibold tracking-tight" style={{ color }}>
               社区争议中
             </p>
             <p className="mt-3 text-lg font-semibold text-ink">
@@ -259,14 +268,14 @@ export function AiPublicPage({
           </div>
         ) : data.state === 'public' ? (
           <div className="mt-8">
-            <p className="text-2xl font-bold text-ink">社区认为这是 AI</p>
+            <p className="text-2xl font-semibold text-ink">社区认为这是 AI</p>
             <p className="mt-2 text-mist">
               还没有可公开的判定分数。AI {votes.ai_count} 票 · 真人 {votes.human_count} 票
             </p>
           </div>
         ) : (
           <div className="mt-8">
-            <p className="text-2xl font-bold text-ink">
+            <p className="text-2xl font-semibold text-ink">
               {data.state === 'pending' ? '已有人测过，等第二个人确认' : '还没人测过'}
             </p>
             <p className="mt-2 text-mist">
@@ -355,7 +364,7 @@ function KindChip({ kind }: { kind: AiSquareEntry['kind'] }) {
   const meta = KIND_TONE[kind];
   return (
     <span
-      className="rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+      className="rounded-full px-2.5 py-0.5 text-xs font-semibold"
       style={{
         color: meta.color,
         background: `color-mix(in srgb, ${meta.color} 14%, transparent)`,
@@ -399,7 +408,7 @@ function EvidenceSection({ entry, kind }: { entry: AiSquareEntry; kind: 'ai' | '
   return (
     <section className="mt-4 rounded-[var(--radius)] bg-surface p-6 shadow-[var(--panel-elev)]">
       <div className="flex items-center gap-2">
-        <h2 className="text-base font-bold text-ink">
+        <h2 className="text-base font-semibold text-ink">
           为什么判为{kind === 'suspect' ? '疑似 AI' : ' AI'}
         </h2>
         <HelpIcon ariaLabel="判定依据说明">
@@ -451,7 +460,7 @@ function SamplesSection({ entry }: { entry: AiSquareEntry }) {
   return (
     <section className="mt-4 rounded-[var(--radius)] bg-surface p-6 shadow-[var(--panel-elev)]">
       <div className="flex items-center gap-2">
-        <h2 className="text-base font-bold text-ink">最近回复</h2>
+        <h2 className="text-base font-semibold text-ink">最近回复</h2>
         <HelpIcon ariaLabel="回复样本说明">
           正文是被判定账号的公开回复原文（最多 120 字）；「间隔」是与上一条回复的时间差。
         </HelpIcon>
@@ -479,7 +488,7 @@ function SamplesSection({ entry }: { entry: AiSquareEntry }) {
                     回复原帖：{sample.parentText}
                   </p>
                 ) : null}
-                <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-fog">
+                <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-fog">
                   <span>{dayString(sample.postedAt)}</span>
                   {sample.gapSeconds != null ? (
                     <span>距上条 {fmtGap(sample.gapSeconds)}</span>
@@ -509,8 +518,8 @@ function AuditPanel({ audit }: { audit: AiSquareAudit }) {
   return (
     <section className="mt-4 rounded-[var(--radius)] bg-surface p-6 shadow-[var(--panel-elev)]">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-base font-bold text-ink">维护者审计收录</h2>
-        <span className="rounded-full bg-[var(--wash-strong)] px-2.5 py-0.5 text-[11px] font-bold text-mist">
+        <h2 className="text-base font-semibold text-ink">维护者审计收录</h2>
+        <span className="rounded-full bg-[var(--wash-strong)] px-2.5 py-0.5 text-xs font-semibold text-mist">
           {categoryLabel(audit.category)}
         </span>
         <HelpIcon ariaLabel="维护者审计说明">
@@ -539,7 +548,7 @@ function BlockGuide({ handle }: { handle: string }) {
   return (
     <section className="mt-4 rounded-[var(--radius)] bg-surface p-6 shadow-[var(--panel-elev)]">
       <div className="flex items-center gap-2">
-        <h2 className="text-base font-bold text-ink">不想看到它？</h2>
+        <h2 className="text-base font-semibold text-ink">不想看到它？</h2>
         <HelpIcon ariaLabel="屏蔽说明">
           拉黑由你在 X 上本人操作；站点只提供复制与跳转的便利，不代你执行任何操作。
         </HelpIcon>
@@ -557,7 +566,7 @@ function BlockGuide({ handle }: { handle: string }) {
           href={xProfileUrl(handle)}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-bold text-primary-foreground transition-opacity hover:opacity-95"
+          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-95"
         >
           在 X 上打开
           <ExternalLink className="size-3.5" />

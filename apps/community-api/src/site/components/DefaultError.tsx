@@ -10,7 +10,7 @@ export function DefaultError({ error }: ErrorComponentProps) {
 
   return (
     <div className="mx-auto max-w-4xl px-[clamp(18px,2.2vw,34px)] py-12 sm:py-16">
-      <h1 className="text-3xl font-bold">页面出错了</h1>
+      <h1 className="text-3xl font-semibold">页面出错了</h1>
       <p className="mt-3 text-mist">数据加载时出了点问题，通常是短暂故障，稍后重试即可恢复。</p>
       <p className="mt-4 rounded-xl bg-soft-surface px-4 py-3 text-xs break-all text-mist">
         {message}

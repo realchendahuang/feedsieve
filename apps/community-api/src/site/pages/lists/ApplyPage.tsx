@@ -73,7 +73,7 @@ export default function ApplyPage() {
 
   return (
     <main className="mx-auto max-w-2xl px-[clamp(18px,2.2vw,34px)] py-10">
-      <h1 className="text-2xl font-bold tracking-tight">提交申请</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">提交申请</h1>
 
       {phase === 'form' ? (
         <form
@@ -105,7 +105,7 @@ export default function ApplyPage() {
             maxLength={16}
             autoComplete="off"
             aria-label="账号名"
-            className="h-10 w-full rounded-xl border border-line bg-surface px-4 text-sm outline-none focus:border-gold focus:ring-[3px] focus:ring-ring/30"
+            className="tone-focus h-10 w-full rounded-xl border border-line bg-surface px-4 text-sm focus:border-gold focus:ring-[3px] focus:ring-ring/30"
           />
           <input
             type="email"
@@ -114,7 +114,7 @@ export default function ApplyPage() {
             placeholder="邮箱（用于验证）"
             autoComplete="email"
             aria-label="邮箱"
-            className="h-10 w-full rounded-xl border border-line bg-surface px-4 text-sm outline-none focus:border-gold focus:ring-[3px] focus:ring-ring/30"
+            className="tone-focus h-10 w-full rounded-xl border border-line bg-surface px-4 text-sm focus:border-gold focus:ring-[3px] focus:ring-ring/30"
           />
           <textarea
             value={statement}
@@ -123,7 +123,7 @@ export default function ApplyPage() {
             maxLength={500}
             placeholder="宣言或申诉理由（8–500 字）"
             aria-label="宣言或申诉理由"
-            className="w-full rounded-xl border border-line bg-surface px-4 py-3 text-sm outline-none focus:border-gold focus:ring-[3px] focus:ring-ring/30"
+            className="tone-focus w-full rounded-xl border border-line bg-surface px-4 py-3 text-sm focus:border-gold focus:ring-[3px] focus:ring-ring/30"
           />
           <button
             type="submit"
@@ -155,7 +155,7 @@ export default function ApplyPage() {
               maxLength={6}
               autoComplete="one-time-code"
               aria-label="6 位验证码"
-              className="h-10 flex-1 rounded-xl border border-line bg-surface px-4 text-sm outline-none focus:border-gold focus:ring-[3px] focus:ring-ring/30"
+              className="tone-focus h-10 flex-1 rounded-xl border border-line bg-surface px-4 text-sm focus:border-gold focus:ring-[3px] focus:ring-ring/30"
             />
             <button
               type="submit"

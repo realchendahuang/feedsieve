@@ -74,7 +74,7 @@ export function KeywordsPanel({ data }: { data: KeywordPublicData }) {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="搜词"
           aria-label="搜索词库规则"
-          className="h-9 w-56 rounded-full border border-line bg-surface px-4 text-sm outline-none focus:border-gold focus:ring-[3px] focus:ring-ring/30"
+          className="tone-focus h-9 w-56 rounded-full border border-line bg-surface px-4 text-sm focus:border-gold focus:ring-[3px] focus:ring-ring/30"
         />
       </div>
       <form onSubmit={submit} className="mb-6 flex flex-wrap gap-2">
@@ -85,7 +85,7 @@ export function KeywordsPanel({ data }: { data: KeywordPublicData }) {
           placeholder="想加入词库的词，逗号分隔"
           maxLength={200}
           autoComplete="off"
-          className="h-10 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-sm outline-none focus:border-gold focus:ring-[3px] focus:ring-ring/30"
+          className="tone-focus h-10 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-sm focus:border-gold focus:ring-[3px] focus:ring-ring/30"
         />
         <button
           type="submit"
@@ -99,7 +99,7 @@ export function KeywordsPanel({ data }: { data: KeywordPublicData }) {
         {packs.map((pack) => (
           <div key={pack.id} className="panel-card p-5">
             <div className="mb-3 flex items-center justify-between gap-3">
-              <h2 className="font-bold">{pack.name?.zh ?? pack.id}</h2>
+              <h2 className="font-semibold">{pack.name?.zh ?? pack.id}</h2>
               <span className="text-xs text-mist">{pack.rules.length} 条</span>
             </div>
             <div className="flex flex-wrap gap-1.5">

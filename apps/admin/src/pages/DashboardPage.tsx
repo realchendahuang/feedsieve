@@ -53,13 +53,11 @@ function MetricCard({ metric }: { metric: Metric }) {
   const style = COLOR_STYLES[metric.color] ?? COLOR_STYLES.amber;
   return (
     <Card
-      className={`group relative overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${style.cardHover}`}
+      className={`group relative overflow-hidden transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:shadow-md ${style.cardHover}`}
     >
       <CardContent className="space-y-2.5 p-5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold tracking-wide text-muted-foreground">
-            {metric.label}
-          </span>
+          <span className="text-xs font-semibold text-muted-foreground">{metric.label}</span>
           <div
             className={`flex size-8 items-center justify-center rounded-lg border ${style.iconWrap}`}
           >
@@ -67,7 +65,7 @@ function MetricCard({ metric }: { metric: Metric }) {
           </div>
         </div>
         <div className="flex items-baseline gap-2">
-          <div className="truncate text-3xl font-extrabold tracking-tight text-foreground tabular-nums">
+          <div className="truncate text-3xl font-semibold tracking-tight text-foreground tabular-nums">
             {metric.value ?? '—'}
           </div>
           {metric.hint ? <Hint text={metric.hint} /> : null}

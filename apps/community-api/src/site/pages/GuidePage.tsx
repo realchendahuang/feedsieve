@@ -32,7 +32,7 @@ export default function GuidePage() {
           <Flame className="size-3.5" />
           <span>福滤娃完整实战与进阶手册</span>
         </div>
-        <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+        <h1 className="mt-3 text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
           福滤娃使用教程与实战指南
         </h1>
         <p className="mt-2 text-base leading-relaxed text-mist">
@@ -57,7 +57,7 @@ export default function GuidePage() {
           <a
             key={id}
             href={`#${id}`}
-            className="rounded-full border border-line/60 bg-surface px-3.5 py-1.5 text-xs font-semibold text-mist shadow-sm transition-all hover:border-ink/20 hover:text-ink"
+            className="rounded-full border border-line/60 bg-surface px-3.5 py-1.5 text-xs font-semibold text-mist shadow-sm transition-colors hover:border-ink/20 hover:text-ink"
           >
             {label}
           </a>
@@ -66,7 +66,7 @@ export default function GuidePage() {
 
       {/* 1. 安装方式 */}
       <section id="install" className="mt-12 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-bold text-ink">
+        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
           <Download className="size-5 text-gold" />
           <h2>一、全平台安装与初始化</h2>
         </div>
@@ -195,14 +195,14 @@ export default function GuidePage() {
 
       {/* 2. 核心理念与黄框识别 */}
       <section id="concept" className="mt-14 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-bold text-ink">
+        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
           <Layers className="size-5 text-gold" />
           <h2>二、核心设计理念：只框不藏</h2>
         </div>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div className="space-y-2 rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)]">
-            <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
               <CheckCircle2 className="size-4 text-emerald-500" />
               为什么坚持“只框不藏”？
             </h3>
@@ -213,7 +213,7 @@ export default function GuidePage() {
           </div>
 
           <div className="space-y-2 rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)]">
-            <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
               <CheckCircle2 className="size-4 text-gold" />
               黄框上的徽章看什么？
             </h3>
@@ -238,7 +238,7 @@ export default function GuidePage() {
 
       {/* 3. 上手四步：实战流派 */}
       <section id="start" className="mt-14 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-bold text-ink">
+        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
           <PlayCircle className="size-5 text-gold" />
           <h2>三、日常清理四种实战流派</h2>
         </div>
@@ -273,14 +273,14 @@ export default function GuidePage() {
 
       {/* 4. 400 发防封与安全边界 */}
       <section id="safety" className="mt-14 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-bold text-ink">
+        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
           <ShieldAlert className="size-5 text-gold" />
           <h2>四、批量拉黑的安全边界（400 发防封风控机制）</h2>
         </div>
 
         <div className="mt-4 space-y-4 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-6 dark:bg-amber-500/10">
           <div>
-            <h3 className="flex items-center gap-2 text-base font-bold text-ink">
+            <h3 className="flex items-center gap-2 text-base font-semibold text-ink">
               <AlertTriangle className="size-4 text-gold" />
               推特天天治不了批量黄推，但对正常用户的高频拉黑抓得极严！
             </h3>
@@ -292,21 +292,21 @@ export default function GuidePage() {
 
           <div className="grid gap-3 text-xs sm:grid-cols-3">
             <div className="space-y-1.5 rounded-xl border border-line/70 bg-surface p-4">
-              <div className="font-bold text-ink">🎯 400 发 / 24 小时配额</div>
+              <div className="font-semibold text-ink">🎯 400 发 / 24 小时配额</div>
               <p className="leading-relaxed text-mist">
                 本地队列严格锁定 24 小时滑动窗口内最多 400
                 发拉黑配额。配额用尽后队列自动休眠暂停，直到窗口释放。大名单请分几天跑完，别指望一晚把全网清零。
               </p>
             </div>
             <div className="space-y-1.5 rounded-xl border border-line/70 bg-surface p-4">
-              <div className="font-bold text-ink">🎲 拟人化随机时间抖动</div>
+              <div className="font-semibold text-ink">🎲 拟人化随机时间抖动</div>
               <p className="leading-relaxed text-mist">
                 每次批量拉黑之间注入 800ms ~ 2500ms
                 的随机延迟抖动（Jitter），彻底打碎机械高频特征，模拟真实用户的浏览与点击习惯。
               </p>
             </div>
             <div className="space-y-1.5 rounded-xl border border-line/70 bg-surface p-4">
-              <div className="font-bold text-ink">🛑 429 智能装死熔断</div>
+              <div className="font-semibold text-ink">🛑 429 智能装死熔断</div>
               <p className="leading-relaxed text-mist">
                 一旦 X 接口返回 429 Too Many Requests
                 限流响应，扩展立即启动保护熔断进入休眠冷却，绝不拿你的推特大号去硬赌风控底线。
@@ -318,14 +318,14 @@ export default function GuidePage() {
 
       {/* 5. 防误伤三重金钟罩 */}
       <section id="shield" className="mt-14 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-bold text-ink">
+        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
           <ShieldCheck className="size-5 text-gold" />
           <h2>五、防误伤三重金钟罩</h2>
         </div>
 
         <div className="mt-4 space-y-3">
           <div className="rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)]">
-            <div className="flex items-center gap-2 text-sm font-bold text-ink">
+            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
               <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-600">
                 第一重
               </span>
@@ -340,7 +340,7 @@ export default function GuidePage() {
           </div>
 
           <div className="rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)]">
-            <div className="flex items-center gap-2 text-sm font-bold text-ink">
+            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
               <span className="rounded-full bg-gold-surface px-2 py-0.5 text-xs text-gold">
                 第二重
               </span>
@@ -352,7 +352,7 @@ export default function GuidePage() {
           </div>
 
           <div className="rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)]">
-            <div className="flex items-center gap-2 text-sm font-bold text-ink">
+            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
               <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-xs text-sky-600">
                 第三重
               </span>
@@ -373,7 +373,7 @@ export default function GuidePage() {
       {/* 6. 关键设置与配置迁移 */}
       {/* 6. 热帖 */}
       <section id="hot" className="mt-14 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-bold text-ink">
+        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
           <TrendingUp className="size-5 text-gold" />
           <h2>六、热帖：刷过的火帖一个不漏</h2>
         </div>
@@ -401,7 +401,7 @@ export default function GuidePage() {
 
       {/* 7. 博主主页洞察 */}
       <section id="profile" className="mt-14 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-bold text-ink">
+        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
           <Search className="size-5 text-gold" />
           <h2>七、博主主页洞察：看他的爆款</h2>
         </div>
@@ -427,7 +427,7 @@ export default function GuidePage() {
       </section>
 
       <section id="settings" className="mt-14 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-bold text-ink">
+        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
           <Settings2 className="size-5 text-gold" />
           <h2>八、关键设置与配置迁移</h2>
         </div>
@@ -463,7 +463,7 @@ export default function GuidePage() {
 
       {/* 7. 常见问题排查 FAQ */}
       <section id="faq" className="mt-14 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-bold text-ink">
+        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
           <HelpCircle className="size-5 text-gold" />
           <h2>九、常见问题与故障排查 FAQ</h2>
         </div>
@@ -572,7 +572,7 @@ export default function GuidePage() {
 
       {/* 底部引导 */}
       <section className="mt-14 rounded-2xl border border-gold/40 bg-gradient-to-b from-gold-surface/30 to-surface p-6 text-center shadow-[var(--panel-elev)] sm:p-8">
-        <h3 className="text-xl font-bold text-ink">一切准备就绪，开始体验清爽时间线</h3>
+        <h3 className="text-xl font-semibold text-ink">一切准备就绪，开始体验清爽时间线</h3>
         <p className="mt-2 text-xs text-mist sm:text-sm">
           遇到任何未尽疑问或特殊反馈，欢迎前往 GitHub 社区与全球推友交流。
         </p>
@@ -605,7 +605,7 @@ export default function GuidePage() {
 function GuideCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="space-y-2 rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)]">
-      <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
         <CheckCircle2 className="size-4 text-emerald-500" />
         {title}
       </h3>
@@ -637,17 +637,17 @@ function StepCard({
   desc: string;
 }) {
   return (
-    <div className="flex flex-col justify-between rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)] transition-all hover:border-ink/20">
+    <div className="flex flex-col justify-between rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)] transition-colors hover:border-ink/20">
       <div>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="flex size-7 items-center justify-center rounded-lg bg-gold-surface font-mono text-xs font-bold text-gold">
+            <span className="flex size-7 items-center justify-center rounded-lg bg-gold-surface font-mono text-xs font-semibold text-gold">
               {step}
             </span>
-            <h3 className="text-sm font-bold text-ink">{title}</h3>
+            <h3 className="text-sm font-semibold text-ink">{title}</h3>
           </div>
           {badge && (
-            <span className="rounded-full border border-line/60 bg-soft-surface px-2 py-0.5 text-[10px] font-semibold text-mist">
+            <span className="rounded-full border border-line/60 bg-soft-surface px-2 py-0.5 text-xs font-semibold text-mist">
               {badge}
             </span>
           )}
@@ -661,7 +661,7 @@ function StepCard({
 function SettingItem({ title, desc }: { title: string; desc: ReactNode }) {
   return (
     <div className="rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)]">
-      <h3 className="text-sm font-bold text-ink">{title}</h3>
+      <h3 className="text-sm font-semibold text-ink">{title}</h3>
       <div className="mt-1.5 text-xs leading-relaxed text-mist">{desc}</div>
     </div>
   );
@@ -669,8 +669,8 @@ function SettingItem({ title, desc }: { title: string; desc: ReactNode }) {
 
 function FaqItem({ q, a }: { q: string; a: ReactNode }) {
   return (
-    <details className="group rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)] transition-all">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-bold text-ink select-none">
+    <details className="group rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)] transition-colors">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-ink select-none">
         <span>{q}</span>
         <ChevronDown className="size-4 shrink-0 text-fog transition-transform duration-200 group-open:rotate-180" />
       </summary>

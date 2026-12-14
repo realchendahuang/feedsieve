@@ -2,12 +2,10 @@
 @import 'tw-animate-css';
 
 /* ============================================================
-   FeedSieve 公示站设计系统（对齐 KOSX-Impact 同款 Token 架构）
-   底：paper · 信号金：gold #d4a017 · 字：ink/mist/fog
-   圆角 14px · 内容最大宽度 5xl
-   双主题：浅色为默认（:root），深色平移进 .dark；html 上的 class
-   由内联启动脚本 + 头部切换按钮控制（三态 system/light/dark）。
-   品牌色即「黄框金」：公示台徽章、榜单大娃系、入场按钮全部共用。
+   FeedSieve 官网与公示站设计系统 — Tone UI v12.0 (TN-BRAND-111)
+   Radix Sand 暖灰画布（浅 #fdfdfc / 深 #111110）、Radix Tomato 1% 点缀、
+   Apple G² 超椭圆几何（corner-shape: superellipse(1.75)）、双环焦点与
+   12px 最小字号底线。保留 .dark 三态主题切换机与 .goFrame 黄框示例。
    ============================================================ */
 
 /* dark: 变体从「跟随系统」改为 class 策略，配合三态主题机 */
@@ -18,43 +16,184 @@
 @source "./";
 @source "../routes/";
 
+/* Metric-Calibrated Zero-CLS Local CJK Stack (Tone UI v12.0, zero remote font URLs) */
+@font-face {
+  font-family: 'Tone CJK Local';
+  font-style: normal;
+  font-weight: 100 400;
+  size-adjust: 95.5%;
+  ascent-override: 97%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
+    U+20000-2A6DF;
+  src:
+    local('IBM Plex Sans SC'), local('IBMPlexSansSC-Regular'), local('PingFangSC-Regular'),
+    local('PingFang SC Regular'), local('PingFang SC'), local('HarmonyOS_Sans_SC_Regular'),
+    local('HarmonyOS Sans SC Regular'), local('HarmonyOS Sans SC'), local('MiSans-Regular'),
+    local('MiSans Regular'), local('MiSans'), local('SourceHanSansSC-Regular'),
+    local('Source Han Sans SC Regular'), local('NotoSansCJKsc-Regular'),
+    local('Noto Sans CJK SC Regular'), local('NotoSansSC-Regular'), local('Noto Sans SC Regular'),
+    local('Noto Sans SC'), local('HiraginoSansGB-W3'), local('Hiragino Sans GB W3'),
+    local('Hiragino Sans GB');
+}
+
+@font-face {
+  font-family: 'Tone CJK Local';
+  font-style: normal;
+  font-weight: 500;
+  size-adjust: 95.5%;
+  ascent-override: 97%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
+    U+20000-2A6DF;
+  src:
+    local('IBM Plex Sans SC Medium'), local('IBMPlexSansSC-Medium'), local('PingFangSC-Medium'),
+    local('PingFang SC Medium'), local('HarmonyOS_Sans_SC_Medium'),
+    local('HarmonyOS Sans SC Medium'), local('MiSans-Medium'), local('MiSans Medium'),
+    local('SourceHanSansSC-Medium'), local('Source Han Sans SC Medium'),
+    local('NotoSansCJKsc-Medium'), local('Noto Sans CJK SC Medium'), local('NotoSansSC-Medium'),
+    local('Noto Sans SC Medium'), local('HiraginoSansGB-W3'), local('Hiragino Sans GB W3');
+}
+
+@font-face {
+  font-family: 'Tone CJK Local';
+  font-style: normal;
+  font-weight: 600;
+  size-adjust: 95.5%;
+  ascent-override: 97%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
+    U+20000-2A6DF;
+  src:
+    local('IBM Plex Sans SC SemiBold'), local('IBMPlexSansSC-SemiBold'),
+    local('PingFangSC-Semibold'), local('PingFang SC Semibold'),
+    local('HarmonyOS_Sans_SC_SemiBold'), local('HarmonyOS Sans SC SemiBold'),
+    local('HarmonyOS_Sans_SC_Bold'), local('HarmonyOS Sans SC Bold'), local('MiSans-Demibold'),
+    local('MiSans Demibold'), local('MiSans-Semibold'), local('MiSans Semibold'),
+    local('NotoSansSC-SemiBold'), local('Noto Sans SC SemiBold'), local('SourceHanSansSC-Bold'),
+    local('Source Han Sans SC Bold'), local('NotoSansCJKsc-Bold'), local('Noto Sans CJK SC Bold'),
+    local('NotoSansSC-Bold'), local('Noto Sans SC Bold'), local('HiraginoSansGB-W6'),
+    local('Hiragino Sans GB W6');
+}
+
+@font-face {
+  font-family: 'Tone CJK Fallback';
+  font-style: normal;
+  font-weight: 100 600;
+  size-adjust: 95.5%;
+  ascent-override: 97%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
+    U+20000-2A6DF;
+  src:
+    local('Microsoft YaHei UI'), local('MicrosoftYaHeiUI'), local('Microsoft YaHei'),
+    local('MicrosoftYaHei');
+}
+
 :root {
-  --radius: 0.875rem;
+  --radius: 1rem;
   color-scheme: light;
 
-  /* ===== 浅色（默认）：灰纸页底 + 纯白卡浮起，零线框；金色只给信号 ===== */
-  --paper: #f5f6f7;
-  --soft-surface: #f8f8f9;
-  --surface: #ffffff;
-  --line: #e4e4e7;
-  --ink: #18181b;
-  --mist: #52525b;
-  --fog: #a1a1aa;
-  --gold: #b8860b;
-  --gold-deep: #92660b;
-  --gold-warm: #d4a017;
-  --gold-surface: #fff8e1;
-  --white: #ffffff;
-  --black: #0a0a0a;
+  /* ===== Tone UI v12.0 Official Light Tokens (Radix Sand + Tomato) ===== */
+  --tone-bg: #fdfdfc;
+  --tone-bg-subtle: #f9f9f8;
+  --tone-bg-recessed: #f3f3f2;
+  --tone-bg-surface: #ffffff;
+  --tone-bg-hover: rgba(26, 26, 23, 0.045);
+  --tone-bg-active: rgba(26, 26, 23, 0.08);
+  --tone-ink: #1a1a17;
+  --tone-ink-secondary: #4e4d49;
+  --tone-ink-muted: #5b5a55;
+  --tone-ink-faint: #6e6d68;
+  --tone-border: #e3e3e0;
+  --tone-border-strong: #d8d8d3;
+  --tone-border-hover: #c5c4be;
 
-  /* 主按钮：浅色下实心深钮（深色下为白钮） */
-  --primary: #18181b;
-  --primary-foreground: #ffffff;
+  --tone-primary: #1a1a17;
+  --tone-primary-hover: #2e2e2a;
+  --tone-ink-on-primary: #fdfdfc;
+
+  --tone-accent: #cc3a1d;
+  --tone-accent-hover: #b73116;
+  --tone-accent-ink: #b92c11;
+  --tone-accent-soft: #feebe7;
+  --tone-accent-border: #f9c6bc;
+
+  --tone-success: #1a7e64;
+  --tone-success-ink: #156f57;
+  --tone-success-soft: #e6f7ed;
+  --tone-warning: #ffc53d;
+  --tone-warning-ink: #945400;
+  --tone-warning-soft: #fff7c2;
+  --tone-danger: #ce2d32;
+  --tone-danger-ink: #bf2328;
+  --tone-danger-soft: #feebec;
+  --tone-info: #006fca;
+  --tone-info-ink: #0863b5;
+  --tone-ai: #5b5bd6;
+
+  --tone-corner-shape: superellipse(1.75);
+  --tone-shadow-card:
+    0 1px 2px rgba(26, 26, 23, 0.04), 0 2px 8px -4px rgba(26, 26, 23, 0.05),
+    0 0 0 1px rgba(26, 26, 23, 0.07);
+  --tone-shadow-popover:
+    0 10px 28px -6px rgba(26, 26, 23, 0.12), 0 2px 6px -1px rgba(26, 26, 23, 0.045),
+    0 0 0 1px rgba(26, 26, 23, 0.08);
+  --tone-shadow-focus:
+    0 0 0 2px var(--tone-bg), 0 0 0 4px var(--tone-accent),
+    0 0 0 6px color-mix(in srgb, var(--tone-accent) 18%, transparent);
+  --tone-glass-bar-bg: rgba(253, 253, 252, 0.84);
+
+  --tone-z-base: 0;
+  --tone-z-sticky: 20;
+  --tone-z-header: 30;
+  --tone-z-dock: 40;
+  --tone-z-modal: 50;
+  --tone-z-popover: 60;
+  --tone-z-toast: 70;
+  --tone-z-tooltip: 80;
+
+  /* ===== 公示站语义槽（统一映射到 Tone UI Token） ===== */
+  --paper: var(--tone-bg);
+  --soft-surface: var(--tone-bg-recessed);
+  --surface: var(--tone-bg-surface);
+  --line: var(--tone-border);
+  --ink: var(--tone-ink);
+  --mist: var(--tone-ink-secondary);
+  --fog: var(--tone-ink-faint);
+  --gold: var(--tone-accent);
+  --gold-deep: var(--tone-accent-ink);
+  --gold-warm: var(--tone-warning);
+  --gold-surface: var(--tone-accent-soft);
+  --white: #ffffff;
+  --black: #111110;
+
+  /* 主按钮：Tone 单色墨黑底暖白字（深色反色） */
+  --primary: var(--tone-primary);
+  --primary-foreground: var(--tone-ink-on-primary);
 
   /* 质感槽 */
-  --wash: rgba(0, 0, 0, 0.045);
-  --wash-strong: rgba(0, 0, 0, 0.075);
-  --edge: rgba(0, 0, 0, 0.1);
-  --glass: rgba(255, 255, 255, 0.55);
-  --scrim: rgba(0, 0, 0, 0.35);
-  --card-inset: inset 0 1px 0 0 rgba(255, 255, 255, 0.6);
-  --card-inset-strong: inset 0 1px 0 0 rgba(255, 255, 255, 0.8);
-  --panel-elev: 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 28px -14px rgba(0, 0, 0, 0.1);
+  --wash: var(--tone-bg-hover);
+  --wash-strong: var(--tone-bg-active);
+  --edge: rgba(26, 26, 23, 0.09);
+  --glass: var(--tone-glass-bar-bg);
+  --scrim: rgba(17, 17, 16, 0.42);
+  --card-inset: inset 0 1px 0 0 rgba(255, 255, 255, 0.72);
+  --card-inset-strong: inset 0 1px 0 0 rgba(255, 255, 255, 0.88);
+  --panel-elev: var(--tone-shadow-card);
 
-  /* 铜银金（榜单前三名） */
-  --rank-1: #b8860b;
-  --rank-2: #9aa0a6;
-  --rank-3: #b87333;
+  /* 榜单前三名 */
+  --rank-1: #945400;
+  --rank-2: #6e6d68;
+  --rank-3: #b92c11;
 
   /* ===== shadcn 语义映射 ===== */
   --background: var(--paper);
@@ -67,62 +206,92 @@
   --secondary-foreground: var(--ink);
   --muted: var(--soft-surface);
   --muted-foreground: var(--mist);
-  --accent: var(--soft-surface);
-  --accent-foreground: var(--ink);
-  --destructive: #e02020;
+  --accent: var(--tone-accent-soft);
+  --accent-foreground: var(--tone-accent-ink);
+  --destructive: var(--tone-danger);
   --border: var(--line);
-  --input: var(--line);
-  --ring: var(--gold);
-  --success: var(--gold);
+  --input: var(--tone-border-strong);
+  --ring: var(--tone-accent);
+  --success: var(--tone-success);
 }
 
-/* ===== 深色：原公示站深色观感（X 风格纸底）===== */
+/* ===== 深色：Tone UI v12.0 Radix Sand Dark (#111110) + Tomato ===== */
 .dark {
   color-scheme: dark;
 
-  --paper: #14171a;
-  --soft-surface: #1a1d20;
-  --surface: #22262a;
-  --line: #2f3336;
-  --ink: #f7f7f5;
-  --mist: #d0d0d0;
-  --fog: #8a8a8f;
-  --gold: #d4a017;
-  --gold-deep: #fbbf24;
-  --gold-warm: #fbbf24;
-  --gold-surface: #24211a;
-  --white: #ffffff;
-  --black: #0a0a0a;
+  --tone-bg: #111110;
+  --tone-bg-subtle: #141413;
+  --tone-bg-recessed: #161615;
+  --tone-bg-surface: #191918;
+  --tone-bg-hover: rgba(240, 240, 236, 0.065);
+  --tone-bg-active: rgba(240, 240, 236, 0.11);
+  --tone-ink: #f0f0ec;
+  --tone-ink-secondary: #cfcdc6;
+  --tone-ink-muted: #adaba3;
+  --tone-ink-faint: #8d8b83;
+  --tone-border: #2e2d2a;
+  --tone-border-strong: #3e3d39;
+  --tone-border-hover: #52504b;
 
-  --primary: #ffffff;
-  --primary-foreground: #0a0a0a;
+  --tone-primary: #f0f0ec;
+  --tone-primary-hover: #deded8;
+  --tone-ink-on-primary: #111110;
 
-  --wash: rgba(255, 255, 255, 0.05);
-  --wash-strong: rgba(255, 255, 255, 0.1);
-  --edge: rgba(255, 255, 255, 0.12);
-  --glass: rgba(0, 0, 0, 0.3);
-  --scrim: rgba(0, 0, 0, 0.7);
-  --card-inset: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+  --tone-accent: #e54d2e;
+  --tone-accent-hover: #d33e20;
+  --tone-accent-ink: #ff977d;
+  --tone-accent-soft: rgba(204, 58, 29, 0.18);
+  --tone-accent-border: rgba(229, 77, 46, 0.36);
+
+  --tone-success: #17785e;
+  --tone-success-ink: #1fd8a4;
+  --tone-success-soft: rgba(27, 127, 101, 0.16);
+  --tone-warning: #ffc53d;
+  --tone-warning-ink: #ffca16;
+  --tone-warning-soft: rgba(255, 197, 61, 0.15);
+  --tone-danger: #c6292e;
+  --tone-danger-ink: #ff9592;
+  --tone-danger-soft: rgba(207, 46, 51, 0.16);
+  --tone-info: #0068c0;
+  --tone-info-ink: #70b8ff;
+  --tone-ai: #5858d2;
+
+  --tone-shadow-card:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.065), 0 4px 16px -6px rgba(0, 0, 0, 0.52),
+    0 0 0 1px rgba(240, 240, 236, 0.085);
+  --tone-shadow-popover:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.085), 0 16px 38px -10px rgba(0, 0, 0, 0.68),
+    0 0 0 1px rgba(240, 240, 236, 0.11);
+  --tone-glass-bar-bg: rgba(17, 17, 16, 0.84);
+
+  --edge: rgba(240, 240, 236, 0.11);
+  --scrim: rgba(0, 0, 0, 0.68);
+  --card-inset: inset 0 1px 0 0 rgba(255, 255, 255, 0.065);
   --card-inset-strong: inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
-  --panel-elev:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.05), inset 0 0 0 1px rgba(255, 255, 255, 0.07);
 
-  --rank-1: #fbbf24;
-  --rank-2: #9aa0a6;
-  --rank-3: #b87333;
+  --rank-1: #ffca16;
+  --rank-2: #adaba3;
+  --rank-3: #ff977d;
 }
 
 @theme inline {
   --font-sans:
-    -apple-system, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif;
+    'InterVariable', 'Inter Variable', 'Inter', 'IBM Plex Sans SC', 'Tone CJK Local',
+    'Tone CJK Fallback', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC',
+    'MiSans', 'Hiragino Sans GB', 'Microsoft YaHei UI', sans-serif;
   --font-display:
-    -apple-system, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif;
+    'Instrument Sans Variable', 'Instrument Sans', 'InterVariable', 'Inter', 'IBM Plex Sans SC',
+    'Tone CJK Local', 'Tone CJK Fallback', -apple-system, BlinkMacSystemFont, 'PingFang SC',
+    'HarmonyOS Sans SC', 'MiSans', 'Hiragino Sans GB', 'Microsoft YaHei UI', sans-serif;
+  --font-mono:
+    'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Tone CJK Local',
+    monospace;
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 6px);
-  --radius-2xl: calc(var(--radius) + 14px);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-2xl: 28px;
 
   --color-paper: var(--paper);
   --color-soft-surface: var(--soft-surface);
@@ -164,7 +333,7 @@
   * {
     @apply border-border outline-ring/50;
     scrollbar-width: thin;
-    scrollbar-color: var(--line) transparent;
+    scrollbar-color: var(--tone-border-strong) transparent;
   }
   *::-webkit-scrollbar {
     width: 6px;
@@ -174,12 +343,12 @@
     background: transparent;
   }
   *::-webkit-scrollbar-thumb {
-    background-color: var(--line);
+    background-color: var(--tone-border-strong);
     border-radius: 9999px;
-    transition: background-color 0.2s ease;
+    transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
   }
   *::-webkit-scrollbar-thumb:hover {
-    background-color: var(--muted);
+    background-color: var(--tone-border-hover);
   }
   html {
     @apply bg-paper;
@@ -188,6 +357,11 @@
   }
   body {
     @apply bg-paper font-sans text-foreground antialiased;
+    font-feature-settings:
+      'cv02' 1,
+      'cv03' 1,
+      'cv04' 1;
+    text-autospace: normal;
   }
   h1,
   h2,
@@ -195,6 +369,15 @@
   h4 {
     @apply font-display;
   }
+  :where(a, button, summary, input, select, textarea):focus-visible {
+    outline: none;
+    box-shadow: var(--tone-shadow-focus);
+  }
+}
+
+.tone-focus:focus-visible {
+  outline: none;
+  box-shadow: var(--tone-shadow-focus);
 }
 
 /* 主题切换按钮三态图标：由 html[data-theme-mode] 纯 CSS 驱动，
@@ -213,9 +396,10 @@ html[data-theme-mode='dark'] .theme-icon-dark {
   display: block;
 }
 
-/* 卡片面板唯一外壳（KOSX panel-card 同款：圆角 + 面板底 + panel-elev） */
+/* 卡片面板外壳：Tone UI 阴影边框 + Apple G² 超椭圆 */
 @utility panel-card {
   border-radius: 1rem;
+  corner-shape: var(--tone-corner-shape);
   background: var(--surface);
   box-shadow: var(--panel-elev);
 }
@@ -224,7 +408,7 @@ html[data-theme-mode='dark'] .theme-icon-dark {
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(-10px) scale(0.94);
+    transform: translateY(-10px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -252,7 +436,7 @@ html[data-theme-mode='dark'] .theme-icon-dark {
 @keyframes tab-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -260,41 +444,44 @@ html[data-theme-mode='dark'] .theme-icon-dark {
   }
 }
 @utility tab-in {
-  animation: tab-in 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tab-in 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
-/* 黄框语义：名单公示的核心视觉（高置信垃圾账号的「黄框标注」→ 卡面描边） */
+/* 黄框语义：名单公示的高置信垃圾账号「黄框标注」示例卡 */
 @utility goFrame {
-  @apply rounded-[var(--radius)] border-2 border-gold;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 35%, transparent);
+  border-radius: var(--radius);
+  corner-shape: var(--tone-corner-shape);
+  border: 2px solid var(--tone-warning);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone-warning) 35%, transparent);
 }
 
 /* 拟真浏览器视窗外框 */
 @utility window-frame {
   border-radius: 1.125rem;
+  corner-shape: var(--tone-corner-shape);
   border: 1px solid var(--line);
   background: var(--surface);
   box-shadow:
-    0 20px 40px -15px rgba(0, 0, 0, 0.08),
-    0 0 0 1px rgba(0, 0, 0, 0.02);
+    0 20px 44px -16px rgba(26, 26, 23, 0.1),
+    0 0 0 1px rgba(26, 26, 23, 0.04);
 }
 
 :where(.dark, .dark *) .window-frame {
   box-shadow:
-    0 24px 50px -18px rgba(0, 0, 0, 0.5),
+    0 24px 52px -18px rgba(0, 0, 0, 0.62),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
-/* 金色微光氛围底色 */
+/* 极克制暖灰微光底色 */
 @utility glow-gold {
   position: relative;
   &::before {
     content: '';
     position: absolute;
-    inset: -15px;
+    inset: -12px;
     background: radial-gradient(
       circle at 50% 30%,
-      color-mix(in srgb, var(--gold) 18%, transparent) 0%,
+      color-mix(in srgb, var(--tone-accent) 10%, transparent) 0%,
       transparent 70%
     );
     border-radius: inherit;
@@ -314,15 +501,25 @@ html[data-theme-mode='dark'] .theme-icon-dark {
   font-weight: 600;
   background: var(--surface);
   border: 1px solid var(--line);
-  box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--tone-shadow-card);
 }
 
 /* FAQ 详情展开动画平滑过渡 */
 details[open] summary ~ * {
-  animation: tab-in 200ms ease-out forwards;
+  animation: tab-in 180ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
 
 /* 顶部周刊推广条：用户关掉后首帧脚本给 html 加 .weekly-bar-off，水合前就隐藏 */
 html.weekly-bar-off .weekly-bar {
   display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

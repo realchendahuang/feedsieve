@@ -39,7 +39,10 @@ export function Toaster() {
   }, []);
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-5 z-[110] flex justify-center px-4">
+    <div
+      className="pointer-events-none fixed inset-x-0 top-5 flex justify-center px-4"
+      style={{ zIndex: 'var(--tone-z-toast)' }}
+    >
       <div role="status" aria-live="polite">
         {current && (
           <div
