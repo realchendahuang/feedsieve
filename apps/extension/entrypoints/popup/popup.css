@@ -1,60 +1,245 @@
 /* =====================================================================
-   FeedSieve 弹窗 / 侧边栏样式
-   参照 Notion：白底、墨色文字、细线分隔，不用卡片和阴影。颜色只给数据
-   （流速、量级、状态）。弹窗 420px 宽；侧边栏可以窄到 300px，所有行在
-   300px 下不断字、不重叠：长文本截断，按钮不换行，数字用等宽数字。
+   FeedSieve 弹窗 / 侧边栏样式 — Tone UI v12.0 (TN-BRAND-111)
+   Radix Sand 暖灰画布（浅 #fdfdfc / 深 #111110）、Radix Tomato 1% 点缀、
+   Apple G² 超椭圆几何、12px 最小字号底线、400/500/600 克制字重。
+   弹窗 420px 宽；侧边栏可窄到 300px，所有行在 300px 下不断字、不重叠。
    ===================================================================== */
+
+/* Metric-Calibrated Zero-CLS Local CJK Stack (Tone UI v12.0) */
+@font-face {
+  font-family: 'Tone CJK Local';
+  font-style: normal;
+  font-weight: 100 400;
+  size-adjust: 95.5%;
+  ascent-override: 97%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
+    U+20000-2A6DF;
+  src:
+    local('IBM Plex Sans SC'), local('IBMPlexSansSC-Regular'), local('PingFangSC-Regular'),
+    local('PingFang SC Regular'), local('PingFang SC'), local('HarmonyOS_Sans_SC_Regular'),
+    local('HarmonyOS Sans SC Regular'), local('HarmonyOS Sans SC'), local('MiSans-Regular'),
+    local('MiSans Regular'), local('MiSans'), local('SourceHanSansSC-Regular'),
+    local('Source Han Sans SC Regular'), local('NotoSansCJKsc-Regular'),
+    local('Noto Sans CJK SC Regular'), local('NotoSansSC-Regular'), local('Noto Sans SC Regular'),
+    local('Noto Sans SC'), local('HiraginoSansGB-W3'), local('Hiragino Sans GB W3'),
+    local('Hiragino Sans GB');
+}
+
+@font-face {
+  font-family: 'Tone CJK Local';
+  font-style: normal;
+  font-weight: 500;
+  size-adjust: 95.5%;
+  ascent-override: 97%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
+    U+20000-2A6DF;
+  src:
+    local('IBM Plex Sans SC Medium'), local('IBMPlexSansSC-Medium'), local('PingFangSC-Medium'),
+    local('PingFang SC Medium'), local('HarmonyOS_Sans_SC_Medium'),
+    local('HarmonyOS Sans SC Medium'), local('MiSans-Medium'), local('MiSans Medium'),
+    local('SourceHanSansSC-Medium'), local('Source Han Sans SC Medium'),
+    local('NotoSansCJKsc-Medium'), local('Noto Sans CJK SC Medium'), local('NotoSansSC-Medium'),
+    local('Noto Sans SC Medium'), local('HiraginoSansGB-W3'), local('Hiragino Sans GB W3');
+}
+
+@font-face {
+  font-family: 'Tone CJK Local';
+  font-style: normal;
+  font-weight: 600;
+  size-adjust: 95.5%;
+  ascent-override: 97%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
+    U+20000-2A6DF;
+  src:
+    local('IBM Plex Sans SC SemiBold'), local('IBMPlexSansSC-SemiBold'),
+    local('PingFangSC-Semibold'), local('PingFang SC Semibold'),
+    local('HarmonyOS_Sans_SC_SemiBold'), local('HarmonyOS Sans SC SemiBold'),
+    local('HarmonyOS_Sans_SC_Bold'), local('HarmonyOS Sans SC Bold'), local('MiSans-Demibold'),
+    local('MiSans Demibold'), local('MiSans-Semibold'), local('MiSans Semibold'),
+    local('NotoSansSC-SemiBold'), local('Noto Sans SC SemiBold'), local('SourceHanSansSC-Bold'),
+    local('Source Han Sans SC Bold'), local('NotoSansCJKsc-Bold'), local('Noto Sans CJK SC Bold'),
+    local('NotoSansSC-Bold'), local('Noto Sans SC Bold'), local('HiraginoSansGB-W6'),
+    local('Hiragino Sans GB W6');
+}
+
+@font-face {
+  font-family: 'Tone CJK Fallback';
+  font-style: normal;
+  font-weight: 100 600;
+  size-adjust: 95.5%;
+  ascent-override: 97%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
+    U+20000-2A6DF;
+  src:
+    local('Microsoft YaHei UI'), local('MicrosoftYaHeiUI'), local('Microsoft YaHei'),
+    local('MicrosoftYaHei');
+}
+
 :root {
   color-scheme: light dark;
-  /* 语义色：浅色为默认，深色在文件末尾的 prefers-color-scheme 块里整组覆盖 */
-  --surface: #fff;
-  --surface-sunken: #f7f7f5;
-  --on-accent: #fff;
-  --warn-bg: #fbf3db;
-  --warn-tint: rgba(255, 173, 31, 0.16);
-  --warn-fg: #89632a;
-  --warn-fg-strong: #b26b00;
-  --muted-strong: rgb(83, 100, 113);
-  --tone-ai: #e5484d;
-  --tone-mixed: #d97706;
-  --tone-human: #00a36c;
-  --gold: #b8860b;
-  --gold-surface: #fff8e1;
-  --blue-tint: rgba(29, 155, 240, 0.08);
-  --blue-strong: #1a8cd8;
-  --ink: #37352f;
-  --ink-soft: #55534e;
-  --muted: #787774;
-  --faint: #a5a29c;
-  --line: rgba(55, 53, 47, 0.09);
-  --line-strong: rgba(55, 53, 47, 0.16);
-  --hover: rgba(55, 53, 47, 0.05);
-  --pressed: rgba(55, 53, 47, 0.09);
-  --fill: rgba(55, 53, 47, 0.06);
-  --blue: #2383e2;
-  --green: #00a36c;
-  --red: #f4212e;
-  --danger-bg: #fdebec;
-  --danger-fg: #9f2f2d;
-  --success: #0f7b6c;
-  /* 主操作按钮：浅色墨黑底白字，深色整组反过来（否则黑底黑按钮看不见） */
-  --primary-bg: #191919;
-  --primary-bg-hover: #000;
-  --primary-fg: #fff;
-  /* 浮层（工具提示 / 吐司）：两种外观都用深底浅字 */
-  --overlay-bg: #2f2f2f;
-  --overlay-bg-strong: rgba(15, 20, 25, 0.72);
-  --overlay-fg: #fff;
-  --overlay-link: #8ecdf8;
-  /* 键盘焦点环：全站一种蓝；柔和版给输入框的 box-shadow 环 */
-  --focus-ring: rgba(35, 131, 226, 0.45);
-  --focus-ring-soft: rgba(35, 131, 226, 0.15);
-  /* 热度条：与警告色同族的橙 */
-  --heat-bar: #ffad1f;
+
+  /* ---------- Tone UI v12.0 Official Light Tokens (Radix Sand + Tomato) ---------- */
+  --tone-bg: #fdfdfc;
+  --tone-bg-subtle: #f9f9f8;
+  --tone-bg-recessed: #f3f3f2;
+  --tone-bg-surface: #ffffff;
+  --tone-bg-popover: #ffffff;
+  --tone-bg-elevated: #ffffff;
+  --tone-bg-hover: rgba(26, 26, 23, 0.045);
+  --tone-bg-active: rgba(26, 26, 23, 0.08);
+  --tone-bg-muted: rgba(26, 26, 23, 0.05);
+  --tone-bg-selected: rgba(204, 58, 29, 0.09);
+  --tone-switch-track: #d0cfc9;
+
+  --tone-ink: #1a1a17;
+  --tone-ink-secondary: #4e4d49;
+  --tone-ink-muted: #5b5a55;
+  --tone-ink-faint: #6e6d68;
+  --tone-ink-disabled: #a9a8a2;
+
+  --tone-primary: #1a1a17;
+  --tone-primary-hover: #2e2e2a;
+  --tone-ink-on-primary: #fdfdfc;
+
+  --tone-accent: #cc3a1d;
+  --tone-accent-hover: #b73116;
+  --tone-accent-ink: #b92c11;
+  --tone-accent-soft: #feebe7;
+  --tone-accent-border: #f9c6bc;
+  --tone-accent-ring: rgba(204, 58, 29, 0.24);
+  --tone-ink-on-accent: #ffffff;
+
+  --tone-border: #e3e3e0;
+  --tone-border-subtle: rgba(26, 26, 23, 0.06);
+  --tone-border-strong: #d8d8d3;
+  --tone-border-hover: #c5c4be;
+
+  --tone-success: #1a7e64;
+  --tone-success-ink: #156f57;
+  --tone-success-soft: #e6f7ed;
+  --tone-success-border: #b1dec8;
+
+  --tone-warning: #ffc53d;
+  --tone-warning-ink: #945400;
+  --tone-warning-soft: #fff7c2;
+  --tone-warning-border: #f3d673;
+
+  --tone-danger: #ce2d32;
+  --tone-danger-ink: #bf2328;
+  --tone-danger-soft: #feebec;
+  --tone-danger-border: #f9c6c6;
+
+  --tone-info: #006fca;
+  --tone-info-ink: #0863b5;
+  --tone-info-soft: #e6f4fe;
+  --tone-info-border: #acd8fc;
+
+  --tone-ai-accent: #5b5bd6;
+  --tone-ai-ink: #5753c6;
+  --tone-ai-soft: #f0f1fe;
+
+  /* 几何与动效 */
+  --tone-radius-sm: 6px;
+  --tone-radius-md: 10px;
+  --tone-radius-lg: 16px;
+  --tone-radius-pill: 9999px;
+  --tone-corner-shape: superellipse(1.75);
+  --tone-dur-micro: 110ms;
+  --tone-dur-control: 160ms;
+  --tone-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* 层级梯队 (0..80) */
+  --tone-z-base: 0;
+  --tone-z-sticky: 20;
+  --tone-z-header: 30;
+  --tone-z-dock: 40;
+  --tone-z-modal: 50;
+  --tone-z-popover: 60;
+  --tone-z-toast: 70;
+  --tone-z-tooltip: 80;
+
+  /* 阴影边框、内凹与双环焦点 */
+  --tone-shadow-xs: 0 0 0 1px rgba(26, 26, 23, 0.055), 0 1px 2px rgba(26, 26, 23, 0.045);
+  --tone-shadow-sm:
+    0 0 0 1px rgba(26, 26, 23, 0.065), 0 2px 8px -2px rgba(26, 26, 23, 0.07),
+    0 1px 2px -1px rgba(26, 26, 23, 0.04);
+  --tone-shadow-popover:
+    0 10px 28px -6px rgba(26, 26, 23, 0.14), 0 2px 6px -1px rgba(26, 26, 23, 0.05),
+    0 0 0 1px rgba(26, 26, 23, 0.08);
+  --tone-bevel-primary:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 0 rgba(26, 26, 23, 0.2),
+    0 1px 2px rgba(26, 26, 23, 0.12);
+  --tone-shadow-input-focus:
+    inset 0 1px 1px rgba(26, 26, 23, 0.02),
+    0 0 0 3px color-mix(in srgb, var(--tone-accent) 16%, transparent);
+  --tone-shadow-focus:
+    0 0 0 2px var(--tone-bg), 0 0 0 4px var(--tone-accent),
+    0 0 0 6px color-mix(in srgb, var(--tone-accent) 18%, transparent);
+  --tone-glass-floating-bg: rgba(26, 26, 23, 0.88);
+  --tone-glass-floating-fg: #fdfdfc;
+  --tone-glass-floating-border: rgba(255, 255, 255, 0.12);
+
+  /* ---------- FeedSieve 语义色映射（全部汇入 Tone UI Token） ---------- */
+  --surface: var(--tone-bg);
+  --surface-card: var(--tone-bg-surface);
+  --surface-sunken: var(--tone-bg-recessed);
+  --on-accent: var(--tone-ink-on-accent);
+  --warn-bg: var(--tone-warning-soft);
+  --warn-tint: var(--tone-warning-soft);
+  --warn-fg: var(--tone-warning-ink);
+  --warn-fg-strong: var(--tone-warning-ink);
+  --muted-strong: var(--tone-ink-muted);
+  --tone-ai: var(--tone-danger);
+  --tone-mixed: var(--tone-warning-ink);
+  --tone-human: var(--tone-success);
+  --gold: var(--tone-warning-ink);
+  --gold-surface: var(--tone-warning-soft);
+  --blue-tint: var(--tone-info-soft);
+  --blue-strong: var(--tone-info-ink);
+  --ink: var(--tone-ink);
+  --ink-soft: var(--tone-ink-secondary);
+  --muted: var(--tone-ink-muted);
+  --faint: var(--tone-ink-faint);
+  --line: var(--tone-border-subtle);
+  --line-strong: var(--tone-border-strong);
+  --hover: var(--tone-bg-hover);
+  --pressed: var(--tone-bg-active);
+  --fill: var(--tone-bg-muted);
+  --blue: var(--tone-info);
+  --green: var(--tone-success);
+  --red: var(--tone-danger);
+  --danger-bg: var(--tone-danger-soft);
+  --danger-fg: var(--tone-danger-ink);
+  --success: var(--tone-success-ink);
+  /* 主操作按钮：Tone 单色墨黑底白字（深色整组反色） */
+  --primary-bg: var(--tone-primary);
+  --primary-bg-hover: var(--tone-primary-hover);
+  --primary-fg: var(--tone-ink-on-primary);
+  /* 浮层（工具提示 / 吐司） */
+  --overlay-bg: var(--tone-glass-floating-bg);
+  --overlay-bg-strong: rgba(17, 17, 16, 0.62);
+  --overlay-fg: var(--tone-glass-floating-fg);
+  --overlay-link: #ff977d;
+  /* 键盘焦点环：Tone Tomato 双环焦点 */
+  --focus-ring: var(--tone-accent);
+  --focus-ring-soft: var(--tone-accent-ring);
+  /* 热度条：Tone Tomato 点缀色 */
+  --heat-bar: var(--tone-accent);
 
   /* ---------- 标尺 ----------
-     间距、字号、控件尺寸、徽章只从这里取。改一处就全站生效，别再在规则里写死 px。
-     间距取 4 的倍数；段与段之间统一 --space-section，不叠加各自的上边距。 */
+     间距、字号、控件尺寸、徽章只从这里取。严格遵守 Tone UI 12px 最小字号底线。 */
   --space-1: 2px;
   --space-2: 4px;
   --space-3: 6px;
@@ -65,14 +250,14 @@
   --pad-x: 16px;
   --pad-y: 12px;
 
-  /* 字阶：六档 + 数字档，不再出现 9.5 / 10.5 / 12.5 / 18 / 26 这种散值 */
-  --fs-2xs: 10px; /* ! 字形、极小的计数 */
-  --fs-xs: 11px; /* 标签、分组名、徽章 */
-  --fs-sm: 12px; /* 次要说明、计数 */
-  --fs-base: 13px; /* 正文、控件、按钮、行标签 */
-  --fs-md: 15px; /* 页面标题、热帖（对齐 X） */
-  --fs-lg: 16px; /* 排期大字、头像占位字 */
-  --fs-display: 24px; /* 周刊封面标题：全弹窗唯一一处 */
+  /* 字阶：所有字号 ≥ 12px（符合 Tone UI 12px 物理底线） */
+  --fs-2xs: 12px;
+  --fs-xs: 12px;
+  --fs-sm: 12px;
+  --fs-base: 13px;
+  --fs-md: 15px;
+  --fs-lg: 16px;
+  --fs-display: 24px;
   /* 数字：数据比文字大一档 */
   --fs-num-hero: 44px;
   --fs-num: 22px;
@@ -85,24 +270,28 @@
   --control-btn: 32px;
   --control-btn-sm: 30px;
   --control-text: 26px;
-  /* 输入框、下拉：和次按钮同高，一行里放得下 */
   --control-input: 30px;
 
-  /* 徽章：数字只有这一套（顶栏 16px 高度是 38px 导航条的例外，单独写） */
+  /* 徽章 */
   --badge-height: 18px;
   --badge-font: var(--fs-xs);
   --badge-pad: 0 6px;
-  --badge-radius: 4px;
+  --badge-radius: var(--tone-radius-sm);
 
-  /* 浮层阴影：深色整组覆盖，不要写死 rgba(15,15,15,.2) */
-  --shadow-float: 0 6px 20px rgba(15, 15, 15, 0.2);
-  --shadow-rise: 0 2px 8px rgba(29, 155, 240, 0.3);
-  --shadow-knob: 0 1px 2px rgba(15, 15, 15, 0.2);
-  --shadow-seg: 0 1px 2px rgba(15, 15, 15, 0.08);
-  /* 系统默认字体：和 X 网页版一样用各平台的界面字体，久看不累 */
+  /* 浮层与控件阴影 */
+  --shadow-float: var(--tone-shadow-popover);
+  --shadow-rise: var(--tone-shadow-sm);
+  --shadow-knob: 0 1px 3px rgba(26, 26, 23, 0.22), 0 0.5px 1px rgba(26, 26, 23, 0.1);
+  --shadow-seg: var(--tone-shadow-xs);
+
+  /* Tone UI 双语本地字体栈（零远端热链） */
   --sans:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC',
-    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    'InterVariable', 'Inter Variable', 'Inter', 'IBM Plex Sans SC', 'Tone CJK Local',
+    'Tone CJK Fallback', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC',
+    'MiSans', 'Hiragino Sans GB', 'Microsoft YaHei UI', sans-serif;
+  --mono:
+    'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Tone CJK Local',
+    monospace;
 }
 
 * {
@@ -140,6 +329,11 @@ body {
   color: var(--ink);
   font-size: var(--fs-base);
   line-height: 1.5;
+  font-feature-settings:
+    'cv02' 1,
+    'cv03' 1,
+    'cv04' 1;
+  text-autospace: normal;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -150,10 +344,12 @@ button {
 
 button:focus-visible,
 a:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
 input:focus-visible,
 input:focus-visible + span {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow: var(--tone-shadow-focus);
 }
 
 h2,
@@ -230,7 +426,7 @@ ol {
   left: 8px;
   height: 2px;
   border-radius: 2px;
-  background: var(--ink);
+  background: var(--tone-accent);
 }
 
 .nav-badge {
@@ -302,7 +498,38 @@ ol {
   overflow-y: auto;
   padding: var(--pad-y) var(--pad-x) var(--space-6);
   scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-color: transparent transparent;
+}
+
+.popup-content:hover,
+.popup-content:focus-within {
+  scrollbar-color: var(--tone-border-strong) transparent;
+}
+
+.popup-content::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.popup-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.popup-content::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
+  border-radius: var(--tone-radius-pill);
+  background-color: transparent;
+  background-clip: content-box;
+  transition: background-color var(--tone-dur-micro) var(--tone-ease-out);
+}
+
+.popup-content:hover::-webkit-scrollbar-thumb,
+.popup-content:focus-within::-webkit-scrollbar-thumb {
+  background-color: var(--tone-border-strong);
+}
+
+.popup-content::-webkit-scrollbar-thumb:hover {
+  background-color: var(--tone-border-hover);
 }
 
 .view {
@@ -375,12 +602,18 @@ ol {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: var(--tone-radius-sm);
+  corner-shape: var(--tone-corner-shape);
   font-weight: 500;
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 120ms ease;
+  transition:
+    background-color var(--tone-dur-control) var(--tone-ease-out),
+    border-color var(--tone-dur-control) var(--tone-ease-out),
+    color var(--tone-dur-control) var(--tone-ease-out),
+    box-shadow var(--tone-dur-control) var(--tone-ease-out),
+    transform var(--tone-dur-micro) var(--tone-ease-out);
 }
 
 .primary-button {
@@ -391,18 +624,25 @@ ol {
   color: var(--primary-fg);
   font-size: var(--fs-base);
   font-weight: 600;
+  box-shadow: var(--tone-bevel-primary);
 }
 
 .primary-button:hover:not(:disabled) {
   background: var(--primary-bg-hover);
 }
 
+.primary-button:active:not(:disabled),
+.secondary-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
 .secondary-button {
   height: var(--control-btn-sm);
   padding: 0 11px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
+  border: 1px solid var(--tone-border);
+  background: var(--surface-card);
   font-size: var(--fs-base);
+  box-shadow: var(--tone-shadow-xs);
 }
 
 /* 链接做成次按钮时别落到浏览器默认的链接蓝（深色下还会变成访问过的紫） */
@@ -411,7 +651,8 @@ a.secondary-button {
 }
 
 .secondary-button:hover:not(:disabled) {
-  background: var(--hover);
+  border-color: var(--tone-border-hover);
+  background: var(--tone-bg-subtle);
 }
 
 .text-button {
@@ -450,20 +691,27 @@ a.secondary-button {
   flex: none;
   display: inline-flex;
   padding: 2px;
-  border-radius: 7px;
-  background: var(--fill);
+  border-radius: var(--tone-radius-md);
+  corner-shape: var(--tone-corner-shape);
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--tone-border-subtle);
 }
 
 .segmented button {
   height: 24px;
   padding: 0 10px;
   border: 0;
-  border-radius: 5px;
+  border-radius: calc(var(--tone-radius-md) - 2px);
+  corner-shape: var(--tone-corner-shape);
   background: none;
   color: var(--muted);
   font-size: var(--fs-base);
   white-space: nowrap;
   cursor: pointer;
+  transition:
+    background-color var(--tone-dur-control) var(--tone-ease-out),
+    color var(--tone-dur-control) var(--tone-ease-out),
+    box-shadow var(--tone-dur-control) var(--tone-ease-out);
 }
 
 /* 热帖排序：选项多，用下拉；外观和 segmented 一致 */
@@ -471,10 +719,11 @@ a.secondary-button {
   flex: none;
   height: var(--control-input);
   padding: 0 24px 0 10px;
-  border: 0;
-  border-radius: 7px;
-  background: var(--fill)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23787774' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+  border: 1px solid var(--tone-border-subtle);
+  border-radius: var(--tone-radius-md);
+  corner-shape: var(--tone-corner-shape);
+  background: var(--surface-sunken)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%235b5a55' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
     no-repeat right 8px center;
   color: var(--ink);
   font: inherit;
@@ -485,12 +734,10 @@ a.secondary-button {
 }
 
 .segmented button.is-selected {
-  background: var(--surface);
+  background: var(--surface-card);
   color: var(--ink);
   font-weight: 600;
-  box-shadow:
-    0 0 0 1px var(--shadow-seg),
-    0 1px 2px var(--shadow-seg);
+  box-shadow: var(--shadow-seg);
 }
 
 .switch {
@@ -514,8 +761,9 @@ a.secondary-button {
   width: 28px;
   height: 16px;
   border-radius: 999px;
-  background: var(--line-strong);
-  transition: background-color 140ms ease;
+  background: var(--tone-switch-track);
+  box-shadow: inset 0 1px 2px rgba(26, 26, 23, 0.12);
+  transition: background-color var(--tone-dur-control) var(--tone-ease-out);
 }
 
 .switch span::after {
@@ -526,14 +774,14 @@ a.secondary-button {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  /* 滑块始终是白的：深色模式里 --surface 是纯黑，压在深色轨道上看不见 */
   background: var(--on-accent);
   box-shadow: var(--shadow-knob);
-  transition: transform 140ms ease;
+  transition: transform 220ms cubic-bezier(0.22, 1.03, 0.36, 1);
 }
 
 .switch input:checked + span {
-  background: var(--blue);
+  background: var(--tone-accent);
+  box-shadow: none;
 }
 
 .switch input:checked + span::after {
@@ -549,18 +797,18 @@ a.secondary-button {
   flex: none;
   display: inline-grid;
   place-items: center;
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   border: 1px solid var(--line-strong);
   border-radius: 50%;
   color: var(--faint);
   font-size: var(--fs-2xs);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
   cursor: help;
 }
 
-/* 圆圈只有 14px，命中区撑到 24px：不然鼠标要瞄 */
+/* 圆圈只有 15px，命中区撑到 25px：不然鼠标要瞄 */
 .help-icon::after {
   content: '';
   position: absolute;
@@ -577,12 +825,16 @@ a.secondary-button {
    不再用 transform 居中，免得算好的边缘被自身宽度顶出弹窗。 */
 .help-tooltip {
   position: fixed;
-  z-index: 1000;
+  z-index: var(--tone-z-tooltip);
   width: max-content;
   max-width: min(260px, calc(100vw - 24px));
-  padding: 6px 9px;
-  border-radius: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--tone-glass-floating-border);
+  border-radius: var(--tone-radius-sm);
+  corner-shape: var(--tone-corner-shape);
   background: var(--overlay-bg);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
   color: var(--overlay-fg);
   font-size: var(--fs-sm);
   line-height: 1.5;
@@ -596,23 +848,28 @@ input:not([type]),
 .number-input {
   height: var(--control-input);
   padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  background: var(--surface);
+  border: 1px solid var(--tone-border);
+  border-radius: var(--tone-radius-sm);
+  corner-shape: var(--tone-corner-shape);
+  background: var(--surface-card);
   color: var(--ink);
   font-size: var(--fs-base);
+  box-shadow: inset 0 1px 2px rgba(26, 26, 23, 0.04);
+  transition:
+    border-color var(--tone-dur-control) var(--tone-ease-out),
+    box-shadow var(--tone-dur-control) var(--tone-ease-out);
 }
 
 input::placeholder {
   color: var(--faint);
 }
 
-input[type='text']:focus,
-input:not([type]):focus,
-.number-input:focus {
-  border-color: var(--blue);
+input[type='text']:focus-visible,
+input:not([type]):focus-visible,
+.number-input:focus-visible {
+  border-color: var(--tone-accent);
   outline: none;
-  box-shadow: 0 0 0 3px var(--focus-ring-soft);
+  box-shadow: var(--tone-shadow-input-focus);
 }
 
 .number-input {
@@ -656,10 +913,11 @@ input:not([type]):focus,
   max-width: 140px;
   height: var(--control-input);
   padding: 0 26px 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  background: var(--surface)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23787774' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+  border: 1px solid var(--tone-border);
+  border-radius: var(--tone-radius-sm);
+  corner-shape: var(--tone-corner-shape);
+  background: var(--surface-card)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%235b5a55' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
     no-repeat right 8px center;
   color: var(--ink);
   font-size: var(--fs-base);
@@ -667,10 +925,10 @@ input:not([type]):focus,
   cursor: pointer;
 }
 
-.manual-reason-select:focus {
-  border-color: var(--blue);
+.manual-reason-select:focus-visible {
+  border-color: var(--tone-accent);
   outline: none;
-  box-shadow: 0 0 0 3px var(--focus-ring-soft);
+  box-shadow: var(--tone-shadow-input-focus);
 }
 
 .view-toolbar {
@@ -738,18 +996,22 @@ input:not([type]):focus,
   right: 0;
   bottom: 14px;
   left: 0;
-  z-index: 900;
+  z-index: var(--tone-z-toast);
   width: max-content;
   max-width: calc(100% - 32px);
   margin: 0 auto;
   padding: 8px 12px;
-  border-radius: 8px;
+  border: 1px solid var(--tone-glass-floating-border);
+  border-radius: var(--tone-radius-md);
+  corner-shape: var(--tone-corner-shape);
   background: var(--overlay-bg);
+  backdrop-filter: blur(16px) saturate(155%);
+  -webkit-backdrop-filter: blur(16px) saturate(155%);
   color: var(--overlay-fg);
   font-size: var(--fs-base);
   box-shadow: var(--shadow-float);
   /* 只做淡入：view-in 会写 transform，和这里的水平居中打架 */
-  animation: toast-in 160ms ease-out;
+  animation: toast-in 160ms var(--tone-ease-out);
   /* 提示本身不挡点击，只有「撤销」这类按钮可点 */
   pointer-events: none;
   /* 带操作的提示（撤销 / 不看作者）：唯一一条吐司，按钮排在文字后面 */
@@ -784,7 +1046,7 @@ input:not([type]):focus,
 .action-bar {
   position: sticky;
   bottom: -16px;
-  z-index: 2;
+  z-index: var(--tone-z-sticky);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -859,7 +1121,7 @@ input:not([type]):focus,
 
 .brief-line dd {
   font-size: var(--fs-num-sm);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -913,21 +1175,21 @@ input:not([type]):focus,
   background: var(--fill);
   color: var(--muted);
   font-size: var(--badge-font);
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: var(--badge-height);
   text-align: center;
 }
 
 .post-rank.is-top {
-  background: var(--red);
+  background: var(--tone-accent);
   color: var(--on-accent);
 }
 
 .rank-trend {
   flex: none;
   font-size: var(--fs-sm);
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -980,7 +1242,7 @@ input:not([type]):focus,
 .new-posts-bar {
   position: sticky;
   top: -12px;
-  z-index: 3;
+  z-index: var(--tone-z-sticky);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1185,7 +1447,7 @@ input:not([type]):focus,
   place-items: center;
   color: var(--muted);
   font-size: var(--fs-lg);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .post-main {
@@ -1246,7 +1508,7 @@ input:not([type]):focus,
   min-width: 2em;
   overflow: hidden;
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1960,7 +2222,7 @@ input:not([type]):focus,
 
 .profile-stats b {
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2002,13 +2264,15 @@ input:not([type]):focus,
   color: var(--danger-fg);
 }
 
-/* 洞察三项：一张浅底卡片，数字是这一页的主角 */
+/* 洞察三项：一张暖灰浅底卡片，数字是这一页的主角 */
 .kpi-card {
   position: relative;
   margin: 12px 0 10px;
   padding: 12px 14px;
-  border-radius: 10px;
-  background: var(--fill);
+  border-radius: var(--tone-radius-md);
+  corner-shape: var(--tone-corner-shape);
+  background: var(--surface-card);
+  box-shadow: var(--tone-shadow-xs);
 }
 
 .kpi-card dl {
@@ -2027,7 +2291,7 @@ input:not([type]):focus,
   margin: 2px 0 0;
   color: var(--ink);
   font-size: var(--fs-num);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 28px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -2296,22 +2560,22 @@ input:not([type]):focus,
 }
 .ai-pct {
   font-size: var(--fs-num-hero);
-  font-weight: 800;
+  font-weight: 600;
   line-height: 1;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
 }
 .ai-pct small {
   margin-left: 1px;
   font-size: var(--fs-num-unit);
-  font-weight: 700;
+  font-weight: 600;
 }
 .ai-level {
   padding: 3px 10px;
   border-radius: 999px;
   color: var(--on-accent);
   font-size: var(--fs-base);
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
 }
 .ai-meter {
@@ -2436,7 +2700,7 @@ input:not([type]):focus,
 .write-hero-time {
   color: var(--ink);
   font-size: var(--fs-lg);
-  font-weight: 650;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2509,8 +2773,8 @@ input:not([type]):focus,
 }
 
 .write-weekday.is-selected {
-  border-color: var(--blue);
-  background: var(--blue-tint);
+  border-color: var(--tone-accent-border);
+  background: var(--tone-accent-soft);
 }
 
 .write-weekday-name {
@@ -2523,12 +2787,12 @@ input:not([type]):focus,
 }
 
 .write-weekday.is-today .write-weekday-name {
-  color: var(--blue);
+  color: var(--tone-accent-ink);
 }
 
 .write-weekday-date {
   font-size: var(--fs-md);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
@@ -2554,7 +2818,7 @@ input:not([type]):focus,
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--blue);
+  background: var(--tone-accent);
 }
 
 .write-timeline {
@@ -2636,12 +2900,14 @@ input:not([type]):focus,
 .setup-scrim {
   position: fixed;
   inset: 0;
-  z-index: 900;
+  z-index: var(--tone-z-modal);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: var(--pad-x);
   background: var(--overlay-bg-strong);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
 .setup-dialog {
@@ -2651,11 +2917,16 @@ input:not([type]):focus,
   width: 100%;
   max-width: 340px;
   padding: var(--space-6);
-  border-radius: 12px;
-  background: var(--surface);
+  border-radius: var(--tone-radius-lg);
+  corner-shape: var(--tone-corner-shape);
+  background: var(--surface-card);
   box-shadow: var(--shadow-float);
+  animation: setup-in 160ms var(--tone-ease-out);
+}
+
+.setup-dialog:focus-visible {
   outline: none;
-  animation: setup-in 140ms ease-out;
+  box-shadow: var(--tone-shadow-focus), var(--shadow-float);
 }
 
 @keyframes setup-in {
@@ -3219,53 +3490,97 @@ input:not([type]):focus,
    徽章由 content/styles.ts 单独跟 X 的主题走，不在这里。
    ===================================================================== */
 @media (prefers-color-scheme: dark) {
-  /* 下拉箭头是内联 SVG，浅色那条写死了 %23787774；深色换成 --muted 的灰 */
+  /* 下拉箭头是内联 SVG，浅色为 #5b5a55；深色换成 Tone Sand muted #adaba3 */
   .sort-select,
   .manual-reason-select {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%238b98a5' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23adaba3' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
 
   :root {
     color-scheme: dark;
-    /* 阴影在深色底上要更沉，浅色那组 rgba(15,15,15) 会糊成一片 */
-    --shadow-float: 0 6px 24px rgba(0, 0, 0, 0.7);
-    --shadow-knob: 0 1px 2px rgba(0, 0, 0, 0.6);
-    --shadow-seg: 0 1px 2px rgba(0, 0, 0, 0.5);
-    --shadow-rise: 0 2px 10px rgba(29, 155, 240, 0.36);
-    --surface: #000;
-    --surface-sunken: #0a0a0a;
-    --on-accent: #fff;
-    --ink: #e7e9ea;
-    --ink-soft: #c9ccd1;
-    --muted: #8b98a5;
-    --faint: #6b7785;
-    --line: rgba(255, 255, 255, 0.1);
-    --line-strong: rgba(255, 255, 255, 0.18);
-    --hover: rgba(255, 255, 255, 0.06);
-    --pressed: rgba(255, 255, 255, 0.1);
-    --fill: rgba(255, 255, 255, 0.08);
-    --blue: #4aa8f0;
-    --blue-strong: #6bbcf7;
-    --blue-tint: rgba(29, 155, 240, 0.14);
-    --green: #22d39b;
-    --red: #ff6b6b;
-    --danger-bg: rgba(244, 33, 46, 0.18);
-    --danger-fg: #ff9aa0;
-    --success: #2ecc9b;
-    --warn-bg: rgba(255, 173, 31, 0.16);
-    --warn-tint: rgba(255, 173, 31, 0.22);
-    --warn-fg: #fbbf24;
-    --warn-fg-strong: #ffd400;
-    --muted-strong: rgb(139, 152, 165);
-    --tone-ai: #ff6b6b;
-    --tone-mixed: #fbbf24;
-    --tone-human: #22d39b;
-    --gold: #d4a017;
-    --gold-surface: #24211a;
-    --primary-bg: #e7e9ea;
-    --primary-bg-hover: #fff;
-    --primary-fg: #000;
-    --focus-ring: rgba(74, 168, 240, 0.55);
+    /* ---------- Tone UI v12.0 Official Dark Tokens (Radix Sand Dark + Tomato) ---------- */
+    --tone-bg: #111110;
+    --tone-bg-subtle: #141413;
+    --tone-bg-recessed: #131312;
+    --tone-bg-surface: #191918;
+    --tone-bg-popover: #1e1e1c;
+    --tone-bg-elevated: #222220;
+    --tone-bg-hover: rgba(240, 240, 236, 0.065);
+    --tone-bg-active: rgba(240, 240, 236, 0.11);
+    --tone-bg-muted: rgba(240, 240, 236, 0.08);
+    --tone-bg-selected: rgba(229, 77, 46, 0.16);
+    --tone-switch-track: #3a3935;
+
+    --tone-ink: #f0f0ec;
+    --tone-ink-secondary: #cfcdc6;
+    --tone-ink-muted: #adaba3;
+    --tone-ink-faint: #8d8b83;
+    --tone-ink-disabled: #696861;
+
+    --tone-primary: #f0f0ec;
+    --tone-primary-hover: #deded8;
+    --tone-ink-on-primary: #111110;
+
+    --tone-accent: #c43519;
+    --tone-accent-hover: #d33e20;
+    --tone-accent-ink: #ff977d;
+    --tone-accent-soft: rgba(204, 58, 29, 0.18);
+    --tone-accent-border: rgba(229, 77, 46, 0.36);
+    --tone-accent-ring: rgba(229, 77, 46, 0.34);
+
+    --tone-border: #2e2d2a;
+    --tone-border-subtle: rgba(240, 240, 236, 0.075);
+    --tone-border-strong: #3e3d39;
+    --tone-border-hover: #52504b;
+
+    --tone-success: #17785e;
+    --tone-success-ink: #1fd8a4;
+    --tone-success-soft: rgba(27, 127, 101, 0.16);
+    --tone-success-border: rgba(38, 173, 136, 0.32);
+
+    --tone-warning: #ffc53d;
+    --tone-warning-ink: #ffca16;
+    --tone-warning-soft: rgba(255, 197, 61, 0.15);
+    --tone-warning-border: rgba(255, 197, 61, 0.34);
+
+    --tone-danger: #c6292e;
+    --tone-danger-ink: #ff9592;
+    --tone-danger-soft: rgba(207, 46, 51, 0.16);
+    --tone-danger-border: rgba(229, 72, 77, 0.34);
+
+    --tone-info: #0068c0;
+    --tone-info-ink: #70b8ff;
+    --tone-info-soft: rgba(0, 112, 204, 0.16);
+    --tone-info-border: rgba(112, 184, 255, 0.32);
+
+    --tone-ai-accent: #5858d2;
+    --tone-ai-ink: #b1a9ff;
+    --tone-ai-soft: rgba(91, 91, 214, 0.16);
+
+    /* 深色 1px 顶部高光棱线 + 沉底阴影 */
+    --tone-shadow-xs:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.45),
+      0 0 0 1px rgba(240, 240, 236, 0.08);
+    --tone-shadow-sm:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.075), 0 4px 14px -4px rgba(0, 0, 0, 0.58),
+      0 0 0 1px rgba(240, 240, 236, 0.09);
+    --tone-shadow-popover:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.085), 0 16px 38px -10px rgba(0, 0, 0, 0.68),
+      0 0 0 1px rgba(240, 240, 236, 0.11);
+    --tone-bevel-primary:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.4), inset 0 -1px 0 0 rgba(17, 17, 16, 0.16),
+      0 1px 3px rgba(0, 0, 0, 0.36);
+    --tone-glass-floating-bg: rgba(30, 30, 28, 0.86);
+    --tone-glass-floating-fg: #f0f0ec;
+    --tone-glass-floating-border: rgba(240, 240, 236, 0.12);
+
+    --shadow-knob: 0 1.5px 4px rgba(0, 0, 0, 0.55), 0 0.5px 1px rgba(0, 0, 0, 0.35);
+    --blue: var(--tone-info-ink);
+    --green: var(--tone-success-ink);
+    --red: var(--tone-danger-ink);
+    --gold: var(--tone-warning-ink);
+    --gold-surface: rgba(255, 197, 61, 0.12);
+    --overlay-bg-strong: rgba(0, 0, 0, 0.72);
   }
 }
 
@@ -3386,79 +3701,40 @@ input:not([type]):focus,
    本地私密账号备注与历史对话（阅人视图 + 全部备注目录）
    ===================================================================== */
 [data-fs-tag-color='slate'] {
-  --crm-tag-dot: #64748b;
-  --crm-tag-bg: rgba(100, 116, 139, 0.12);
-  --crm-tag-fg: #475569;
-  --crm-tag-border: rgba(100, 116, 139, 0.34);
+  --crm-tag-dot: var(--tone-ink-muted);
+  --crm-tag-bg: var(--tone-bg-muted);
+  --crm-tag-fg: var(--tone-ink-secondary);
+  --crm-tag-border: var(--tone-border-strong);
 }
 [data-fs-tag-color='blue'] {
-  --crm-tag-dot: #2563eb;
-  --crm-tag-bg: rgba(37, 99, 235, 0.11);
-  --crm-tag-fg: #1d4ed8;
-  --crm-tag-border: rgba(37, 99, 235, 0.34);
+  --crm-tag-dot: var(--tone-info);
+  --crm-tag-bg: var(--tone-info-soft);
+  --crm-tag-fg: var(--tone-info-ink);
+  --crm-tag-border: var(--tone-info-border);
 }
 [data-fs-tag-color='teal'] {
-  --crm-tag-dot: #0d9488;
-  --crm-tag-bg: rgba(13, 148, 136, 0.11);
-  --crm-tag-fg: #0f766e;
-  --crm-tag-border: rgba(13, 148, 136, 0.34);
+  --crm-tag-dot: var(--tone-success);
+  --crm-tag-bg: var(--tone-success-soft);
+  --crm-tag-fg: var(--tone-success-ink);
+  --crm-tag-border: var(--tone-success-border);
 }
 [data-fs-tag-color='amber'] {
-  --crm-tag-dot: #b45309;
-  --crm-tag-bg: rgba(180, 83, 9, 0.11);
-  --crm-tag-fg: #92400e;
-  --crm-tag-border: rgba(180, 83, 9, 0.34);
+  --crm-tag-dot: var(--tone-warning-ink);
+  --crm-tag-bg: var(--tone-warning-soft);
+  --crm-tag-fg: var(--tone-warning-ink);
+  --crm-tag-border: var(--tone-warning-border);
 }
 [data-fs-tag-color='plum'] {
-  --crm-tag-dot: #7e22ce;
-  --crm-tag-bg: rgba(126, 34, 206, 0.11);
-  --crm-tag-fg: #6b21a8;
-  --crm-tag-border: rgba(126, 34, 206, 0.34);
+  --crm-tag-dot: var(--tone-ai-accent);
+  --crm-tag-bg: var(--tone-ai-soft);
+  --crm-tag-fg: var(--tone-ai-ink);
+  --crm-tag-border: color-mix(in srgb, var(--tone-ai-accent) 34%, transparent);
 }
 [data-fs-tag-color='rose'] {
-  --crm-tag-dot: #be123c;
-  --crm-tag-bg: rgba(190, 18, 60, 0.11);
-  --crm-tag-fg: #9f1239;
-  --crm-tag-border: rgba(190, 18, 60, 0.34);
-}
-
-@media (prefers-color-scheme: dark) {
-  [data-fs-tag-color='slate'] {
-    --crm-tag-dot: #94a3b8;
-    --crm-tag-bg: rgba(148, 163, 184, 0.16);
-    --crm-tag-fg: #cbd5e1;
-    --crm-tag-border: rgba(148, 163, 184, 0.35);
-  }
-  [data-fs-tag-color='blue'] {
-    --crm-tag-dot: #60a5fa;
-    --crm-tag-bg: rgba(96, 165, 250, 0.16);
-    --crm-tag-fg: #93c5fd;
-    --crm-tag-border: rgba(96, 165, 250, 0.36);
-  }
-  [data-fs-tag-color='teal'] {
-    --crm-tag-dot: #2dd4bf;
-    --crm-tag-bg: rgba(45, 212, 191, 0.15);
-    --crm-tag-fg: #5eead4;
-    --crm-tag-border: rgba(45, 212, 191, 0.36);
-  }
-  [data-fs-tag-color='amber'] {
-    --crm-tag-dot: #f59e0b;
-    --crm-tag-bg: rgba(245, 158, 11, 0.16);
-    --crm-tag-fg: #fcd34d;
-    --crm-tag-border: rgba(245, 158, 11, 0.36);
-  }
-  [data-fs-tag-color='plum'] {
-    --crm-tag-dot: #c084fc;
-    --crm-tag-bg: rgba(192, 132, 252, 0.16);
-    --crm-tag-fg: #d8b4fe;
-    --crm-tag-border: rgba(192, 132, 252, 0.36);
-  }
-  [data-fs-tag-color='rose'] {
-    --crm-tag-dot: #fb7185;
-    --crm-tag-bg: rgba(251, 113, 133, 0.16);
-    --crm-tag-fg: #fda4af;
-    --crm-tag-border: rgba(251, 113, 133, 0.36);
-  }
+  --crm-tag-dot: var(--tone-danger);
+  --crm-tag-bg: var(--tone-danger-soft);
+  --crm-tag-fg: var(--tone-danger-ink);
+  --crm-tag-border: var(--tone-danger-border);
 }
 
 .profile-compact-head {
@@ -3513,9 +3789,9 @@ input:not([type]):focus,
 }
 
 .crm-chip-btn.is-accent {
-  border-color: rgba(35, 131, 226, 0.4);
-  background: var(--blue-tint);
-  color: var(--blue);
+  border-color: var(--tone-accent-border);
+  background: var(--tone-accent-soft);
+  color: var(--tone-accent-ink);
   font-weight: 600;
 }
 
@@ -3738,9 +4014,10 @@ input:not([type]):focus,
 .crm-field textarea {
   width: 100%;
   padding: 6px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  background: var(--surface);
+  border: 1px solid var(--tone-border);
+  border-radius: var(--tone-radius-sm);
+  corner-shape: var(--tone-corner-shape);
+  background: var(--surface-card);
   color: var(--ink);
   font-family: var(--sans);
   font-size: var(--fs-base);
@@ -3748,10 +4025,10 @@ input:not([type]):focus,
   resize: vertical;
 }
 
-.crm-field textarea:focus {
-  border-color: var(--blue);
+.crm-field textarea:focus-visible {
+  border-color: var(--tone-accent);
   outline: none;
-  box-shadow: 0 0 0 3px var(--focus-ring-soft);
+  box-shadow: var(--tone-shadow-input-focus);
 }
 
 .crm-new-tag {
@@ -3932,4 +4209,36 @@ input:not([type]):focus,
   font-size: var(--fs-sm);
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* ---------- Tone UI 无障碍与物理降级守卫 ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  .help-tooltip,
+  .toast-notice,
+  .setup-scrim {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .help-tooltip,
+  .toast-notice {
+    background: var(--tone-ink);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
+  .help-tooltip,
+  .toast-notice {
+    background: var(--tone-bg-elevated);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

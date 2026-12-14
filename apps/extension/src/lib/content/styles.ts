@@ -106,14 +106,122 @@ export function ensureStyles(): void {
   }
   const style = document.createElement('style');
   style.id = STYLE_ELEMENT_ID;
-  // 颜色与 popup.css 同一套规则（docs/04 第 5 节）；isolated world 无法共享样式文件，两处需要同步检查。
+  // 颜色与 popup.css 同一套 Tone UI v12.0 (Radix Sand + Tomato) 规范；
+  // 通过 --fs-tone-* 私有作用域变量下发，绝不污染 X 页面自身变量。
   style.textContent = `
-    /* 标黄：配色规则里黄色 = 需要你处理（见 docs/04 第 5 节）。
-       不再整圈描边（像警戒围栏），改成左侧一条黄线 + 极浅的黄底，和 X 的时间线融在一起；
-       box-shadow 不占布局空间，不挤压格子内容。 */
+    html {
+      --fs-tone-bg: #fdfdfc;
+      --fs-tone-surface: #ffffff;
+      --fs-tone-recessed: #f3f3f2;
+      --fs-tone-subtle: #f9f9f8;
+      --fs-tone-hover: rgba(26, 26, 23, 0.05);
+      --fs-tone-ink: #1a1a17;
+      --fs-tone-ink-secondary: #4e4d49;
+      --fs-tone-ink-muted: #5b5a55;
+      --fs-tone-border: #e3e3e0;
+      --fs-tone-border-subtle: rgba(26, 26, 23, 0.08);
+      --fs-tone-border-strong: #d8d8d3;
+      --fs-tone-primary: #1a1a17;
+      --fs-tone-primary-hover: #2e2e2a;
+      --fs-tone-on-primary: #fdfdfc;
+      --fs-tone-accent: #cc3a1d;
+      --fs-tone-accent-ink: #b92c11;
+      --fs-tone-accent-soft: #feebe7;
+      --fs-tone-accent-border: #f9c6bc;
+      --fs-tone-success: #1a7e64;
+      --fs-tone-success-ink: #156f57;
+      --fs-tone-success-soft: #e6f7ed;
+      --fs-tone-warning: #ffc53d;
+      --fs-tone-warning-ink: #945400;
+      --fs-tone-warning-soft: #fff7c2;
+      --fs-tone-warning-border: #f3d673;
+      --fs-tone-danger: #ce2d32;
+      --fs-tone-danger-ink: #bf2328;
+      --fs-tone-danger-soft: #feebec;
+      --fs-tone-danger-border: #f9c6c6;
+      --fs-tone-info: #006fca;
+      --fs-tone-info-ink: #0863b5;
+      --fs-tone-info-soft: #e6f4fe;
+      --fs-tone-info-border: #acd8fc;
+      --fs-tone-ai: #5b5bd6;
+      --fs-tone-ai-ink: #5753c6;
+      --fs-tone-ai-soft: #f0f1fe;
+      --fs-tone-glass-bg: rgba(255, 255, 255, 0.84);
+      --fs-tone-glass-border: rgba(26, 26, 23, 0.1);
+      --fs-tone-glass-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.78),
+        0 18px 44px -8px rgba(26, 26, 23, 0.18),
+        0 3px 10px -2px rgba(26, 26, 23, 0.06);
+      --fs-tone-floating-dark-bg: rgba(26, 26, 23, 0.9);
+      --fs-tone-floating-dark-fg: #fdfdfc;
+      --fs-tone-floating-dark-muted: #adaba3;
+      --fs-tone-floating-dark-border: rgba(240, 240, 236, 0.12);
+      --fs-tone-backdrop: rgba(17, 17, 16, 0.48);
+      --fs-tone-focus: 0 0 0 2px var(--fs-tone-bg), 0 0 0 4px var(--fs-tone-accent), 0 0 0 6px rgba(204, 58, 29, 0.2);
+      --fs-tone-input-focus: inset 0 1px 1px rgba(26, 26, 23, 0.02), 0 0 0 3px rgba(204, 58, 29, 0.16);
+      --fs-tone-corner: superellipse(1.75);
+      --fs-tone-ease: cubic-bezier(0.23, 1, 0.32, 1);
+      --fs-tone-sans:
+        "InterVariable", "Inter", "IBM Plex Sans SC", -apple-system, BlinkMacSystemFont,
+        "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
+      --fs-tone-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    html[${THEME_ATTRIBUTE}='dark'] {
+      --fs-tone-bg: #111110;
+      --fs-tone-surface: #191918;
+      --fs-tone-recessed: #141413;
+      --fs-tone-subtle: #1e1e1c;
+      --fs-tone-hover: rgba(240, 240, 236, 0.075);
+      --fs-tone-ink: #f0f0ec;
+      --fs-tone-ink-secondary: #cfcdc6;
+      --fs-tone-ink-muted: #adaba3;
+      --fs-tone-border: #2e2d2a;
+      --fs-tone-border-subtle: rgba(240, 240, 236, 0.09);
+      --fs-tone-border-strong: #3e3d39;
+      --fs-tone-primary: #f0f0ec;
+      --fs-tone-primary-hover: #deded8;
+      --fs-tone-on-primary: #111110;
+      --fs-tone-accent: #c43519;
+      --fs-tone-accent-ink: #ff977d;
+      --fs-tone-accent-soft: rgba(204, 58, 29, 0.18);
+      --fs-tone-accent-border: rgba(229, 77, 46, 0.36);
+      --fs-tone-success: #17785e;
+      --fs-tone-success-ink: #1fd8a4;
+      --fs-tone-success-soft: rgba(27, 127, 101, 0.18);
+      --fs-tone-warning: #ffc53d;
+      --fs-tone-warning-ink: #ffca16;
+      --fs-tone-warning-soft: rgba(255, 197, 61, 0.16);
+      --fs-tone-warning-border: rgba(255, 197, 61, 0.34);
+      --fs-tone-danger: #c6292e;
+      --fs-tone-danger-ink: #ff9592;
+      --fs-tone-danger-soft: rgba(207, 46, 51, 0.18);
+      --fs-tone-danger-border: rgba(229, 72, 77, 0.36);
+      --fs-tone-info: #0068c0;
+      --fs-tone-info-ink: #70b8ff;
+      --fs-tone-info-soft: rgba(0, 112, 204, 0.18);
+      --fs-tone-info-border: rgba(112, 184, 255, 0.34);
+      --fs-tone-ai: #5858d2;
+      --fs-tone-ai-ink: #b1a9ff;
+      --fs-tone-ai-soft: rgba(91, 91, 214, 0.18);
+      --fs-tone-glass-bg: rgba(25, 25, 24, 0.86);
+      --fs-tone-glass-border: rgba(240, 240, 236, 0.12);
+      --fs-tone-glass-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.085),
+        0 20px 48px -10px rgba(0, 0, 0, 0.72),
+        0 0 0 1px rgba(240, 240, 236, 0.09);
+      --fs-tone-floating-dark-bg: rgba(30, 30, 28, 0.9);
+      --fs-tone-floating-dark-fg: #f0f0ec;
+      --fs-tone-floating-dark-muted: #adaba3;
+      --fs-tone-floating-dark-border: rgba(240, 240, 236, 0.14);
+      --fs-tone-backdrop: rgba(0, 0, 0, 0.65);
+      --fs-tone-focus: 0 0 0 2px var(--fs-tone-bg), 0 0 0 4px var(--fs-tone-accent), 0 0 0 6px rgba(229, 77, 46, 0.3);
+      --fs-tone-input-focus: inset 0 1px 1px rgba(0, 0, 0, 0.2), 0 0 0 3px rgba(229, 77, 46, 0.24);
+    }
+
+    /* 标黄：左侧 3px 琥珀警示条 + 极浅暖黄底，融入 X 时间线 */
     [${MARK_ATTRIBUTE}] {
-      box-shadow: inset 3px 0 0 #f59e0b;
-      background-color: rgba(245, 158, 11, 0.06);
+      box-shadow: inset 3px 0 0 var(--fs-tone-warning);
+      background-color: rgba(255, 197, 61, 0.08);
     }
     /* 嵌套命中（引用帖/媒体也自成 cellInnerDiv）只保留最外层的标记 */
     [${MARK_ATTRIBUTE}] [${MARK_ATTRIBUTE}] {
@@ -124,21 +232,19 @@ export function ensureStyles(): void {
     [${HIDDEN_TWEET_CELL_ATTRIBUTE}] {
       display: none !important;
     }
-    /* 标黄推文下方的一行：[盾牌] 理由 ……… [拉黑] 误标？ 抢救 公示
-       左边和推文正文对齐（16px 内边距 + 40px 头像 + 8px 间距），
-       字体、字号跟 X 一致；理由用 X 的次要文字色，只有盾牌和「拉黑」是黄色。 */
+    /* 标黄推文下方的一行：[盾牌] 理由 ……… [拉黑] 误标？ 抢救 公示 */
     .fs-badge {
       display: flex;
       align-items: center;
       gap: 8px;
       margin: -2px 16px 0 64px;
       padding: 0 0 12px;
-      color: rgb(113, 118, 123);
-      font-family: inherit;
+      color: var(--fs-tone-ink-muted);
+      font-family: var(--fs-tone-sans);
       font-size: 13px;
       line-height: 1.4;
     }
-    .fs-badge > svg { flex: none; color: #f59e0b; }
+    .fs-badge > svg { flex: none; color: var(--fs-tone-warning-ink); }
     .fs-reason {
       flex: 0 1 auto;
       min-width: 0;
@@ -160,40 +266,34 @@ export function ensureStyles(): void {
       text-decoration: none;
       display: inline-flex;
       align-items: center;
-      transition: background-color 120ms ease, color 120ms ease;
+      transition: background-color 140ms var(--fs-tone-ease), border-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease);
     }
     .fs-block-now {
-      border: 1px solid rgba(245, 158, 11, 0.6);
-      background: transparent;
-      color: #d97706;
-      font-weight: 700;
+      border: 1px solid var(--fs-tone-warning-border);
+      background: var(--fs-tone-warning-soft);
+      color: var(--fs-tone-warning-ink);
+      font-weight: 600;
     }
-    .fs-block-now:hover:not(:disabled) { background: rgba(245, 158, 11, 0.14); }
+    .fs-block-now:hover:not(:disabled) { filter: brightness(0.96); }
     .fs-block-now[data-fs-confirm='armed'] {
-      border-color: #f4212e;
-      background: #f4212e;
-      color: #fff;
+      border-color: var(--fs-tone-danger);
+      background: var(--fs-tone-danger);
+      color: #ffffff;
     }
     .fs-block-now[data-fs-confirm='armed']:hover:not(:disabled) {
-      border-color: #dc1e2a;
-      background: #dc1e2a;
+      filter: brightness(0.94);
     }
     .fs-block-now:disabled { opacity: 0.6; cursor: wait; }
     .fs-allow {
       padding: 0 8px;
       border: 0;
       background: transparent;
-      color: rgb(113, 118, 123);
+      color: var(--fs-tone-ink-muted);
     }
-    .fs-allow:hover { background: rgba(113, 118, 123, 0.12); }
+    .fs-allow:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
     ${ACTION_SLOT_CSS}
     @keyframes fs-pulse { 50% { opacity: 0.35; } }
-    /* 配色只分三路（见 docs/04 第 5 节）：
-       - 灰：身份与元数据（量级）。继承 X 那一行的次要文字色，亮暗主题自动跟随。
-       - 绿 → 红：热度（流速），页面上唯一的彩色刻度。越热越醒目：平稳只是绿字，
-         火了加浅红底，爆了实心红底。只有流速会出现底色。
-       - 黄：需要处理（标黄的垃圾账号、拉黑按钮的悬停）。
-       流速：时间线和详情页都在推文右上角。数字用等宽数字，刷新时不跳。 */
+    /* 流速徽章：平稳 = Tone Success 绿字；火了 = Tone Danger 浅红胶囊；爆了 = Tone Accent/Danger 实心胶囊 */
     .fs-velocity {
       align-self: center;
       flex: none;
@@ -204,7 +304,7 @@ export function ensureStyles(): void {
       margin-right: 6px;
       padding: 0 2px;
       border-radius: 999px;
-      color: #00a36c;
+      color: var(--fs-tone-success-ink);
       font-size: 13px;
       font-weight: 600;
       line-height: 1;
@@ -212,10 +312,10 @@ export function ensureStyles(): void {
       white-space: nowrap;
       cursor: pointer;
       user-select: none;
-      transition: background-color 160ms ease, color 160ms ease, filter 120ms ease;
+      transition: background-color 160ms var(--fs-tone-ease), color 160ms var(--fs-tone-ease), filter 120ms var(--fs-tone-ease);
     }
     .fs-velocity:hover { filter: brightness(0.92); }
-    .fs-velocity:focus-visible { outline: 2px solid #1d9bf0; outline-offset: 1px; }
+    .fs-velocity:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-velocity svg { flex: none; }
     /* 无流速胶囊的帖子（老帖 / 低流速帖）：右上角极淡柱状图按钮，点击打开实时单帖数据浮层 */
     .fs-insight-trigger {
@@ -231,39 +331,36 @@ export function ensureStyles(): void {
       border: 0;
       border-radius: 999px;
       background: transparent;
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-muted);
       opacity: 0.72;
       cursor: pointer;
-      transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease;
+      transition: background-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease), opacity 140ms var(--fs-tone-ease);
     }
     .fs-insight-trigger:hover {
-      background: rgba(29, 155, 240, 0.1);
-      color: #1d9bf0;
+      background: var(--fs-tone-accent-soft);
+      color: var(--fs-tone-accent-ink);
       opacity: 1;
     }
-    .fs-insight-trigger:focus-visible { outline: 2px solid #1d9bf0; outline-offset: 1px; }
+    .fs-insight-trigger:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-insight-trigger[data-fs-place='bar'] { margin: 0 0 0 4px; }
     .fs-velocity[data-fs-level='hot'] {
       padding: 0 8px 0 6px;
-      background: rgba(244, 33, 46, 0.1);
-      color: #f4212e;
+      background: var(--fs-tone-danger-soft);
+      color: var(--fs-tone-danger-ink);
     }
     .fs-velocity[data-fs-level='rocket'] {
       padding: 0 8px 0 6px;
-      background: #f4212e;
-      color: #fff;
+      background: var(--fs-tone-accent);
+      color: #ffffff;
     }
     .fs-velocity[data-fs-level='rocket'] svg { animation: fs-flicker 1.6s ease-in-out infinite; }
     @keyframes fs-flicker {
       0%, 100% { transform: scale(1); }
       50% { transform: scale(1.15); }
     }
-    @media (prefers-reduced-motion: reduce) {
-      .fs-velocity[data-fs-level='rocket'] svg { animation: none; }
-    }
     /* 底部动作栏兜底位置：不要胶囊外边距 */
     .fs-velocity[data-fs-place='bar'] { margin: 0 0 0 4px; }
-    /* 主页倍数：灰色数字；≥3× 金色胶囊（爆款） */
+    /* 主页倍数：暖灰数字；≥3× Tone 琥珀胶囊（爆款） */
     .fs-multiple {
       align-self: center;
       flex: none;
@@ -273,7 +370,7 @@ export function ensureStyles(): void {
       margin-right: 6px;
       padding: 0 2px;
       border-radius: 999px;
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-muted);
       font-size: 13px;
       font-weight: 600;
       line-height: 1;
@@ -284,8 +381,8 @@ export function ensureStyles(): void {
     }
     .fs-multiple[data-fs-level='outlier'] {
       padding: 0 8px;
-      background: rgba(255, 173, 31, 0.16);
-      color: #b26b00;
+      background: var(--fs-tone-warning-soft);
+      color: var(--fs-tone-warning-ink);
     }
     .fs-multiple[data-fs-place='bar'] { margin: 0 0 0 4px; }
     /* 主页资料卡下的洞察行 */
@@ -298,7 +395,7 @@ export function ensureStyles(): void {
       padding: 0;
       border: 0;
       background: none;
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-muted);
       font: inherit;
       font-size: 14px;
       line-height: 20px;
@@ -306,10 +403,9 @@ export function ensureStyles(): void {
       cursor: pointer;
     }
     .fs-profile-line:hover .fs-profile-key { text-decoration: underline; }
-    .fs-profile-line .fs-profile-key { color: rgb(15, 20, 25); font-weight: 700; }
-    .fs-profile-line > span + span::before { content: '·'; margin-right: 6px; color: rgb(83, 100, 113); }
-    /* 补全进行中的页面停止按钮：面板关掉后用户仍能停下自动滚动。
-       固定在右下角，不参与 X 布局；深色胶囊在亮暗主题下都可读。 */
+    .fs-profile-line .fs-profile-key { color: var(--fs-tone-ink); font-weight: 600; }
+    .fs-profile-line > span + span::before { content: '·'; margin-right: 6px; color: var(--fs-tone-ink-muted); }
+    /* 补全进行中的页面停止按钮：Tone 浮层胶囊 */
     .fs-fill-stop {
       position: fixed;
       right: 20px;
@@ -320,24 +416,26 @@ export function ensureStyles(): void {
       gap: 6px;
       height: 36px;
       padding: 0 16px;
-      border: 0;
+      border: 1px solid var(--fs-tone-floating-dark-border);
       border-radius: 999px;
-      background: rgba(15, 20, 25, 0.92);
-      color: #fff;
-      font: 600 13px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      background: var(--fs-tone-floating-dark-bg);
+      backdrop-filter: blur(16px) saturate(155%);
+      -webkit-backdrop-filter: blur(16px) saturate(155%);
+      color: var(--fs-tone-floating-dark-fg);
+      font: 600 13px/1 var(--fs-tone-sans);
       cursor: pointer;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
+      box-shadow: var(--fs-tone-glass-shadow);
     }
-    .fs-fill-stop:hover:not(:disabled) { background: rgba(15, 20, 25, 1); }
+    .fs-fill-stop:hover:not(:disabled) { filter: brightness(1.08); }
+    .fs-fill-stop:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-fill-stop:disabled { opacity: 0.6; cursor: default; }
     .fs-fill-stop-count {
-      padding: 2px 6px;
+      padding: 2px 7px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.14);
       font-variant-numeric: tabular-nums;
     }
-    /* 高级搜索入口：塞进搜索胶囊内部（input 自然让位）。X 的搜索栏是
-       fixed + align-items:center，普通文档流元素会把整条搜索栏顶出视口。 */
+    /* 高级搜索入口：塞进搜索胶囊内部 */
     .fs-search-trigger {
       display: inline-flex;
       flex: none;
@@ -351,14 +449,15 @@ export function ensureStyles(): void {
       border: 0;
       border-radius: 999px;
       background: none;
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-muted);
       cursor: pointer;
+      transition: background-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease);
     }
-    .fs-search-trigger:hover { background: rgba(15, 20, 25, 0.08); }
-    .fs-search-trigger:focus-visible { outline: 2px solid #1d9bf0; outline-offset: 1px; }
-    .fs-search-trigger[aria-expanded='true'] { background: rgba(15, 20, 25, 0.08); color: rgb(15, 20, 25); }
+    .fs-search-trigger:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
+    .fs-search-trigger:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
+    .fs-search-trigger[aria-expanded='true'] { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
 
-    /* 高级搜索弹窗：挂在 body 上居中显示，不参与 X 的侧栏布局。 */
+    /* 高级搜索弹窗：Tone 浮层毛玻璃弹窗 */
     .fs-adv-backdrop {
       position: fixed;
       inset: 0;
@@ -367,7 +466,9 @@ export function ensureStyles(): void {
       align-items: center;
       justify-content: center;
       padding: 16px;
-      background: rgba(0, 0, 0, 0.5);
+      background: var(--fs-tone-backdrop);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
     }
     .fs-adv-dialog {
       display: flex;
@@ -375,12 +476,16 @@ export function ensureStyles(): void {
       width: min(620px, 100%);
       max-height: min(86vh, 780px);
       overflow: hidden;
+      border: 1px solid var(--fs-tone-glass-border);
       border-radius: 20px;
-      background: #fff;
-      color: rgb(15, 20, 25);
-      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.32);
+      corner-shape: var(--fs-tone-corner);
+      background: var(--fs-tone-glass-bg);
+      backdrop-filter: blur(20px) saturate(165%);
+      -webkit-backdrop-filter: blur(20px) saturate(165%);
+      color: var(--fs-tone-ink);
+      box-shadow: var(--fs-tone-glass-shadow);
       color-scheme: light;
-      font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      font: 14px/1.45 var(--fs-tone-sans);
     }
     .fs-adv-head {
       display: flex;
@@ -388,41 +493,42 @@ export function ensureStyles(): void {
       align-items: center;
       gap: 8px;
       padding: 16px 18px 12px;
-      border-bottom: 1px solid rgb(239, 243, 244);
+      border-bottom: 1px solid var(--fs-tone-border-subtle);
     }
-    .fs-adv-head h2 { flex: 1 1 auto; margin: 0; font-size: 19px; font-weight: 800; }
+    .fs-adv-head h2 { flex: 1 1 auto; margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.015em; }
     .fs-adv-close {
-      width: 32px;
-      height: 32px;
+      width: 30px;
+      height: 30px;
       padding: 0;
       border: 0;
       border-radius: 999px;
       background: none;
-      color: inherit;
-      font-size: 22px;
+      color: var(--fs-tone-ink-muted);
+      font-size: 20px;
       line-height: 1;
       cursor: pointer;
+      transition: background-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease);
     }
-    .fs-adv-close:hover { background: rgba(15, 20, 25, 0.08); }
+    .fs-adv-close:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
+    .fs-adv-close:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-adv-body {
       overflow-x: hidden;
       overflow-y: auto;
       padding: 2px 18px 8px;
       scrollbar-width: thin;
-      scrollbar-color: rgba(83, 100, 113, 0.35) transparent;
+      scrollbar-color: var(--fs-tone-border-strong) transparent;
     }
-    /* X 的全局滚动条样式会给轨道刷浅色底，暗色下变成一条白边；这里收掉。 */
-    .fs-adv-body::-webkit-scrollbar { width: 8px; height: 0; }
+    .fs-adv-body::-webkit-scrollbar { width: 6px; height: 0; }
     .fs-adv-body::-webkit-scrollbar-track { background: transparent; }
     .fs-adv-body::-webkit-scrollbar-thumb {
       border-radius: 999px;
-      background: rgba(83, 100, 113, 0.35);
+      background: var(--fs-tone-border-strong);
     }
-    .fs-adv-body::-webkit-scrollbar-thumb:hover { background: rgba(83, 100, 113, 0.55); }
-    .fs-adv-section { padding: 14px 0; border-bottom: 1px solid rgb(239, 243, 244); }
+    .fs-adv-body::-webkit-scrollbar-thumb:hover { background: var(--fs-tone-ink-muted); }
+    .fs-adv-section { padding: 14px 0; border-bottom: 1px solid var(--fs-tone-border-subtle); }
     .fs-adv-section:last-child { border-bottom: 0; }
     .fs-adv-section-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-    .fs-adv-section-head h3 { margin: 0; font-size: 14px; font-weight: 700; }
+    .fs-adv-section-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
     .fs-adv-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -431,7 +537,7 @@ export function ensureStyles(): void {
     .fs-adv-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .fs-adv-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     .fs-adv-field-wide { grid-column: 1 / -1; }
-    .fs-adv-label { color: rgb(83, 100, 113); font-size: 12px; }
+    .fs-adv-label { color: var(--fs-tone-ink-muted); font-size: 12px; font-weight: 500; }
     .fs-adv-field input,
     .fs-adv-field select {
       box-sizing: border-box;
@@ -439,14 +545,22 @@ export function ensureStyles(): void {
       height: 32px;
       min-width: 0;
       padding: 0 10px;
-      border: 1px solid rgb(207, 217, 222);
+      border: 1px solid var(--fs-tone-border);
       border-radius: 8px;
-      background: transparent;
-      color: inherit;
+      corner-shape: var(--fs-tone-corner);
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink);
       font: inherit;
       font-size: 13px;
+      transition: border-color 140ms var(--fs-tone-ease), box-shadow 140ms var(--fs-tone-ease);
     }
-    .fs-adv-field input::placeholder { color: rgb(83, 100, 113); }
+    .fs-adv-field input:focus-visible,
+    .fs-adv-field select:focus-visible {
+      border-color: var(--fs-tone-accent);
+      outline: none;
+      box-shadow: var(--fs-tone-input-focus);
+    }
+    .fs-adv-field input::placeholder { color: var(--fs-tone-ink-muted); }
     .fs-adv-field input[type='date'] { padding: 0 8px; }
     .fs-adv-within { display: flex; gap: 6px; }
     .fs-adv-within input { flex: 1 1 auto; }
@@ -456,7 +570,7 @@ export function ensureStyles(): void {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-secondary);
       font-size: 13px;
       cursor: pointer;
     }
@@ -465,6 +579,7 @@ export function ensureStyles(): void {
       height: auto;
       margin: 0;
       padding: 0;
+      accent-color: var(--fs-tone-accent);
     }
     .fs-adv-foot {
       display: flex;
@@ -472,7 +587,7 @@ export function ensureStyles(): void {
       align-items: center;
       gap: 8px;
       padding: 12px 18px;
-      border-top: 1px solid rgb(239, 243, 244);
+      border-top: 1px solid var(--fs-tone-border-subtle);
     }
     .fs-adv-spacer { flex: 1 1 auto; }
     .fs-adv-foot button {
@@ -481,12 +596,17 @@ export function ensureStyles(): void {
       border-radius: 999px;
       font: inherit;
       font-size: 13px;
-      font-weight: 700;
+      font-weight: 600;
       cursor: pointer;
+      transition: background-color 140ms var(--fs-tone-ease), border-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease);
     }
-    .fs-adv-reset { padding-left: 0; border: 0; background: none; color: rgb(83, 100, 113); font-weight: 600; }
-    .fs-adv-google { border: 1px solid rgb(207, 217, 222); background: transparent; color: inherit; }
-    .fs-adv-go { border: 0; background: rgb(15, 20, 25); color: #fff; }
+    .fs-adv-foot button:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
+    .fs-adv-reset { padding-left: 0; border: 0; background: none; color: var(--fs-tone-ink-muted); font-weight: 500; }
+    .fs-adv-reset:hover { color: var(--fs-tone-ink); }
+    .fs-adv-google { border: 1px solid var(--fs-tone-border); background: var(--fs-tone-surface); color: var(--fs-tone-ink); }
+    .fs-adv-google:hover { background: var(--fs-tone-hover); }
+    .fs-adv-go { border: 0; background: var(--fs-tone-primary); color: var(--fs-tone-on-primary); }
+    .fs-adv-go:hover:not(:disabled) { background: var(--fs-tone-primary-hover); }
     .fs-adv-foot button:disabled { opacity: 0.5; cursor: default; }
     .fs-adv-help {
       display: inline-flex;
@@ -495,35 +615,36 @@ export function ensureStyles(): void {
       justify-content: center;
       width: 16px;
       height: 16px;
-      border: 1px solid rgb(207, 217, 222);
+      border: 1px solid var(--fs-tone-border-strong);
       border-radius: 50%;
-      color: rgb(83, 100, 113);
-      font-size: 11px;
+      color: var(--fs-tone-ink-muted);
+      font-size: 12px;
       line-height: 1;
       cursor: help;
       user-select: none;
     }
-    /* 8 色克制色板：仅作用于 7px 圆点与激活态极淡底/细描边，避免与红绿流速、黄标冲突 */
-    [data-fs-color='slate'] { --fs-ch-accent: #536471; --fs-ch-tint: rgba(83, 100, 113, 0.14); --fs-ch-ring: rgba(83, 100, 113, 0.55); }
-    [data-fs-color='blue'] { --fs-ch-accent: #1d9bf0; --fs-ch-tint: rgba(29, 155, 240, 0.14); --fs-ch-ring: rgba(29, 155, 240, 0.55); }
-    [data-fs-color='emerald'] { --fs-ch-accent: #00a36c; --fs-ch-tint: rgba(0, 163, 108, 0.14); --fs-ch-ring: rgba(0, 163, 108, 0.55); }
-    [data-fs-color='amber'] { --fs-ch-accent: #d97706; --fs-ch-tint: rgba(217, 119, 6, 0.14); --fs-ch-ring: rgba(217, 119, 6, 0.55); }
-    [data-fs-color='rose'] { --fs-ch-accent: #e11d48; --fs-ch-tint: rgba(225, 29, 72, 0.14); --fs-ch-ring: rgba(225, 29, 72, 0.55); }
-    [data-fs-color='violet'] { --fs-ch-accent: #7c3aed; --fs-ch-tint: rgba(124, 58, 237, 0.14); --fs-ch-ring: rgba(124, 58, 237, 0.55); }
-    [data-fs-color='cyan'] { --fs-ch-accent: #0891b2; --fs-ch-tint: rgba(8, 145, 178, 0.14); --fs-ch-ring: rgba(8, 145, 178, 0.55); }
-    [data-fs-color='indigo'] { --fs-ch-accent: #4f46e5; --fs-ch-tint: rgba(79, 70, 229, 0.14); --fs-ch-ring: rgba(79, 70, 229, 0.55); }
+    /* 8 色克制色板：对齐 Tone UI 语义色阶 */
+    [data-fs-color='slate'] { --fs-ch-accent: #5b5a55; --fs-ch-tint: rgba(91, 90, 85, 0.12); --fs-ch-ring: rgba(91, 90, 85, 0.45); }
+    [data-fs-color='blue'] { --fs-ch-accent: #006fca; --fs-ch-tint: rgba(0, 111, 202, 0.12); --fs-ch-ring: rgba(0, 111, 202, 0.45); }
+    [data-fs-color='emerald'] { --fs-ch-accent: #1a7e64; --fs-ch-tint: rgba(26, 126, 100, 0.12); --fs-ch-ring: rgba(26, 126, 100, 0.45); }
+    [data-fs-color='amber'] { --fs-ch-accent: #b26b00; --fs-ch-tint: rgba(255, 197, 61, 0.22); --fs-ch-ring: rgba(178, 107, 0, 0.45); }
+    [data-fs-color='rose'] { --fs-ch-accent: #ce2d32; --fs-ch-tint: rgba(206, 45, 50, 0.12); --fs-ch-ring: rgba(206, 45, 50, 0.45); }
+    [data-fs-color='violet'] { --fs-ch-accent: #5b5bd6; --fs-ch-tint: rgba(91, 91, 214, 0.12); --fs-ch-ring: rgba(91, 91, 214, 0.45); }
+    [data-fs-color='cyan'] { --fs-ch-accent: #0c7792; --fs-ch-tint: rgba(12, 119, 146, 0.12); --fs-ch-ring: rgba(12, 119, 146, 0.45); }
+    [data-fs-color='indigo'] { --fs-ch-accent: #4f46e5; --fs-ch-tint: rgba(79, 70, 229, 0.12); --fs-ch-ring: rgba(79, 70, 229, 0.45); }
 
-    /* X 右侧栏常驻频道卡片：融入 X 原生圆角细边卡片 */
+    /* X 右侧栏常驻频道卡片：布局卡片保持利落无毛玻璃 */
     .fs-ch-card {
       box-sizing: border-box;
       width: 100%;
       margin: 0 0 16px;
       padding: 12px 14px;
-      border: 1px solid rgb(239, 243, 244);
+      border: 1px solid var(--fs-tone-border);
       border-radius: 16px;
+      corner-shape: var(--fs-tone-corner);
       background: transparent;
-      color: rgb(15, 20, 25);
-      font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      color: var(--fs-tone-ink);
+      font: 13px/1.4 var(--fs-tone-sans);
     }
     .fs-ch-card[data-fs-ch-offset='1'] { margin-top: 60px; }
     .fs-ch-head {
@@ -533,7 +654,7 @@ export function ensureStyles(): void {
       gap: 8px;
       margin-bottom: 10px;
     }
-    .fs-ch-title { font-size: 15px; font-weight: 800; line-height: 1.25; }
+    .fs-ch-title { font-size: 15px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
     .fs-ch-actions { display: inline-flex; align-items: center; gap: 6px; }
     .fs-ch-add {
       display: inline-flex;
@@ -545,11 +666,12 @@ export function ensureStyles(): void {
       border: 0;
       border-radius: 999px;
       background: transparent;
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-muted);
       cursor: pointer;
+      transition: background-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease);
     }
-    .fs-ch-add:hover { background: rgba(15, 20, 25, 0.08); color: rgb(15, 20, 25); }
-    .fs-ch-add:focus-visible { outline: 2px solid #1d9bf0; outline-offset: 1px; }
+    .fs-ch-add:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
+    .fs-ch-add:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-ch-list { display: flex; flex-wrap: wrap; gap: 6px; }
     .fs-ch-chip {
       box-sizing: border-box;
@@ -559,7 +681,7 @@ export function ensureStyles(): void {
       height: 28px;
       max-width: 100%;
       padding: 0 10px 0 8px;
-      border: 1px solid rgb(207, 217, 222);
+      border: 1px solid var(--fs-tone-border);
       border-radius: 999px;
       background: transparent;
       color: inherit;
@@ -567,21 +689,21 @@ export function ensureStyles(): void {
       font-weight: 500;
       text-decoration: none;
       cursor: pointer;
-      transition: background-color 120ms ease, border-color 120ms ease;
+      transition: background-color 140ms var(--fs-tone-ease), border-color 140ms var(--fs-tone-ease);
     }
-    .fs-ch-chip:hover { background: rgba(15, 20, 25, 0.06); }
-    .fs-ch-chip:focus-visible { outline: 2px solid #1d9bf0; outline-offset: 1px; }
+    .fs-ch-chip:hover { background: var(--fs-tone-hover); }
+    .fs-ch-chip:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-ch-chip[data-active='true'] {
-      border-color: var(--fs-ch-ring, rgb(29, 155, 240));
-      background: var(--fs-ch-tint, rgba(29, 155, 240, 0.14));
-      font-weight: 700;
+      border-color: var(--fs-ch-ring, var(--fs-tone-accent-border));
+      background: var(--fs-ch-tint, var(--fs-tone-accent-soft));
+      font-weight: 600;
     }
     .fs-ch-dot {
       flex: none;
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: var(--fs-ch-accent, #536471);
+      background: var(--fs-ch-accent, var(--fs-tone-ink-muted));
     }
     .fs-ch-name {
       max-width: 148px;
@@ -597,8 +719,8 @@ export function ensureStyles(): void {
       flex-direction: column;
       gap: 8px;
       padding: 10px 18px;
-      border-bottom: 1px solid rgb(239, 243, 244);
-      background: rgba(15, 20, 25, 0.02);
+      border-bottom: 1px solid var(--fs-tone-border-subtle);
+      background: var(--fs-tone-recessed);
     }
     .fs-adv-channels-head {
       display: flex;
@@ -607,35 +729,35 @@ export function ensureStyles(): void {
       gap: 8px;
     }
     .fs-adv-channels-label {
-      color: rgb(83, 100, 113);
-      font-size: 12px;
-      font-weight: 700;
-    }
-    .fs-adv-import-btn {
-      padding: 2px 8px;
-      border: 1px solid rgb(207, 217, 222);
-      border-radius: 999px;
-      background: transparent;
-      color: rgb(83, 100, 113);
-      font: inherit;
+      color: var(--fs-tone-ink-muted);
       font-size: 12px;
       font-weight: 600;
+    }
+    .fs-adv-import-btn {
+      padding: 2px 9px;
+      border: 1px solid var(--fs-tone-border);
+      border-radius: 999px;
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink-secondary);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
       cursor: pointer;
     }
-    .fs-adv-import-btn:hover { background: rgba(15, 20, 25, 0.06); color: inherit; }
+    .fs-adv-import-btn:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
     .fs-adv-channels-list { display: flex; flex-wrap: wrap; gap: 6px; }
     .fs-adv-chip-wrap {
       display: inline-flex;
       align-items: center;
       height: 28px;
-      border: 1px solid rgb(207, 217, 222);
+      border: 1px solid var(--fs-tone-border);
       border-radius: 999px;
-      background: transparent;
+      background: var(--fs-tone-surface);
       overflow: hidden;
     }
     .fs-adv-chip-wrap[data-editing='true'] {
-      border-color: var(--fs-ch-ring, rgb(29, 155, 240));
-      background: var(--fs-ch-tint, rgba(29, 155, 240, 0.14));
+      border-color: var(--fs-ch-ring, var(--fs-tone-accent-border));
+      background: var(--fs-ch-tint, var(--fs-tone-accent-soft));
     }
     .fs-adv-chip {
       display: inline-flex;
@@ -651,7 +773,7 @@ export function ensureStyles(): void {
       font-weight: 600;
       cursor: pointer;
     }
-    .fs-adv-chip:hover { background: rgba(15, 20, 25, 0.06); }
+    .fs-adv-chip:hover { background: var(--fs-tone-hover); }
     .fs-adv-chip-run {
       display: inline-flex;
       align-items: center;
@@ -660,44 +782,44 @@ export function ensureStyles(): void {
       height: 100%;
       padding: 0;
       border: 0;
-      border-left: 1px solid rgba(83, 100, 113, 0.2);
+      border-left: 1px solid var(--fs-tone-border-subtle);
       background: transparent;
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-muted);
       font-size: 12px;
       cursor: pointer;
     }
-    .fs-adv-chip-run:hover { background: rgba(15, 20, 25, 0.08); color: inherit; }
+    .fs-adv-chip-run:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
     .fs-adv-tpl {
       display: inline-flex;
       align-items: center;
       gap: 6px;
       height: 28px;
       padding: 0 10px 0 8px;
-      border: 1px dashed rgb(207, 217, 222);
+      border: 1px dashed var(--fs-tone-border-strong);
       border-radius: 999px;
       background: transparent;
       color: inherit;
       font: inherit;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 500;
       cursor: pointer;
     }
-    .fs-adv-tpl:hover { border-style: solid; background: rgba(15, 20, 25, 0.05); }
+    .fs-adv-tpl:hover { border-style: solid; background: var(--fs-tone-hover); }
     .fs-adv-preview {
       flex: none;
       display: flex;
       align-items: center;
       gap: 8px;
       padding: 8px 18px;
-      border-top: 1px solid rgb(239, 243, 244);
-      background: rgba(15, 20, 25, 0.02);
+      border-top: 1px solid var(--fs-tone-border-subtle);
+      background: var(--fs-tone-recessed);
     }
     .fs-adv-preview-text {
       flex: 1 1 auto;
       min-width: 0;
       overflow: hidden;
-      color: rgb(83, 100, 113);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: var(--fs-tone-ink-muted);
+      font-family: var(--fs-tone-mono);
       font-size: 12px;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -705,17 +827,17 @@ export function ensureStyles(): void {
     .fs-adv-copy {
       flex: none;
       height: 24px;
-      padding: 0 8px;
-      border: 1px solid rgb(207, 217, 222);
+      padding: 0 9px;
+      border: 1px solid var(--fs-tone-border);
       border-radius: 999px;
-      background: transparent;
-      color: rgb(83, 100, 113);
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink-secondary);
       font: inherit;
-      font-size: 11px;
-      font-weight: 600;
+      font-size: 12px;
+      font-weight: 500;
       cursor: pointer;
     }
-    .fs-adv-copy:hover:not(:disabled) { background: rgba(15, 20, 25, 0.06); color: inherit; }
+    .fs-adv-copy:hover:not(:disabled) { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
     .fs-adv-copy:disabled { opacity: 0.45; cursor: default; }
     .fs-adv-save-bar {
       flex: none;
@@ -723,8 +845,8 @@ export function ensureStyles(): void {
       flex-direction: column;
       gap: 8px;
       padding: 10px 18px;
-      border-top: 1px solid rgb(239, 243, 244);
-      background: rgba(29, 155, 240, 0.05);
+      border-top: 1px solid var(--fs-tone-border-subtle);
+      background: var(--fs-tone-accent-soft);
     }
     .fs-adv-save-row {
       display: flex;
@@ -738,13 +860,15 @@ export function ensureStyles(): void {
       min-width: 140px;
       height: 30px;
       padding: 0 10px;
-      border: 1px solid rgb(207, 217, 222);
+      border: 1px solid var(--fs-tone-border);
       border-radius: 8px;
-      background: transparent;
-      color: inherit;
+      corner-shape: var(--fs-tone-corner);
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink);
       font: inherit;
       font-size: 13px;
     }
+    .fs-adv-save-input:focus-visible { border-color: var(--fs-tone-accent); outline: none; box-shadow: var(--fs-tone-input-focus); }
     .fs-adv-color-picker {
       display: inline-flex;
       align-items: center;
@@ -767,9 +891,9 @@ export function ensureStyles(): void {
       width: 10px;
       height: 10px;
       border-radius: 50%;
-      background: var(--fs-ch-accent, #536471);
+      background: var(--fs-ch-accent, var(--fs-tone-ink-muted));
     }
-    .fs-adv-color-dot[aria-pressed='true'] { border-color: var(--fs-ch-accent, #536471); }
+    .fs-adv-color-dot[aria-pressed='true'] { border-color: var(--fs-ch-accent, var(--fs-tone-ink-muted)); }
     .fs-adv-save-actions {
       display: flex;
       align-items: center;
@@ -782,49 +906,49 @@ export function ensureStyles(): void {
       padding: 0 12px;
       border: 0;
       border-radius: 999px;
-      background: rgb(15, 20, 25);
-      color: #fff;
+      background: var(--fs-tone-primary);
+      color: var(--fs-tone-on-primary);
       font: inherit;
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 600;
       cursor: pointer;
     }
     .fs-adv-save-bar button.fs-adv-save-confirm:disabled { opacity: 0.45; cursor: default; }
     .fs-adv-save-bar button.fs-adv-save-cancel {
       height: 28px;
       padding: 0 10px;
-      border: 1px solid rgb(207, 217, 222);
+      border: 1px solid var(--fs-tone-border);
       border-radius: 999px;
-      background: transparent;
-      color: rgb(83, 100, 113);
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink-secondary);
       font: inherit;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 500;
       cursor: pointer;
     }
     .fs-adv-foot .fs-adv-save-btn {
-      border: 1px solid rgb(207, 217, 222);
-      background: transparent;
-      color: inherit;
+      border: 1px solid var(--fs-tone-border);
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink);
     }
     .fs-adv-foot .fs-adv-danger {
       padding: 0 10px;
-      border: 1px solid rgba(225, 29, 72, 0.45);
+      border: 1px solid var(--fs-tone-danger-border);
       background: transparent;
-      color: #e11d48;
+      color: var(--fs-tone-danger-ink);
       font-weight: 600;
     }
     .fs-adv-foot .fs-adv-danger[data-armed='true'] {
-      background: #e11d48;
-      border-color: #e11d48;
-      color: #fff;
+      background: var(--fs-tone-danger);
+      border-color: var(--fs-tone-danger);
+      color: #ffffff;
     }
     .fs-adv-foot .fs-adv-order-btn {
       width: 30px;
       padding: 0;
-      border: 1px solid rgb(207, 217, 222);
-      background: transparent;
-      color: rgb(83, 100, 113);
+      border: 1px solid var(--fs-tone-border);
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink-muted);
     }
     .fs-adv-dates-hidden { display: none; }
     @media (max-width: 520px) {
@@ -832,8 +956,7 @@ export function ensureStyles(): void {
       .fs-adv-grid-3 { grid-template-columns: 1fr; }
       .fs-adv-field-wide { grid-column: auto; }
     }
-    /* 窄推文（< 470px）：右上角只给正在火的帖子留位置，而且只留数字；
-       平稳的绿色流速让位给作者名。详情页那一行空间够，不受影响。 */
+    /* 窄推文（< 470px）：右上角只给正在火的帖子留位置 */
     article[data-fs-size='narrow'] .fs-velocity[data-fs-place='top'][data-fs-level='none'] { display: none; }
     article[data-fs-size='narrow'] .fs-velocity[data-fs-place='top'] { padding: 0 7px; margin-right: 4px; gap: 0; }
     article[data-fs-size='narrow'] .fs-velocity[data-fs-place='top'] svg { display: none; }
@@ -842,10 +965,10 @@ export function ensureStyles(): void {
       animation: fs-flash 1.6s ease-out;
     }
     @keyframes fs-flash {
-      0%, 30% { box-shadow: inset 0 0 0 2px rgba(245, 158, 11, 0.9); background-color: rgba(254, 243, 199, 0.45); }
-      100% { box-shadow: inset 0 0 0 2px rgba(245, 158, 11, 0); background-color: transparent; }
+      0%, 30% { box-shadow: inset 0 0 0 2px var(--fs-tone-warning); background-color: var(--fs-tone-warning-soft); }
+      100% { box-shadow: inset 0 0 0 2px transparent; background-color: transparent; }
     }
-    /* 复制结果的瞬时提示，2 秒后自动移除 */
+    /* 复制结果的瞬时提示，2 秒后自动移除：Tone 浮层胶囊 */
     .fs-toast {
       position: fixed;
       left: 50%;
@@ -853,23 +976,24 @@ export function ensureStyles(): void {
       transform: translateX(-50%);
       z-index: 2147483647;
       padding: 8px 16px;
+      border: 1px solid var(--fs-tone-floating-dark-border);
       border-radius: 999px;
-      background: rgba(15, 20, 25, 0.92);
-      color: #fff;
-      font-size: 14px;
+      background: var(--fs-tone-floating-dark-bg);
+      backdrop-filter: blur(16px) saturate(155%);
+      -webkit-backdrop-filter: blur(16px) saturate(155%);
+      color: var(--fs-tone-floating-dark-fg);
+      font: 500 13px/1.4 var(--fs-tone-sans);
+      box-shadow: var(--fs-tone-glass-shadow);
       pointer-events: none;
     }
-    /* 量级：@handle 那一行末尾，按 X 自己的元数据写法接一个「·」：
-       「@handle · 8小时 · ☆ 12.8K」。不加底色、不分颜色，六档只靠图标区分
-       （嫩芽 → 皇冠）。颜色由脚本从这一行的行内样式里取 X 的次要文字色，
-       取不到时用下面的默认灰（亮暗主题都可读）。档位名只在悬停卡片里。 */
+    /* 量级：@handle 那一行末尾 */
     .fs-tier {
       align-self: center;
       flex: none;
       display: inline-flex;
       align-items: center;
       gap: 3px;
-      color: rgb(113, 118, 123);
+      color: var(--fs-tone-ink-muted);
       font-size: inherit;
       line-height: inherit;
       white-space: nowrap;
@@ -884,198 +1008,70 @@ export function ensureStyles(): void {
     .fs-tier-count { font-variant-numeric: tabular-nums; }
     /* 窄推文：只留档位图标，粉丝数在悬停卡片里 */
     article[data-fs-size='narrow'] .fs-tier-count { display: none; }
-    /* 悬停卡片：深色浮层，亮暗主题通用；跟 X 原生提示一样不拦截鼠标 */
+    /* 悬停卡片：Tone 浮层毛玻璃卡片，不拦截鼠标 */
     .fs-hovercard {
       position: fixed;
       z-index: 2147483646;
       display: none;
       box-sizing: border-box;
-      min-width: 200px;
+      min-width: 204px;
       max-width: min(324px, calc(100vw - 16px));
       padding: 10px 12px;
-      border-radius: 12px;
-      background: rgba(15, 20, 25, 0.96);
-      color: #e7e9ea;
-      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
-      font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      border: 1px solid var(--fs-tone-floating-dark-border);
+      border-radius: 14px;
+      corner-shape: var(--fs-tone-corner);
+      background: var(--fs-tone-floating-dark-bg);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      color: var(--fs-tone-floating-dark-fg);
+      box-shadow: var(--fs-tone-glass-shadow);
+      font: 13px/1.45 var(--fs-tone-sans);
       overflow-wrap: anywhere;
       pointer-events: none;
     }
     .fs-hovercard[data-open] { display: block; }
-    .fs-hc-title { font-weight: 700; color: #fff; margin-bottom: 6px; }
+    .fs-hc-title { font-weight: 600; color: #ffffff; margin-bottom: 6px; }
     .fs-hc-rows {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
       gap: 3px 14px;
       align-items: baseline;
     }
-    .fs-hc-label { color: #8b98a5; white-space: nowrap; }
+    .fs-hc-label { color: var(--fs-tone-floating-dark-muted); white-space: nowrap; }
     .fs-hc-value {
       min-width: 0;
       text-align: right;
       font-variant-numeric: tabular-nums;
       overflow-wrap: anywhere;
     }
-    .fs-hc-note { margin-top: 7px; color: #ffd400; font-size: 12px; }
+    .fs-hc-note { margin-top: 7px; color: #ffca16; font-size: 12px; }
     .fs-hc-foot {
       margin-top: 8px;
       padding-top: 6px;
-      border-top: 1px solid rgba(255, 255, 255, 0.1);
-      color: #71767b;
-      font-size: 11px;
+      border-top: 1px solid rgba(240, 240, 236, 0.12);
+      color: var(--fs-tone-floating-dark-muted);
+      font-size: 12px;
     }
-    /* ---- 跟随 X 主题（Default / Dim / Lights out）的暗色覆盖 ----
-       Dim（#15202b）和 Lights out（#000）都算 dark；浮层类（hovercard、toast）
-       本来就是深色，不受影响。 */
+    /* ---- 暗色模式补充（色板与 color-scheme） ---- */
     html[${THEME_ATTRIBUTE}='dark'] [${MARK_ATTRIBUTE}] {
-      background-color: rgba(245, 158, 11, 0.12);
+      background-color: rgba(255, 197, 61, 0.12);
     }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-badge,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-tier,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-allow { color: rgb(139, 152, 165); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-allow:hover { background: rgba(139, 152, 165, 0.16); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-now {
-      color: #fbbf24;
-      border-color: rgba(245, 158, 11, 0.5);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-now:hover:not(:disabled) {
-      background: rgba(245, 158, 11, 0.18);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-now[data-fs-confirm='armed'] {
-      border-color: #f4212e;
-      background: #f4212e;
-      color: #fff;
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-now[data-fs-confirm='armed']:hover:not(:disabled) {
-      border-color: #dc1e2a;
-      background: #dc1e2a;
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-multiple { color: rgb(139, 152, 165); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-multiple[data-fs-level='outlier'] {
-      color: #ffd400;
-      background: rgba(255, 173, 31, 0.2);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-profile-line,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-profile-line > span + span::before {
-      color: rgb(139, 152, 165);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-profile-line .fs-profile-key { color: rgb(231, 233, 234); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-search-trigger,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-label,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-check,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-help { color: rgb(139, 152, 165); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-search-trigger:hover,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-search-trigger[aria-expanded='true'] {
-      background: rgba(255, 255, 255, 0.08);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-search-trigger[aria-expanded='true'] { color: rgb(231, 233, 234); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-backdrop { background: rgba(0, 0, 0, 0.65); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-dialog {
-      border: 1px solid rgb(51, 54, 60);
-      background: rgb(22, 24, 28);
-      color: rgb(231, 233, 234);
+    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-dialog,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-block-dialog,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-note-popover,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-post-insight {
       color-scheme: dark;
     }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-head,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-section,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-foot { border-color: rgb(51, 54, 60); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-close:hover { background: rgba(255, 255, 255, 0.08); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-field input,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-field select { border-color: rgb(51, 54, 60); color: rgb(231, 233, 234); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-label,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-check,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-reset,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-field input::placeholder { color: rgb(113, 118, 123); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-help { border-color: rgb(83, 100, 113); color: rgb(113, 118, 123); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-body {
-      scrollbar-color: rgba(231, 233, 234, 0.28) transparent;
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-body::-webkit-scrollbar-thumb {
-      background: rgba(231, 233, 234, 0.28);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-body::-webkit-scrollbar-thumb:hover {
-      background: rgba(231, 233, 234, 0.44);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-go { background: rgb(239, 243, 244); color: rgb(15, 20, 25); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-google,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-foot .fs-adv-save-btn,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-foot .fs-adv-order-btn {
-      border-color: rgb(51, 54, 60);
-      color: rgb(231, 233, 234);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='slate'] { --fs-ch-accent: #8b98a5; --fs-ch-tint: rgba(139, 152, 165, 0.16); --fs-ch-ring: rgba(139, 152, 165, 0.55); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='blue'] { --fs-ch-accent: #38a8f5; --fs-ch-tint: rgba(56, 168, 245, 0.16); --fs-ch-ring: rgba(56, 168, 245, 0.55); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='emerald'] { --fs-ch-accent: #22d39b; --fs-ch-tint: rgba(34, 211, 155, 0.16); --fs-ch-ring: rgba(34, 211, 155, 0.55); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='amber'] { --fs-ch-accent: #fbbf24; --fs-ch-tint: rgba(251, 191, 36, 0.16); --fs-ch-ring: rgba(251, 191, 36, 0.55); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='rose'] { --fs-ch-accent: #fb7185; --fs-ch-tint: rgba(251, 113, 133, 0.16); --fs-ch-ring: rgba(251, 113, 133, 0.55); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='violet'] { --fs-ch-accent: #a78bfa; --fs-ch-tint: rgba(167, 139, 250, 0.16); --fs-ch-ring: rgba(167, 139, 250, 0.55); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='cyan'] { --fs-ch-accent: #22d3ee; --fs-ch-tint: rgba(34, 211, 238, 0.16); --fs-ch-ring: rgba(34, 211, 238, 0.55); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='indigo'] { --fs-ch-accent: #818cf8; --fs-ch-tint: rgba(129, 140, 248, 0.16); --fs-ch-ring: rgba(129, 140, 248, 0.55); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-ch-card {
-      border-color: rgb(47, 51, 54);
-      color: rgb(231, 233, 234);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-ch-add { color: rgb(139, 152, 165); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-ch-add:hover { background: rgba(255, 255, 255, 0.08); color: rgb(231, 233, 234); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-ch-chip,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-chip-wrap,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-tpl,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-import-btn,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-copy,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-save-input,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-save-bar button.fs-adv-save-cancel {
-      border-color: rgb(51, 54, 60);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-ch-chip:hover,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-chip:hover,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-chip-run:hover,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-tpl:hover,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-import-btn:hover,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-copy:hover:not(:disabled) {
-      background: rgba(255, 255, 255, 0.08);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-channels,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-preview {
-      border-color: rgb(51, 54, 60);
-      background: rgba(255, 255, 255, 0.02);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-channels-label,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-preview-text,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-import-btn,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-copy,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-chip-run,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-save-bar button.fs-adv-save-cancel {
-      color: rgb(139, 152, 165);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-chip-run { border-left-color: rgb(51, 54, 60); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-save-bar {
-      border-color: rgb(51, 54, 60);
-      background: rgba(56, 168, 245, 0.08);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-save-bar button.fs-adv-save-confirm {
-      background: rgb(239, 243, 244);
-      color: rgb(15, 20, 25);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-foot .fs-adv-danger {
-      border-color: rgba(251, 113, 133, 0.5);
-      color: #fb7185;
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-foot .fs-adv-danger[data-armed='true'] {
-      border-color: #e11d48;
-      background: #e11d48;
-      color: #fff;
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-velocity { color: #22d39b; }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-velocity[data-fs-level='hot'] {
-      background: rgba(255, 107, 107, 0.16);
-      color: #ff8a8a;
-    }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-flash] { animation-name: fs-flash-dark; }
-    @keyframes fs-flash-dark {
-      0%, 30% { box-shadow: inset 0 0 0 2px rgba(245, 158, 11, 0.9); background-color: rgba(245, 158, 11, 0.16); }
-      100% { box-shadow: inset 0 0 0 2px rgba(245, 158, 11, 0); background-color: transparent; }
-    }
-    /* 手动拉黑的居中确认弹窗：遮罩隔绝底层推文，先选原因再确认拉黑。 */
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='slate'] { --fs-ch-accent: #adaba3; --fs-ch-tint: rgba(173, 171, 163, 0.16); --fs-ch-ring: rgba(173, 171, 163, 0.45); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='blue'] { --fs-ch-accent: #70b8ff; --fs-ch-tint: rgba(112, 184, 255, 0.16); --fs-ch-ring: rgba(112, 184, 255, 0.45); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='emerald'] { --fs-ch-accent: #1fd8a4; --fs-ch-tint: rgba(31, 216, 164, 0.16); --fs-ch-ring: rgba(31, 216, 164, 0.45); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='amber'] { --fs-ch-accent: #ffca16; --fs-ch-tint: rgba(255, 202, 22, 0.16); --fs-ch-ring: rgba(255, 202, 22, 0.45); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='rose'] { --fs-ch-accent: #ff9592; --fs-ch-tint: rgba(255, 149, 146, 0.16); --fs-ch-ring: rgba(255, 149, 146, 0.45); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='violet'] { --fs-ch-accent: #b1a9ff; --fs-ch-tint: rgba(177, 169, 255, 0.16); --fs-ch-ring: rgba(177, 169, 255, 0.45); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='cyan'] { --fs-ch-accent: #5eead4; --fs-ch-tint: rgba(94, 234, 212, 0.16); --fs-ch-ring: rgba(94, 234, 212, 0.45); }
+    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='indigo'] { --fs-ch-accent: #9eb1ff; --fs-ch-tint: rgba(158, 177, 255, 0.16); --fs-ch-ring: rgba(158, 177, 255, 0.45); }
+
+    /* 手动拉黑的居中确认弹窗：Tone 浮层毛玻璃弹窗 */
     .fs-block-backdrop {
       position: fixed;
       inset: 0;
@@ -1084,7 +1080,9 @@ export function ensureStyles(): void {
       align-items: center;
       justify-content: center;
       padding: 16px;
-      background: rgba(0, 0, 0, 0.5);
+      background: var(--fs-tone-backdrop);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
     }
     .fs-block-dialog {
       display: flex;
@@ -1092,47 +1090,53 @@ export function ensureStyles(): void {
       width: min(420px, 100%);
       max-height: min(86vh, 620px);
       overflow: hidden;
-      border-radius: 16px;
-      background: #fff;
-      color: rgb(15, 20, 25);
-      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
+      border: 1px solid var(--fs-tone-glass-border);
+      border-radius: 18px;
+      corner-shape: var(--fs-tone-corner);
+      background: var(--fs-tone-glass-bg);
+      backdrop-filter: blur(20px) saturate(165%);
+      -webkit-backdrop-filter: blur(20px) saturate(165%);
+      color: var(--fs-tone-ink);
+      box-shadow: var(--fs-tone-glass-shadow);
       color-scheme: light;
-      font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      font: 14px/1.45 var(--fs-tone-sans);
       text-align: left;
     }
-    .fs-block-dialog:focus { outline: none; }
+    .fs-block-dialog:focus-visible { outline: none; box-shadow: var(--fs-tone-focus), var(--fs-tone-glass-shadow); }
     .fs-block-head {
       display: flex;
       flex: none;
       align-items: center;
       gap: 8px;
       padding: 14px 16px 12px;
-      border-bottom: 1px solid rgb(239, 243, 244);
+      border-bottom: 1px solid var(--fs-tone-border-subtle);
     }
     .fs-block-head h2 {
       flex: 1 1 auto;
       min-width: 0;
       margin: 0;
       overflow: hidden;
-      font-size: 17px;
-      font-weight: 800;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.012em;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .fs-block-close {
       flex: none;
-      width: 32px;
-      height: 32px;
+      width: 30px;
+      height: 30px;
       padding: 0;
       border: 0;
       border-radius: 999px;
       background: none;
-      color: inherit;
-      font-size: 22px;
+      color: var(--fs-tone-ink-muted);
+      font-size: 20px;
       line-height: 1;
       cursor: pointer;
     }
-    .fs-block-close:hover { background: rgba(15, 20, 25, 0.08); }
+    .fs-block-close:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
+    .fs-block-close:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-block-body {
       overflow-y: auto;
       padding: 14px 16px;
@@ -1142,9 +1146,10 @@ export function ensureStyles(): void {
     }
     .fs-block-target {
       padding: 10px 12px;
-      border: 1px solid rgb(239, 243, 244);
+      border: 1px solid var(--fs-tone-border-subtle);
       border-radius: 12px;
-      background: rgb(247, 249, 249);
+      corner-shape: var(--fs-tone-corner);
+      background: var(--fs-tone-recessed);
     }
     .fs-block-author {
       display: flex;
@@ -1154,17 +1159,17 @@ export function ensureStyles(): void {
       min-width: 0;
     }
     .fs-block-name {
-      font-weight: 700;
-      color: rgb(15, 20, 25);
+      font-weight: 600;
+      color: var(--fs-tone-ink);
       word-break: break-word;
     }
     .fs-block-handle {
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-muted);
       font-size: 13px;
     }
     .fs-block-snippet {
       margin: 6px 0 0;
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-secondary);
       font-size: 13px;
       line-height: 1.45;
       display: -webkit-box;
@@ -1175,9 +1180,9 @@ export function ensureStyles(): void {
     }
     .fs-block-section-label {
       margin-bottom: 8px;
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-muted);
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 600;
     }
     .fs-block-reason-grid {
       display: grid;
@@ -1187,40 +1192,44 @@ export function ensureStyles(): void {
     .fs-reason-option {
       min-height: 36px;
       padding: 6px 12px;
-      border: 1px solid rgb(207, 217, 222);
+      border: 1px solid var(--fs-tone-border);
       border-radius: 10px;
-      background: transparent;
-      color: inherit;
+      corner-shape: var(--fs-tone-corner);
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink);
       font: inherit;
+      font-size: 13px;
       text-align: left;
       cursor: pointer;
-      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+      transition: background-color 140ms var(--fs-tone-ease), border-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease);
     }
-    .fs-reason-option:hover,
+    .fs-reason-option:hover {
+      border-color: var(--fs-tone-warning-border);
+      background: var(--fs-tone-warning-soft);
+    }
     .fs-reason-option:focus-visible {
-      border-color: rgba(245, 158, 11, 0.65);
-      background: rgba(245, 158, 11, 0.08);
       outline: none;
+      box-shadow: var(--fs-tone-focus);
     }
     .fs-reason-option[aria-checked='true'] {
-      border-color: #d97706;
-      background: rgba(245, 158, 11, 0.14);
-      color: #b45309;
-      font-weight: 700;
+      border-color: var(--fs-tone-warning-border);
+      background: var(--fs-tone-warning-soft);
+      color: var(--fs-tone-warning-ink);
+      font-weight: 600;
     }
     .fs-block-divider {
       height: 1px;
       margin: 10px 0;
-      background: rgb(239, 243, 244);
+      background: var(--fs-tone-border-subtle);
     }
     .fs-reason-personal {
       width: 100%;
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-secondary);
     }
     .fs-reason-personal[aria-checked='true'] {
-      border-color: rgb(15, 20, 25);
-      background: rgba(15, 20, 25, 0.06);
-      color: rgb(15, 20, 25);
+      border-color: var(--fs-tone-border-strong);
+      background: var(--fs-tone-hover);
+      color: var(--fs-tone-ink);
     }
     .fs-block-foot {
       display: flex;
@@ -1229,108 +1238,66 @@ export function ensureStyles(): void {
       justify-content: flex-end;
       gap: 8px;
       padding: 12px 16px;
-      border-top: 1px solid rgb(239, 243, 244);
+      border-top: 1px solid var(--fs-tone-border-subtle);
     }
     .fs-block-cancel,
     .fs-block-confirm {
-      height: 36px;
+      height: 34px;
       padding: 0 16px;
       border-radius: 999px;
       font: inherit;
       font-size: 13px;
-      font-weight: 700;
+      font-weight: 600;
       cursor: pointer;
-      transition: background-color 120ms ease, opacity 120ms ease;
+      transition: background-color 140ms var(--fs-tone-ease), opacity 140ms var(--fs-tone-ease);
     }
+    .fs-block-cancel:focus-visible,
+    .fs-block-confirm:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-block-cancel {
-      border: 1px solid rgb(207, 217, 222);
-      background: transparent;
-      color: inherit;
+      border: 1px solid var(--fs-tone-border);
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink);
     }
-    .fs-block-cancel:hover { background: rgba(15, 20, 25, 0.06); }
+    .fs-block-cancel:hover { background: var(--fs-tone-hover); }
     .fs-block-confirm {
       border: 0;
-      background: #f4212e;
-      color: #fff;
+      background: var(--fs-tone-danger);
+      color: #ffffff;
     }
-    .fs-block-confirm:hover:not(:disabled) { background: #dc1e2a; }
+    .fs-block-confirm:hover:not(:disabled) { filter: brightness(0.94); }
     .fs-block-confirm:disabled {
       opacity: 0.42;
       cursor: not-allowed;
     }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-backdrop { background: rgba(0, 0, 0, 0.65); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-dialog {
-      border: 1px solid rgb(51, 54, 60);
-      background: rgb(22, 24, 28);
-      color: rgb(231, 233, 234);
-      color-scheme: dark;
-      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-head,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-foot,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-divider { border-color: rgb(51, 54, 60); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-divider { background: rgb(51, 54, 60); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-close:hover { background: rgba(255, 255, 255, 0.08); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-target {
-      border-color: rgb(51, 54, 60);
-      background: rgba(255, 255, 255, 0.04);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-name { color: rgb(231, 233, 234); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-handle,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-snippet,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-section-label,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-reason-personal { color: rgb(139, 152, 165); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-reason-option { border-color: rgb(51, 54, 60); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-reason-option:hover,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-reason-option:focus-visible {
-      border-color: rgba(251, 191, 36, 0.65);
-      background: rgba(245, 158, 11, 0.14);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-reason-option[aria-checked='true'] {
-      border-color: #fbbf24;
-      background: rgba(245, 158, 11, 0.2);
-      color: #fcd34d;
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-reason-personal[aria-checked='true'] {
-      border-color: rgb(231, 233, 234);
-      background: rgba(255, 255, 255, 0.1);
-      color: rgb(231, 233, 234);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-cancel {
-      border-color: rgb(51, 54, 60);
-      color: rgb(231, 233, 234);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-cancel:hover { background: rgba(255, 255, 255, 0.08); }
 
-    /* ---- 账号备注与历史对话（本地轻 CRM） ----
-       6 色低饱和 Notion 风格标签色板，避开流速绿/红与标黄警示色。 */
-    [data-fs-tag-color='slate'] { --fs-tag-dot: #64748b; --fs-tag-bg: rgba(100, 116, 139, 0.12); --fs-tag-fg: #475569; --fs-tag-border: rgba(100, 116, 139, 0.34); }
-    [data-fs-tag-color='blue'] { --fs-tag-dot: #2563eb; --fs-tag-bg: rgba(37, 99, 235, 0.11); --fs-tag-fg: #1d4ed8; --fs-tag-border: rgba(37, 99, 235, 0.34); }
-    [data-fs-tag-color='teal'] { --fs-tag-dot: #0d9488; --fs-tag-bg: rgba(13, 148, 136, 0.11); --fs-tag-fg: #0f766e; --fs-tag-border: rgba(13, 148, 136, 0.34); }
-    [data-fs-tag-color='amber'] { --fs-tag-dot: #b45309; --fs-tag-bg: rgba(180, 83, 9, 0.11); --fs-tag-fg: #92400e; --fs-tag-border: rgba(180, 83, 9, 0.34); }
-    [data-fs-tag-color='plum'] { --fs-tag-dot: #7e22ce; --fs-tag-bg: rgba(126, 34, 206, 0.11); --fs-tag-fg: #6b21a8; --fs-tag-border: rgba(126, 34, 206, 0.34); }
-    [data-fs-tag-color='rose'] { --fs-tag-dot: #be123c; --fs-tag-bg: rgba(190, 18, 60, 0.11); --fs-tag-fg: #9f1239; --fs-tag-border: rgba(190, 18, 60, 0.34); }
+    /* ---- 账号备注与历史对话（本地轻 CRM）：对齐 Tone UI 5 组语义色 + 暖灰 ---- */
+    [data-fs-tag-color='slate'] { --fs-tag-dot: var(--fs-tone-ink-muted); --fs-tag-bg: var(--fs-tone-hover); --fs-tag-fg: var(--fs-tone-ink-secondary); --fs-tag-border: var(--fs-tone-border-strong); }
+    [data-fs-tag-color='blue'] { --fs-tag-dot: var(--fs-tone-info); --fs-tag-bg: var(--fs-tone-info-soft); --fs-tag-fg: var(--fs-tone-info-ink); --fs-tag-border: var(--fs-tone-info-border); }
+    [data-fs-tag-color='teal'] { --fs-tag-dot: var(--fs-tone-success); --fs-tag-bg: var(--fs-tone-success-soft); --fs-tag-fg: var(--fs-tone-success-ink); --fs-tag-border: color-mix(in srgb, var(--fs-tone-success) 34%, transparent); }
+    [data-fs-tag-color='amber'] { --fs-tag-dot: var(--fs-tone-warning-ink); --fs-tag-bg: var(--fs-tone-warning-soft); --fs-tag-fg: var(--fs-tone-warning-ink); --fs-tag-border: var(--fs-tone-warning-border); }
+    [data-fs-tag-color='plum'] { --fs-tag-dot: var(--fs-tone-ai); --fs-tag-bg: var(--fs-tone-ai-soft); --fs-tag-fg: var(--fs-tone-ai-ink); --fs-tag-border: color-mix(in srgb, var(--fs-tone-ai) 34%, transparent); }
+    [data-fs-tag-color='rose'] { --fs-tag-dot: var(--fs-tone-danger); --fs-tag-bg: var(--fs-tone-danger-soft); --fs-tag-fg: var(--fs-tone-danger-ink); --fs-tag-border: var(--fs-tone-danger-border); }
 
     .fs-note-dot {
       flex: none;
       width: 6px;
       height: 6px;
       border-radius: 50%;
-      background: var(--fs-tag-dot, #64748b);
+      background: var(--fs-tag-dot, var(--fs-tone-ink-muted));
     }
     .fs-note-pill {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      height: 20px;
-      max-width: 112px;
-      padding: 0 7px 0 6px;
-      border: 1px solid var(--fs-tag-border, rgba(100, 116, 139, 0.34));
+      height: 22px;
+      max-width: 120px;
+      padding: 0 8px 0 6px;
+      border: 1px solid var(--fs-tag-border, var(--fs-tone-border-strong));
       border-radius: 999px;
-      background: var(--fs-tag-bg, rgba(100, 116, 139, 0.12));
-      color: var(--fs-tag-fg, #475569);
-      font-size: 11px;
-      font-weight: 600;
+      background: var(--fs-tag-bg, var(--fs-tone-hover));
+      color: var(--fs-tag-fg, var(--fs-tone-ink-secondary));
+      font-size: 12px;
+      font-weight: 500;
       line-height: 1;
       white-space: nowrap;
       overflow: hidden;
@@ -1348,7 +1315,7 @@ export function ensureStyles(): void {
       align-items: center;
       gap: 6px 8px;
       margin: 8px 0 0;
-      font: 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      font: 13px/1.35 var(--fs-tone-sans);
     }
     .fs-crm-note-btn,
     .fs-crm-conv-link {
@@ -1359,54 +1326,56 @@ export function ensureStyles(): void {
       min-height: 26px;
       max-width: 100%;
       padding: 2px 10px;
-      border: 1px solid rgb(207, 217, 222);
+      border: 1px solid var(--fs-tone-border);
       border-radius: 999px;
       background: transparent;
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-secondary);
       font: inherit;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 500;
       text-decoration: none;
       cursor: pointer;
-      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+      transition: background-color 140ms var(--fs-tone-ease), border-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease);
     }
     .fs-crm-note-btn:hover,
     .fs-crm-conv-link:hover {
-      background: rgba(15, 20, 25, 0.06);
-      color: rgb(15, 20, 25);
+      background: var(--fs-tone-hover);
+      color: var(--fs-tone-ink);
     }
+    .fs-crm-note-btn:focus-visible,
+    .fs-crm-conv-link:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-crm-note-btn.has-note {
       padding-left: 6px;
-      border-color: rgba(83, 100, 113, 0.35);
-      background: rgba(15, 20, 25, 0.03);
-      color: rgb(15, 20, 25);
+      border-color: var(--fs-tone-border-strong);
+      background: var(--fs-tone-recessed);
+      color: var(--fs-tone-ink);
     }
     .fs-crm-alias {
-      font-weight: 700;
+      font-weight: 600;
       max-width: 180px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .fs-crm-snippet {
-      color: rgb(83, 100, 113);
-      font-weight: 500;
+      color: var(--fs-tone-ink-muted);
+      font-weight: 400;
       max-width: 180px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .fs-crm-conv-link.has-history {
-      border-color: rgba(37, 99, 235, 0.36);
-      background: rgba(37, 99, 235, 0.08);
-      color: #1d4ed8;
+      border-color: var(--fs-tone-accent-border);
+      background: var(--fs-tone-accent-soft);
+      color: var(--fs-tone-accent-ink);
+      font-weight: 600;
     }
     .fs-crm-conv-link.has-history:hover {
-      background: rgba(37, 99, 235, 0.14);
-      color: #1e40af;
+      filter: brightness(0.96);
     }
     .fs-crm-prev {
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-muted);
       font-size: 12px;
     }
 
@@ -1418,22 +1387,22 @@ export function ensureStyles(): void {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      height: 19px;
-      max-width: 132px;
+      height: 20px;
+      max-width: 136px;
       margin-left: 6px;
-      padding: 0 7px 0 6px;
-      border: 1px solid var(--fs-tag-border, rgba(100, 116, 139, 0.34));
+      padding: 0 8px 0 6px;
+      border: 1px solid var(--fs-tag-border, var(--fs-tone-border-strong));
       border-radius: 999px;
-      background: var(--fs-tag-bg, rgba(100, 116, 139, 0.12));
-      color: var(--fs-tag-fg, #475569);
-      font: 600 11px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      background: var(--fs-tag-bg, var(--fs-tone-hover));
+      color: var(--fs-tag-fg, var(--fs-tone-ink-secondary));
+      font: 500 12px/1 var(--fs-tone-sans);
       white-space: nowrap;
       cursor: pointer;
       user-select: none;
-      transition: filter 120ms ease;
+      transition: filter 120ms var(--fs-tone-ease);
     }
     .fs-note-chip:hover { filter: brightness(0.95); }
-    .fs-note-chip:focus-visible { outline: 2px solid #1d9bf0; outline-offset: 1px; }
+    .fs-note-chip:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-note-text {
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1443,7 +1412,7 @@ export function ensureStyles(): void {
     article[data-fs-size='narrow'] .fs-note-chip { padding: 0 5px; gap: 0; }
     article[data-fs-size='narrow'] .fs-note-chip .fs-note-text { display: none; }
 
-    /* 备注轻编辑浮层（按需懒加载 chunks/lazy-note-editor.js） */
+    /* 备注轻编辑浮层（Tone 浮层毛玻璃） */
     .fs-note-popover {
       position: fixed;
       z-index: 2147483647;
@@ -1452,13 +1421,16 @@ export function ensureStyles(): void {
       flex-direction: column;
       max-height: min(84vh, 520px);
       overflow: hidden;
-      border: 1px solid rgb(207, 217, 222);
+      border: 1px solid var(--fs-tone-glass-border);
       border-radius: 16px;
-      background: #fff;
-      color: rgb(15, 20, 25);
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.22);
+      corner-shape: var(--fs-tone-corner);
+      background: var(--fs-tone-glass-bg);
+      backdrop-filter: blur(20px) saturate(165%);
+      -webkit-backdrop-filter: blur(20px) saturate(165%);
+      color: var(--fs-tone-ink);
+      box-shadow: var(--fs-tone-glass-shadow);
       color-scheme: light;
-      font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      font: 13px/1.45 var(--fs-tone-sans);
       text-align: left;
     }
     .fs-np-head {
@@ -1467,20 +1439,20 @@ export function ensureStyles(): void {
       justify-content: space-between;
       gap: 8px;
       padding: 12px 14px 10px;
-      border-bottom: 1px solid rgb(239, 243, 244);
+      border-bottom: 1px solid var(--fs-tone-border-subtle);
     }
     .fs-np-title-wrap { min-width: 0; flex: 1 1 auto; }
     .fs-np-title {
       font-size: 14px;
-      font-weight: 800;
+      font-weight: 600;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .fs-np-prev {
       margin-top: 2px;
-      color: rgb(83, 100, 113);
-      font-size: 11px;
+      color: var(--fs-tone-ink-muted);
+      font-size: 12px;
     }
     .fs-np-close {
       flex: none;
@@ -1490,18 +1462,21 @@ export function ensureStyles(): void {
       border: 0;
       border-radius: 999px;
       background: transparent;
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-muted);
       font-size: 19px;
       line-height: 1;
       cursor: pointer;
     }
-    .fs-np-close:hover { background: rgba(15, 20, 25, 0.08); color: rgb(15, 20, 25); }
+    .fs-np-close:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
+    .fs-np-close:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-np-body {
       overflow-y: auto;
       padding: 12px 14px;
       display: flex;
       flex-direction: column;
       gap: 10px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--fs-tone-border-strong) transparent;
     }
     .fs-np-field {
       display: flex;
@@ -1515,27 +1490,29 @@ export function ensureStyles(): void {
       gap: 6px;
     }
     .fs-np-label {
-      color: rgb(83, 100, 113);
-      font-size: 11px;
-      font-weight: 700;
+      color: var(--fs-tone-ink-muted);
+      font-size: 12px;
+      font-weight: 600;
     }
     .fs-np-field input,
     .fs-np-field textarea {
       box-sizing: border-box;
       width: 100%;
       padding: 6px 9px;
-      border: 1px solid rgb(207, 217, 222);
+      border: 1px solid var(--fs-tone-border);
       border-radius: 8px;
-      background: transparent;
-      color: inherit;
+      corner-shape: var(--fs-tone-corner);
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink);
       font: inherit;
       font-size: 13px;
       resize: vertical;
     }
-    .fs-np-field input:focus,
-    .fs-np-field textarea:focus {
-      border-color: #1d9bf0;
+    .fs-np-field input:focus-visible,
+    .fs-np-field textarea:focus-visible {
+      border-color: var(--fs-tone-accent);
       outline: none;
+      box-shadow: var(--fs-tone-input-focus);
     }
     .fs-np-tags {
       display: flex;
@@ -1544,13 +1521,13 @@ export function ensureStyles(): void {
     }
     .fs-np-tag-btn {
       cursor: pointer;
-      opacity: 0.62;
-      transition: opacity 120ms ease, box-shadow 120ms ease;
+      opacity: 0.65;
+      transition: opacity 140ms var(--fs-tone-ease), box-shadow 140ms var(--fs-tone-ease);
     }
-    .fs-np-tag-btn:hover { opacity: 0.9; }
+    .fs-np-tag-btn:hover { opacity: 0.92; }
     .fs-np-tag-btn.is-selected {
       opacity: 1;
-      box-shadow: inset 0 0 0 1px var(--fs-tag-dot, #64748b);
+      box-shadow: inset 0 0 0 1px var(--fs-tag-dot, var(--fs-tone-ink-muted));
     }
     .fs-np-new-tag {
       display: flex;
@@ -1588,41 +1565,42 @@ export function ensureStyles(): void {
       width: 9px;
       height: 9px;
       border-radius: 50%;
-      background: var(--fs-tag-dot, #64748b);
+      background: var(--fs-tag-dot, var(--fs-tone-ink-muted));
     }
-    .fs-np-color.is-selected { border-color: var(--fs-tag-dot, #64748b); }
+    .fs-np-color.is-selected { border-color: var(--fs-tag-dot, var(--fs-tone-ink-muted)); }
     .fs-np-mini-btn {
       flex: none;
       height: 28px;
       padding: 0 9px;
-      border: 1px solid rgb(207, 217, 222);
+      border: 1px solid var(--fs-tone-border);
       border-radius: 8px;
-      background: transparent;
-      color: inherit;
+      corner-shape: var(--fs-tone-corner);
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink);
       font: inherit;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 500;
       cursor: pointer;
     }
-    .fs-np-mini-btn:hover { background: rgba(15, 20, 25, 0.06); }
+    .fs-np-mini-btn:hover { background: var(--fs-tone-hover); }
     .fs-np-url-row {
       display: inline-flex;
       align-items: center;
       gap: 6px;
     }
     .fs-np-url-tag {
-      color: #0d9488;
-      font-size: 11px;
+      color: var(--fs-tone-success-ink);
+      font-size: 12px;
       font-weight: 600;
     }
     .fs-np-link-btn {
       padding: 0;
       border: 0;
       background: none;
-      color: #1d9bf0;
+      color: var(--fs-tone-accent-ink);
       font: inherit;
-      font-size: 11px;
-      font-weight: 600;
+      font-size: 12px;
+      font-weight: 500;
       cursor: pointer;
     }
     .fs-np-link-btn:hover { text-decoration: underline; }
@@ -1632,7 +1610,7 @@ export function ensureStyles(): void {
       justify-content: space-between;
       gap: 8px;
       padding: 10px 14px;
-      border-top: 1px solid rgb(239, 243, 244);
+      border-top: 1px solid var(--fs-tone-border-subtle);
     }
     .fs-np-foot-end {
       display: inline-flex;
@@ -1648,122 +1626,56 @@ export function ensureStyles(): void {
       border-radius: 999px;
       font: inherit;
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 600;
       cursor: pointer;
+      transition: background-color 140ms var(--fs-tone-ease), border-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease);
     }
+    .fs-np-primary-btn:focus-visible,
+    .fs-np-ghost-btn:focus-visible,
+    .fs-np-danger-btn:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-np-primary-btn {
       border: 0;
-      background: rgb(15, 20, 25);
-      color: #fff;
+      background: var(--fs-tone-primary);
+      color: var(--fs-tone-on-primary);
     }
+    .fs-np-primary-btn:hover:not(:disabled) { background: var(--fs-tone-primary-hover); }
     .fs-np-primary-btn:disabled { opacity: 0.5; cursor: default; }
     .fs-np-ghost-btn {
-      border: 1px solid rgb(207, 217, 222);
-      background: transparent;
-      color: rgb(83, 100, 113);
+      border: 1px solid var(--fs-tone-border);
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink-secondary);
     }
-    .fs-np-ghost-btn:hover { background: rgba(15, 20, 25, 0.06); color: rgb(15, 20, 25); }
+    .fs-np-ghost-btn:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
     .fs-np-danger-btn {
-      border: 1px solid rgba(190, 18, 60, 0.35);
+      border: 1px solid var(--fs-tone-danger-border);
       background: transparent;
-      color: #be123c;
+      color: var(--fs-tone-danger-ink);
     }
     .fs-np-danger-btn.is-armed {
-      border-color: #be123c;
-      background: #be123c;
-      color: #fff;
+      border-color: var(--fs-tone-danger);
+      background: var(--fs-tone-danger);
+      color: #ffffff;
     }
 
-    /* 账号备注暗色主题覆盖（跟随 X 页面主题，不跟系统） */
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-tag-color='slate'] { --fs-tag-dot: #94a3b8; --fs-tag-bg: rgba(148, 163, 184, 0.16); --fs-tag-fg: #cbd5e1; --fs-tag-border: rgba(148, 163, 184, 0.35); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-tag-color='blue'] { --fs-tag-dot: #60a5fa; --fs-tag-bg: rgba(96, 165, 250, 0.16); --fs-tag-fg: #93c5fd; --fs-tag-border: rgba(96, 165, 250, 0.36); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-tag-color='teal'] { --fs-tag-dot: #2dd4bf; --fs-tag-bg: rgba(45, 212, 191, 0.15); --fs-tag-fg: #5eead4; --fs-tag-border: rgba(45, 212, 191, 0.36); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-tag-color='amber'] { --fs-tag-dot: #f59e0b; --fs-tag-bg: rgba(245, 158, 11, 0.16); --fs-tag-fg: #fcd34d; --fs-tag-border: rgba(245, 158, 11, 0.36); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-tag-color='plum'] { --fs-tag-dot: #c084fc; --fs-tag-bg: rgba(192, 132, 252, 0.16); --fs-tag-fg: #d8b4fe; --fs-tag-border: rgba(192, 132, 252, 0.36); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-tag-color='rose'] { --fs-tag-dot: #fb7185; --fs-tag-bg: rgba(251, 113, 133, 0.16); --fs-tag-fg: #fda4af; --fs-tag-border: rgba(251, 113, 133, 0.36); }
-
-    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-note-btn,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-conv-link {
-      border-color: rgb(51, 54, 60);
-      color: rgb(139, 152, 165);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-note-btn:hover,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-conv-link:hover {
-      background: rgba(255, 255, 255, 0.08);
-      color: rgb(231, 233, 234);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-note-btn.has-note {
-      border-color: rgb(62, 65, 68);
-      background: rgba(255, 255, 255, 0.05);
-      color: rgb(231, 233, 234);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-snippet,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-prev { color: rgb(139, 152, 165); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-conv-link.has-history {
-      border-color: rgba(96, 165, 250, 0.4);
-      background: rgba(96, 165, 250, 0.14);
-      color: #93c5fd;
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-crm-conv-link.has-history:hover {
-      background: rgba(96, 165, 250, 0.22);
-      color: #bfdbfe;
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-note-chip:hover { filter: brightness(1.12); }
-
-    html[${THEME_ATTRIBUTE}='dark'] .fs-note-popover {
-      border-color: rgb(51, 54, 60);
-      background: rgb(22, 24, 28);
-      color: rgb(231, 233, 234);
-      color-scheme: dark;
-      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.52);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-head,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-foot { border-color: rgb(51, 54, 60); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-prev,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-label,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-close,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-ghost-btn { color: rgb(139, 152, 165); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-close:hover,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-mini-btn:hover,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-ghost-btn:hover {
-      background: rgba(255, 255, 255, 0.08);
-      color: rgb(231, 233, 234);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-field input,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-field textarea,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-mini-btn,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-ghost-btn { border-color: rgb(51, 54, 60); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-url-tag { color: #2dd4bf; }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-primary-btn {
-      background: rgb(239, 243, 244);
-      color: rgb(15, 20, 25);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-danger-btn {
-      border-color: rgba(251, 113, 133, 0.45);
-      color: #fb7185;
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-np-danger-btn.is-armed {
-      border-color: #e11d48;
-      background: #e11d48;
-      color: #fff;
-    }
-
-    /* 单帖实时数据洞察浮层（按需懒加载 chunks/lazy-post-insight.js） */
+    /* 单帖实时数据洞察浮层（Tone 浮层毛玻璃 + 12px 字阶底线 + 400/500/600 字重） */
     .fs-post-insight {
       position: fixed;
       z-index: 2147483647;
       box-sizing: border-box;
       display: flex;
       flex-direction: column;
-      max-height: min(86vh, 560px);
+      max-height: min(86vh, 580px);
       overflow: hidden;
-      border: 1px solid rgb(207, 217, 222);
+      border: 1px solid var(--fs-tone-glass-border);
       border-radius: 16px;
-      background: #fff;
-      color: rgb(15, 20, 25);
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.22);
+      corner-shape: var(--fs-tone-corner);
+      background: var(--fs-tone-glass-bg);
+      backdrop-filter: blur(20px) saturate(165%);
+      -webkit-backdrop-filter: blur(20px) saturate(165%);
+      color: var(--fs-tone-ink);
+      box-shadow: var(--fs-tone-glass-shadow);
       color-scheme: light;
-      font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      font: 13px/1.45 var(--fs-tone-sans);
       text-align: left;
     }
     .fs-pi-head {
@@ -1772,25 +1684,25 @@ export function ensureStyles(): void {
       justify-content: space-between;
       gap: 8px;
       padding: 12px 14px 10px;
-      border-bottom: 1px solid rgb(239, 243, 244);
+      border-bottom: 1px solid var(--fs-tone-border-subtle);
     }
     .fs-pi-title-wrap { min-width: 0; flex: 1 1 auto; }
     .fs-pi-title-row { display: flex; align-items: center; gap: 6px; }
-    .fs-pi-title { font-size: 14px; font-weight: 800; }
+    .fs-pi-title { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
     .fs-pi-live {
       display: inline-flex;
       align-items: center;
-      height: 18px;
-      padding: 0 6px;
+      height: 19px;
+      padding: 0 7px;
       border-radius: 999px;
-      background: rgba(0, 163, 108, 0.12);
-      color: #00a36c;
-      font-size: 11px;
-      font-weight: 700;
+      background: var(--fs-tone-success-soft);
+      color: var(--fs-tone-success-ink);
+      font-size: 12px;
+      font-weight: 600;
     }
     .fs-pi-meta {
       margin-top: 2px;
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-muted);
       font-size: 12px;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1804,12 +1716,13 @@ export function ensureStyles(): void {
       border: 0;
       border-radius: 999px;
       background: transparent;
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-muted);
       font-size: 19px;
       line-height: 1;
       cursor: pointer;
     }
-    .fs-pi-close:hover { background: rgba(15, 20, 25, 0.08); color: rgb(15, 20, 25); }
+    .fs-pi-close:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
+    .fs-pi-close:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-pi-body {
       overflow-y: auto;
       padding: 12px 14px;
@@ -1817,7 +1730,11 @@ export function ensureStyles(): void {
       flex-direction: column;
       gap: 11px;
       scrollbar-width: thin;
+      scrollbar-color: var(--fs-tone-border-strong) transparent;
     }
+    .fs-pi-body::-webkit-scrollbar { width: 6px; height: 0; }
+    .fs-pi-body::-webkit-scrollbar-track { background: transparent; }
+    .fs-pi-body::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--fs-tone-border-strong); }
     .fs-pi-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1829,34 +1746,36 @@ export function ensureStyles(): void {
       flex-direction: column;
       gap: 3px;
       padding: 8px 9px;
-      border: 1px solid rgb(239, 243, 244);
+      border: 1px solid var(--fs-tone-border-subtle);
       border-radius: 10px;
-      background: rgb(247, 249, 249);
+      corner-shape: var(--fs-tone-corner);
+      background: var(--fs-tone-recessed);
       color: inherit;
       text-decoration: none;
       min-width: 0;
     }
     .fs-pi-cell-link {
       cursor: pointer;
-      transition: border-color 120ms ease, background-color 120ms ease;
+      transition: border-color 140ms var(--fs-tone-ease), background-color 140ms var(--fs-tone-ease);
     }
     .fs-pi-cell-link:hover {
-      border-color: rgba(29, 155, 240, 0.45);
-      background: rgba(29, 155, 240, 0.06);
+      border-color: var(--fs-tone-accent-border);
+      background: var(--fs-tone-accent-soft);
     }
+    .fs-pi-cell-link:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-pi-cell-label {
       display: inline-flex;
       align-items: center;
       justify-content: space-between;
       gap: 4px;
-      color: rgb(83, 100, 113);
-      font-size: 11px;
-      font-weight: 600;
+      color: var(--fs-tone-ink-muted);
+      font-size: 12px;
+      font-weight: 500;
     }
-    .fs-pi-arrow { color: #1d9bf0; font-size: 11px; line-height: 1; }
+    .fs-pi-arrow { color: var(--fs-tone-accent-ink); font-size: 12px; line-height: 1; }
     .fs-pi-cell-val {
       font-size: 15px;
-      font-weight: 800;
+      font-weight: 600;
       font-variant-numeric: tabular-nums;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1873,32 +1792,32 @@ export function ensureStyles(): void {
       justify-content: space-between;
       gap: 10px;
       font-size: 12px;
-      line-height: 1.4;
+      line-height: 1.45;
     }
     .fs-pi-row-label {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-ink-muted);
     }
     .fs-pi-row-val {
-      font-weight: 700;
+      font-weight: 600;
       font-variant-numeric: tabular-nums;
       text-align: right;
     }
-    .fs-pi-row-val.is-good { color: #00a36c; }
-    .fs-pi-row-val.is-warn { color: #d97706; }
+    .fs-pi-row-val.is-good { color: var(--fs-tone-success-ink); }
+    .fs-pi-row-val.is-warn { color: var(--fs-tone-warning-ink); }
     .fs-pi-help {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 14px;
-      height: 14px;
-      border: 1px solid rgb(207, 217, 222);
+      width: 15px;
+      height: 15px;
+      border: 1px solid var(--fs-tone-border-strong);
       border-radius: 50%;
-      color: rgb(83, 100, 113);
-      font-size: 10px;
-      font-weight: 700;
+      color: var(--fs-tone-ink-muted);
+      font-size: 12px;
+      font-weight: 600;
       line-height: 1;
       cursor: help;
       user-select: none;
@@ -1908,16 +1827,16 @@ export function ensureStyles(): void {
       flex-direction: column;
       gap: 6px;
       padding-top: 9px;
-      border-top: 1px solid rgb(239, 243, 244);
+      border-top: 1px solid var(--fs-tone-border-subtle);
     }
     .fs-pi-section-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      color: rgb(83, 100, 113);
-      font-size: 11px;
-      font-weight: 700;
+      color: var(--fs-tone-ink-muted);
+      font-size: 12px;
+      font-weight: 600;
     }
     .fs-pi-section-title {
       display: inline-flex;
@@ -1925,9 +1844,9 @@ export function ensureStyles(): void {
       gap: 4px;
     }
     .fs-pi-score-total {
-      color: rgb(15, 20, 25);
+      color: var(--fs-tone-ink);
       font-size: 13px;
-      font-weight: 800;
+      font-weight: 600;
       font-variant-numeric: tabular-nums;
     }
     .fs-pi-score-list {
@@ -1941,7 +1860,7 @@ export function ensureStyles(): void {
       justify-content: space-between;
       gap: 8px;
       font-size: 12px;
-      line-height: 1.35;
+      line-height: 1.4;
     }
     .fs-pi-score-left {
       display: inline-flex;
@@ -1950,13 +1869,13 @@ export function ensureStyles(): void {
       min-width: 0;
     }
     .fs-pi-score-name {
-      color: rgb(15, 20, 25);
-      font-weight: 600;
+      color: var(--fs-tone-ink);
+      font-weight: 500;
       white-space: nowrap;
     }
     .fs-pi-score-formula {
-      color: rgb(83, 100, 113);
-      font-size: 11px;
+      color: var(--fs-tone-ink-muted);
+      font-size: 12px;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
@@ -1968,16 +1887,16 @@ export function ensureStyles(): void {
       font-variant-numeric: tabular-nums;
     }
     .fs-pi-score-pts {
-      color: #00a36c;
-      font-weight: 700;
-    }
-    .fs-pi-score-pts.is-zero {
-      color: rgb(83, 100, 113);
+      color: var(--fs-tone-success-ink);
       font-weight: 600;
     }
+    .fs-pi-score-pts.is-zero {
+      color: var(--fs-tone-ink-muted);
+      font-weight: 500;
+    }
     .fs-pi-score-max {
-      color: rgb(83, 100, 113);
-      font-size: 11px;
+      color: var(--fs-tone-ink-muted);
+      font-size: 12px;
     }
     .fs-pi-bar {
       display: flex;
@@ -1985,20 +1904,20 @@ export function ensureStyles(): void {
       height: 7px;
       overflow: hidden;
       border-radius: 999px;
-      background: rgb(239, 243, 244);
+      background: var(--fs-tone-recessed);
       gap: 1px;
     }
     .fs-pi-seg { display: block; height: 100%; }
-    .fs-pi-seg-reply { background: #1d9bf0; }
-    .fs-pi-seg-quote { background: #8b5cf6; }
-    .fs-pi-seg-retweet { background: #00a36c; }
-    .fs-pi-seg-like { background: #f43f5e; }
+    .fs-pi-seg-reply { background: var(--fs-tone-info); }
+    .fs-pi-seg-quote { background: var(--fs-tone-ai); }
+    .fs-pi-seg-retweet { background: var(--fs-tone-success); }
+    .fs-pi-seg-like { background: var(--fs-tone-accent); }
     .fs-pi-legend {
       display: flex;
       flex-wrap: wrap;
       gap: 4px 10px;
-      color: rgb(83, 100, 113);
-      font-size: 11px;
+      color: var(--fs-tone-ink-muted);
+      font-size: 12px;
       font-variant-numeric: tabular-nums;
     }
     .fs-pi-legend-item {
@@ -2017,17 +1936,17 @@ export function ensureStyles(): void {
       flex-direction: column;
       gap: 4px;
       padding-top: 8px;
-      border-top: 1px solid rgb(239, 243, 244);
+      border-top: 1px solid var(--fs-tone-border-subtle);
     }
     .fs-pi-note {
       font-size: 12px;
-      line-height: 1.4;
-      color: rgb(15, 20, 25);
+      line-height: 1.45;
+      color: var(--fs-tone-ink-secondary);
     }
     .fs-pi-audit-summary {
       font-weight: 600;
       font-variant-numeric: tabular-nums;
-      color: rgb(15, 20, 25);
+      color: var(--fs-tone-ink);
     }
     .fs-pi-vips {
       display: flex;
@@ -2036,43 +1955,45 @@ export function ensureStyles(): void {
       gap: 5px;
     }
     .fs-pi-vip-label {
-      color: rgb(83, 100, 113);
-      font-size: 11px;
-      font-weight: 600;
+      color: var(--fs-tone-ink-muted);
+      font-size: 12px;
+      font-weight: 500;
     }
     .fs-pi-vip-chip {
-      height: 22px;
-      padding: 0 8px;
-      border: 1px solid rgb(207, 217, 222);
+      height: 24px;
+      padding: 0 9px;
+      border: 1px solid var(--fs-tone-border);
       border-radius: 999px;
-      background: transparent;
-      color: inherit;
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink);
       font: inherit;
-      font-size: 11px;
-      font-weight: 600;
+      font-size: 12px;
+      font-weight: 500;
       font-variant-numeric: tabular-nums;
       cursor: pointer;
+      transition: border-color 140ms var(--fs-tone-ease), background-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease);
     }
     .fs-pi-vip-chip:hover {
-      border-color: rgba(29, 155, 240, 0.5);
-      background: rgba(29, 155, 240, 0.08);
-      color: #1d9bf0;
+      border-color: var(--fs-tone-accent-border);
+      background: var(--fs-tone-accent-soft);
+      color: var(--fs-tone-accent-ink);
     }
+    .fs-pi-vip-chip:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-pi-foot {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
       padding: 9px 14px;
-      border-top: 1px solid rgb(239, 243, 244);
+      border-top: 1px solid var(--fs-tone-border-subtle);
     }
     .fs-pi-foot-note {
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      color: rgb(83, 100, 113);
-      font-size: 11px;
+      color: var(--fs-tone-ink-muted);
+      font-size: 12px;
     }
     .fs-pi-foot-actions {
       flex: none;
@@ -2084,88 +2005,58 @@ export function ensureStyles(): void {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      height: 26px;
-      padding: 0 9px;
-      border: 1px solid rgb(207, 217, 222);
+      height: 28px;
+      padding: 0 11px;
+      border: 1px solid var(--fs-tone-border);
       border-radius: 999px;
-      background: transparent;
-      color: rgb(15, 20, 25);
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink);
       font: inherit;
-      font-size: 11px;
-      font-weight: 700;
+      font-size: 12px;
+      font-weight: 600;
       text-decoration: none;
       white-space: nowrap;
       cursor: pointer;
+      transition: background-color 140ms var(--fs-tone-ease), border-color 140ms var(--fs-tone-ease);
     }
-    .fs-pi-btn:hover { background: rgba(15, 20, 25, 0.06); }
+    .fs-pi-btn:hover { background: var(--fs-tone-hover); }
+    .fs-pi-btn:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-pi-btn-primary {
-      border-color: rgb(15, 20, 25);
-      background: rgb(15, 20, 25);
-      color: #fff;
+      border-color: var(--fs-tone-primary);
+      background: var(--fs-tone-primary);
+      color: var(--fs-tone-on-primary);
     }
-    .fs-pi-btn-primary:hover { background: rgb(39, 44, 48); }
+    .fs-pi-btn-primary:hover { background: var(--fs-tone-primary-hover); }
 
-    /* 单帖实时洞察暗色主题覆盖 */
-    html[${THEME_ATTRIBUTE}='dark'] .fs-velocity:hover { filter: brightness(1.12); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-insight-trigger { color: rgb(139, 152, 165); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-insight-trigger:hover {
-      background: rgba(29, 155, 240, 0.16);
-      color: #60a5fa;
+    /* 物理降级与减弱动态守卫 */
+    @media (prefers-reduced-transparency: reduce) {
+      .fs-post-insight,
+      .fs-note-popover,
+      .fs-adv-dialog,
+      .fs-block-dialog {
+        background: var(--fs-tone-surface);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+      }
+      .fs-hovercard,
+      .fs-toast,
+      .fs-fill-stop {
+        background: #191918;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+      }
+      .fs-adv-backdrop,
+      .fs-block-backdrop {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+      }
     }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-post-insight {
-      border-color: rgb(51, 54, 60);
-      background: rgb(22, 24, 28);
-      color: rgb(231, 233, 234);
-      color-scheme: dark;
-      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.52);
+    @media (prefers-reduced-motion: reduce) {
+      .fs-velocity[data-fs-level='rocket'] svg,
+      [data-fs-flash] {
+        animation: none;
+      }
     }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-head,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-section,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-notes,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-foot { border-color: rgb(51, 54, 60); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-meta,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-close,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-cell-label,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-row-label,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-section-head,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-score-formula,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-score-max,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-score-pts.is-zero,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-legend,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-vip-label,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-foot-note { color: rgb(139, 152, 165); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-close:hover {
-      background: rgba(255, 255, 255, 0.08);
-      color: rgb(231, 233, 234);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-cell {
-      border-color: rgb(47, 51, 54);
-      background: rgba(255, 255, 255, 0.04);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-cell-link:hover {
-      border-color: rgba(96, 165, 250, 0.5);
-      background: rgba(96, 165, 250, 0.12);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-help,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-vip-chip,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-btn { border-color: rgb(51, 54, 60); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-help { color: rgb(139, 152, 165); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-bar { background: rgb(47, 51, 54); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-note,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-score-total,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-score-name,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-audit-summary,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-btn { color: rgb(231, 233, 234); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-score-pts { color: #34d399; }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-btn:hover { background: rgba(255, 255, 255, 0.08); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-btn-primary {
-      border-color: rgb(239, 243, 244);
-      background: rgb(239, 243, 244);
-      color: rgb(15, 20, 25);
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-btn-primary:hover { background: rgb(215, 219, 220); }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-row-val.is-good { color: #34d399; }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-row-val.is-warn { color: #fbbf24; }
   `;
   document.documentElement.appendChild(style);
   syncPageTheme();
