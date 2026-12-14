@@ -108,6 +108,7 @@ import {
   subscribeSearchAssistEnabled,
   subscribeSearchSidebarChannelsEnabled,
 } from '../src/lib/settings/search-assist';
+import { createStudioIngest } from '../src/lib/studio/studio-ingest';
 
 /**
  * Phase 1 content script：黄框标注（带理由）。一键拉黑 = 当前页面全部黄框账号。
@@ -801,6 +802,11 @@ export default defineContentScript({
       state.keywordCatalog = catalog;
       void sync.refreshKeywordHeuristics().then(sync.resetPageDecorations);
     });
+    const studioIngest = createStudioIngest({
+      getSelfHandle: () => state.selfHandle,
+      isEnabled: () => modules.studio,
+    });
+    studioIngest.listen(ctx.signal);
     xhrIngest.listenXhrBridge(ctx.signal);
     // 请 background SW 同步社区快照（社区名单仍按自己的节流策略更新）。
     void send({ type: 'feedsieve:community-sync' }).catch(() => {
@@ -853,10 +859,12 @@ export default defineContentScript({
     // SPA 路由变化：X 不触发页面加载，靠 History API 探测以刷新 context
     ctx.addEventListener(window, 'popstate', () => {
       resetPageLedger();
+      studioIngest.onNavigate();
       controller.fullRescan();
     });
     ctx.addEventListener(window, 'hashchange', () => {
       resetPageLedger();
+      studioIngest.onNavigate();
       controller.fullRescan();
     });
 

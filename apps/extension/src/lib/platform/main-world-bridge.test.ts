@@ -3,6 +3,7 @@ import {
   BRIDGE_MARKER,
   MAX_BODY_BYTES,
   SCHEDULED_EVENT,
+  STUDIO_DATA_EVENT,
   XHR_ITEMS_EVENT,
   XHR_REPLAY_EVENT,
   installMainWorldBridge,
@@ -896,5 +897,47 @@ describe('installMainWorldBridge', () => {
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(bridge.state.skipped).toBe(1);
     expect(bridge.state.errors).toBe(0);
+  });
+
+  it('创作者工作室接口走独立 STUDIO_DATA_EVENT 并支持 replay 补发', async () => {
+    const body = {
+      data: {
+        viewer_v2: {
+          user_results: {
+            result: {
+              verified_follower_count: '512',
+              relationship_counts: { followers: 2000 },
+              current_time_series: [
+                {
+                  timestamp: Date.UTC(2026, 11, 10),
+                  engagement_type: 'Displayed',
+                  is_engaging_user_verified: 'true',
+                  count: 8800,
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const { win, target } = install({
+      fetchImpl: async () => jsonResponse(body),
+    });
+    const studioEvents = collect(target, STUDIO_DATA_EVENT);
+    const timelineEvents = collect(target, XHR_ITEMS_EVENT);
+
+    await win.fetch('https://x.com/i/api/graphql/xyz/accountOverviewDailyQuery?variables=%7B%7D');
+    await flush();
+
+    expect(studioEvents).toHaveLength(1);
+    expect(timelineEvents).toHaveLength(0);
+    expect(JSON.parse(studioEvents[0]!)).toMatchObject({
+      kind: 'overview',
+      followers: { total: 2000, verified: 512 },
+    });
+
+    // 内容脚本晚于首屏挂载时触发 replay，应能收到刚缓存的 studio 事件
+    target.dispatchEvent(new CustomEvent(XHR_REPLAY_EVENT));
+    expect(studioEvents).toHaveLength(2);
   });
 });

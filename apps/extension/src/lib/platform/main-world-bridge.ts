@@ -27,7 +27,12 @@
  * 桥挂掉只影响扩展自己的数据来源，不影响页面：所有异常都在桥这一侧消化。
  */
 
-import { mayMatchEndpoint, parseXApiResponse } from '@feedsieve/x-adapter';
+import {
+  isStudioOperation,
+  mayMatchEndpoint,
+  parseStudioResponse,
+  parseXApiResponse,
+} from '@feedsieve/x-adapter';
 import {
   graphqlOperation,
   isScheduledListOperation,
@@ -45,6 +50,8 @@ export const XHR_ITEMS_EVENT = 'feedsieve:xhr-items';
 export const XHR_REPLAY_EVENT = 'feedsieve:xhr-replay';
 /** 预排期列表 / 新建 / 修改 / 删除（只读，供「落笔」模块记录）。 */
 export const SCHEDULED_EVENT = 'feedsieve:scheduled';
+/** 创作者工作室与数据分析后台响应（纯本地私密通道，绝不进入热榜与众包）。 */
+export const STUDIO_DATA_EVENT = 'feedsieve:studio-data';
 /** MAIN world 安装标记：同时是幂等键，也是排查现场用的全局对象名。 */
 export const BRIDGE_MARKER = '__feedsieveMainBridge';
 
@@ -214,6 +221,7 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     lastErrorAt: null,
   };
   const recent: string[] = [];
+  const recentStudio: string[] = [];
   const ssrPending: string[] = [];
   let replayRequested = false;
   let inflight = 0;
@@ -257,6 +265,7 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
   const replayListener: EventListener = () => {
     replayRequested = true;
     for (const detail of recent) dispatch(XHR_ITEMS_EVENT, detail);
+    for (const detail of recentStudio) dispatch(STUDIO_DATA_EVENT, detail);
     // 内容脚本在 document_idle 才挂上监听：把此前 DOMContentLoaded 阶段提前摘到的 SSR 首屏数据
     // 以非 replay 的首达事件补交一次（只交一次，不重复计流速），并再扫一遍新流出的 Suspense 脚本块。
     while (ssrPending.length > 0) {
@@ -303,6 +312,21 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
         );
       }
       if (event) dispatch(SCHEDULED_EVENT, JSON.stringify(event));
+    } catch {
+      noteError();
+    }
+  };
+
+  const inspectStudio = (url: string, body: unknown, resolvedOperation?: string | null): void => {
+    try {
+      const operation = resolvedOperation ?? graphqlOperation(url);
+      if (!isStudioOperation(operation)) return;
+      const parsed = parseStudioResponse(operation, body, now());
+      if (!parsed) return;
+      const detail = JSON.stringify(parsed);
+      recentStudio.push(detail);
+      if (recentStudio.length > 4) recentStudio.shift();
+      dispatch(STUDIO_DATA_EVENT, detail);
     } catch {
       noteError();
     }
@@ -412,11 +436,13 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     if (!url) return;
     const operation = graphqlOperation(url) ?? operationNameFromRequestBody(requestBody);
     const wantsScheduled = isScheduledOperation(operation);
+    const wantsStudio = isStudioOperation(operation);
     // 节流放在 clone 之前：被节流掉的时间线轮询连 body 都不读
     const wantsTimeline = mayMatchEndpoint(url) && parseThrottle.allow(url, operation);
-    if (!wantsScheduled && !wantsTimeline) return;
+    if (!wantsScheduled && !wantsStudio && !wantsTimeline) return;
     readBody((body) => {
       if (wantsScheduled) inspectScheduled(url, requestBody, body, operation);
+      if (wantsStudio) inspectStudio(url, body, operation);
       if (wantsTimeline) inspectTimeline(url, body, false, operation);
     });
   };
@@ -558,8 +584,9 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
       }
       const operation = graphqlOperation(url) ?? operationNameFromRequestBody(requestBody);
       const wantsScheduled = isScheduledOperation(operation);
+      const wantsStudio = isStudioOperation(operation);
       const wantsTimeline = mayMatchEndpoint(url) && parseThrottle.allow(url, operation);
-      if (!wantsScheduled && !wantsTimeline) return;
+      if (!wantsScheduled && !wantsStudio && !wantsTimeline) return;
       let contentType = '';
       try {
         contentType = xhr.getResponseHeader('content-type') ?? '';
@@ -588,6 +615,7 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
         return;
       }
       if (wantsScheduled) inspectScheduled(url, requestBody, body, operation);
+      if (wantsStudio) inspectStudio(url, body, operation);
       if (wantsTimeline) inspectTimeline(url, body, false, operation);
     } catch {
       noteError();

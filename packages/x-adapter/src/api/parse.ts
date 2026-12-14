@@ -73,6 +73,10 @@ export interface ParsedTweet {
   possiblySensitive?: boolean;
   /** 来自个人主页的置顶条目（TimelinePinEntry）。 */
   isPinned?: boolean;
+  /** X 长文章（Article）元数据。 */
+  isArticle?: boolean;
+  articleTitle?: string;
+  articlePreview?: string;
 }
 
 /** UserByScreenName 等资料端点解析出的账号。 */
@@ -228,6 +232,29 @@ function noteTweetText(result: any): string | undefined {
   return typeof text === 'string' && text.trim() ? text : undefined;
 }
 
+/** X 长文章元数据（article.article_results.result）：抽标题、摘要与封面图。 */
+function parseArticleMeta(result: Json): {
+  title?: string;
+  preview?: string;
+  coverUrl?: string;
+} | null {
+  const article = result?.article?.article_results?.result;
+  if (!article || typeof article !== 'object') return null;
+  const title =
+    typeof article.title === 'string' && article.title.trim() ? article.title.trim() : undefined;
+  const preview =
+    typeof article.preview_text === 'string' && article.preview_text.trim()
+      ? article.preview_text.trim()
+      : undefined;
+  const coverUrl =
+    typeof article?.cover_media?.media_info?.original_img_url === 'string' &&
+    article.cover_media.media_info.original_img_url.startsWith('https://')
+      ? (article.cover_media.media_info.original_img_url as string)
+      : undefined;
+  if (!title && !preview && !coverUrl) return null;
+  return { title, preview, coverUrl };
+}
+
 function parseTweetMetrics(result: Json): ParsedTweetMetrics {
   const legacy = result?.legacy;
   const counts = result?.counts;
@@ -302,7 +329,8 @@ function parseTweetResult(result: Json, isPromoted = false): ParsedTweet | null 
       return null;
     }
     const createdAt = toTimestamp(details?.created_at_ms ?? legacy?.created_at);
-    const mediaUrl = firstMediaUrl(result);
+    const articleMeta = parseArticleMeta(result);
+    const mediaUrl = firstMediaUrl(result) ?? articleMeta?.coverUrl;
     const inReplyToId =
       typeof legacy?.in_reply_to_status_id_str === 'string' && legacy.in_reply_to_status_id_str
         ? (legacy.in_reply_to_status_id_str as string)
@@ -344,8 +372,17 @@ function parseTweetResult(result: Json, isPromoted = false): ParsedTweet | null 
         stats: user.stats,
         ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
       },
-      // 长帖（Premium 的 note tweet）：full_text 只有前 280 字加一个 t.co 链接，全文在 note_tweet 里
-      text: noteTweetText(result) ?? details?.full_text ?? legacy?.full_text ?? '',
+      // 长帖（Premium 的 note tweet）或 X 长文章：优先可读正文/标题摘要，避免只剩 t.co 短链
+      text:
+        noteTweetText(result) ??
+        (articleMeta?.title
+          ? articleMeta.preview
+            ? `${articleMeta.title}\n${articleMeta.preview}`
+            : articleMeta.title
+          : undefined) ??
+        details?.full_text ??
+        legacy?.full_text ??
+        '',
       isRetweet,
       isPromoted,
       ...(createdAt !== undefined ? { createdAt } : {}),
@@ -357,6 +394,9 @@ function parseTweetResult(result: Json, isPromoted = false): ParsedTweet | null 
       ...(inReplyToHandle !== undefined ? { inReplyToHandle } : {}),
       isQuote,
       ...(possiblySensitive ? { possiblySensitive: true } : {}),
+      ...(articleMeta ? { isArticle: true } : {}),
+      ...(articleMeta?.title ? { articleTitle: articleMeta.title } : {}),
+      ...(articleMeta?.preview ? { articlePreview: articleMeta.preview } : {}),
     };
   } catch {
     return null;
