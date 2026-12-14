@@ -600,3 +600,101 @@ export function replyOpportunity(
     score: remainingViews / (competition + config.replyCompetitionSmoothing),
   };
 }
+
+export interface PostRatiosInput extends EngagementInput {
+  bookmarks?: number;
+}
+
+export interface PostRatios {
+  /** 总互动数 = 点赞 + 纯转发 + 引用 + 回复 + 收藏。 */
+  totalEngagement: number;
+  /** 总互动率 = 总互动数 ÷ 浏览；无浏览量时为 null。 */
+  totalEngagementRate: number | null;
+  /** 藏赞比 = 收藏 ÷ 点赞（干货 / 实用价值信号）。 */
+  bookmarkToLike: number | null;
+  /** 转赞比 = (纯转发 + 引用) ÷ 点赞（传播意愿）。 */
+  repostToLike: number | null;
+  /** 评赞比 = 回复 ÷ 点赞（讨论 / 争议度）。 */
+  replyToLike: number | null;
+  /** 引用占比 = 引用 ÷ (纯转发 + 引用)（转发中附带观点的比例）。 */
+  quoteShare: number | null;
+}
+
+/**
+ * 单帖互动衍生比率：把 6 项裸计数转成可直接判断内容质量的比率。
+ * 分母缺失或为 0 时对应项返回 null，避免误显 0%。
+ */
+export function postRatios(input: PostRatiosInput): PostRatios {
+  const likes = countOrZero(input.likes);
+  const retweets = countOrZero(input.retweets);
+  const quotes = countOrZero(input.quotes);
+  const replies = countOrZero(input.replies);
+  const bookmarks = countOrZero(input.bookmarks);
+  const totalEngagement = likes + retweets + quotes + replies + bookmarks;
+  const totalReposts = retweets + quotes;
+  const totalEngagementRate =
+    isCount(input.views) && input.views > 0 ? totalEngagement / input.views : null;
+  const bookmarkToLike =
+    isCount(input.bookmarks) && isCount(input.likes) && input.likes > 0
+      ? input.bookmarks / input.likes
+      : null;
+  const repostToLike =
+    (isCount(input.retweets) || isCount(input.quotes)) && isCount(input.likes) && input.likes > 0
+      ? totalReposts / input.likes
+      : null;
+  const replyToLike =
+    isCount(input.replies) && isCount(input.likes) && input.likes > 0
+      ? input.replies / input.likes
+      : null;
+  const quoteShare = isCount(input.quotes) && totalReposts > 0 ? input.quotes / totalReposts : null;
+  return {
+    totalEngagement,
+    totalEngagementRate,
+    bookmarkToLike,
+    repostToLike,
+    replyToLike,
+    quoteShare,
+  };
+}
+
+export type WeightBreakdownKind = 'reply' | 'quote' | 'retweet' | 'like';
+
+export interface WeightBreakdownPart {
+  kind: WeightBreakdownKind;
+  count: number;
+  weight: number;
+  weighted: number;
+  share: number;
+}
+
+export interface WeightBreakdown {
+  totalWeighted: number;
+  parts: WeightBreakdownPart[];
+}
+
+/**
+ * X vm-ranker 互动权重构成拆解（回复 5×、引用 5×、纯转发 1×、点赞 0.708×）。
+ * 全部互动为 0 时返回 null。
+ */
+export function engagementWeightBreakdown(
+  input: EngagementInput,
+  overrides?: Partial<MetricsConfig>,
+): WeightBreakdown | null {
+  const config = resolveConfig(overrides);
+  const w = config.engagementWeights;
+  const raw: Array<{ kind: WeightBreakdownKind; count: number; weight: number }> = [
+    { kind: 'reply', count: countOrZero(input.replies), weight: w.reply },
+    { kind: 'quote', count: countOrZero(input.quotes), weight: w.quote },
+    { kind: 'retweet', count: countOrZero(input.retweets), weight: w.retweet },
+    { kind: 'like', count: countOrZero(input.likes), weight: w.like },
+  ];
+  const totalWeighted = raw.reduce((sum, item) => sum + item.count * item.weight, 0);
+  if (totalWeighted <= 0) return null;
+  return {
+    totalWeighted,
+    parts: raw.map((item) => {
+      const weighted = item.count * item.weight;
+      return { ...item, weighted, share: weighted / totalWeighted };
+    }),
+  };
+}

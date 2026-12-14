@@ -168,7 +168,52 @@ describe('createInsightDecorations', () => {
     // 10 小时、500 浏览：此刻约 27/h，绿色趋势图标
     expect(a.querySelector('.fs-v-rate')?.textContent).toMatch(/^\d+\/h$/);
     expect(a.querySelector('.fs-velocity svg')?.getAttribute('data-fs-icon')).toBe('trending');
+    expect(a.querySelector('.fs-insight-trigger')).toBeNull();
     expect(b.querySelector('.fs-velocity')).toBeNull();
+    // 超过 48h 的帖子不挂流速胶囊，但保留右上角轻量数据图标入口
+    expect(b.querySelector('.fs-insight-trigger')?.getAttribute('data-fs-post-insight')).toBe('2');
+  });
+
+  it('opens live post insight popover when clicking either velocity pill or insight icon', () => {
+    const store = createTweetStatsStore();
+    const opened: Array<{ postId: string; className: string }> = [];
+    let refreshed = 0;
+    const decorations = createInsightDecorations({
+      store,
+      getLanguage: () => 'zh',
+      now: () => NOW,
+      onOpenPostInsight: ({ postId, anchor }) => {
+        opened.push({ postId, className: anchor.className });
+      },
+      onRefreshed: () => {
+        refreshed += 1;
+      },
+    });
+    decorations.listenHover();
+    store.recordTweet({ postId: '1', handle: 'alice', createdAt: NOW - HOUR, views: 5_000 }, NOW);
+    store.recordTweet(
+      { postId: '2', handle: 'bob', createdAt: NOW - 72 * HOUR, views: 8_000 },
+      NOW,
+    );
+    const hotArticle = tweetArticle('alice', '1');
+    const oldArticle = tweetArticle('bob', '2');
+    decorations.refreshAll();
+    expect(refreshed).toBe(1);
+
+    const outerClick = () => {
+      throw new Error('click should not bubble to tweet card');
+    };
+    hotArticle.addEventListener('click', outerClick);
+    oldArticle.addEventListener('click', outerClick);
+
+    hotArticle.querySelector<HTMLElement>('.fs-velocity')!.click();
+    oldArticle.querySelector<HTMLElement>('.fs-insight-trigger')!.click();
+
+    expect(opened).toEqual([
+      { postId: '1', className: 'fs-velocity' },
+      { postId: '2', className: 'fs-insight-trigger' },
+    ]);
+    decorations.dispose();
   });
 
   it('clears everything when disabled and restores on enable', () => {

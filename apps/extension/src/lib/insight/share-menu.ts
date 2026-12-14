@@ -37,7 +37,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
  * 我们自己注入的动作栏格子：AI 检测和手动拉黑都带 data-fs-action，热帖胶囊是 .fs-velocity。
  * 这些按钮没有 X 的 data-testid，不排除的话会被当成分享按钮。
  */
-const OWN_ACTION_SELECTOR = `[${ACTION_SLOT_ATTR}], [data-fs-manual-action], .fs-velocity`;
+const OWN_ACTION_SELECTOR = `[${ACTION_SLOT_ATTR}], [data-fs-manual-action], .fs-velocity, .fs-insight-trigger`;
 const TWITTER_EPOCH = 1288834974657n;
 
 function snowflakeTimeOf(postId: string | undefined): number | undefined {

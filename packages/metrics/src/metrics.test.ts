@@ -10,10 +10,12 @@ import {
   coldStartRemainingMs,
   engagementDiagnosis,
   engagementRate,
+  engagementWeightBreakdown,
   followRatio,
   formatCountZh,
   heatScore,
   isColdStartWindow,
+  postRatios,
   projectedViews,
   TIER_NAMES,
   replyOpportunity,
@@ -586,5 +588,50 @@ describe('replyOpportunity', () => {
   it('returns null after the window or without velocity', () => {
     expect(replyOpportunity({ velocityPerHour: 1_000, ageHours: 25, replies: 0 })).toBeNull();
     expect(replyOpportunity({ velocityPerHour: null, ageHours: 1 })).toBeNull();
+  });
+});
+
+describe('postRatios', () => {
+  it('computes total engagement and diagnostic ratios cleanly', () => {
+    const r = postRatios({
+      views: 10_000,
+      likes: 200,
+      retweets: 30,
+      quotes: 10,
+      replies: 50,
+      bookmarks: 80,
+    });
+    expect(r.totalEngagement).toBe(370);
+    expect(r.totalEngagementRate).toBeCloseTo(0.037);
+    expect(r.bookmarkToLike).toBeCloseTo(0.4);
+    expect(r.repostToLike).toBeCloseTo(0.2);
+    expect(r.replyToLike).toBeCloseTo(0.25);
+    expect(r.quoteShare).toBeCloseTo(0.25);
+  });
+
+  it('returns null for ratios whose denominator is missing or zero', () => {
+    const r = postRatios({ views: 0, likes: 0, retweets: 0, quotes: 0, replies: 5, bookmarks: 3 });
+    expect(r.totalEngagement).toBe(8);
+    expect(r.totalEngagementRate).toBeNull();
+    expect(r.bookmarkToLike).toBeNull();
+    expect(r.repostToLike).toBeNull();
+    expect(r.replyToLike).toBeNull();
+    expect(r.quoteShare).toBeNull();
+  });
+});
+
+describe('engagementWeightBreakdown', () => {
+  it('breaks down X vm-ranker weighted contributions and sums shares to 1', () => {
+    const b = engagementWeightBreakdown({ likes: 100, retweets: 20, quotes: 4, replies: 10 })!;
+    expect(b.totalWeighted).toBeCloseTo(100 * 0.708 + 20 * 1 + 4 * 5 + 10 * 5);
+    const totalShare = b.parts.reduce((sum, p) => sum + p.share, 0);
+    expect(totalShare).toBeCloseTo(1);
+    expect(b.parts.find((p) => p.kind === 'reply')?.weighted).toBe(50);
+    expect(b.parts.find((p) => p.kind === 'quote')?.weighted).toBe(20);
+  });
+
+  it('returns null when no interactions exist', () => {
+    expect(engagementWeightBreakdown({ likes: 0, retweets: 0, quotes: 0, replies: 0 })).toBeNull();
+    expect(engagementWeightBreakdown({})).toBeNull();
   });
 });

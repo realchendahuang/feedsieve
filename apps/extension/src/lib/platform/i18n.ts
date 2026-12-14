@@ -184,7 +184,7 @@ export const UI_COPY = {
     manageBlocked: '拉黑记录',
     falsePositiveList: '白名单',
     insightBadgesHint:
-      '帖子右上角显示当前流速（每小时浏览；绿色平稳，红色正在火）；作者名旁显示量级图标和粉丝数。悬停看量级、破圈倍数和详细解释。只用当前页面已加载的数据，不上传。',
+      '帖子右上角显示流速或数据图标，点击可原地展开单帖实时数据浮层（含 6 项精确计数、引用/转发直达、比率与权重结构）；作者名旁显示量级图标和粉丝数。只用页面已加载数据，不上传。',
     profileLine: '主页人气行',
     profileLineHint:
       '在 X 主页资料卡下显示一行人气数据：量级、粉丝、关注比、中位浏览、爆款率和已收条数；点这一行打开主页洞察。',
@@ -458,7 +458,7 @@ export const UI_COPY = {
     moduleSwitches: '模块开关',
     moduleSwitchesHint:
       '关掉后对应 tab 消失，页面上的功能和注入一起停用；本地数据保留，重新打开即恢复。',
-    moduleHotHint: '页面上的流速与量级标注、热帖采集和已读记录。',
+    moduleHotHint: '页面上的流速/量级标注、单帖实时数据浮层、热帖采集和已读记录。',
     moduleProfileHint: '资料卡下的人气行、账号备注与历史对话，以及主页帖子库采集与补全。',
     moduleWriteHint: '发帖框排期、发帖节奏和文章编辑增强。',
     moduleAiModuleHint: '评论区里的 AI 标签、折叠条，以及回复旁的检测按钮。',
@@ -1014,7 +1014,8 @@ export const UI_COPY = {
     moduleSwitches: 'Modules',
     moduleSwitchesHint:
       'Turning a module off hides its tab and stops its page features and injection. Local data is kept and comes back when you turn it on again.',
-    moduleHotHint: 'Velocity and tier labels on X, hot-post collection, and read tracking.',
+    moduleHotHint:
+      'Velocity and tier labels, live on-post data insights, hot-post collection, and read tracking.',
     moduleProfileHint:
       'Profile popularity line, private notes & conversations, and profile post collection and filling.',
     moduleWriteHint: 'Composer scheduling, posting cadence, and article editor helpers.',

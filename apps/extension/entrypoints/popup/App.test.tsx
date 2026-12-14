@@ -114,7 +114,10 @@ async function openModuleSettings(
 ): Promise<void> {
   await waitForLazy(() => root.querySelector('.section-nav button') !== null, 400);
   // 黑名单 / AI 号 合并进了「屏蔽」：先点顶栏那一格，再点它的二级 tab
-  if (['黑名单', 'Spam', 'AI 号', 'AI'].includes(navLabel) && !root.querySelector('.section-subnav')) {
+  if (
+    ['黑名单', 'Spam', 'AI 号', 'AI'].includes(navLabel) &&
+    !root.querySelector('.section-subnav')
+  ) {
     const groupTab = [...root.querySelectorAll<HTMLButtonElement>('.section-nav button')].find(
       (button) => ['屏蔽', 'Filter'].includes(button.textContent?.trim() ?? ''),
     );

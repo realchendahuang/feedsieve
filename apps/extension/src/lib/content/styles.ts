@@ -210,11 +210,39 @@ export function ensureStyles(): void {
       line-height: 1;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
-      cursor: default;
+      cursor: pointer;
       user-select: none;
-      transition: background-color 160ms ease, color 160ms ease;
+      transition: background-color 160ms ease, color 160ms ease, filter 120ms ease;
     }
+    .fs-velocity:hover { filter: brightness(0.92); }
+    .fs-velocity:focus-visible { outline: 2px solid #1d9bf0; outline-offset: 1px; }
     .fs-velocity svg { flex: none; }
+    /* 无流速胶囊的帖子（老帖 / 低流速帖）：右上角极淡柱状图按钮，点击打开实时单帖数据浮层 */
+    .fs-insight-trigger {
+      align-self: center;
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      margin-right: 4px;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: rgb(83, 100, 113);
+      opacity: 0.72;
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease;
+    }
+    .fs-insight-trigger:hover {
+      background: rgba(29, 155, 240, 0.1);
+      color: #1d9bf0;
+      opacity: 1;
+    }
+    .fs-insight-trigger:focus-visible { outline: 2px solid #1d9bf0; outline-offset: 1px; }
+    .fs-insight-trigger[data-fs-place='bar'] { margin: 0 0 0 4px; }
     .fs-velocity[data-fs-level='hot'] {
       padding: 0 8px 0 6px;
       background: rgba(244, 33, 46, 0.1);
@@ -1719,6 +1747,359 @@ export function ensureStyles(): void {
       background: #e11d48;
       color: #fff;
     }
+
+    /* 单帖实时数据洞察浮层（按需懒加载 chunks/lazy-post-insight.js） */
+    .fs-post-insight {
+      position: fixed;
+      z-index: 2147483645;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      max-height: min(86vh, 560px);
+      overflow: hidden;
+      border: 1px solid rgb(207, 217, 222);
+      border-radius: 16px;
+      background: #fff;
+      color: rgb(15, 20, 25);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.22);
+      color-scheme: light;
+      font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      text-align: left;
+    }
+    .fs-pi-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 14px 10px;
+      border-bottom: 1px solid rgb(239, 243, 244);
+    }
+    .fs-pi-title-wrap { min-width: 0; flex: 1 1 auto; }
+    .fs-pi-title-row { display: flex; align-items: center; gap: 6px; }
+    .fs-pi-title { font-size: 14px; font-weight: 800; }
+    .fs-pi-live {
+      display: inline-flex;
+      align-items: center;
+      height: 18px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: rgba(0, 163, 108, 0.12);
+      color: #00a36c;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .fs-pi-meta {
+      margin-top: 2px;
+      color: rgb(83, 100, 113);
+      font-size: 12px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .fs-pi-close {
+      flex: none;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: rgb(83, 100, 113);
+      font-size: 19px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .fs-pi-close:hover { background: rgba(15, 20, 25, 0.08); color: rgb(15, 20, 25); }
+    .fs-pi-body {
+      overflow-y: auto;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      scrollbar-width: thin;
+    }
+    .fs-pi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .fs-pi-cell {
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 8px 9px;
+      border: 1px solid rgb(239, 243, 244);
+      border-radius: 10px;
+      background: rgb(247, 249, 249);
+      color: inherit;
+      text-decoration: none;
+      min-width: 0;
+    }
+    .fs-pi-cell-link {
+      cursor: pointer;
+      transition: border-color 120ms ease, background-color 120ms ease;
+    }
+    .fs-pi-cell-link:hover {
+      border-color: rgba(29, 155, 240, 0.45);
+      background: rgba(29, 155, 240, 0.06);
+    }
+    .fs-pi-cell-label {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      color: rgb(83, 100, 113);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .fs-pi-arrow { color: #1d9bf0; font-size: 11px; line-height: 1; }
+    .fs-pi-cell-val {
+      font-size: 15px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .fs-pi-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .fs-pi-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .fs-pi-row-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: rgb(83, 100, 113);
+    }
+    .fs-pi-row-val {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+    .fs-pi-row-val.is-good { color: #00a36c; }
+    .fs-pi-row-val.is-warn { color: #d97706; }
+    .fs-pi-help {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 14px;
+      height: 14px;
+      border: 1px solid rgb(207, 217, 222);
+      border-radius: 50%;
+      color: rgb(83, 100, 113);
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: help;
+      user-select: none;
+    }
+    .fs-pi-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 9px;
+      border-top: 1px solid rgb(239, 243, 244);
+    }
+    .fs-pi-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      color: rgb(83, 100, 113);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .fs-pi-bar {
+      display: flex;
+      width: 100%;
+      height: 7px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: rgb(239, 243, 244);
+      gap: 1px;
+    }
+    .fs-pi-seg { display: block; height: 100%; }
+    .fs-pi-seg-reply { background: #1d9bf0; }
+    .fs-pi-seg-quote { background: #8b5cf6; }
+    .fs-pi-seg-retweet { background: #00a36c; }
+    .fs-pi-seg-like { background: #f43f5e; }
+    .fs-pi-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      color: rgb(83, 100, 113);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+    .fs-pi-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .fs-pi-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex: none;
+    }
+    .fs-pi-notes {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-top: 8px;
+      border-top: 1px solid rgb(239, 243, 244);
+    }
+    .fs-pi-note {
+      font-size: 12px;
+      line-height: 1.4;
+      color: rgb(15, 20, 25);
+    }
+    .fs-pi-audit-summary {
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: rgb(15, 20, 25);
+    }
+    .fs-pi-vips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+    }
+    .fs-pi-vip-label {
+      color: rgb(83, 100, 113);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .fs-pi-vip-chip {
+      height: 22px;
+      padding: 0 8px;
+      border: 1px solid rgb(207, 217, 222);
+      border-radius: 999px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+    .fs-pi-vip-chip:hover {
+      border-color: rgba(29, 155, 240, 0.5);
+      background: rgba(29, 155, 240, 0.08);
+      color: #1d9bf0;
+    }
+    .fs-pi-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 14px;
+      border-top: 1px solid rgb(239, 243, 244);
+    }
+    .fs-pi-foot-note {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: rgb(83, 100, 113);
+      font-size: 11px;
+    }
+    .fs-pi-foot-actions {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .fs-pi-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 26px;
+      padding: 0 9px;
+      border: 1px solid rgb(207, 217, 222);
+      border-radius: 999px;
+      background: transparent;
+      color: rgb(15, 20, 25);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: none;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .fs-pi-btn:hover { background: rgba(15, 20, 25, 0.06); }
+    .fs-pi-btn-primary {
+      border-color: rgb(15, 20, 25);
+      background: rgb(15, 20, 25);
+      color: #fff;
+    }
+    .fs-pi-btn-primary:hover { background: rgb(39, 44, 48); }
+
+    /* 单帖实时洞察暗色主题覆盖 */
+    html[${THEME_ATTRIBUTE}='dark'] .fs-velocity:hover { filter: brightness(1.12); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-insight-trigger { color: rgb(139, 152, 165); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-insight-trigger:hover {
+      background: rgba(29, 155, 240, 0.16);
+      color: #60a5fa;
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-post-insight {
+      border-color: rgb(51, 54, 60);
+      background: rgb(22, 24, 28);
+      color: rgb(231, 233, 234);
+      color-scheme: dark;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.52);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-head,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-section,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-notes,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-foot { border-color: rgb(51, 54, 60); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-meta,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-close,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-cell-label,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-row-label,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-section-head,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-legend,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-vip-label,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-foot-note { color: rgb(139, 152, 165); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-close:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: rgb(231, 233, 234);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-cell {
+      border-color: rgb(47, 51, 54);
+      background: rgba(255, 255, 255, 0.04);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-cell-link:hover {
+      border-color: rgba(96, 165, 250, 0.5);
+      background: rgba(96, 165, 250, 0.12);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-help,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-vip-chip,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-btn { border-color: rgb(51, 54, 60); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-help { color: rgb(139, 152, 165); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-bar { background: rgb(47, 51, 54); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-note,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-audit-summary,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-btn { color: rgb(231, 233, 234); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-btn:hover { background: rgba(255, 255, 255, 0.08); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-btn-primary {
+      border-color: rgb(239, 243, 244);
+      background: rgb(239, 243, 244);
+      color: rgb(15, 20, 25);
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-btn-primary:hover { background: rgb(215, 219, 220); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-row-val.is-good { color: #34d399; }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-row-val.is-warn { color: #fbbf24; }
   `;
   document.documentElement.appendChild(style);
   syncPageTheme();

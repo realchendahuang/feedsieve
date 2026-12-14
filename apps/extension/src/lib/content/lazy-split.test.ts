@@ -2,7 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAiCheckCore } from '../ai-check/ai-check-core';
 import { buildAccountNoteIndex } from '../crm/account-notes';
+import { createInsightDecorations } from '../insight/decorations';
+import { createLazyPostInsight } from '../insight/post-insight-loader';
 import { createShareMenu, SHARE_ITEM_ATTRIBUTE } from '../insight/share-menu';
+import { createTweetStatsStore } from '../insight/tweet-stats';
 import { DEFAULT_SAVED_SEARCH_QUERY } from '../settings/saved-searches';
 import { DEFAULT_SEARCH_ASSIST_PREFS } from '../settings/search-assist';
 import { createLazyNoteEditor } from './author-notes';
@@ -286,5 +289,72 @@ describe('content script 按需拆包轻入口', () => {
     expect(open).toHaveBeenCalledTimes(1);
     crm.stop();
     lazyEditor.dispose();
+  });
+
+  it('推文装饰渲染数据入口时不加载 lazy-post-insight，点击后才按需装载并打开', async () => {
+    const store = createTweetStatsStore();
+    const now = Date.UTC(2026, 11, 14, 12);
+    store.recordTweet(
+      { postId: '999', handle: 'alice', createdAt: now - 72 * 3600_000, views: 3_000 },
+      now,
+    );
+    document.body.innerHTML = [
+      '<article data-testid="tweet">',
+      '  <div class="header">',
+      '    <div data-testid="User-Name"><a href="/alice">@alice</a><a href="/alice/status/999">3d</a></div>',
+      '    <div class="top-right"><div><button>grok</button></div><div><button data-testid="caret">…</button></div></div>',
+      '  </div>',
+      '  <div data-testid="tweetText">hello</div>',
+      '  <div role="group"><button data-testid="like">like</button></div>',
+      '</article>',
+    ].join('');
+
+    const open = vi.fn();
+    let isOpen = false;
+    const loadFactory = vi.fn(async () => () => ({
+      open: () => {
+        isOpen = true;
+        open();
+      },
+      refresh: vi.fn(),
+      close: () => {
+        isOpen = false;
+      },
+      isOpen: () => isOpen,
+      openPostId: () => (isOpen ? '999' : null),
+      dispose: vi.fn(),
+    }));
+    const lazyPost = createLazyPostInsight({
+      getLanguage: () => 'zh',
+      getSnapshot: (postId) => {
+        const insight = store.insight(postId, now);
+        return insight ? { insight, isSelf: false } : null;
+      },
+      getAuthor: (h) => store.author(h),
+      loadFactory,
+    });
+    const decorations = createInsightDecorations({
+      store,
+      getLanguage: () => 'zh',
+      now: () => now,
+      onOpenPostInsight: (req) => {
+        void lazyPost.open(req);
+      },
+    });
+    decorations.listenHover();
+    decorations.refreshAll();
+
+    const trigger = document.querySelector<HTMLButtonElement>('.fs-insight-trigger');
+    expect(trigger).not.toBeNull();
+    expect(loadFactory).not.toHaveBeenCalled();
+
+    trigger!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(loadFactory).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(lazyPost.isOpen()).toBe(true);
+    decorations.dispose();
+    lazyPost.dispose();
   });
 });

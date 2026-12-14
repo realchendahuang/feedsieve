@@ -1,3 +1,4 @@
+import { outlierMultiple } from '@feedsieve/metrics';
 import { noteTimelineHealth } from '@feedsieve/x-adapter';
 import { createAiCheckCore } from '../src/lib/ai-check/ai-check-core';
 import { subscribeCommunity } from '../src/lib/community/community-settings';
@@ -58,6 +59,11 @@ import {
   createKnownBaselines,
   PROFILE_BASELINES_MESSAGE,
 } from '../src/lib/insight/insight-sync';
+import {
+  createLazyPostInsight,
+  type PostInsightMultiple,
+  type PostInsightSnapshot,
+} from '../src/lib/insight/post-insight-loader';
 import { PROFILE_UPDATED_MESSAGE } from '../src/lib/insight/profile-catalog';
 import { createProfileInsight } from '../src/lib/insight/profile-insight';
 import {
@@ -222,6 +228,47 @@ export default defineContentScript({
     const knownBaselines = createKnownBaselines({
       request: (handles) => send({ type: PROFILE_BASELINES_MESSAGE, handles }),
     });
+    const buildPostInsightSnapshot = (postId: string): PostInsightSnapshot | null => {
+      const at = Date.now();
+      const post = insightStore.insight(postId, at);
+      if (!post) return null;
+      const handle = post.handle.toLowerCase();
+      const author = insightStore.author(handle);
+      let multiple: PostInsightMultiple | null = null;
+      if (post.kind !== 'reply') {
+        const profile = profileInsight.baseline();
+        const baseline =
+          profile && profile.handle === handle ? profile.baseline : knownBaselines.get(handle);
+        if (baseline) {
+          const calc = outlierMultiple(
+            { ...post, ...(post.observedAt !== undefined ? { updatedAt: post.observedAt } : {}) },
+            baseline,
+            at,
+          );
+          if (calc) {
+            multiple = {
+              value: calc.value,
+              estimated: calc.estimated,
+              medianViews: baseline.medianViews,
+              sample: baseline.sample,
+            };
+          }
+        }
+      }
+      const selfHandle = state.selfHandle?.toLowerCase();
+      return {
+        insight: post,
+        ...(author ? { author } : {}),
+        multiple,
+        isSelf: Boolean(selfHandle && handle === selfHandle),
+      };
+    };
+    const lazyPostInsight = createLazyPostInsight({
+      getLanguage: () => state.uiLanguage,
+      getSnapshot: buildPostInsightSnapshot,
+      getAuthor: (handle) => insightStore.author(handle),
+      loadFactory: () => loadLazyModule('lazy-post-insight.js'),
+    });
     const insight = createInsightDecorations({
       store: insightStore,
       getLanguage: () => state.uiLanguage,
@@ -231,6 +278,13 @@ export default defineContentScript({
       profileBaseline: () => profileInsight.baseline(),
       knownBaseline: (handle) => knownBaselines.get(handle),
       getSelfHandle: () => state.selfHandle,
+      onOpenPostInsight: (request) => {
+        if (contentInvalidated) return;
+        void lazyPostInsight.open(request).catch((error) => {
+          console.error('[FeedSieve] 单帖数据浮层加载失败:', error);
+        });
+      },
+      onRefreshed: () => lazyPostInsight.refresh(),
     });
     const historySync = createHistorySync({
       store: insightStore,
@@ -313,6 +367,7 @@ export default defineContentScript({
     // 首页刷过、已经不在屏幕上的账号一起提交。清空后重扫当前 DOM 重建。
     const resetPageLedger = (): void => {
       manual.closeDialog();
+      lazyPostInsight.close();
       if (state.pageMarked.size === 0) return;
       state.pageMarked.clear();
       state.notifyPageMarkedChanged();
@@ -420,8 +475,11 @@ export default defineContentScript({
     insight.listenHover();
     scanWiring.processOne = scan.scanOne;
     scanWiring.flushBadges = badges.flushPendingBadges;
-    // AI 标签 / 折叠 / 入口按整页顺序判断，等这一轮脏节点扫完再画一次
-    scanWiring.scanDone = aiCheck.decorate;
+    // AI 标签 / 折叠 / 入口按整页顺序判断，等这一轮脏节点扫完再画一次，并同步刷新已打开的单帖洞察浮层
+    scanWiring.scanDone = () => {
+      aiCheck.decorate();
+      lazyPostInsight.refresh();
+    };
     scanWiring.rebuildForEnrichment = scan.rebuildForEnrichment;
     const sync = createStateSync({
       state,
@@ -526,6 +584,7 @@ export default defineContentScript({
       insight.clearAll();
       authorNotes.clearAll();
       lazyNoteEditor.close();
+      lazyPostInsight.close();
     };
     const onInteractionStorageChange = (
       changes: Record<string, { newValue?: unknown }>,
@@ -556,6 +615,7 @@ export default defineContentScript({
       profileCrm.stop();
       authorNotes.dispose();
       lazyNoteEditor.dispose();
+      lazyPostInsight.dispose();
       historySync.stop();
       knownBaselines.stop();
       unsubAccountNotes?.();
@@ -640,7 +700,9 @@ export default defineContentScript({
     // 「流速与量级」开关只管推文上的标签和倍数；热帖模块关闭时整体不生效
     let badgesEnabled = true;
     const applyInsightEnabled = (): void => {
-      insight.setEnabled(badgesEnabled && modules.hot);
+      const active = badgesEnabled && modules.hot;
+      insight.setEnabled(active);
+      if (!active) lazyPostInsight.close();
     };
     const setBadgesEnabled = (enabled: boolean): void => {
       badgesEnabled = enabled;

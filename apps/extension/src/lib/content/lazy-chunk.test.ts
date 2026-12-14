@@ -12,11 +12,12 @@ afterEach(() => {
 });
 
 describe('lazy-chunk 闭集白名单校验', () => {
-  it('仅放行固定 5 个随包 lazy chunk', () => {
+  it('仅放行固定 6 个随包 lazy chunk', () => {
     expect(ALLOWED_LAZY_CHUNKS).toEqual([
       'lazy-ai-check.js',
       'lazy-article-editor.js',
       'lazy-note-editor.js',
+      'lazy-post-insight.js',
       'lazy-search-assist.js',
       'lazy-tweet-card.js',
     ]);

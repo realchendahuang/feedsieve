@@ -50,16 +50,18 @@ import { createIcon, TIER_ICONS, type IconName } from './icons';
 import type { AuthorEntry, TweetInsight, TweetStatsStore } from './tweet-stats';
 
 export const VELOCITY_CLASS = 'fs-velocity';
+export const INSIGHT_TRIGGER_CLASS = 'fs-insight-trigger';
 export const TIER_CLASS = 'fs-tier';
 /** 主页上主人自己的帖子：浏览是他中位数的几倍（`3.4×`）。 */
 export const MULTIPLE_CLASS = 'fs-multiple';
 /** 倍数至少高出中位数这么多才显示：再低就是「正常」，看一眼不做任何决定。 */
 export const MULTIPLE_MIN = 1.5;
 /** MutationObserver 反馈环过滤与清理共用。 */
-export const INSIGHT_DECORATION_SELECTOR = `.${VELOCITY_CLASS}, .${TIER_CLASS}, .${MULTIPLE_CLASS}`;
+export const INSIGHT_DECORATION_SELECTOR = `.${VELOCITY_CLASS}, .${INSIGHT_TRIGGER_CLASS}, .${TIER_CLASS}, .${MULTIPLE_CLASS}`;
 const MULTIPLE_ATTR = 'data-fs-multiple';
 
 const VELOCITY_ATTR = 'data-fs-velocity';
+const INSIGHT_TRIGGER_ATTR = 'data-fs-post-insight';
 const TIER_ATTR = 'data-fs-tier';
 const LEVEL_ATTR = 'data-fs-level';
 const TIER_LEVEL_ATTR = 'data-fs-tier-level';
@@ -330,7 +332,11 @@ interface VelocitySlot {
 
 function visibleSlotChildren(node: Element): Element[] {
   return [...node.children].filter((child) => {
-    if (child.classList.contains(VELOCITY_CLASS) || child.classList.contains(MULTIPLE_CLASS)) {
+    if (
+      child.classList.contains(VELOCITY_CLASS) ||
+      child.classList.contains(INSIGHT_TRIGGER_CLASS) ||
+      child.classList.contains(MULTIPLE_CLASS)
+    ) {
       return false;
     }
     if (child.hasAttribute('data-plasmo-shadow-container')) return false;
@@ -397,6 +403,17 @@ function renderPill(element: HTMLElement, content: { icon: IconName; rate: strin
   setText(rate, content.rate);
 }
 
+function resolvePostInsightTrigger(
+  target: EventTarget | null,
+): { postId: string; anchor: HTMLElement } | null {
+  if (!(target instanceof Element)) return null;
+  const anchor = target.closest<HTMLElement>(`.${VELOCITY_CLASS}, .${INSIGHT_TRIGGER_CLASS}`);
+  if (!anchor) return null;
+  const postId =
+    anchor.getAttribute(VELOCITY_ATTR) ?? anchor.getAttribute(INSIGHT_TRIGGER_ATTR) ?? '';
+  return postId ? { postId, anchor } : null;
+}
+
 export function createInsightDecorations(deps: {
   store: TweetStatsStore;
   getLanguage: () => UiLanguage;
@@ -409,6 +426,10 @@ export function createInsightDecorations(deps: {
   knownBaseline?: (handle: string) => ProfileBaseline | null;
   /** 当前登录账号（小写 handle）：命中自己帖子时流速悬停卡自动切到创作者诊断视角。 */
   getSelfHandle?: () => string | null | undefined;
+  /** 点击推文右上角流速胶囊或数据图标时打开实时单帖洞察浮层。 */
+  onOpenPostInsight?: (request: { postId: string; anchor: HTMLElement }) => void;
+  /** 全页装饰刷新后通知已打开的单帖洞察浮层实时重绘。 */
+  onRefreshed?: () => void;
 }) {
   const { store, getLanguage } = deps;
   const now = deps.now ?? (() => Date.now());
@@ -515,32 +536,63 @@ export function createInsightDecorations(deps: {
 
   function decorateVelocity(article: Element, postId: string | undefined) {
     const existing = article.querySelector<HTMLElement>(`[${VELOCITY_ATTR}]`);
+    const existingTrigger = article.querySelector<HTMLElement>(`[${INSIGHT_TRIGGER_ATTR}]`);
     const insight = enabled && postId ? store.insight(postId, now()) : null;
     const visible = insight !== null && shouldShowVelocity(insight.velocity);
     const level = visible ? displayLevelOf(insight) : null;
-    const slot = visible ? velocitySlot(article) : null;
-    if (!insight || !level || !slot) {
-      existing?.remove();
+    const slot = insight ? velocitySlot(article) : null;
+    const actionLabel = getLanguage() === 'zh' ? '查看帖子数据' : 'View post insights';
+
+    if (insight && level && slot) {
+      existingTrigger?.remove();
+      let element = existing;
+      if (
+        !element ||
+        element.parentElement !== slot.parent ||
+        (slot.before !== null && element.nextSibling !== slot.before && element !== slot.before)
+      ) {
+        element?.remove();
+        element = document.createElement('span');
+        element.className = VELOCITY_CLASS;
+        element.setAttribute('role', 'button');
+        element.tabIndex = 0;
+        slot.parent.insertBefore(element, slot.before);
+      }
+      setAttr(element, VELOCITY_ATTR, postId!);
+      setAttr(element, LEVEL_ATTR, level);
+      setAttr(element, PLACE_ATTR, slot.place);
+      setAttr(element, 'aria-label', actionLabel);
+      renderPill(element, {
+        icon: level === 'none' ? 'trending' : 'flame',
+        rate: formatVelocity(insight.velocity!),
+      });
       return;
     }
-    let element = existing;
-    if (
-      !element ||
-      element.parentElement !== slot.parent ||
-      (slot.before !== null && element.nextSibling !== slot.before && element !== slot.before)
-    ) {
-      element?.remove();
-      element = document.createElement('span');
-      element.className = VELOCITY_CLASS;
-      slot.parent.insertBefore(element, slot.before);
+
+    existing?.remove();
+    // 没达流速门槛或超过 48h 的帖子：放一颗淡色柱状图图标，点击同样可展开实时单帖数据浮层
+    if (!insight || !slot) {
+      existingTrigger?.remove();
+      return;
     }
-    setAttr(element, VELOCITY_ATTR, postId!);
-    setAttr(element, LEVEL_ATTR, level);
-    setAttr(element, PLACE_ATTR, slot.place);
-    renderPill(element, {
-      icon: level === 'none' ? 'trending' : 'flame',
-      rate: formatVelocity(insight.velocity!),
-    });
+    let trigger = existingTrigger;
+    if (
+      !trigger ||
+      trigger.parentElement !== slot.parent ||
+      (slot.before !== null && trigger.nextSibling !== slot.before && trigger !== slot.before)
+    ) {
+      trigger?.remove();
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = INSIGHT_TRIGGER_CLASS;
+      button.appendChild(createIcon('views', 14));
+      slot.parent.insertBefore(button, slot.before);
+      trigger = button;
+    }
+    setAttr(trigger, INSIGHT_TRIGGER_ATTR, postId!);
+    setAttr(trigger, PLACE_ATTR, slot.place);
+    setAttr(trigger, 'aria-label', actionLabel);
+    setAttr(trigger, 'title', actionLabel);
   }
 
   /**
@@ -562,8 +614,11 @@ export function createInsightDecorations(deps: {
       existing?.remove();
       return;
     }
-    const velocity = article.querySelector<HTMLElement>(`[${VELOCITY_ATTR}]`);
-    const before = velocity && velocity.parentElement === slot.parent ? velocity : slot.before;
+    const rightBadge = article.querySelector<HTMLElement>(
+      `[${VELOCITY_ATTR}], [${INSIGHT_TRIGGER_ATTR}]`,
+    );
+    const before =
+      rightBadge && rightBadge.parentElement === slot.parent ? rightBadge : slot.before;
     let element = existing;
     if (!element || element.parentElement !== slot.parent || element.nextSibling !== before) {
       element?.remove();
@@ -639,6 +694,7 @@ export function createInsightDecorations(deps: {
       const item = extractTweetIdentity(article);
       if (item) decorate(article, item);
     }
+    deps.onRefreshed?.();
   }
 
   /** 新指标到达后合并刷新：同一批 GraphQL 响应只刷一次屏幕上的推文。 */
@@ -648,6 +704,37 @@ export function createInsightDecorations(deps: {
       refreshTimer = undefined;
       refreshAll();
     }, REFRESH_DEBOUNCE_MS);
+  }
+
+  function onDocumentClick(event: MouseEvent): void {
+    if (!deps.onOpenPostInsight) return;
+    const hit = resolvePostInsightTrigger(event.target);
+    if (!hit) return;
+    event.preventDefault();
+    event.stopPropagation();
+    hovercard.hide();
+    deps.onOpenPostInsight(hit);
+  }
+
+  function onDocumentKeyDown(event: KeyboardEvent): void {
+    if (!deps.onOpenPostInsight) return;
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const hit = resolvePostInsightTrigger(event.target);
+    if (!hit) return;
+    event.preventDefault();
+    event.stopPropagation();
+    hovercard.hide();
+    deps.onOpenPostInsight(hit);
+  }
+
+  let interactionListening = false;
+
+  function listenHover(): void {
+    hovercard.listen();
+    if (interactionListening) return;
+    interactionListening = true;
+    document.addEventListener('click', onDocumentClick, true);
+    document.addEventListener('keydown', onDocumentKeyDown, true);
   }
 
   function clearAll(): void {
@@ -670,6 +757,11 @@ export function createInsightDecorations(deps: {
     sizeObserver?.disconnect();
     observed.clear();
     hovercard.unlisten();
+    if (interactionListening) {
+      interactionListening = false;
+      document.removeEventListener('click', onDocumentClick, true);
+      document.removeEventListener('keydown', onDocumentKeyDown, true);
+    }
   }
 
   return {
@@ -679,7 +771,7 @@ export function createInsightDecorations(deps: {
     clearAll,
     setEnabled,
     dispose,
-    listenHover: hovercard.listen,
+    listenHover,
   };
 }
 
