@@ -117,7 +117,8 @@ describe('createPostInsightPopover', () => {
     );
     expect(panel.querySelector('[data-fs-tab="replies"]')).toBeNull();
 
-    // 概览页：6 项精确计数 + SVG 传播指数环形图 + 常态比标尺 + 48h 推荐窗
+    // 概览页：6 项精确计数 + SVG 热度分环形图 + 比平时标尺 + 推荐期
+    expect(panel.querySelector('.fs-pi-tab-indicator')).not.toBeNull();
     expect(panel.querySelector('[data-fs-metric="views"] .fs-pi-cell-val')?.textContent).toBe(
       '45,210',
     );
@@ -135,7 +136,7 @@ describe('createPostInsightPopover', () => {
     );
     expect(panel.querySelector('[data-fs-chart="viral-ring"] svg')).not.toBeNull();
     expect(panel.textContent).toContain('4.5×');
-    expect(panel.textContent).toContain('48h 推荐窗');
+    expect(panel.textContent).toContain('推荐期');
 
     // 他人帖子：纯转发和引用可跳转原生页，点赞不可跳转（X 私有化限制）
     expect(
@@ -148,18 +149,28 @@ describe('createPostInsightPopover', () => {
     expect(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(panel.textContent ?? '')).toBe(false);
     expect(panel.querySelectorAll('svg').length).toBeGreaterThanOrEqual(10);
 
-    // 概览页点击「拆解」或按方向键可切至「算法」Tab，SVG 环形占比图悬停可弹浮签
+    // 概览页点击「看明细」向右滑入「算分」Tab，SVG 环形占比图悬停可弹浮签并联动高亮图例
     panel.querySelector<HTMLButtonElement>('.fs-pi-section-link')!.click();
-    expect(panel.querySelector('[data-fs-panel="algorithm"]')).not.toBeNull();
+    const algoPanel = panel.querySelector('[data-fs-panel="algorithm"]')!;
+    expect(algoPanel).not.toBeNull();
+    expect(algoPanel.classList.contains('is-enter-right')).toBe(true);
     expect(panel.querySelector('[data-fs-chart="x-score-donut"] svg')).not.toBeNull();
     expect(panel.querySelectorAll('.fs-pi-seg')).toHaveLength(4);
     const replySlice = panel.querySelector('.fs-pi-donut-seg.fs-pi-seg-reply')!;
     replySlice.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
     expect(document.querySelector('.fs-pi-tip')?.textContent).toContain('140 × 5');
+    replySlice.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(panel.querySelector('.fs-pi-donut-layout')?.getAttribute('data-fs-hover-kind')).toBe(
+      'reply',
+    );
+    replySlice.dispatchEvent(new MouseEvent('mouseleave'));
+    expect(
+      panel.querySelector('.fs-pi-donut-layout')?.getAttribute('data-fs-hover-kind'),
+    ).toBeNull();
 
     const xScore = panel.querySelector('[data-fs-section="x-score"]')!;
-    expect(xScore.textContent).toContain('X 互动分');
-    expect(xScore.textContent).toContain('/ 千展');
+    expect(xScore.textContent).toContain('X 推流分');
+    expect(xScore.textContent).toContain('/ 千阅');
     expect(xScore.querySelector('[data-fs-score-kind="like"]')?.textContent).toContain(
       '1,234 × 0.708',
     );
@@ -171,7 +182,7 @@ describe('createPostInsightPopover', () => {
 
     const viralSection = panel.querySelector('[data-fs-section="viral-score"]')!;
     expect(viralSection.querySelector('[data-fs-chart="viral-capacity"]')).not.toBeNull();
-    expect(viralSection.textContent).toContain('传播指数');
+    expect(viralSection.textContent).toContain('热度分');
     expect(viralSection.querySelector('[data-fs-viral-part="views"]')?.textContent).toContain(
       '/ 45',
     );
@@ -183,19 +194,19 @@ describe('createPostInsightPopover', () => {
     );
     expect(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(panel.textContent ?? '')).toBe(false);
 
-    // 键盘 ArrowRight 从「算法」切换至「互动」Tab：2×2 比率基准刻度尺 + 原始互动构成条
+    // 键盘 ArrowRight 从「算分」切换至「互动」Tab：2×2 比率基准刻度尺 + 互动分布条
     panel
       .querySelector<HTMLButtonElement>('[data-fs-tab="algorithm"]')!
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     expect(panel.querySelector('[data-fs-panel="engagement"]')).not.toBeNull();
-    expect(panel.textContent).toContain('藏赞比');
-    expect(panel.textContent).toContain('转赞比');
-    expect(panel.textContent).toContain('评赞比');
+    expect(panel.textContent).toContain('收藏 / 赞');
+    expect(panel.textContent).toContain('转发 / 赞');
+    expect(panel.textContent).toContain('回复 / 赞');
     expect(panel.textContent).toContain('引用占比');
     expect(panel.querySelector('[data-fs-section="action-mix"]')).not.toBeNull();
     expect(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(panel.textContent ?? '')).toBe(false);
 
-    // 新 GraphQL 数据到来时原地实时更新，并保留当前所在 Tab（不强跳回概览）
+    // 新 GraphQL 数据到来时静默原地更新（不重播入场动画），并保留当前所在 Tab
     store.recordTweet(
       {
         postId: '1800000000000000101',
@@ -212,10 +223,15 @@ describe('createPostInsightPopover', () => {
     );
     popover.refresh();
     expect(popover.isOpen()).toBe(true);
-    expect(panel.querySelector('[data-fs-panel="engagement"]')).not.toBeNull();
+    const refreshedEng = panel.querySelector('[data-fs-panel="engagement"]')!;
+    expect(refreshedEng).not.toBeNull();
+    expect(refreshedEng.classList.contains('is-anim')).toBe(false);
 
-    // 切回「概览」Tab：计数已实时更新
+    // 切回「概览」Tab：向左滑入且计数已实时更新
     panel.querySelector<HTMLButtonElement>('[data-fs-tab="overview"]')!.click();
+    expect(
+      panel.querySelector('[data-fs-panel="overview"]')?.classList.contains('is-enter-left'),
+    ).toBe(true);
     expect(panel.querySelector('[data-fs-metric="views"] .fs-pi-cell-val')?.textContent).toBe(
       '52,000',
     );
@@ -263,16 +279,16 @@ describe('createPostInsightPopover', () => {
 
     popover.open({ postId: '1800000000000000202' });
     const panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
-    expect(panel.querySelector('.fs-pi-title')?.textContent).toBe('我的帖子数据');
+    expect(panel.querySelector('.fs-pi-title')?.textContent).toBe('我的帖子');
     expect(
       panel.querySelector<HTMLAnchorElement>('[data-fs-metric="likes"]')?.getAttribute('href'),
     ).toBe('/me/status/1800000000000000202/likes');
-    // 回复数 60 > 点赞数 40：显示精炼短标签，完整解释收进 hover 提示
-    expect(panel.textContent).toContain('争议较高');
+    // 回复数 60 > 点赞数 40：显示直白短标签，完整解释收进 hover 提示
+    expect(panel.textContent).toContain('有争议');
     const debateChip = [...panel.querySelectorAll<HTMLElement>('.fs-pi-note')].find((n) =>
-      n.textContent?.includes('争议较高'),
+      n.textContent?.includes('有争议'),
     )!;
-    expect(debateChip.getAttribute('data-fs-tip')).toContain('讨论争议度较高');
+    expect(debateChip.getAttribute('data-fs-tip')).toContain('有争议');
 
     const copyBtn = panel.querySelector<HTMLButtonElement>('.fs-pi-btn-primary')!;
     copyBtn.click();
@@ -282,7 +298,7 @@ describe('createPostInsightPopover', () => {
     expect(copied[0]).toContain('3,000');
     expect(copied[0]).toContain('纯转发: 10');
     expect(copied[0]).toContain('引用: 5');
-    expect(copied[0]).toContain('X 公开互动分（千展）');
+    expect(copied[0]).toContain('X 推流分（每千次浏览）');
     expect(copied[0]).toContain('/45');
     expect(copyBtn.textContent).toBe('已复制');
 
@@ -352,7 +368,7 @@ describe('createPostInsightPopover', () => {
     repliesTab.click();
     expect(panel.querySelector('[data-fs-panel="replies"]')).not.toBeNull();
     expect(panel.querySelector('[data-fs-chart="reply-health"]')).not.toBeNull();
-    expect(panel.textContent).toContain('已加载 4 条 · 水军 1 · AI 号 2');
+    expect(panel.textContent).toContain('已看 4 条 · 水军 1 · AI 2');
 
     const firstVip = panel.querySelector<HTMLButtonElement>('.fs-pi-vip-chip')!;
     expect(firstVip.textContent).toContain('@vip_big');
@@ -416,11 +432,11 @@ describe('createPostInsightPopover', () => {
     });
     popover.open({ postId: '1800000000000000505' });
     const panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
-    expect(panel.textContent).toContain('超 48h');
+    expect(panel.textContent).toContain('已过 48h');
     const chip = panel.querySelector<HTMLElement>('.fs-pi-note')!;
-    expect(chip.getAttribute('data-fs-tip')).toContain('AgeFilter');
+    expect(chip.getAttribute('data-fs-tip')).toContain('48 小时');
     chip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-    expect(document.querySelector('.fs-pi-tip')?.textContent).toContain('AgeFilter');
+    expect(document.querySelector('.fs-pi-tip')?.textContent).toContain('48 小时');
     popover.dispose();
     expect(document.querySelector('.fs-pi-tip')).toBeNull();
   });
