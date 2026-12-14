@@ -38,10 +38,10 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const POST_INSIGHT_CSS = `
   .${POST_INSIGHT_POPOVER_CLASS} {
-    --fs-pi-bg: rgba(253, 253, 252, 0.9);
+    --fs-pi-bg: rgba(253, 253, 252, 0.96);
     --fs-pi-surface: #ffffff;
-    --fs-pi-subtle: #f9f9f8;
-    --fs-pi-recessed: #f3f3f2;
+    --fs-pi-subtle: #f7f7f5;
+    --fs-pi-recessed: #f2f2ef;
     --fs-pi-hover: rgba(26, 26, 23, 0.055);
     --fs-pi-ink: #1a1a17;
     --fs-pi-ink-secondary: #4e4d49;
@@ -64,7 +64,7 @@ const POST_INSIGHT_CSS = `
     --fs-pi-track: rgba(26, 26, 23, 0.08);
     --fs-pi-shadow-xs: 0 0 0 1px rgba(26, 26, 23, 0.06), 0 1px 2px rgba(26, 26, 23, 0.05);
     --fs-pi-shadow-shell:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.84),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.88),
       0 22px 54px -12px rgba(26, 26, 23, 0.18),
       0 4px 12px -2px rgba(26, 26, 23, 0.06),
       0 0 0 1px rgba(26, 26, 23, 0.09);
@@ -83,18 +83,18 @@ const POST_INSIGHT_CSS = `
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    max-height: min(86vh, 660px);
+    max-height: min(92vh, 740px);
     overflow: hidden;
     border: 0;
     border-radius: 18px;
     corner-shape: superellipse(1.75);
     background: var(--fs-pi-bg);
-    backdrop-filter: blur(22px) saturate(165%);
-    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
     color: var(--fs-pi-ink);
     box-shadow: var(--fs-pi-shadow-shell);
     color-scheme: light;
-    font: 13px/1.45 var(--fs-pi-sans);
+    font: 13px/1.4 var(--fs-pi-sans);
     font-feature-settings: "cv02" 1, "cv03" 1, "cv04" 1;
     text-align: left;
     -webkit-font-smoothing: antialiased;
@@ -105,10 +105,10 @@ const POST_INSIGHT_CSS = `
     from { opacity: 0; transform: translateY(-4px) scale(0.985); }
   }
   html[data-feedsieve-theme='dark'] .${POST_INSIGHT_POPOVER_CLASS} {
-    --fs-pi-bg: rgba(24, 24, 23, 0.92);
+    --fs-pi-bg: rgba(24, 24, 23, 0.96);
     --fs-pi-surface: #222220;
-    --fs-pi-subtle: #161615;
-    --fs-pi-recessed: rgba(240, 240, 236, 0.045);
+    --fs-pi-subtle: #151514;
+    --fs-pi-recessed: rgba(240, 240, 236, 0.048);
     --fs-pi-hover: rgba(240, 240, 236, 0.075);
     --fs-pi-ink: #f0f0ec;
     --fs-pi-ink-secondary: #cfcdc6;
@@ -145,30 +145,48 @@ const POST_INSIGHT_CSS = `
     color-scheme: dark;
   }
 
+  /* 顶栏：单行紧凑结构（标题 + 实时点 + 身份信息 | 状态徽标 + 关闭） */
   .fs-pi-head {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 14px 16px 12px;
+    padding: 11px 14px 10px;
     border-bottom: 1px solid var(--fs-pi-border-subtle);
   }
-  .fs-pi-title-wrap { min-width: 0; flex: 1 1 auto; }
-  .fs-pi-title-row { display: flex; align-items: center; gap: 8px; }
+  .fs-pi-title-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .fs-pi-title-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex: none;
+  }
   .fs-pi-title {
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
     letter-spacing: -0.015em;
     color: var(--fs-pi-ink);
+    white-space: nowrap;
   }
   .fs-pi-live {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
+    height: auto;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
     color: var(--fs-pi-success-ink);
     font-size: 12px;
     font-weight: 500;
     line-height: 1;
+    white-space: nowrap;
   }
   .fs-pi-live::before {
     content: '';
@@ -178,20 +196,27 @@ const POST_INSIGHT_CSS = `
     background: currentColor;
   }
   .fs-pi-meta {
-    margin-top: 3px;
+    min-width: 0;
+    margin-top: 0;
     color: var(--fs-pi-ink-muted);
     font-size: 12px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .fs-pi-head-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
   .fs-pi-close {
     flex: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
+    width: 26px;
+    height: 26px;
     padding: 0;
     border: 0;
     border-radius: 8px;
@@ -206,10 +231,10 @@ const POST_INSIGHT_CSS = `
 
   .fs-pi-body {
     overflow-y: auto;
-    padding: 12px 14px;
+    padding: 10px 14px 12px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;
   }
@@ -227,10 +252,10 @@ const POST_INSIGHT_CSS = `
     background: var(--fs-pi-border-strong);
   }
 
-  /* 6 项核心计数：统一收进一块暖灰内凹托盘，取消 6 个硬框嵌套 */
+  /* Row 1: 6 项核心计数收进一整条 6 列宽横栏，一扫而过无需折两行 */
   .fs-pi-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 2px;
     padding: 4px;
     border-radius: 13px;
@@ -241,7 +266,7 @@ const POST_INSIGHT_CSS = `
     display: flex;
     flex-direction: column;
     gap: 3px;
-    padding: 8px 10px;
+    padding: 7px 8px;
     border: 0;
     border-radius: 9px;
     corner-shape: superellipse(1.75);
@@ -258,16 +283,12 @@ const POST_INSIGHT_CSS = `
     background: var(--fs-pi-surface);
     box-shadow: var(--fs-pi-shadow-xs);
   }
-  .fs-pi-cell-link:hover .fs-pi-arrow {
-    color: var(--fs-pi-accent-ink);
-    transform: translate(1px, -1px);
-  }
   .fs-pi-cell-link:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
   .fs-pi-cell-label {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 4px;
+    gap: 2px;
     color: var(--fs-pi-ink-muted);
     font-size: 12px;
     font-weight: 500;
@@ -276,8 +297,9 @@ const POST_INSIGHT_CSS = `
   .fs-pi-cell-label-main {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     min-width: 0;
+    white-space: nowrap;
   }
   .fs-pi-cell-label-main svg {
     flex: none;
@@ -287,7 +309,7 @@ const POST_INSIGHT_CSS = `
     display: inline-flex;
     align-items: center;
     color: var(--fs-pi-ink-muted);
-    opacity: 0.65;
+    opacity: 0.6;
     transition: color 140ms var(--fs-pi-ease), opacity 140ms var(--fs-pi-ease), transform 140ms var(--fs-pi-ease);
   }
   .fs-pi-cell-link:hover .fs-pi-arrow {
@@ -296,7 +318,7 @@ const POST_INSIGHT_CSS = `
     transform: translate(1px, -1px);
   }
   .fs-pi-cell-val {
-    font-size: 18px;
+    font-size: 17px;
     font-weight: 600;
     line-height: 1.2;
     letter-spacing: -0.025em;
@@ -307,12 +329,22 @@ const POST_INSIGHT_CSS = `
     white-space: nowrap;
   }
 
-  /* 衍生比率与表现指标：紧凑双列排布，消灭长墙滚动 */
-  .fs-pi-rows {
+  /* Row 2 & 3: 双列 Bento 布局，左右对称分组、一屏展示零滚动 */
+  .fs-pi-bento {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px 18px;
-    padding: 0 4px;
+    gap: 10px;
+    align-items: stretch;
+  }
+  .fs-pi-bento > :only-child {
+    grid-column: 1 / -1;
+  }
+
+  /* 分组指标列表（位于互动质量 / 传播表现 Bento 卡内） */
+  .fs-pi-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
   }
   .fs-pi-row {
     display: flex;
@@ -321,10 +353,7 @@ const POST_INSIGHT_CSS = `
     gap: 8px;
     min-width: 0;
     font-size: 12px;
-    line-height: 1.45;
-  }
-  .fs-pi-row.is-wide {
-    grid-column: 1 / -1;
+    line-height: 1.4;
   }
   .fs-pi-row-label {
     display: inline-flex;
@@ -346,12 +375,12 @@ const POST_INSIGHT_CSS = `
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
     border: 0;
     border-radius: 50%;
     color: var(--fs-pi-ink-muted);
-    opacity: 0.52;
+    opacity: 0.5;
     cursor: help;
     user-select: none;
     transition: opacity 120ms var(--fs-pi-ease), color 120ms var(--fs-pi-ease);
@@ -373,15 +402,24 @@ const POST_INSIGHT_CSS = `
     color: var(--fs-pi-ink-muted);
   }
 
-  /* 算法得分与传播指数卡片：无硬边框暖灰内凹托盘 */
+  /* 统一内凹托盘卡片（算法分 / 传播指数 / 互动质量 / 传播表现 / 评论体检） */
   .fs-pi-section {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 11px 12px;
+    gap: 7px;
+    padding: 10px 12px;
     border-radius: 13px;
     corner-shape: superellipse(1.75);
     background: var(--fs-pi-recessed);
+    min-width: 0;
+  }
+  .fs-pi-section.is-inline {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
   }
   .fs-pi-section-head {
     display: flex;
@@ -396,14 +434,16 @@ const POST_INSIGHT_CSS = `
     display: inline-flex;
     align-items: center;
     gap: 5px;
+    white-space: nowrap;
   }
   .fs-pi-score-total {
     color: var(--fs-pi-accent-ink);
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 600;
     line-height: 1;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .fs-pi-score-total.is-neutral {
     color: var(--fs-pi-ink);
@@ -444,19 +484,19 @@ const POST_INSIGHT_CSS = `
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
     font-size: 12px;
     line-height: 1.35;
   }
   .fs-pi-score-left {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     min-width: 0;
   }
   .fs-pi-dot {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     flex: none;
   }
@@ -475,7 +515,7 @@ const POST_INSIGHT_CSS = `
     display: inline-flex;
     align-items: baseline;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 4px;
     flex: none;
     font-variant-numeric: tabular-nums;
   }
@@ -488,7 +528,7 @@ const POST_INSIGHT_CSS = `
     font-weight: 500;
   }
   .fs-pi-score-max {
-    min-width: 34px;
+    min-width: 32px;
     text-align: right;
     color: var(--fs-pi-ink-muted);
     font-size: 12px;
@@ -507,20 +547,21 @@ const POST_INSIGHT_CSS = `
     background: var(--fs-pi-accent);
   }
 
-  /* 诊断状态条：纯 SVG 图标 + 精炼短标签，详细说明全收进 hover 浮签 */
+  /* 诊断状态徽标：内置在顶栏右侧，纯 SVG 图标 + 短结论，完整说明收进 hover */
   .fs-pi-notes {
-    display: flex;
+    display: inline-flex;
     flex-wrap: wrap;
-    gap: 6px;
+    align-items: center;
+    gap: 5px;
   }
   .fs-pi-note {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    height: 26px;
-    padding: 0 9px;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
     border: 1px solid var(--fs-pi-border-subtle);
-    border-radius: 8px;
+    border-radius: 7px;
     corner-shape: superellipse(1.75);
     background: var(--fs-pi-recessed);
     color: var(--fs-pi-ink-secondary);
@@ -553,7 +594,7 @@ const POST_INSIGHT_CSS = `
     border: 1px solid rgba(240, 240, 236, 0.14);
     border-radius: 9px;
     corner-shape: superellipse(1.75);
-    background: rgba(26, 26, 23, 0.94);
+    background: rgba(26, 26, 23, 0.95);
     backdrop-filter: blur(14px) saturate(150%);
     -webkit-backdrop-filter: blur(14px) saturate(150%);
     color: #fdfdfc;
@@ -568,12 +609,13 @@ const POST_INSIGHT_CSS = `
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 34px -6px rgba(0, 0, 0, 0.72);
   }
   .fs-pi-audit-summary {
-    font-weight: 600;
+    font-weight: 500;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
-    color: var(--fs-pi-ink);
+    color: var(--fs-pi-ink-secondary);
   }
   .fs-pi-vips {
-    display: flex;
+    display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 5px;
@@ -611,7 +653,7 @@ const POST_INSIGHT_CSS = `
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 10px 14px;
+    padding: 9px 14px;
     border-top: 1px solid var(--fs-pi-border-subtle);
     background: var(--fs-pi-subtle);
   }
@@ -665,6 +707,13 @@ const POST_INSIGHT_CSS = `
   }
   .fs-pi-btn-primary:hover { background: var(--fs-pi-primary-hover); border-color: transparent; }
 
+  /* 窄屏自动收折：6 列收为 3×2，双列 Bento 收为单列 */
+  @media (max-width: 580px) {
+    .fs-pi-head { flex-wrap: wrap; }
+    .fs-pi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .fs-pi-bento { grid-template-columns: 1fr; }
+  }
+
   @media (prefers-reduced-transparency: reduce) {
     .${POST_INSIGHT_POPOVER_CLASS} {
       background: #fdfdfc;
@@ -715,7 +764,9 @@ type PiIconName =
   | 'zap'
   | 'copy'
   | 'check'
-  | 'shield';
+  | 'shield'
+  | 'activity'
+  | 'trendingUp';
 
 const PI_ICON_PATHS: Record<PiIconName, readonly string[]> = {
   close: ['M18 6 6 18', 'm6 6 12 12'],
@@ -769,6 +820,8 @@ const PI_ICON_PATHS: Record<PiIconName, readonly string[]> = {
   ],
   check: ['M20 6 9 17l-5-5'],
   shield: ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z'],
+  activity: ['M22 12h-4l-3 9L9 3l-3 9H2'],
+  trendingUp: ['m22 7-8.5 8.5-5-5L2 17', 'M16 7h6v6'],
 };
 
 function makeIcon(name: PiIconName, size = 13): SVGSVGElement {
@@ -829,6 +882,8 @@ const COPY = {
     openRetweetsTip: '查看纯转发列表',
     openLikes: '点赞名单',
     openPost: '查看帖子详情',
+    groupQuality: '互动质量',
+    groupReach: '传播表现',
     totalEngagement: '总互动率',
     weightedEngagement: '加权互动',
     weightedTip: '按 X vm-ranker 权重计算：回复 5×、引用 5×、纯转发 1×、点赞 0.708×',
@@ -923,6 +978,8 @@ const COPY = {
     openRetweetsTip: 'Open repost list',
     openLikes: 'Liked by',
     openPost: 'Open post',
+    groupQuality: 'Engagement',
+    groupReach: 'Reach & velocity',
     totalEngagement: 'Engagement',
     weightedEngagement: 'Weighted',
     weightedTip: 'X vm-ranker weights: reply 5×, quote 5×, repost 1×, like 0.708×',
@@ -1240,10 +1297,10 @@ export function formatPostInsightMarkdown(
 }
 
 function positionPopover(el: HTMLElement, anchor: Element | null | undefined): void {
-  const width = Math.min(404, window.innerWidth - 16);
+  const width = Math.min(560, window.innerWidth - 16);
   el.style.width = `${width}px`;
   const rect = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
-  const estHeight = Math.min(el.offsetHeight || 460, window.innerHeight - 16);
+  const estHeight = Math.min(el.offsetHeight || 420, window.innerHeight - 16);
   let top: number;
   let left: number;
   if (rect && (rect.width > 0 || rect.height > 0)) {
@@ -1312,6 +1369,46 @@ function makeMetricCell(options: {
 
   cell.append(labelRow, val);
   return cell;
+}
+
+interface MetricRowItem {
+  label: string;
+  value: string;
+  tip?: string;
+  tone?: 'good' | 'warn';
+}
+
+function buildGroupCard(icon: PiIconName, groupTitle: string, items: MetricRowItem[]): HTMLElement {
+  const card = document.createElement('div');
+  card.className = 'fs-pi-section';
+  const headRow = document.createElement('div');
+  headRow.className = 'fs-pi-section-head';
+  const tSpan = document.createElement('span');
+  tSpan.className = 'fs-pi-section-title';
+  tSpan.append(makeIcon(icon, 13), document.createTextNode(groupTitle));
+  headRow.appendChild(tSpan);
+
+  const table = document.createElement('div');
+  table.className = 'fs-pi-rows';
+  for (const row of items) {
+    const line = document.createElement('div');
+    line.className = 'fs-pi-row';
+    const left = document.createElement('span');
+    left.className = 'fs-pi-row-label';
+    left.textContent = row.label;
+    if (row.tip) {
+      left.setAttribute('data-fs-tip', row.tip);
+      left.appendChild(makeHelpMark(row.tip));
+    }
+    const right = document.createElement('span');
+    right.className = row.tone ? `fs-pi-row-val is-${row.tone}` : 'fs-pi-row-val';
+    right.textContent = row.value;
+    line.append(left, right);
+    table.appendChild(line);
+  }
+
+  card.append(headRow, table);
+  return card;
 }
 
 interface DiagnosticChip {
@@ -1513,7 +1610,9 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     const prevBodyScroll = panel.querySelector<HTMLElement>('.fs-pi-body')?.scrollTop ?? 0;
     panel.replaceChildren();
 
-    // 顶栏：标题 + 实时标签 + @handle / 粉丝 / 年龄 + 关闭
+    const diagnostics = buildDiagnostics(snapshot, ratios, language);
+
+    // 顶栏：单行紧凑结构（左：标题 + 实时点 + 身份信息；右：诊断状态徽标 + 关闭）
     const head = document.createElement('div');
     head.className = 'fs-pi-head';
 
@@ -1542,6 +1641,23 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
 
     titleWrap.append(titleRow, meta);
 
+    const headRight = document.createElement('div');
+    headRight.className = 'fs-pi-head-right';
+
+    if (diagnostics.length > 0) {
+      const notesWrap = document.createElement('div');
+      notesWrap.className = 'fs-pi-notes';
+      for (const chip of diagnostics) {
+        const item = document.createElement('span');
+        item.className = chip.tone ? `fs-pi-note is-${chip.tone}` : 'fs-pi-note';
+        item.setAttribute('data-fs-tip', chip.tip);
+        item.setAttribute('aria-label', chip.tip);
+        item.append(makeIcon(chip.icon, 12), document.createTextNode(chip.label));
+        notesWrap.appendChild(item);
+      }
+      headRight.appendChild(notesWrap);
+    }
+
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'fs-pi-close';
@@ -1553,8 +1669,9 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       event.stopPropagation();
       close();
     });
+    headRight.appendChild(closeBtn);
 
-    head.append(titleWrap, closeBtn);
+    head.append(titleWrap, headRight);
     panel.appendChild(head);
 
     // 主体
@@ -1617,117 +1734,9 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     );
     body.appendChild(grid);
 
-    // 2. 衍生比率与表现坐标
-    const rows: Array<{
-      label: string;
-      value: string;
-      tip?: string;
-      tone?: 'good' | 'warn';
-    }> = [];
+    // 2. 双列算法分 Bento（左：X 互动分；右：传播指数）
+    const scoreCards: HTMLElement[] = [];
 
-    if (ratios.totalEngagementRate !== null) {
-      rows.push({
-        label: c.totalEngagement,
-        value: `${formatPercent(ratios.totalEngagementRate)} (${formatCount(ratios.totalEngagement, language)})`,
-      });
-    }
-    if (insight.engagementRate !== null) {
-      rows.push({
-        label: c.weightedEngagement,
-        value: formatPercent(insight.engagementRate),
-        tip: c.weightedTip,
-      });
-    }
-    if (ratios.bookmarkToLike !== null) {
-      rows.push({
-        label: c.bookmarkToLike,
-        value: formatPercent(ratios.bookmarkToLike),
-        tip: c.bookmarkToLikeTip,
-        ...(ratios.bookmarkToLike >= 0.3 ? { tone: 'good' as const } : {}),
-      });
-    }
-    if (ratios.repostToLike !== null) {
-      rows.push({
-        label: c.repostToLike,
-        value: formatPercent(ratios.repostToLike),
-      });
-    }
-    if (ratios.replyToLike !== null) {
-      rows.push({
-        label: c.replyToLike,
-        value: formatPercent(ratios.replyToLike),
-        tip: c.replyToLikeTip,
-        ...(ratios.replyToLike >= 1 && (insight.replies ?? 0) >= 20
-          ? { tone: 'warn' as const }
-          : {}),
-      });
-    }
-    if (ratios.quoteShare !== null) {
-      rows.push({
-        label: c.quoteShare,
-        value: formatPercent(ratios.quoteShare),
-        tip: c.quoteShareTip,
-      });
-    }
-    if (insight.velocity !== null) {
-      const trend = insight.velocityDetail?.trend;
-      const suffix = trend === 'accelerating' || trend === 'cooling' ? ` · ${c.trend[trend]}` : '';
-      rows.push({
-        label: c.velocity,
-        value: `${formatVelocity(insight.velocity)}${suffix}`,
-      });
-    }
-    if (insight.projected !== null && insight.ageHours !== undefined && insight.ageHours < 24) {
-      rows.push({
-        label: c.projected,
-        value: formatCount(insight.projected, language),
-      });
-    }
-    if (insight.breakoutDetail) {
-      const reach = formatReach(insight.breakoutDetail.value);
-      rows.push({
-        label: c.breakout,
-        value: insight.breakoutDetail.estimated ? c.breakoutProjected(reach) : reach,
-        ...(insight.breakoutDetail.value >= 3 ? { tone: 'good' as const } : {}),
-      });
-    }
-    if (multiple) {
-      const multStr = `${multiple.estimated ? '~' : ''}${formatMultipleText(multiple.value)}`;
-      const medPart =
-        multiple.medianViews !== undefined
-          ? ` (${c.multipleMedian(formatCount(Math.round(multiple.medianViews), language))})`
-          : '';
-      rows.push({
-        label: c.multiple,
-        value: `${multStr}${medPart}`,
-        ...(multiple.value >= 3 ? { tone: 'good' as const } : {}),
-      });
-    }
-
-    if (rows.length > 0) {
-      const table = document.createElement('div');
-      table.className = 'fs-pi-rows';
-      for (const row of rows) {
-        const line = document.createElement('div');
-        const isWide = row.value.length > 11 || row.label.length + row.value.length > 18;
-        line.className = isWide ? 'fs-pi-row is-wide' : 'fs-pi-row';
-        const left = document.createElement('span');
-        left.className = 'fs-pi-row-label';
-        left.textContent = row.label;
-        if (row.tip) {
-          left.setAttribute('data-fs-tip', row.tip);
-          left.appendChild(makeHelpMark(row.tip));
-        }
-        const right = document.createElement('span');
-        right.className = row.tone ? `fs-pi-row-val is-${row.tone}` : 'fs-pi-row-val';
-        right.textContent = row.value;
-        line.append(left, right);
-        table.appendChild(line);
-      }
-      body.appendChild(table);
-    }
-
-    // 3. X 公开互动分（千展估算 + 4 项加分明细 + 权重构成条）
     if (breakdown) {
       const section = document.createElement('div');
       section.className = 'fs-pi-section';
@@ -1799,7 +1808,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
         pts.textContent = `+${formatScorePts(usePer1k ? part.per1kViews! : part.weighted)}`;
         const share = document.createElement('span');
         share.className = 'fs-pi-score-max';
-        share.textContent = `(${Math.round(part.share * 100)}%)`;
+        share.textContent = `${Math.round(part.share * 100)}%`;
         right.append(pts, share);
 
         item.append(left, right);
@@ -1807,10 +1816,9 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       }
 
       section.append(sHead, bar, list);
-      body.appendChild(section);
+      scoreCards.push(section);
     }
 
-    // 4. 传播指数（0–100 三项加分明细）
     if (viralDetail) {
       const section = document.createElement('div');
       section.className = 'fs-pi-section';
@@ -1906,29 +1914,117 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       }
 
       section.append(sHead, list);
-      body.appendChild(section);
+      scoreCards.push(section);
     }
 
-    // 4. 诊断徽标（纯 SVG 图标 + 短结论，完整解释收进 hover）
-    const diagnostics = buildDiagnostics(snapshot, ratios, language);
-    if (diagnostics.length > 0) {
-      const notesWrap = document.createElement('div');
-      notesWrap.className = 'fs-pi-notes';
-      for (const chip of diagnostics) {
-        const item = document.createElement('span');
-        item.className = chip.tone ? `fs-pi-note is-${chip.tone}` : 'fs-pi-note';
-        item.setAttribute('data-fs-tip', chip.tip);
-        item.setAttribute('aria-label', chip.tip);
-        item.append(makeIcon(chip.icon, 13), document.createTextNode(chip.label));
-        notesWrap.appendChild(item);
-      }
-      body.appendChild(notesWrap);
+    if (scoreCards.length > 0) {
+      const scoreBento = document.createElement('div');
+      scoreBento.className = 'fs-pi-bento';
+      scoreBento.append(...scoreCards);
+      body.appendChild(scoreBento);
     }
 
-    // 5. 详情页已加载评论体检
+    // 3. 双列指标分组 Bento（左：互动质量；右：传播表现，语义分明无混排）
+    const qualityRows: MetricRowItem[] = [];
+    if (ratios.totalEngagementRate !== null) {
+      qualityRows.push({
+        label: c.totalEngagement,
+        value: `${formatPercent(ratios.totalEngagementRate)} (${formatCount(ratios.totalEngagement, language)})`,
+      });
+    }
+    if (insight.engagementRate !== null) {
+      qualityRows.push({
+        label: c.weightedEngagement,
+        value: formatPercent(insight.engagementRate),
+        tip: c.weightedTip,
+      });
+    }
+    if (ratios.bookmarkToLike !== null) {
+      qualityRows.push({
+        label: c.bookmarkToLike,
+        value: formatPercent(ratios.bookmarkToLike),
+        tip: c.bookmarkToLikeTip,
+        ...(ratios.bookmarkToLike >= 0.3 ? { tone: 'good' as const } : {}),
+      });
+    }
+    if (ratios.repostToLike !== null) {
+      qualityRows.push({
+        label: c.repostToLike,
+        value: formatPercent(ratios.repostToLike),
+      });
+    }
+    if (ratios.replyToLike !== null) {
+      qualityRows.push({
+        label: c.replyToLike,
+        value: formatPercent(ratios.replyToLike),
+        tip: c.replyToLikeTip,
+        ...(ratios.replyToLike >= 1 && (insight.replies ?? 0) >= 20
+          ? { tone: 'warn' as const }
+          : {}),
+      });
+    }
+    if (ratios.quoteShare !== null) {
+      qualityRows.push({
+        label: c.quoteShare,
+        value: formatPercent(ratios.quoteShare),
+        tip: c.quoteShareTip,
+      });
+    }
+
+    const reachRows: MetricRowItem[] = [];
+    if (insight.velocity !== null) {
+      const trend = insight.velocityDetail?.trend;
+      const suffix = trend === 'accelerating' || trend === 'cooling' ? ` · ${c.trend[trend]}` : '';
+      reachRows.push({
+        label: c.velocity,
+        value: `${formatVelocity(insight.velocity)}${suffix}`,
+      });
+    }
+    if (insight.projected !== null && insight.ageHours !== undefined && insight.ageHours < 24) {
+      reachRows.push({
+        label: c.projected,
+        value: formatCount(insight.projected, language),
+      });
+    }
+    if (insight.breakoutDetail) {
+      const reach = formatReach(insight.breakoutDetail.value);
+      reachRows.push({
+        label: c.breakout,
+        value: insight.breakoutDetail.estimated ? c.breakoutProjected(reach) : reach,
+        ...(insight.breakoutDetail.value >= 3 ? { tone: 'good' as const } : {}),
+      });
+    }
+    if (multiple) {
+      const multStr = `${multiple.estimated ? '~' : ''}${formatMultipleText(multiple.value)}`;
+      const medPart =
+        multiple.medianViews !== undefined
+          ? ` (${c.multipleMedian(formatCount(Math.round(multiple.medianViews), language))})`
+          : '';
+      reachRows.push({
+        label: c.multiple,
+        value: `${multStr}${medPart}`,
+        ...(multiple.value >= 3 ? { tone: 'good' as const } : {}),
+      });
+    }
+
+    const metricCards: HTMLElement[] = [];
+    if (qualityRows.length > 0) {
+      metricCards.push(buildGroupCard('activity', c.groupQuality, qualityRows));
+    }
+    if (reachRows.length > 0) {
+      metricCards.push(buildGroupCard('trendingUp', c.groupReach, reachRows));
+    }
+    if (metricCards.length > 0) {
+      const metricsBento = document.createElement('div');
+      metricsBento.className = 'fs-pi-bento';
+      metricsBento.append(...metricCards);
+      body.appendChild(metricsBento);
+    }
+
+    // 4. 详情页已加载评论体检（单行横向条）
     if (audit) {
       const section = document.createElement('div');
-      section.className = 'fs-pi-section';
+      section.className = 'fs-pi-section is-inline';
 
       const sHead = document.createElement('div');
       sHead.className = 'fs-pi-section-head';
