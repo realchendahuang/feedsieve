@@ -394,7 +394,7 @@ describe('搜索框高级搜索弹窗', () => {
     vi.advanceTimersByTime(200);
     const card = document.querySelector('.fs-hovercard');
     expect(card?.textContent ?? '').toContain('福滤娃');
-    expect(card?.textContent ?? '').toContain('调校 › 通用 › 搜索框高级搜索');
+    expect(card?.textContent ?? '').toContain('设置 › 通用 › 搜索框高级搜索');
   });
 
   it('关掉开关后把入口撤掉并收起弹窗', () => {

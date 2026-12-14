@@ -82,7 +82,7 @@ const COPY = {
     voteHuman: '是真人',
     tally: (ai: number, human: number) =>
       ai + human === 0 ? '还没人投票' : `${ai} 人认为是 AI · ${human} 人认为是真人`,
-    listed: '已进社区伪人名单',
+    listed: '已进社区 AI 名单',
     started: '已在 X 页面开始检测',
     needXTab: '先在当前窗口打开 X',
     voteFailed: '投票没成功，稍后再试',
@@ -91,7 +91,7 @@ const COPY = {
     myVote: { ai: '我投：AI', human: '我投：真人' },
     checkSelf: '测测我自己',
     noSelf: '先在 X 上登录并打开任意页面',
-    aiListTitle: '社区伪人名单',
+    aiListTitle: '社区 AI 名单',
     aiListMeta: (total: number, eligible: number) => `已收录 ${total} 个 · 可屏蔽 ${eligible} 个`,
     aiListEmpty: '暂无可屏蔽账号',
     aiViewSite: '查看全部 AI 号',

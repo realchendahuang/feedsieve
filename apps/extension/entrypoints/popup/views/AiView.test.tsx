@@ -94,9 +94,9 @@ async function render(
   return { host, root, sendToXPage };
 }
 
-/** 按键名/文案找「社区伪人名单」区块里的按钮（官方跳转图标靠 aria-label 区分） */
+/** 按键名/文案找「社区 AI 名单」区块里的按钮（官方跳转图标靠 aria-label 区分） */
 function aiListSection(host: HTMLElement): HTMLElement {
-  const section = host.querySelector<HTMLElement>('section[aria-label="社区伪人名单"]');
+  const section = host.querySelector<HTMLElement>('section[aria-label="社区 AI 名单"]');
   if (!section) throw new Error('community ai list section not found');
   return section;
 }
@@ -162,7 +162,7 @@ describe('AiView', () => {
     const { host } = await render();
     expect(host.querySelector('.ai-pct')?.textContent).toBe('90%');
     expect(host.querySelector('.ai-level')?.textContent).toBe('AI 感爆棚');
-    expect(host.textContent).toContain('3 人认为是 AI · 1 人认为是真人 · 已进社区伪人名单');
+    expect(host.textContent).toContain('3 人认为是 AI · 1 人认为是真人 · 已进社区 AI 名单');
     expect(host.querySelector('.ai-votes .is-selected')?.textContent).toBe('是 AI');
     // 「我测过的」默认折叠：标题行显示数量，展开后才渲染记录行
     const historyToggle = host.querySelector<HTMLButtonElement>('.block-head-toggle');
@@ -316,14 +316,14 @@ describe('AiView', () => {
   });
 });
 
-describe('AiView › 社区伪人名单', () => {
+describe('AiView › 社区 AI 名单', () => {
   it('显示名单总数与可屏蔽数，按钮可用', async () => {
     const { host } = await render(undefined, {
       aiEligible: AI_ELIGIBLE,
       aiListCount: 128,
     });
     const section = aiListSection(host);
-    expect(section.textContent).toContain('社区伪人名单');
+    expect(section.textContent).toContain('社区 AI 名单');
     expect(section.textContent).toContain('已收录 128 个 · 可屏蔽 2 个');
     expect(aiBlockButton(host).textContent).toBe('一键屏蔽');
     expect(aiBlockButton(host).disabled).toBe(false);

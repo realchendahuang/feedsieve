@@ -113,10 +113,10 @@ async function openModuleSettings(
   gearLabel = `${navLabel}设置`,
 ): Promise<void> {
   await waitForLazy(() => root.querySelector('.section-nav button') !== null, 400);
-  // 水军 / 伪人 合并进了「降噪」：先点顶栏那一格，再点它的二级 tab
-  if (['水军', 'Spam', '伪人', 'AI'].includes(navLabel) && !root.querySelector('.section-subnav')) {
+  // 黑名单 / AI 号 合并进了「屏蔽」：先点顶栏那一格，再点它的二级 tab
+  if (['黑名单', 'Spam', 'AI 号', 'AI'].includes(navLabel) && !root.querySelector('.section-subnav')) {
     const groupTab = [...root.querySelectorAll<HTMLButtonElement>('.section-nav button')].find(
-      (button) => ['降噪', 'Denoise'].includes(button.textContent?.trim() ?? ''),
+      (button) => ['屏蔽', 'Filter'].includes(button.textContent?.trim() ?? ''),
     );
     if (!groupTab) throw new Error('block tab not found');
     await act(async () => groupTab.click());
@@ -139,11 +139,11 @@ async function openGlobal(root: HTMLElement): Promise<void> {
   await waitForLazy(() => root.textContent?.includes('模块开关') ?? false);
 }
 
-/** 水军规则下的名单 / 关键词：降噪 tab → 齿轮 → 水军规则 → 子页。 */
+/** 过滤规则下的名单 / 关键词：屏蔽 tab → 齿轮 → 过滤规则 → 子页。 */
 async function openFilterRule(root: HTMLElement, label: string): Promise<void> {
-  await openModuleSettings(root, '水军');
-  await waitForLazy(() => root.textContent?.includes('水军规则') ?? false);
-  await act(async () => navRow(root, '水军规则').click());
+  await openModuleSettings(root, '黑名单');
+  await waitForLazy(() => root.textContent?.includes('过滤规则') ?? false);
+  await act(async () => navRow(root, '过滤规则').click());
   await waitForLazy(() => {
     try {
       navRow(root, label);
@@ -161,12 +161,12 @@ async function openSettingsPage(root: HTMLElement, label: string): Promise<void>
     await openFilterRule(root, label);
     return;
   }
-  if (label === '伪人标注') {
-    await openModuleSettings(root, '伪人');
+  if (label === 'AI 标注') {
+    await openModuleSettings(root, 'AI 号');
     return;
   }
   if (label === '发帖辅助') {
-    await openModuleSettings(root, '落笔');
+    await openModuleSettings(root, '发帖');
     return;
   }
   if (label === '数据与隐私') {
@@ -307,10 +307,10 @@ describe('popup App 渲染冒烟', () => {
       root.render(React.createElement(App));
     });
     await waitForCondition(
-      () => rootEl.querySelector('.section-nav .is-active')?.textContent === '阅人',
+      () => rootEl.querySelector('.section-nav .is-active')?.textContent === '博主',
     );
-    expect(rootEl.querySelector('.section-nav .is-active')?.textContent).toBe('阅人');
-    // 判断完之前不渲染淘金：淘金页的工具栏一次都没出现过
+    expect(rootEl.querySelector('.section-nav .is-active')?.textContent).toBe('博主');
+    // 判断完之前不渲染热帖：热帖页的工具栏一次都没出现过
     expect(rootEl.querySelector('.hot-view')).toBeNull();
   });
 
@@ -329,10 +329,10 @@ describe('popup App 渲染冒烟', () => {
       (button) => button.getAttribute('aria-label') ?? button.textContent,
     );
     // 拾穗的内容还没准备好，这一版先不挂入口
-    expect(nav).toEqual(['淘金', '阅人', '落笔', '降噪', '调校，设置']);
+    expect(nav).toEqual(['热帖', '博主', '发帖', '屏蔽', '设置']);
     expect(
       [...rootEl.querySelectorAll('.section-subnav button')].map((button) => button.textContent),
-    ).toEqual(['水军', '伪人', '禁语']);
+    ).toEqual(['黑名单', 'AI 号', '静音词']);
 
     await openSettingsPage(rootEl, '关键词');
     expect(rootEl.textContent).toContain('官方预置词库');
@@ -418,9 +418,9 @@ describe('popup App 渲染冒烟', () => {
     });
 
     // 每个模块的齿轮页就是它自己的配置
-    await openModuleSettings(rootEl, '伪人');
+    await openModuleSettings(rootEl, 'AI 号');
     const aiToggle = rootEl.querySelector<HTMLInputElement>(
-      'input[role="switch"][aria-label="伪人标注"]',
+      'input[role="switch"][aria-label="AI 标注"]',
     );
     expect(aiToggle?.checked).toBe(true);
     await act(async () => {
@@ -431,7 +431,7 @@ describe('popup App 渲染冒烟', () => {
       moduleSettingsV1: expect.objectContaining({ aiCheck: false }),
     });
 
-    await openModuleSettings(rootEl, '落笔');
+    await openModuleSettings(rootEl, '发帖');
     const composeToggle = rootEl.querySelector<HTMLInputElement>(
       'input[role="switch"][aria-label="发帖辅助"]',
     );
@@ -456,21 +456,21 @@ describe('popup App 渲染冒烟', () => {
 
   it('二级页标题已经含父级名时，返回按钮不再重复一遍', async () => {
     const rootEl = renderApp();
-    await openModuleSettings(rootEl, '落笔');
+    await openModuleSettings(rootEl, '发帖');
     const head = rootEl.querySelector('.subpage-head')!;
-    expect(head.querySelector('h2')?.textContent).toBe('落笔设置');
-    // 标题里已经有「落笔」，返回按钮只留箭头，读屏名不变
+    expect(head.querySelector('h2')?.textContent).toBe('发帖设置');
+    // 标题里已经有「发帖」，返回按钮只留箭头，读屏名不变
     expect(head.querySelector('.back-button')?.textContent).toBe('');
-    expect(head.querySelector('.back-button')?.getAttribute('aria-label')).toBe('返回 · 落笔');
+    expect(head.querySelector('.back-button')?.getAttribute('aria-label')).toBe('返回 · 发帖');
 
     // 父级名和标题不是一个词的二级页，返回按钮照旧写父级名
     await openGlobal(rootEl);
     await act(async () => navRow(rootEl, '数据与隐私').click());
     await waitForLazy(() => rootEl.querySelector('.subpage-head h2')?.textContent === '数据与隐私');
-    expect(rootEl.querySelector('.subpage-head .back-button')?.textContent).toBe('调校');
+    expect(rootEl.querySelector('.subpage-head .back-button')?.textContent).toBe('设置');
   });
 
-  it('降噪二级 tab：水军 / 伪人 / 禁语，切走再切回停在原处', async () => {
+  it('屏蔽二级 tab：黑名单 / AI 号 / 静音词，切走再切回停在原处', async () => {
     const rootEl = renderApp();
     await waitForLazy(() => rootEl.querySelector('.section-subnav button') !== null);
 
@@ -479,27 +479,27 @@ describe('popup App 渲染冒烟', () => {
     const activeSubtab = (): string | null | undefined =>
       rootEl.querySelector('.section-subnav .is-active')?.textContent;
 
-    expect(subnavLabels()).toEqual(['水军', '伪人', '禁语']);
-    expect(activeSubtab()).toBe('水军');
+    expect(subnavLabels()).toEqual(['黑名单', 'AI 号', '静音词']);
+    expect(activeSubtab()).toBe('黑名单');
 
-    // 切到禁语：顶栏仍停在「降噪」
-    await act(async () => buttonWithText(rootEl, '禁语').click());
-    await waitForLazy(() => activeSubtab() === '禁语');
-    expect(rootEl.querySelector('.section-nav .is-active')?.textContent).toBe('降噪');
+    // 切到静音词：顶栏仍停在「屏蔽」
+    await act(async () => buttonWithText(rootEl, '静音词').click());
+    await waitForLazy(() => activeSubtab() === '静音词');
+    expect(rootEl.querySelector('.section-nav .is-active')?.textContent).toBe('屏蔽');
 
-    // 切到别的栏目再回「降噪」：停在刚才的禁语
-    await act(async () => buttonWithText(rootEl, '淘金').click());
+    // 切到别的栏目再回「屏蔽」：停在刚才的静音词
+    await act(async () => buttonWithText(rootEl, '热帖').click());
     await waitForLazy(() => rootEl.querySelector('.section-subnav') === null);
-    await act(async () => buttonWithText(rootEl, '降噪').click());
-    await waitForLazy(() => activeSubtab() === '禁语');
-    expect(activeSubtab()).toBe('禁语');
+    await act(async () => buttonWithText(rootEl, '屏蔽').click());
+    await waitForLazy(() => activeSubtab() === '静音词');
+    expect(activeSubtab()).toBe('静音词');
   });
 
   it('关闭模块后 tab 立即消失', async () => {
     const rootEl = renderApp();
     await openGlobal(rootEl);
     const hotSwitch = rootEl.querySelector<HTMLInputElement>(
-      'input[role="switch"][aria-label="淘金"]',
+      'input[role="switch"][aria-label="热帖"]',
     )!;
     await act(async () => {
       hotSwitch.click();
@@ -508,11 +508,9 @@ describe('popup App 渲染冒烟', () => {
     const nav = [...rootEl.querySelectorAll('.section-nav button')].map(
       (button) => button.getAttribute('aria-label') ?? button.textContent,
     );
-    expect(nav).not.toContain('淘金');
-    expect(nav).toContain('调校，设置');
-    expect(rootEl.querySelector('.section-nav .is-active')?.getAttribute('aria-label')).toBe(
-      '调校，设置',
-    );
+    expect(nav).not.toContain('热帖');
+    expect(nav).toContain('设置');
+    expect(rootEl.querySelector('.section-nav .is-active')?.textContent).toBe('设置');
   });
 
   it('发帖节奏：发帖辅助二级页里改每小时条数写回本机', async () => {
@@ -1364,7 +1362,7 @@ describe('popup App 渲染冒烟', () => {
       'spam_queen',
     ]);
   });
-  it('旧链接参数落到新位置：名单 › 拉黑记录进设置二级页，默认打开淘金', async () => {
+  it('旧链接参数落到新位置：名单 › 拉黑记录进设置二级页，默认打开热帖', async () => {
     Object.defineProperty(window, 'innerHeight', { value: 600, configurable: true });
     history.replaceState(null, '', '/?view=lists&list=blocked');
     const rootEl = document.createElement('div');
@@ -1374,14 +1372,14 @@ describe('popup App 渲染冒烟', () => {
     await act(async () => root.render(React.createElement(App)));
     await waitForCondition(() => rootEl.querySelector('.subpage-head') !== null);
     expect(rootEl.querySelector('.subpage-head h2')?.textContent).toBe('拉黑记录');
-    expect(rootEl.querySelector('.section-nav .is-active')?.textContent).toBe('降噪');
-    expect(rootEl.querySelector('.section-subnav .is-active')?.textContent).toBe('水军');
+    expect(rootEl.querySelector('.section-nav .is-active')?.textContent).toBe('屏蔽');
+    expect(rootEl.querySelector('.section-subnav .is-active')?.textContent).toBe('黑名单');
 
-    // 返回「水军规则」→「水军设置」→ 水军页
+    // 返回「过滤规则」→「黑名单设置」→ 黑名单页
     await act(async () => rootEl.querySelector<HTMLButtonElement>('.back-button')!.click());
-    expect(rootEl.querySelector('.subpage-head h2')?.textContent).toBe('水军规则');
+    expect(rootEl.querySelector('.subpage-head h2')?.textContent).toBe('过滤规则');
     await act(async () => rootEl.querySelector<HTMLButtonElement>('.back-button')!.click());
-    expect(rootEl.querySelector('.subpage-head h2')?.textContent).toBe('水军设置');
+    expect(rootEl.querySelector('.subpage-head h2')?.textContent).toBe('黑名单设置');
     await act(async () => rootEl.querySelector<HTMLButtonElement>('.back-button')!.click());
     expect(rootEl.querySelector('.subpage-head')).toBeNull();
     expect(rootEl.textContent).toContain('本页标黄');
@@ -1393,8 +1391,8 @@ describe('popup App 渲染冒烟', () => {
     mountedRoots.push(root2);
     await act(async () => root2.render(React.createElement(App)));
     await waitForCondition(
-      () => second.querySelector('.section-nav .is-active')?.textContent === '淘金',
+      () => second.querySelector('.section-nav .is-active')?.textContent === '热帖',
     );
-    expect(second.querySelector('.section-nav .is-active')?.textContent).toBe('淘金');
+    expect(second.querySelector('.section-nav .is-active')?.textContent).toBe('热帖');
   });
 });

@@ -634,7 +634,11 @@ export default function App() {
               className={`${activeTab === tab.id ? 'is-active' : ''}${
                 tab.id === 'global' ? ' nav-settings' : ''
               }`.trim()}
-              aria-label={tab.id === 'global' ? `${tab.label}，${t.settings}` : undefined}
+              aria-label={
+                tab.id === 'global' && tab.label !== t.settings
+                  ? `${tab.label}，${t.settings}`
+                  : undefined
+              }
               aria-current={activeTab === tab.id ? 'page' : undefined}
               title={tab.title}
               onClick={() => selectSection(tab.id)}

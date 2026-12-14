@@ -57,14 +57,14 @@ export const SEARCH_ASSIST_SHARED_COPY = {
   zh: {
     trigger: '高级搜索',
     helpTitle: '福滤娃 · 高级搜索',
-    toggleFooter: '福滤娃功能 · 可在 调校 › 通用 › 搜索框高级搜索 关闭',
+    toggleFooter: '福滤娃功能 · 可在 设置 › 通用 › 搜索框高级搜索 关闭',
     triggerHelp:
       '把 X 的搜索运算符做成表单：搜索词、博主、时间、互动、筛选、位置都能单独填，也可以保存为常驻频道一键切换。',
     channelsTitle: '常驻频道',
     channelsHelpTitle: '福滤娃 · 常驻频道',
     channelsHelp:
       '把常用的高级搜索条件保存成自定义垂直频道：左键无刷切换，中键或 ⌘/Ctrl+点击在新标签页打开，仅保存在本机、不后台轮询。',
-    channelsToggleFooter: '福滤娃功能 · 可在 调校 › 通用 › 右侧栏常驻频道 关闭',
+    channelsToggleFooter: '福滤娃功能 · 可在 设置 › 通用 › 右侧栏常驻频道 关闭',
     channelsAdd: '新建或管理常驻频道',
     hoverSortLabel: '排序',
     hoverTimeLabel: '时间',
