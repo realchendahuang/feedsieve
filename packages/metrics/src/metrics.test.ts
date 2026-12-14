@@ -20,6 +20,7 @@ import {
   TIER_NAMES,
   replyOpportunity,
   viralScore,
+  viralScoreDetail,
   shouldShowBreakout,
   shouldShowVelocity,
   velocityDetail,
@@ -620,18 +621,52 @@ describe('postRatios', () => {
   });
 });
 
-describe('engagementWeightBreakdown', () => {
-  it('breaks down X vm-ranker weighted contributions and sums shares to 1', () => {
-    const b = engagementWeightBreakdown({ likes: 100, retweets: 20, quotes: 4, replies: 10 })!;
-    expect(b.totalWeighted).toBeCloseTo(100 * 0.708 + 20 * 1 + 4 * 5 + 10 * 5);
+describe('engagementWeightBreakdown & viralScoreDetail', () => {
+  it('breaks down X vm-ranker weighted contributions, per-1k-view scores, and sums shares to 1', () => {
+    const b = engagementWeightBreakdown({
+      views: 10_000,
+      likes: 100,
+      retweets: 20,
+      quotes: 10,
+      replies: 30,
+    })!;
+    expect(b.totalWeighted).toBeCloseTo(100 * 0.708 + 20 * 1 + 10 * 5 + 30 * 5);
+    expect(b.totalPer1kViews).toBeCloseTo(29.08);
     const totalShare = b.parts.reduce((sum, p) => sum + p.share, 0);
     expect(totalShare).toBeCloseTo(1);
-    expect(b.parts.find((p) => p.kind === 'reply')?.weighted).toBe(50);
-    expect(b.parts.find((p) => p.kind === 'quote')?.weighted).toBe(20);
+    expect(b.parts.find((p) => p.kind === 'reply')?.per1kViews).toBeCloseTo(15);
+    expect(b.parts.find((p) => p.kind === 'quote')?.per1kViews).toBeCloseTo(5);
+    expect(b.parts.find((p) => p.kind === 'retweet')?.per1kViews).toBeCloseTo(2);
+    expect(b.parts.find((p) => p.kind === 'like')?.per1kViews).toBeCloseTo(7.08);
+
+    const noViews = engagementWeightBreakdown({ likes: 10 })!;
+    expect(noViews.totalPer1kViews).toBeNull();
+    expect(noViews.parts.find((p) => p.kind === 'like')?.per1kViews).toBeNull();
   });
 
   it('returns null when no interactions exist', () => {
     expect(engagementWeightBreakdown({ likes: 0, retweets: 0, quotes: 0, replies: 0 })).toBeNull();
     expect(engagementWeightBreakdown({})).toBeNull();
+  });
+
+  it('matches viralScore total and returns three additive sub-scores', () => {
+    const input = {
+      views: 50_000,
+      ageHours: 4,
+      likes: 600,
+      retweets: 80,
+      quotes: 25,
+      replies: 90,
+      followers: 10_000,
+    };
+    const detail = viralScoreDetail(input)!;
+    expect(detail.total).toBe(viralScore(input));
+    expect(detail.viewsMax).toBe(45);
+    expect(detail.engagementMax).toBe(35);
+    expect(detail.breakoutMax).toBe(20);
+    expect(Math.round(detail.viewsScore + detail.engagementScore + detail.breakoutScore)).toBe(
+      detail.total,
+    );
+    expect(viralScoreDetail({ views: 0, ageHours: 1 })).toBeNull();
   });
 });

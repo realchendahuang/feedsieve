@@ -122,13 +122,36 @@ describe('createPostInsightPopover', () => {
     ).toBe('/alice/status/1800000000000000101/retweets');
     expect(panel.querySelector('[data-fs-metric="likes"]')?.tagName).toBe('DIV');
 
-    // 包含比率、相对常态与 X 推荐权重构成条
+    // 包含比率、相对常态、X 公开互动分千展明细与传播指数三项加分明细
     expect(panel.textContent).toContain('藏赞比');
     expect(panel.textContent).toContain('转赞比');
     expect(panel.textContent).toContain('评赞比');
     expect(panel.textContent).toContain('引用占比');
     expect(panel.textContent).toContain('4.5×');
     expect(panel.querySelectorAll('.fs-pi-seg')).toHaveLength(4);
+
+    const xScore = panel.querySelector('[data-fs-section="x-score"]')!;
+    expect(xScore.textContent).toContain('X 公开互动分（千展）');
+    expect(xScore.querySelector('[data-fs-score-kind="like"]')?.textContent).toContain(
+      '1,234 × 0.708',
+    );
+    expect(xScore.querySelector('[data-fs-score-kind="reply"]')?.textContent).toContain('140 × 5');
+    expect(xScore.querySelector('[data-fs-score-kind="quote"]')?.textContent).toContain('58 × 5');
+    expect(xScore.querySelector('[data-fs-score-kind="retweet"]')?.textContent).toContain(
+      '210 × 1',
+    );
+
+    const viralSection = panel.querySelector('[data-fs-section="viral-score"]')!;
+    expect(viralSection.textContent).toContain('传播指数');
+    expect(viralSection.querySelector('[data-fs-viral-part="views"]')?.textContent).toContain(
+      '/ 45',
+    );
+    expect(viralSection.querySelector('[data-fs-viral-part="engagement"]')?.textContent).toContain(
+      '/ 35',
+    );
+    expect(viralSection.querySelector('[data-fs-viral-part="breakout"]')?.textContent).toContain(
+      '/ 20',
+    );
 
     // 新 GraphQL 数据到来时原地实时更新，弹窗保持打开
     store.recordTweet(
@@ -209,6 +232,8 @@ describe('createPostInsightPopover', () => {
     expect(copied[0]).toContain('3,000');
     expect(copied[0]).toContain('纯转发: 10');
     expect(copied[0]).toContain('引用: 5');
+    expect(copied[0]).toContain('X 公开互动分（千展）');
+    expect(copied[0]).toContain('/45');
     expect(copyBtn.textContent).toBe('已复制 ✓');
 
     const md = formatPostInsightMarkdown(
@@ -309,5 +334,31 @@ describe('createPostInsightPopover', () => {
     expect(loadFactory).toHaveBeenCalledTimes(1);
     expect(lazy.isOpen()).toBe(false);
     lazy.dispose();
+  });
+
+  it('shows AgeFilter notice for posts older than 48 hours', () => {
+    const store = createTweetStatsStore();
+    store.recordTweet(
+      {
+        postId: '1800000000000000505',
+        handle: 'alice',
+        createdAt: NOW - 72 * HOUR,
+        views: 10_000,
+        likes: 100,
+      },
+      NOW,
+    );
+    const popover = createPostInsightPopover({
+      getLanguage: () => 'zh',
+      getSnapshot: (postId) => {
+        const insight = store.insight(postId, NOW);
+        return insight ? { insight, isSelf: false } : null;
+      },
+      getAuthor: (h) => store.author(h),
+    });
+    popover.open({ postId: '1800000000000000505' });
+    const panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
+    expect(panel.textContent).toContain('已发满 48h');
+    popover.dispose();
   });
 });

@@ -422,17 +422,31 @@ export interface ViralScoreInput extends EngagementInput {
 /** 爆帖指数里「预计 24h 浏览」从这个量开始得分（log 刻度，1 千 → 0，满分值 → 满分）。 */
 const VIRAL_VIEWS_FLOOR = 1_000;
 
+export interface ViralScoreBreakdown {
+  /** 总分 0–100（整数）。 */
+  total: number;
+  /** 预计 24h 浏览得分（对应 X 热门池 popular_posts.rs）。 */
+  viewsScore: number;
+  viewsMax: number;
+  /** 加权互动率得分（对应 vm-ranker 权重，含小样本平滑）。 */
+  engagementScore: number;
+  engagementMax: number;
+  /** 破圈表现得分（对应抵消 OON ×0.75 折扣，含置信收缩）。 */
+  breakoutScore: number;
+  breakoutMax: number;
+}
+
 /**
- * 爆帖指数 0–100，三项对应 X 推荐的三个关键事实：
+ * 爆帖指数 0–100 逐项拆解，三项对应 X 推荐的三个关键事实：
  * 1. 预计 24h 浏览（45 分）：X 全站热门帖子就按这个数排序；log 刻度，1 千 0 分，100 万满分。
  * 2. 加权互动率（35 分）：按 X 排序模型的动作权重加权，并做小样本收缩（防止几十浏览就满分）。
  * 3. 破圈系数（20 分）：统一用预计 24h 浏览算破圈倍数并乘以样本置信度，避免新帖前两小时被低估或小样本噪点放大。
  * 没有浏览量时返回 null；粉丝数未知时第 3 项按 0。
  */
-export function viralScore(
+export function viralScoreDetail(
   input: ViralScoreInput,
   overrides?: Partial<MetricsConfig>,
-): number | null {
+): ViralScoreBreakdown | null {
   if (!isCount(input.views) || input.views === 0) return null;
   const config = resolveConfig(overrides);
   const { viralCaps: caps, viralWeights: weights } = config;
@@ -449,11 +463,27 @@ export function viralScore(
   const breakout = breakoutRatio(projected, input.followers, config);
   const breakoutPart = breakout === null ? 0 : clamp01(breakout / caps.breakout) * confidence;
 
-  const score =
-    viewsPart * weights.projectedViews +
-    engagementPart * weights.weightedEngagement +
-    breakoutPart * weights.breakout;
-  return Math.min(100, Math.round(score));
+  const viewsScore = viewsPart * weights.projectedViews;
+  const engagementScore = engagementPart * weights.weightedEngagement;
+  const breakoutScore = breakoutPart * weights.breakout;
+  const total = Math.min(100, Math.round(viewsScore + engagementScore + breakoutScore));
+  return {
+    total,
+    viewsScore,
+    viewsMax: weights.projectedViews,
+    engagementScore,
+    engagementMax: weights.weightedEngagement,
+    breakoutScore,
+    breakoutMax: weights.breakout,
+  };
+}
+
+/** 爆帖指数 0–100 总分；明细请用 `viralScoreDetail`。 */
+export function viralScore(
+  input: ViralScoreInput,
+  overrides?: Partial<MetricsConfig>,
+): number | null {
+  return viralScoreDetail(input, overrides)?.total ?? null;
 }
 
 export interface ColdStartInput {
@@ -665,10 +695,14 @@ export interface WeightBreakdownPart {
   weight: number;
   weighted: number;
   share: number;
+  /** 每千次浏览贡献的算法加分（= weighted / views × 1000）；无浏览量时为 null。 */
+  per1kViews: number | null;
 }
 
 export interface WeightBreakdown {
   totalWeighted: number;
+  /** 每千次浏览公开互动总分（= totalWeighted / views × 1000）；无浏览量时为 null。 */
+  totalPer1kViews: number | null;
   parts: WeightBreakdownPart[];
 }
 
@@ -690,11 +724,18 @@ export function engagementWeightBreakdown(
   ];
   const totalWeighted = raw.reduce((sum, item) => sum + item.count * item.weight, 0);
   if (totalWeighted <= 0) return null;
+  const views = isCount(input.views) && input.views > 0 ? input.views : null;
   return {
     totalWeighted,
+    totalPer1kViews: views !== null ? (totalWeighted / views) * 1_000 : null,
     parts: raw.map((item) => {
       const weighted = item.count * item.weight;
-      return { ...item, weighted, share: weighted / totalWeighted };
+      return {
+        ...item,
+        weighted,
+        share: weighted / totalWeighted,
+        per1kViews: views !== null ? (weighted / views) * 1_000 : null,
+      };
     }),
   };
 }

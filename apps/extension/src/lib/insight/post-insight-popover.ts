@@ -13,7 +13,10 @@ import {
   engagementDiagnosis,
   engagementWeightBreakdown,
   postRatios,
+  resolveConfig,
+  viralScoreDetail,
   type AccountTier,
+  type ViralScoreBreakdown,
   type WeightBreakdownKind,
 } from '@feedsieve/metrics';
 import { extractTweetIdentity, tweetSelectors } from '@feedsieve/x-adapter';
@@ -85,8 +88,17 @@ const COPY = {
     multiple: '相对常态',
     multipleMedian: (m: string) => `中位 ${m}`,
     viral: '传播指数',
-    weightTitle: 'X 推荐权重构成',
+    viralTip:
+      '对齐 X 推荐三大机制的 0–100 综合分：预计 24h 浏览（热门池，45 分）+ 平滑加权互动率（排序权重，35 分）+ 破圈表现（抵消非关注 OON ×0.75 折扣，20 分）。',
+    viralViews: '预计 24h 浏览（热门池）',
+    viralEngagement: '加权互动率（排序权重）',
+    viralBreakout: '破圈表现（OON 折扣）',
+    xScoreTitle: 'X 公开互动分（千展）',
+    xScoreRawTitle: 'X 公开互动分（总计）',
+    xScoreTip:
+      '按 X 开源 vm-ranker 权重（回复 5×、引用 5×、转发 1×、点赞 0.708×）折算每千次浏览加分。不含私信/复制链接分享、停留时长、举报/不感兴趣等前端不可见信号。',
     weightKinds: { reply: '回复', quote: '引用', retweet: '转发', like: '点赞' },
+    ageExpired: '⏱ 已发满 48h：已过 X For You 推荐窗口（AgeFilter）',
     coldStart: (views: number, remaining: string) =>
       `🌱 冷启动试水：曝光 ${views}/200 · 剩余 ${remaining}`,
     diagStrongDiscussion: '🎯 回复与引用拉分强（5× 权重），具破圈潜质',
@@ -148,8 +160,17 @@ const COPY = {
     multiple: 'vs. typical',
     multipleMedian: (m: string) => `median ${m}`,
     viral: 'Viral score',
-    weightTitle: 'X ranking weight mix',
+    viralTip:
+      '0–100 composite aligned with X ranking: projected 24h views (popular pool, 45) + smoothed weighted engagement (35) + breakout vs OON ×0.75 discount (20).',
+    viralViews: 'Projected 24h views (pool)',
+    viralEngagement: 'Weighted engagement',
+    viralBreakout: 'Breakout (vs OON discount)',
+    xScoreTitle: 'X public score (per 1K views)',
+    xScoreRawTitle: 'X public score (raw)',
+    xScoreTip:
+      'Estimated from open-source X vm-ranker weights (reply 5×, quote 5×, repost 1×, like 0.708×) per 1,000 views. Excludes hidden signals (DM/link shares, dwell time, reports, not-interested).',
     weightKinds: { reply: 'Replies', quote: 'Quotes', retweet: 'Reposts', like: 'Likes' },
+    ageExpired: '⏱ Over 48h old: outside X For You window (AgeFilter)',
     coldStart: (views: number, remaining: string) =>
       `🌱 Cold-start test: ${views}/200 views · ${remaining} left`,
     diagStrongDiscussion: '🎯 Strong replies & quotes (5× weight) — breakout potential',
@@ -180,6 +201,34 @@ const COPY = {
     followersShort: (n: string) => `${n} followers`,
   },
 } as const;
+
+function formatScorePts(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '0';
+  if (value >= 100) return String(Math.round(value));
+  if (value >= 0.1) return value.toFixed(1);
+  return '<0.1';
+}
+
+function formatWeightFactor(weight: number): string {
+  return Number.isInteger(weight) ? String(weight) : String(weight);
+}
+
+function computeViralBreakdown(snapshot: PostInsightSnapshot): ViralScoreBreakdown | null {
+  const { insight } = snapshot;
+  const obsAge =
+    insight.createdAt !== undefined && insight.observedAt !== undefined
+      ? Math.max(0, (insight.observedAt - insight.createdAt) / 3_600_000)
+      : (insight.ageHours ?? null);
+  return viralScoreDetail({
+    ageHours: obsAge,
+    ...(insight.views !== undefined ? { views: insight.views } : {}),
+    ...(insight.likes !== undefined ? { likes: insight.likes } : {}),
+    ...(insight.retweets !== undefined ? { retweets: insight.retweets } : {}),
+    ...(insight.replies !== undefined ? { replies: insight.replies } : {}),
+    ...(insight.quotes !== undefined ? { quotes: insight.quotes } : {}),
+    ...(insight.followers !== undefined ? { followers: insight.followers } : {}),
+  });
+}
 
 function formatExact(value: number | undefined): string {
   if (value === undefined || !Number.isFinite(value) || value < 0) return '—';
@@ -358,7 +407,28 @@ export function formatPostInsightMarkdown(
       `${c.multiple} ${multiple.estimated ? '~' : ''}${formatMultipleText(multiple.value)}`,
     );
   }
-  if (insight.viral !== null) {
+  const breakdown = engagementWeightBreakdown(insight);
+  if (breakdown) {
+    const usePer1k = breakdown.totalPer1kViews !== null;
+    const scoreHeader = usePer1k
+      ? `${c.xScoreTitle}: +${formatScorePts(breakdown.totalPer1kViews!)}`
+      : `${c.xScoreRawTitle}: +${formatScorePts(breakdown.totalWeighted)}`;
+    const items = breakdown.parts
+      .filter((p) => p.weighted > 0)
+      .toSorted((a, b) => b.weighted - a.weighted)
+      .map((p) => {
+        const pts = usePer1k ? p.per1kViews! : p.weighted;
+        return `${c.weightKinds[p.kind]} ${formatExact(p.count)}×${formatWeightFactor(p.weight)} (+${formatScorePts(pts)})`;
+      });
+    lines.push(`- ${scoreHeader} [${items.join(' · ')}]`);
+  }
+
+  const viralDetail = computeViralBreakdown(snapshot);
+  if (viralDetail) {
+    lines.push(
+      `- ${c.viral}: ${viralDetail.total}/100 (${c.viralViews} +${formatScorePts(viralDetail.viewsScore)}/${viralDetail.viewsMax} · ${c.viralEngagement} +${formatScorePts(viralDetail.engagementScore)}/${viralDetail.engagementMax} · ${c.viralBreakout} +${formatScorePts(viralDetail.breakoutScore)}/${viralDetail.breakoutMax})`,
+    );
+  } else if (insight.viral !== null) {
     perfParts.push(`${c.viral} ${insight.viral}/100`);
   }
   if (perfParts.length > 0) lines.push(`- ${perfParts.join(' · ')}`);
@@ -482,6 +552,10 @@ function buildDiagnostics(
     notes.push(c.diagDebate);
   }
 
+  if (insight.ageHours !== undefined && insight.ageHours > resolveConfig().velocityMaxAgeHours) {
+    notes.push(c.ageExpired);
+  }
+
   return notes.slice(0, 2);
 }
 
@@ -531,6 +605,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     const { insight, author, multiple, isSelf } = snapshot;
     const ratios = postRatios(insight);
     const breakdown = engagementWeightBreakdown(insight);
+    const viralDetail = computeViralBreakdown(snapshot);
     const audit = collectDetailReplyAudit(insight.postId, deps.getAuthor);
     const onDetail = isOnPostDetailPage(insight.postId);
 
@@ -716,9 +791,6 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
         ...(multiple.value >= 3 ? { tone: 'good' as const } : {}),
       });
     }
-    if (insight.viral !== null) {
-      rows.push({ label: c.viral, value: `${insight.viral} / 100` });
-    }
 
     if (rows.length > 0) {
       const table = document.createElement('div');
@@ -739,22 +811,26 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       body.appendChild(table);
     }
 
-    // 3. X 推荐权重构成条
+    // 3. X 公开互动分（千展估算 + 4 项加分明细 + 权重构成条）
     if (breakdown) {
       const section = document.createElement('div');
       section.className = 'fs-pi-section';
+      section.setAttribute('data-fs-section', 'x-score');
 
+      const usePer1k = breakdown.totalPer1kViews !== null;
       const sHead = document.createElement('div');
       sHead.className = 'fs-pi-section-head';
-      const sLabel = document.createElement('span');
-      sLabel.textContent = c.weightTitle;
-      sHead.append(sLabel, makeHelpMark(c.weightedTip));
+      const sLeft = document.createElement('span');
+      sLeft.className = 'fs-pi-section-title';
+      sLeft.textContent = usePer1k ? c.xScoreTitle : c.xScoreRawTitle;
+      sLeft.appendChild(makeHelpMark(c.xScoreTip));
+      const sTotal = document.createElement('span');
+      sTotal.className = 'fs-pi-score-total';
+      sTotal.textContent = `+${formatScorePts(usePer1k ? breakdown.totalPer1kViews! : breakdown.totalWeighted)}`;
+      sHead.append(sLeft, sTotal);
 
       const bar = document.createElement('div');
       bar.className = 'fs-pi-bar';
-      const legend = document.createElement('div');
-      legend.className = 'fs-pi-legend';
-
       const orderedKinds: WeightBreakdownKind[] = ['reply', 'quote', 'retweet', 'like'];
       for (const kind of orderedKinds) {
         const part = breakdown.parts.find((p) => p.kind === kind);
@@ -763,18 +839,114 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
         seg.className = `fs-pi-seg fs-pi-seg-${kind}`;
         seg.style.width = `${Math.max(2, part.share * 100).toFixed(1)}%`;
         bar.appendChild(seg);
-
-        const item = document.createElement('span');
-        item.className = 'fs-pi-legend-item';
-        const dot = document.createElement('span');
-        dot.className = `fs-pi-dot fs-pi-seg-${kind}`;
-        const text = document.createElement('span');
-        text.textContent = `${c.weightKinds[kind]} ${Math.round(part.share * 100)}%`;
-        item.append(dot, text);
-        legend.appendChild(item);
       }
 
-      section.append(sHead, bar, legend);
+      const list = document.createElement('div');
+      list.className = 'fs-pi-score-list';
+      const sortedParts = breakdown.parts
+        .filter((p) => p.weighted > 0)
+        .toSorted((a, b) => b.weighted - a.weighted);
+      for (const part of sortedParts) {
+        const item = document.createElement('div');
+        item.className = 'fs-pi-score-item';
+        item.setAttribute('data-fs-score-kind', part.kind);
+
+        const left = document.createElement('span');
+        left.className = 'fs-pi-score-left';
+        const dot = document.createElement('span');
+        dot.className = `fs-pi-dot fs-pi-seg-${part.kind}`;
+        const name = document.createElement('span');
+        name.className = 'fs-pi-score-name';
+        name.textContent = c.weightKinds[part.kind];
+        const formula = document.createElement('span');
+        formula.className = 'fs-pi-score-formula';
+        formula.textContent = `${formatExact(part.count)} × ${formatWeightFactor(part.weight)}`;
+        left.append(dot, name, formula);
+
+        const right = document.createElement('span');
+        right.className = 'fs-pi-score-right';
+        const pts = document.createElement('span');
+        pts.className = 'fs-pi-score-pts';
+        pts.textContent = `+${formatScorePts(usePer1k ? part.per1kViews! : part.weighted)}`;
+        const share = document.createElement('span');
+        share.className = 'fs-pi-score-max';
+        share.textContent = `(${Math.round(part.share * 100)}%)`;
+        right.append(pts, share);
+
+        item.append(left, right);
+        list.appendChild(item);
+      }
+
+      section.append(sHead, bar, list);
+      body.appendChild(section);
+    }
+
+    // 4. 传播指数（0–100 三项加分明细）
+    if (viralDetail) {
+      const section = document.createElement('div');
+      section.className = 'fs-pi-section';
+      section.setAttribute('data-fs-section', 'viral-score');
+
+      const sHead = document.createElement('div');
+      sHead.className = 'fs-pi-section-head';
+      const sLeft = document.createElement('span');
+      sLeft.className = 'fs-pi-section-title';
+      sLeft.textContent = c.viral;
+      sLeft.appendChild(makeHelpMark(c.viralTip));
+      const sTotal = document.createElement('span');
+      sTotal.className = 'fs-pi-score-total';
+      sTotal.textContent = `${viralDetail.total} / 100`;
+      sHead.append(sLeft, sTotal);
+
+      const list = document.createElement('div');
+      list.className = 'fs-pi-score-list';
+      const subItems: Array<{ key: string; label: string; score: number; max: number }> = [
+        {
+          key: 'views',
+          label: c.viralViews,
+          score: viralDetail.viewsScore,
+          max: viralDetail.viewsMax,
+        },
+        {
+          key: 'engagement',
+          label: c.viralEngagement,
+          score: viralDetail.engagementScore,
+          max: viralDetail.engagementMax,
+        },
+        {
+          key: 'breakout',
+          label: c.viralBreakout,
+          score: viralDetail.breakoutScore,
+          max: viralDetail.breakoutMax,
+        },
+      ];
+      for (const sub of subItems) {
+        const item = document.createElement('div');
+        item.className = 'fs-pi-score-item';
+        item.setAttribute('data-fs-viral-part', sub.key);
+
+        const left = document.createElement('span');
+        left.className = 'fs-pi-score-left';
+        const name = document.createElement('span');
+        name.className = 'fs-pi-score-name';
+        name.textContent = sub.label;
+        left.appendChild(name);
+
+        const right = document.createElement('span');
+        right.className = 'fs-pi-score-right';
+        const pts = document.createElement('span');
+        pts.className = sub.score > 0 ? 'fs-pi-score-pts' : 'fs-pi-score-pts is-zero';
+        pts.textContent = `+${formatScorePts(sub.score)}`;
+        const max = document.createElement('span');
+        max.className = 'fs-pi-score-max';
+        max.textContent = `/ ${sub.max}`;
+        right.append(pts, max);
+
+        item.append(left, right);
+        list.appendChild(item);
+      }
+
+      section.append(sHead, list);
       body.appendChild(section);
     }
 

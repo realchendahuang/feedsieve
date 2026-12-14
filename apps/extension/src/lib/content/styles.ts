@@ -1919,6 +1919,66 @@ export function ensureStyles(): void {
       font-size: 11px;
       font-weight: 700;
     }
+    .fs-pi-section-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .fs-pi-score-total {
+      color: rgb(15, 20, 25);
+      font-size: 13px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .fs-pi-score-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .fs-pi-score-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+    .fs-pi-score-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+    .fs-pi-score-name {
+      color: rgb(15, 20, 25);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .fs-pi-score-formula {
+      color: rgb(83, 100, 113);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .fs-pi-score-right {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
+      flex: none;
+      font-variant-numeric: tabular-nums;
+    }
+    .fs-pi-score-pts {
+      color: #00a36c;
+      font-weight: 700;
+    }
+    .fs-pi-score-pts.is-zero {
+      color: rgb(83, 100, 113);
+      font-weight: 600;
+    }
+    .fs-pi-score-max {
+      color: rgb(83, 100, 113);
+      font-size: 11px;
+    }
     .fs-pi-bar {
       display: flex;
       width: 100%;
@@ -2068,6 +2128,9 @@ export function ensureStyles(): void {
     html[${THEME_ATTRIBUTE}='dark'] .fs-pi-cell-label,
     html[${THEME_ATTRIBUTE}='dark'] .fs-pi-row-label,
     html[${THEME_ATTRIBUTE}='dark'] .fs-pi-section-head,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-score-formula,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-score-max,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-score-pts.is-zero,
     html[${THEME_ATTRIBUTE}='dark'] .fs-pi-legend,
     html[${THEME_ATTRIBUTE}='dark'] .fs-pi-vip-label,
     html[${THEME_ATTRIBUTE}='dark'] .fs-pi-foot-note { color: rgb(139, 152, 165); }
@@ -2089,8 +2152,11 @@ export function ensureStyles(): void {
     html[${THEME_ATTRIBUTE}='dark'] .fs-pi-help { color: rgb(139, 152, 165); }
     html[${THEME_ATTRIBUTE}='dark'] .fs-pi-bar { background: rgb(47, 51, 54); }
     html[${THEME_ATTRIBUTE}='dark'] .fs-pi-note,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-score-total,
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-score-name,
     html[${THEME_ATTRIBUTE}='dark'] .fs-pi-audit-summary,
     html[${THEME_ATTRIBUTE}='dark'] .fs-pi-btn { color: rgb(231, 233, 234); }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-pi-score-pts { color: #34d399; }
     html[${THEME_ATTRIBUTE}='dark'] .fs-pi-btn:hover { background: rgba(255, 255, 255, 0.08); }
     html[${THEME_ATTRIBUTE}='dark'] .fs-pi-btn-primary {
       border-color: rgb(239, 243, 244);
