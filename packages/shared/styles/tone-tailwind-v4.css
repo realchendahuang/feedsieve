@@ -28,6 +28,30 @@
   --color-brand-success: #1a7e64;
   --color-brand-warning: #d99b18;
 
+  /* Semantic shadcn-Compatible Color Aliases (Light) */
+  --color-background: #f7f7f5;
+  --color-foreground: #1a1a17;
+  --color-card: #ffffff;
+  --color-card-foreground: #1a1a17;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #1a1a17;
+  --color-primary: #1a1a17;
+  --color-primary-foreground: #fdfdfc;
+  --color-secondary: #f3f3f2;
+  --color-secondary-foreground: #1a1a17;
+  --color-muted: rgba(26, 26, 23, 0.05);
+  --color-muted-foreground: #504f4a;
+  --color-accent: #f3f3f2;
+  --color-accent-foreground: #1a1a17;
+  --color-destructive: #ce2d32;
+  --color-destructive-foreground: #ffffff;
+  --color-border: #e6e6e1;
+  --color-input: #d2d1cb;
+  --color-ring: rgba(26, 26, 23, 0.22);
+  --color-sidebar: #f2f2ef;
+  --color-sidebar-foreground: #1a1a17;
+  --color-sidebar-border: #e6e6e1;
+
   /* Curated Brand Swatches */
   --color-swatch-radix-sand-light-ground: #f7f7f5;
   --color-swatch-radix-sand-stage: #eeeeea;
@@ -80,6 +104,28 @@
   --color-brand-ring: rgba(238, 238, 236, 0.28);
   --color-brand-danger: #c6292e;
   --color-brand-danger-fg: #ffffff;
+  --color-background: #111110;
+  --color-foreground: #f0f0ec;
+  --color-card: #191918;
+  --color-card-foreground: #f0f0ec;
+  --color-popover: #1e1e1c;
+  --color-popover-foreground: #f0f0ec;
+  --color-primary: #f0f0ec;
+  --color-primary-foreground: #111110;
+  --color-secondary: #222220;
+  --color-secondary-foreground: #f0f0ec;
+  --color-muted: rgba(240, 240, 236, 0.08);
+  --color-muted-foreground: #b3b1a9;
+  --color-accent: #eeeeec;
+  --color-accent-foreground: #111110;
+  --color-destructive: #c6292e;
+  --color-destructive-foreground: #ffffff;
+  --color-border: #252522;
+  --color-input: #43423d;
+  --color-ring: rgba(238, 238, 236, 0.28);
+  --color-sidebar: #141413;
+  --color-sidebar-foreground: #f0f0ec;
+  --color-sidebar-border: #252522;
   --color-brand-success: #17785e;
   --color-brand-warning: #ffc53d;
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.36), 0 6px 16px -4px rgba(0, 0, 0, 0.28);
@@ -230,4 +276,40 @@
   --blur-tone-glass-lens: var(--tone-glass-lens-blur);
   --blur-tone-glass-floating: var(--tone-glass-floating-blur);
   --ease-tone-dialog-spring: var(--tone-ease-dialog-spring);
+
+  /* CSS Gravity Aliases: Standard Tailwind & shadcn Utilities -> Tone UI Physics */
+  --font-sans: var(--tone-font-sans, "Tone CJK Sans", "Tone Sans", "InterVariable", "Inter Variable", "Inter", "MiSans VF", "MiSans", "HarmonyOS Sans", "HarmonyOS Sans SC", "OPPO Sans 4.0", "Tone CJK Local", "Tone CJK Fallback", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif);
+  --font-display: var(--tone-font-display, "Tone CJK Sans", "Tone Display", "Instrument Sans Variable", "Instrument Sans", "Tone Sans", "InterVariable", "Inter Variable", "Inter", "MiSans VF", "MiSans", "HarmonyOS Sans", "HarmonyOS Sans SC", "OPPO Sans 4.0", "Tone CJK Local", "Tone CJK Fallback", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif);
+  --font-mono: var(--tone-font-mono, "Tone Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Tone CJK Sans", "MiSans VF", "MiSans", "HarmonyOS Sans", "PingFang SC", "Microsoft YaHei UI", monospace);
+  --radius-sm: var(--tone-radius-sm, 6px);
+  --radius-md: var(--tone-radius-md, 10px);
+  --radius-lg: var(--tone-radius-lg, 16px);
+  --radius-xl: var(--tone-radius-xl, 22px);
+  --shadow-xs: var(--tone-shadow-xs, 0 1px 2px rgba(26, 26, 23, 0.032));
+  --shadow-sm: var(--tone-shadow-sm, 0 2px 8px -2px rgba(26, 26, 23, 0.06), 0 1px 2px -1px rgba(26, 26, 23, 0.035));
+  --shadow-md: var(--tone-shadow-md, 0 8px 24px -6px rgba(26, 26, 23, 0.09), 0 2px 6px -2px rgba(26, 26, 23, 0.04));
+  --shadow-lg: var(--tone-shadow-lg, 0 16px 38px -8px rgba(26, 26, 23, 0.13), 0 4px 12px -4px rgba(26, 26, 23, 0.055));
+  --color-background: var(--tone-bg, var(--color-brand-bg));
+  --color-foreground: var(--tone-ink, var(--color-brand-ink));
+  --color-card: var(--tone-bg-card, var(--color-brand-surface));
+  --color-card-foreground: var(--tone-ink, var(--color-brand-ink));
+  --color-popover: var(--tone-bg-popover, var(--color-brand-surface-elevated));
+  --color-popover-foreground: var(--tone-ink, var(--color-brand-ink));
+  --color-primary: var(--tone-primary, var(--color-brand-primary));
+  --color-primary-foreground: var(--tone-ink-on-primary, var(--color-brand-primary-fg));
+  --color-secondary: var(--tone-secondary, var(--color-brand-secondary));
+  --color-secondary-foreground: var(--tone-ink-on-secondary, var(--color-brand-secondary-fg));
+  --color-muted: var(--tone-bg-muted, var(--color-brand-surface-muted));
+  --color-muted-foreground: var(--tone-ink-muted, var(--color-brand-ink-muted));
+  --color-accent: var(--tone-bg-hover, var(--color-brand-accent));
+  --color-accent-foreground: var(--tone-ink, var(--color-brand-accent-fg));
+  --color-brand-accent-foreground: var(--tone-ink-on-accent, var(--color-brand-accent-fg));
+  --color-destructive: var(--tone-danger-solid, var(--color-brand-danger));
+  --color-destructive-foreground: var(--tone-ink-on-danger, var(--color-brand-danger-fg));
+  --color-border: var(--tone-border, var(--color-brand-border));
+  --color-input: var(--tone-border-strong, var(--color-brand-border-strong));
+  --color-ring: var(--tone-ring, var(--color-brand-ring));
+  --color-sidebar: var(--tone-bg-sidebar, var(--color-brand-surface-muted));
+  --color-sidebar-foreground: var(--tone-ink, var(--color-brand-ink));
+  --color-sidebar-border: var(--tone-border, var(--color-brand-border));
 }
