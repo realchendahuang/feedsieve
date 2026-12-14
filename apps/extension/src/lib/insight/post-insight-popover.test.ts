@@ -135,8 +135,8 @@ describe('createPostInsightPopover', () => {
       '520',
     );
     expect(panel.querySelector('[data-fs-chart="viral-ring"] svg')).not.toBeNull();
-    expect(panel.textContent).toContain('4.5×');
-    expect(panel.textContent).toContain('推荐期');
+    expect(panel.textContent).toContain('高于平时 4.5×');
+    expect(panel.textContent).toContain('剩 44h');
 
     // 他人帖子：纯转发和引用可跳转原生页，点赞不可跳转（X 私有化限制）
     expect(

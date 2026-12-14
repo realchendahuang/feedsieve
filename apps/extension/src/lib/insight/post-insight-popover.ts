@@ -416,11 +416,11 @@ const POST_INSIGHT_CSS = `
   }
   .fs-pi-body {
     overflow-y: auto;
-    padding: 12px 14px;
-    min-height: 256px;
+    padding: 14px 16px;
+    min-height: 236px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;
   }
@@ -445,13 +445,13 @@ const POST_INSIGHT_CSS = `
     animation: fs-pi-fade-up 260ms var(--fs-pi-ease-out) var(--fs-pi-delay, 0ms) backwards;
   }
 
-  /* 概览 Row 1: 6 项图标主导数字条 */
+  /* 概览 6 项图标主导数字条 */
   .fs-pi-grid {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 2px;
-    padding: 4px;
-    border-radius: 13px;
+    padding: 6px 4px;
+    border-radius: 14px;
     corner-shape: superellipse(1.75);
     background: var(--fs-pi-recessed);
   }
@@ -459,10 +459,10 @@ const POST_INSIGHT_CSS = `
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
+    gap: 3px;
     padding: 7px 4px 6px;
     border: 0;
-    border-radius: 9px;
+    border-radius: 10px;
     corner-shape: superellipse(1.75);
     background: transparent;
     color: inherit;
@@ -506,7 +506,7 @@ const POST_INSIGHT_CSS = `
     transform: translate(1.5px, -1.5px);
   }
   .fs-pi-cell-val {
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 600;
     line-height: 1.2;
     letter-spacing: -0.025em;
@@ -525,20 +525,13 @@ const POST_INSIGHT_CSS = `
     white-space: nowrap;
   }
 
-  /* 通用双列卡片容器 & 内凹卡片 */
-  .fs-pi-duo {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    align-items: stretch;
-  }
-  .fs-pi-duo > :only-child { grid-column: 1 / -1; }
+  /* 通用内凹卡片（算分 / 互动 / 评论页） */
   .fs-pi-section {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 11px 12px;
-    border-radius: 13px;
+    padding: 12px 14px;
+    border-radius: 14px;
     corner-shape: superellipse(1.75);
     background: var(--fs-pi-recessed);
     min-width: 0;
@@ -562,20 +555,25 @@ const POST_INSIGHT_CSS = `
   .fs-pi-section-link {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
-    padding: 2px 6px;
+    gap: 3px;
+    height: 24px;
+    padding: 0 8px;
     border: 0;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--fs-pi-ink-muted);
+    border-radius: 7px;
+    corner-shape: superellipse(1.75);
+    background: var(--fs-pi-surface);
+    color: var(--fs-pi-accent-ink);
+    box-shadow: var(--fs-pi-shadow-xs);
     font: inherit;
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
     cursor: pointer;
     transition: background-color 150ms var(--fs-pi-ease), color 150ms var(--fs-pi-ease), transform 150ms var(--fs-pi-ease);
   }
   .fs-pi-section-link svg { transition: transform 180ms var(--fs-pi-ease); }
-  .fs-pi-section-link:hover { background: var(--fs-pi-hover); color: var(--fs-pi-ink); }
+  .fs-pi-section-link:hover { background: var(--fs-pi-accent-soft); transform: translateY(-0.5px); }
   .fs-pi-section-link:hover svg { transform: translateX(2px); }
   .fs-pi-section-link:active { transform: scale(0.96); }
   .fs-pi-section-link:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
@@ -599,24 +597,39 @@ const POST_INSIGHT_CSS = `
   a[data-fs-tip],
   button[data-fs-tip] { cursor: pointer; }
 
-  /* 概览左卡：SVG 热度分环形仪表盘 + X 推流分迷你条 */
-  .fs-pi-gauge-stage {
+  /* 概览首屏唯一主舞台：大环形仪表盘 + 一句话结论 + 3 个行内核心数 + 1 条标尺 */
+  .fs-pi-hero {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 12px;
-    flex: 1 1 auto;
+    gap: 18px;
+    padding: 15px 16px;
+    border-radius: 14px;
+    corner-shape: superellipse(1.75);
+    background: var(--fs-pi-recessed);
   }
+  .fs-pi-ring-btn {
+    position: relative;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    border-radius: 50%;
+    flex: none;
+    transition: transform 180ms var(--fs-pi-ease);
+  }
+  .fs-pi-ring-btn:hover { transform: scale(1.035); }
+  .fs-pi-ring-btn:active { transform: scale(0.97); }
+  .fs-pi-ring-btn:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
   .fs-pi-ring-wrap {
     position: relative;
-    width: 88px;
-    height: 88px;
+    width: 98px;
+    height: 98px;
     flex: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
-  .fs-pi-ring-svg { display: block; width: 88px; height: 88px; }
+  .fs-pi-ring-svg { display: block; width: 98px; height: 98px; }
   .fs-pi-ring-fg {
     transition: stroke-dashoffset 480ms var(--fs-pi-ease-out), stroke 260ms var(--fs-pi-ease);
   }
@@ -637,7 +650,7 @@ const POST_INSIGHT_CSS = `
     animation: fs-pi-pop-num 420ms var(--fs-pi-ease-out) 80ms backwards;
   }
   .fs-pi-ring-val {
-    font-size: 22px;
+    font-size: 25px;
     font-weight: 600;
     letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
@@ -649,105 +662,77 @@ const POST_INSIGHT_CSS = `
     color: var(--fs-pi-ink-muted);
     font-variant-numeric: tabular-nums;
   }
-  .fs-pi-ring-pillars {
+  .fs-pi-hero-main {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 10px;
     flex: 1 1 auto;
     min-width: 0;
   }
-  .fs-pi-mini-pillar {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-  .fs-pi-mini-pillar-row {
+  .fs-pi-hero-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 4px;
-    font-size: 12px;
-    line-height: 1.2;
+    gap: 8px;
   }
-  .fs-pi-mini-pillar-name {
-    color: var(--fs-pi-ink-muted);
-    white-space: nowrap;
-  }
-  .fs-pi-mini-pillar-val {
-    color: var(--fs-pi-ink);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-  .fs-pi-x-strip {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    padding-top: 8px;
-    border-top: 1px solid var(--fs-pi-border-subtle);
-  }
-  .fs-pi-x-strip-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 6px;
-    font-size: 12px;
-  }
-  .fs-pi-x-strip-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--fs-pi-ink-muted);
-    font-weight: 500;
-  }
-  .fs-pi-x-strip-val {
-    color: var(--fs-pi-accent-ink);
-    font-size: 13px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  /* 概览右卡：每小时涨/预计 24h KPI + 比平时标尺 + 推荐期 */
-  .fs-pi-kpi-pair {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
-  }
-  .fs-pi-kpi-box {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 7px 8px;
-    border-radius: 9px;
-    corner-shape: superellipse(1.75);
-    background: var(--fs-pi-surface);
-    box-shadow: var(--fs-pi-shadow-xs);
-    min-width: 0;
-    transition: transform 160ms var(--fs-pi-ease), box-shadow 160ms var(--fs-pi-ease);
-  }
-  .fs-pi-kpi-box:hover { transform: translateY(-1px); }
-  .fs-pi-kpi-head {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--fs-pi-ink-muted);
-    font-size: 12px;
-    line-height: 1.2;
-    white-space: nowrap;
-  }
-  .fs-pi-kpi-head svg { flex: none; }
-  .fs-pi-kpi-num {
+  .fs-pi-hero-verdict {
     font-size: 15px;
     font-weight: 600;
     letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
     color: var(--fs-pi-ink);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .fs-pi-kpi-num.is-good { color: var(--fs-pi-success-ink); }
-  .fs-pi-kpi-num.is-warn { color: var(--fs-pi-warning-ink); }
+  .fs-pi-hero-verdict.is-good { color: var(--fs-pi-success-ink); }
+  .fs-pi-hero-verdict.is-accent { color: var(--fs-pi-accent-ink); }
+  .fs-pi-hero-facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--fs-pi-ink-secondary);
+  }
+  .fs-pi-fact {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .fs-pi-fact svg { flex: none; color: var(--fs-pi-ink-muted); }
+  .fs-pi-fact strong {
+    font-weight: 600;
+    color: var(--fs-pi-ink);
+  }
+  .fs-pi-fact.is-good strong { color: var(--fs-pi-success-ink); }
+  .fs-pi-fact.is-warn strong { color: var(--fs-pi-warning-ink); }
+  .fs-pi-fact.is-accent strong { color: var(--fs-pi-accent-ink); }
+
+  /* 互动 Tab 顶部极简总览行（替代冗余的双卡进度条） */
+  .fs-pi-rate-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 2px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--fs-pi-ink-muted);
+  }
+  .fs-pi-rate-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .fs-pi-rate-item svg { flex: none; }
+  .fs-pi-rate-item strong {
+    font-weight: 600;
+    color: var(--fs-pi-ink);
+  }
+  .fs-pi-rate-item.is-good strong { color: var(--fs-pi-success-ink); }
 
   /* 标尺进度条（比平时 / 推荐期 / 互动基准尺） */
   .fs-pi-meter {
@@ -1270,10 +1255,11 @@ const POST_INSIGHT_CSS = `
   }
   .fs-pi-btn-primary:hover { background: var(--fs-pi-primary-hover); border-color: transparent; }
 
-  @media (max-width: 500px) {
+  @media (max-width: 480px) {
     .fs-pi-head { flex-wrap: wrap; }
+    .fs-pi-hero { flex-direction: column; align-items: stretch; gap: 12px; }
+    .fs-pi-ring-btn { align-self: center; }
     .fs-pi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .fs-pi-duo,
     .fs-pi-bench-grid,
     .fs-pi-pillar-grid { grid-template-columns: 1fr; }
     .fs-pi-donut-layout { flex-direction: column; }
@@ -1467,8 +1453,16 @@ const COPY = {
     openRetweetsTip: '去看看转发列表',
     openLikes: '点赞的人',
     openPost: '打开这条帖子',
-    drillBreakdown: '看明细',
-    reachCardTitle: '当前涨势',
+    drillBreakdown: '看算分',
+    boostChip: (pts: string) => `推流 +${pts}`,
+    verdictMultiple: (m: string) => `高于平时 ${m}`,
+    verdictHot: '爆款势头很强',
+    verdictGood: '目前涨势不错',
+    verdictExpired: '已过 48h 推荐期',
+    verdictCold: '刚发还在试水',
+    verdictDebate: '评论区很热闹',
+    verdictSteady: '当前表现平稳',
+    projectedInline: (n: string) => `预计 ${n}`,
     totalEngagement: '互动率',
     totalEngagementTip: '所有赞、转、引、评、藏加起来 ÷ 浏览量，刻度线是 2% 优秀线',
     weightedEngagement: '互动含金量',
@@ -1592,8 +1586,16 @@ const COPY = {
     openRetweetsTip: 'Open repost list',
     openLikes: 'Liked by',
     openPost: 'Open post',
-    drillBreakdown: 'Details',
-    reachCardTitle: 'Momentum',
+    drillBreakdown: 'Score',
+    boostChip: (pts: string) => `Boost +${pts}`,
+    verdictMultiple: (m: string) => `${m} above usual`,
+    verdictHot: 'Breaking out fast',
+    verdictGood: 'Growing well',
+    verdictExpired: 'Past 48h boost',
+    verdictCold: 'Early test phase',
+    verdictDebate: 'Active discussion',
+    verdictSteady: 'Steady pace',
+    projectedInline: (n: string) => `Est. ${n}`,
     totalEngagement: 'Engage rate',
     totalEngagementTip: 'All public engagements ÷ views; tick marks 2% strong benchmark',
     weightedEngagement: 'Quality rate',
@@ -1943,10 +1945,10 @@ export function formatPostInsightMarkdown(
 }
 
 function positionPopover(el: HTMLElement, anchor: Element | null | undefined): void {
-  const width = Math.min(488, window.innerWidth - 16);
+  const width = Math.min(456, window.innerWidth - 16);
   el.style.width = `${width}px`;
   const rect = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
-  const estHeight = Math.min(el.offsetHeight || 410, window.innerHeight - 16);
+  const estHeight = Math.min(el.offsetHeight || 360, window.innerHeight - 16);
   let top: number;
   let left: number;
   if (rect && (rect.width > 0 || rect.height > 0)) {
@@ -2078,8 +2080,8 @@ function buildViralRingGauge(score: number): HTMLElement {
   wrap.className = 'fs-pi-ring-wrap';
   wrap.setAttribute('data-fs-chart', 'viral-ring');
 
-  const size = 88;
-  const stroke = 7.5;
+  const size = 98;
+  const stroke = 8;
   const cx = size / 2;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -2221,24 +2223,6 @@ function buildScoreDonutChart(
   return wrap;
 }
 
-function buildWeightMiniBar(breakdown: WeightBreakdown): HTMLElement {
-  const bar = document.createElement('div');
-  bar.className = 'fs-pi-bar';
-  const orderedKinds: WeightBreakdownKind[] = ['reply', 'quote', 'retweet', 'like'];
-  let i = 0;
-  for (const kind of orderedKinds) {
-    const part = breakdown.parts.find((p) => p.kind === kind);
-    if (!part || part.weighted <= 0) continue;
-    const seg = document.createElement('span');
-    seg.className = `fs-pi-bar-seg fs-pi-seg-${kind}`;
-    seg.style.width = `${Math.max(3, part.share * 100).toFixed(1)}%`;
-    seg.style.setProperty('--fs-pi-delay', `${120 + i * 45}ms`);
-    bar.appendChild(seg);
-    i += 1;
-  }
-  return bar;
-}
-
 interface DiagnosticChip {
   icon: PiIconName;
   label: string;
@@ -2254,6 +2238,25 @@ function buildDiagnostics(
   const { insight, isSelf } = snapshot;
   const c = COPY[language];
   const chips: DiagnosticChip[] = [];
+
+  // 优先级最高：超 48h 推荐期 / 有争议 / 冷启动试水
+  if (insight.ageHours !== undefined && insight.ageHours > resolveConfig().velocityMaxAgeHours) {
+    chips.push({
+      icon: 'clock',
+      label: c.ageExpiredShort,
+      tip: c.ageExpiredTip,
+      tone: 'accent',
+    });
+  }
+
+  if (ratios.replyToLike !== null && ratios.replyToLike >= 1 && (insight.replies ?? 0) >= 20) {
+    chips.push({
+      icon: 'zap',
+      label: c.diagDebateShort,
+      tip: c.diagDebateTip,
+      tone: 'warn',
+    });
+  }
 
   if (insight.coldStart && insight.views !== undefined && insight.coldStartRemainingMs !== null) {
     const remaining = formatDurationMs(insight.coldStartRemainingMs, language);
@@ -2330,25 +2333,30 @@ function buildDiagnostics(
     }
   }
 
+  return chips.slice(0, 1);
+}
+
+function resolveHeroVerdict(ctx: TabRenderContext): { text: string; tone?: 'good' | 'accent' } {
+  const { snapshot, c, ratios, viralDetail } = ctx;
+  const { insight, multiple } = snapshot;
+  const maxHours = resolveConfig().velocityMaxAgeHours;
+  if (multiple && multiple.value >= 1.5) {
+    const multStr = `${multiple.estimated ? '~' : ''}${formatMultipleText(multiple.value)}`;
+    return {
+      text: c.verdictMultiple(multStr),
+      ...(multiple.value >= 3 ? { tone: 'good' as const } : {}),
+    };
+  }
+  if (viralDetail && viralDetail.total >= 70) return { text: c.verdictHot, tone: 'accent' };
+  if (insight.ageHours !== undefined && insight.ageHours > maxHours) {
+    return { text: c.verdictExpired };
+  }
+  if (insight.coldStart) return { text: c.verdictCold };
   if (ratios.replyToLike !== null && ratios.replyToLike >= 1 && (insight.replies ?? 0) >= 20) {
-    chips.push({
-      icon: 'zap',
-      label: c.diagDebateShort,
-      tip: c.diagDebateTip,
-      tone: 'warn',
-    });
+    return { text: c.verdictDebate };
   }
-
-  if (insight.ageHours !== undefined && insight.ageHours > resolveConfig().velocityMaxAgeHours) {
-    chips.push({
-      icon: 'clock',
-      label: c.ageExpiredShort,
-      tip: c.ageExpiredTip,
-      tone: 'accent',
-    });
-  }
-
-  return chips.slice(0, 2);
+  if (viralDetail && viralDetail.total >= 40) return { text: c.verdictGood, tone: 'good' };
+  return { text: c.verdictSteady };
 }
 
 interface TabRenderContext {
@@ -2364,12 +2372,179 @@ interface TabRenderContext {
   onLocateVip: (postId?: string) => void;
 }
 
-/** Tab 1: 概览 — 6 项图标计数条 + 热度分环形仪表盘 + 当前涨势标尺 */
+/** Tab 1: 概览 — 只聚焦用户最关心的 2 件事：一眼结论主舞台 + 6 项核心计数 */
 function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
   const { snapshot, language, c, breakdown, viralDetail, onDetail, onSelectTab } = ctx;
   const { insight, multiple, isSelf } = snapshot;
   const nodes: HTMLElement[] = [];
 
+  // 1. 主舞台：大环形热度分 + 一句话结论 + 3 个行内核心数 + 1 条焦点标尺
+  const hero = document.createElement('div');
+  hero.className = 'fs-pi-hero';
+  hero.setAttribute('data-fs-section', 'overview-hero');
+
+  if (viralDetail) {
+    const ringBtn = document.createElement('button');
+    ringBtn.type = 'button';
+    ringBtn.className = 'fs-pi-ring-btn';
+    ringBtn.setAttribute('data-fs-tip', `${c.viral} ${viralDetail.total}/100 · ${c.viralTip}`);
+    ringBtn.setAttribute('aria-label', `${c.viral} ${viralDetail.total}/100`);
+    ringBtn.appendChild(buildViralRingGauge(viralDetail.total));
+    ringBtn.addEventListener('click', () => onSelectTab('algorithm'));
+    hero.appendChild(ringBtn);
+  } else if (breakdown) {
+    hero.appendChild(buildScoreDonutChart(breakdown, c));
+  }
+
+  const main = document.createElement('div');
+  main.className = 'fs-pi-hero-main';
+
+  // 行 1：核心结论 + 跳转「算分」胶囊
+  const head = document.createElement('div');
+  head.className = 'fs-pi-hero-head';
+  const verdict = resolveHeroVerdict(ctx);
+  const verdictEl = document.createElement('span');
+  verdictEl.className = verdict.tone
+    ? `fs-pi-hero-verdict is-${verdict.tone}`
+    : 'fs-pi-hero-verdict';
+  verdictEl.textContent = verdict.text;
+  head.appendChild(verdictEl);
+
+  if (breakdown || viralDetail) {
+    const drillBtn = document.createElement('button');
+    drillBtn.type = 'button';
+    drillBtn.className = 'fs-pi-section-link';
+    if (breakdown) {
+      const usePer1k = breakdown.totalPer1kViews !== null;
+      const pts = formatScorePts(usePer1k ? breakdown.totalPer1kViews! : breakdown.totalWeighted);
+      drillBtn.setAttribute('data-fs-tip', c.xScoreTip);
+      drillBtn.append(document.createTextNode(c.boostChip(pts)), makeIcon('chevronRight', 12));
+    } else {
+      drillBtn.setAttribute('data-fs-tip', c.viralTip);
+      drillBtn.append(document.createTextNode(c.drillBreakdown), makeIcon('chevronRight', 12));
+    }
+    drillBtn.addEventListener('click', () => onSelectTab('algorithm'));
+    head.appendChild(drillBtn);
+  }
+  main.appendChild(head);
+
+  // 行 2：最多 3 个最直观的行内数据（每小时涨 · 预计 24h · 推荐期剩余）
+  const facts = document.createElement('div');
+  facts.className = 'fs-pi-hero-facts';
+
+  if (insight.velocity !== null) {
+    const trend = insight.velocityDetail?.trend;
+    const fact = document.createElement('span');
+    fact.className =
+      trend === 'accelerating'
+        ? 'fs-pi-fact is-good'
+        : trend === 'cooling'
+          ? 'fs-pi-fact is-warn'
+          : 'fs-pi-fact';
+    fact.setAttribute(
+      'data-fs-tip',
+      trend && trend !== 'steady' ? `${c.velocityTip} · ${c.trend[trend]}` : c.velocityTip,
+    );
+    const strong = document.createElement('strong');
+    const trendMark = trend === 'accelerating' ? ' ↑' : trend === 'cooling' ? ' ↓' : '';
+    strong.textContent = `${formatVelocity(insight.velocity)}${trendMark}`;
+    fact.append(makeIcon('zap', 13), strong);
+    facts.appendChild(fact);
+  }
+
+  if (insight.projected !== null && insight.ageHours !== undefined && insight.ageHours < 24) {
+    const fact = document.createElement('span');
+    fact.className = 'fs-pi-fact';
+    fact.setAttribute('data-fs-tip', c.projectedTip);
+    const strong = document.createElement('strong');
+    strong.textContent = c.projectedInline(formatCount(insight.projected, language));
+    fact.append(makeIcon('trendingUp', 13), strong);
+    facts.appendChild(fact);
+  } else if (insight.breakoutDetail) {
+    const fact = document.createElement('span');
+    fact.className = insight.breakoutDetail.value >= 3 ? 'fs-pi-fact is-good' : 'fs-pi-fact';
+    fact.setAttribute('data-fs-tip', c.breakoutTip);
+    const reachStr = formatReach(insight.breakoutDetail.value);
+    const strong = document.createElement('strong');
+    strong.textContent = insight.breakoutDetail.estimated
+      ? c.breakoutProjected(reachStr)
+      : reachStr;
+    fact.append(makeIcon('target', 13), strong);
+    facts.appendChild(fact);
+  }
+
+  // 仅当下方标尺展示「比平时」时，行内补充剩余推荐期，避免与下方「推荐期」进度条重复
+  if (multiple && insight.ageHours !== undefined && Number.isFinite(insight.ageHours)) {
+    const maxHours = resolveConfig().velocityMaxAgeHours;
+    const expired = insight.ageHours > maxHours;
+    const ageLabel = formatAge(insight.ageHours, language) ?? `${insight.ageHours.toFixed(1)}h`;
+    const leftText = formatHoursShort(Math.max(0, maxHours - insight.ageHours), language);
+    const fact = document.createElement('span');
+    fact.className = expired ? 'fs-pi-fact is-accent' : 'fs-pi-fact';
+    fact.setAttribute(
+      'data-fs-tip',
+      expired ? c.windowTipExpired(ageLabel) : c.windowTipActive(ageLabel, leftText),
+    );
+    const strong = document.createElement('strong');
+    strong.textContent = expired ? c.windowExpired : c.windowLeft(leftText);
+    fact.append(makeIcon('clock', 13), strong);
+    facts.appendChild(fact);
+  }
+
+  if (facts.childElementCount > 0) main.appendChild(facts);
+
+  // 行 3：只保留 1 条最有信息量的视觉标尺（优先「比平时」，无基线时显示「推荐期」）
+  if (multiple) {
+    const multStr = `${multiple.estimated ? '~' : ''}${formatMultipleText(multiple.value)}`;
+    const medStr =
+      multiple.medianViews !== undefined
+        ? formatCount(Math.round(multiple.medianViews), language)
+        : '—';
+    const fillPct = Math.max(6, Math.min(100, (multiple.value / 5) * 100));
+    const tone: MeterTone =
+      multiple.value >= 3 ? 'good' : multiple.value >= 1.5 ? 'info' : 'default';
+    main.appendChild(
+      buildMeter({
+        icon: 'barChart',
+        label: c.multiple,
+        valueText: multStr,
+        fillPct,
+        tone,
+        ...(multiple.value >= 3 ? { valTone: 'good' as const } : {}),
+        ticks: [20, 60],
+        tip: c.multipleTip(medStr, multiple.sample),
+        delayMs: 110,
+      }),
+    );
+  } else if (insight.ageHours !== undefined && Number.isFinite(insight.ageHours)) {
+    const maxHours = resolveConfig().velocityMaxAgeHours;
+    const expired = insight.ageHours > maxHours;
+    const elapsedPct = clampPct((insight.ageHours / maxHours) * 100);
+    const ageLabel = formatAge(insight.ageHours, language) ?? `${insight.ageHours.toFixed(1)}h`;
+    const leftText = formatHoursShort(Math.max(0, maxHours - insight.ageHours), language);
+    const tone: MeterTone = expired ? 'accent' : elapsedPct >= 80 ? 'warn' : 'good';
+    main.appendChild(
+      buildMeter({
+        icon: 'clock',
+        label: c.windowLabel,
+        valueText: expired ? c.windowExpired : c.windowLeft(leftText),
+        fillPct: expired ? 100 : Math.max(4, elapsedPct),
+        tone,
+        ...(expired
+          ? { valTone: 'accent' as const }
+          : elapsedPct >= 80
+            ? { valTone: 'warn' as const }
+            : {}),
+        tip: expired ? c.windowTipExpired(ageLabel) : c.windowTipActive(ageLabel, leftText),
+        delayMs: 110,
+      }),
+    );
+  }
+
+  hero.appendChild(main);
+  nodes.push(hero);
+
+  // 2. 核心 6 项精确计数（转发 / 引用 / 回复 / 自己的点赞一键直达原生页）
   const quotesPath = safeStatusPath(insight.handle, insight.postId, '/quotes');
   const retweetsPath = safeStatusPath(insight.handle, insight.postId, '/retweets');
   const likesPath = isSelf ? safeStatusPath(insight.handle, insight.postId, '/likes') : null;
@@ -2383,7 +2558,7 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
       label: c.views,
       value: formatExact(insight.views),
       metricKey: 'views',
-      delayMs: 0,
+      delayMs: 20,
     }),
     makeMetricCell({
       icon: 'heart',
@@ -2392,7 +2567,7 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
       href: likesPath,
       linkHint: likesPath ? c.openLikes : undefined,
       metricKey: 'likes',
-      delayMs: 25,
+      delayMs: 45,
     }),
     makeMetricCell({
       icon: 'repeat',
@@ -2401,7 +2576,7 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
       href: retweetsPath,
       linkHint: retweetsPath ? c.openRetweetsTip : undefined,
       metricKey: 'retweets',
-      delayMs: 50,
+      delayMs: 70,
     }),
     makeMetricCell({
       icon: 'quote',
@@ -2410,7 +2585,7 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
       href: quotesPath,
       linkHint: quotesPath ? c.openQuotesTip : undefined,
       metricKey: 'quotes',
-      delayMs: 75,
+      delayMs: 95,
     }),
     makeMetricCell({
       icon: 'message',
@@ -2419,288 +2594,17 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
       href: postPath,
       linkHint: postPath ? c.openPost : undefined,
       metricKey: 'replies',
-      delayMs: 100,
+      delayMs: 120,
     }),
     makeMetricCell({
       icon: 'bookmark',
       label: c.bookmarks,
       value: formatExact(insight.bookmarks),
       metricKey: 'bookmarks',
-      delayMs: 125,
+      delayMs: 145,
     }),
   );
   nodes.push(grid);
-
-  const heroCards: HTMLElement[] = [];
-
-  // 左卡：热度分环形仪表盘 + X 推流分迷你条
-  if (viralDetail || breakdown) {
-    const scoreCard = document.createElement('div');
-    scoreCard.className = 'fs-pi-section';
-    scoreCard.setAttribute('data-fs-section', 'overview-score');
-
-    const head = document.createElement('div');
-    head.className = 'fs-pi-section-head';
-    const title = document.createElement('span');
-    title.className = 'fs-pi-section-title';
-    title.setAttribute('data-fs-tip', viralDetail ? c.viralTip : c.xScoreTip);
-    title.append(
-      makeIcon(viralDetail ? 'gauge' : 'pieChart', 13),
-      document.createTextNode(viralDetail ? c.viral : c.xScoreLabel),
-      makeHelpMark(viralDetail ? c.viralTip : c.xScoreTip),
-    );
-    const drillBtn = document.createElement('button');
-    drillBtn.type = 'button';
-    drillBtn.className = 'fs-pi-section-link';
-    drillBtn.append(document.createTextNode(c.drillBreakdown), makeIcon('chevronRight', 12));
-    drillBtn.addEventListener('click', () => onSelectTab('algorithm'));
-    head.append(title, drillBtn);
-    scoreCard.appendChild(head);
-
-    if (viralDetail) {
-      const stage = document.createElement('div');
-      stage.className = 'fs-pi-gauge-stage';
-      stage.appendChild(buildViralRingGauge(viralDetail.total));
-
-      const pillars = document.createElement('div');
-      pillars.className = 'fs-pi-ring-pillars';
-      const miniItems: Array<{
-        name: string;
-        score: number;
-        max: number;
-        tone: MeterTone;
-        tip: string;
-      }> = [
-        {
-          name: c.viralViewsShort,
-          score: viralDetail.viewsScore,
-          max: viralDetail.viewsMax,
-          tone: 'info',
-          tip: c.viralViewsTip,
-        },
-        {
-          name: c.viralEngagementShort,
-          score: viralDetail.engagementScore,
-          max: viralDetail.engagementMax,
-          tone: 'accent',
-          tip: c.viralEngagementTip,
-        },
-        {
-          name: c.viralBreakoutShort,
-          score: viralDetail.breakoutScore,
-          max: viralDetail.breakoutMax,
-          tone: 'good',
-          tip: c.viralBreakoutTip,
-        },
-      ];
-      for (let i = 0; i < miniItems.length; i++) {
-        const item = miniItems[i]!;
-        const box = document.createElement('div');
-        box.className = 'fs-pi-mini-pillar';
-        box.setAttribute(
-          'data-fs-tip',
-          `${item.tip}：+${formatScorePts(item.score)} / ${item.max}`,
-        );
-        const row = document.createElement('div');
-        row.className = 'fs-pi-mini-pillar-row';
-        const nm = document.createElement('span');
-        nm.className = 'fs-pi-mini-pillar-name';
-        nm.textContent = item.name;
-        const vl = document.createElement('span');
-        vl.className = 'fs-pi-mini-pillar-val';
-        vl.textContent = `+${formatScorePts(item.score)}`;
-        row.append(nm, vl);
-        const track = document.createElement('div');
-        track.className = 'fs-pi-meter-track';
-        const fill = document.createElement('span');
-        fill.className = `fs-pi-meter-fill is-${item.tone}`;
-        fill.style.width = `${clampPct((item.score / item.max) * 100).toFixed(1)}%`;
-        fill.style.setProperty('--fs-pi-delay', `${90 + i * 55}ms`);
-        track.appendChild(fill);
-        box.append(row, track);
-        pillars.appendChild(box);
-      }
-      stage.appendChild(pillars);
-      scoreCard.appendChild(stage);
-    } else if (breakdown) {
-      const stage = document.createElement('div');
-      stage.className = 'fs-pi-gauge-stage';
-      stage.appendChild(buildScoreDonutChart(breakdown, c));
-      scoreCard.appendChild(stage);
-    }
-
-    if (viralDetail && breakdown) {
-      const strip = document.createElement('div');
-      strip.className = 'fs-pi-x-strip';
-      strip.setAttribute('data-fs-tip', c.xScoreTip);
-      const usePer1k = breakdown.totalPer1kViews !== null;
-      const stripHead = document.createElement('div');
-      stripHead.className = 'fs-pi-x-strip-head';
-      const sLabel = document.createElement('span');
-      sLabel.className = 'fs-pi-x-strip-label';
-      sLabel.append(makeIcon('barChart', 12), document.createTextNode(c.xScoreLabel));
-      const sVal = document.createElement('span');
-      sVal.className = 'fs-pi-x-strip-val';
-      sVal.textContent = `+${formatScorePts(usePer1k ? breakdown.totalPer1kViews! : breakdown.totalWeighted)}${usePer1k ? ` ${c.xScoreUnit}` : ''}`;
-      stripHead.append(sLabel, sVal);
-      strip.append(stripHead, buildWeightMiniBar(breakdown));
-      scoreCard.appendChild(strip);
-    }
-
-    heroCards.push(scoreCard);
-  }
-
-  // 右卡：当前涨势（每小时涨 + 预计 24h + 比平时标尺 + 推荐期）
-  const reachCard = document.createElement('div');
-  reachCard.className = 'fs-pi-section';
-  reachCard.setAttribute('data-fs-section', 'overview-reach');
-
-  const reachHead = document.createElement('div');
-  reachHead.className = 'fs-pi-section-head';
-  const reachTitle = document.createElement('span');
-  reachTitle.className = 'fs-pi-section-title';
-  reachTitle.append(makeIcon('trendingUp', 13), document.createTextNode(c.reachCardTitle));
-  reachHead.appendChild(reachTitle);
-  reachCard.appendChild(reachHead);
-
-  let reachHasContent = false;
-  const kpiPair = document.createElement('div');
-  kpiPair.className = 'fs-pi-kpi-pair';
-
-  if (insight.velocity !== null) {
-    const kpi = document.createElement('div');
-    kpi.className = 'fs-pi-kpi-box';
-    const trend = insight.velocityDetail?.trend;
-    kpi.setAttribute(
-      'data-fs-tip',
-      trend && trend !== 'steady' ? `${c.velocityTip} · ${c.trend[trend]}` : c.velocityTip,
-    );
-    const kh = document.createElement('span');
-    kh.className = 'fs-pi-kpi-head';
-    kh.append(makeIcon('zap', 12), document.createTextNode(c.velocity));
-    const kn = document.createElement('span');
-    const trendMark = trend === 'accelerating' ? ' ↑' : trend === 'cooling' ? ' ↓' : '';
-    kn.className =
-      trend === 'accelerating'
-        ? 'fs-pi-kpi-num is-good'
-        : trend === 'cooling'
-          ? 'fs-pi-kpi-num is-warn'
-          : 'fs-pi-kpi-num';
-    kn.textContent = `${formatVelocity(insight.velocity)}${trendMark}`;
-    kpi.append(kh, kn);
-    kpiPair.appendChild(kpi);
-  }
-
-  if (insight.projected !== null && insight.ageHours !== undefined && insight.ageHours < 24) {
-    const kpi = document.createElement('div');
-    kpi.className = 'fs-pi-kpi-box';
-    kpi.setAttribute('data-fs-tip', c.projectedTip);
-    const kh = document.createElement('span');
-    kh.className = 'fs-pi-kpi-head';
-    kh.append(makeIcon('trendingUp', 12), document.createTextNode(c.projected));
-    const kn = document.createElement('span');
-    kn.className = 'fs-pi-kpi-num';
-    kn.textContent = formatCount(insight.projected, language);
-    kpi.append(kh, kn);
-    kpiPair.appendChild(kpi);
-  } else if (insight.breakoutDetail) {
-    const kpi = document.createElement('div');
-    kpi.className = 'fs-pi-kpi-box';
-    kpi.setAttribute('data-fs-tip', c.breakoutTip);
-    const kh = document.createElement('span');
-    kh.className = 'fs-pi-kpi-head';
-    kh.append(makeIcon('target', 12), document.createTextNode(c.breakout));
-    const kn = document.createElement('span');
-    kn.className = insight.breakoutDetail.value >= 3 ? 'fs-pi-kpi-num is-good' : 'fs-pi-kpi-num';
-    const reachStr = formatReach(insight.breakoutDetail.value);
-    kn.textContent = insight.breakoutDetail.estimated ? c.breakoutProjected(reachStr) : reachStr;
-    kpi.append(kh, kn);
-    kpiPair.appendChild(kpi);
-  }
-
-  if (kpiPair.childElementCount > 0) {
-    reachCard.appendChild(kpiPair);
-    reachHasContent = true;
-  }
-
-  if (multiple) {
-    const multStr = `${multiple.estimated ? '~' : ''}${formatMultipleText(multiple.value)}`;
-    const medStr =
-      multiple.medianViews !== undefined
-        ? formatCount(Math.round(multiple.medianViews), language)
-        : '—';
-    const fillPct = Math.max(6, Math.min(100, (multiple.value / 5) * 100));
-    const tone: MeterTone =
-      multiple.value >= 3 ? 'good' : multiple.value >= 1.5 ? 'info' : 'default';
-    reachCard.appendChild(
-      buildMeter({
-        icon: 'barChart',
-        label: c.multiple,
-        valueText: multStr,
-        fillPct,
-        tone,
-        ...(multiple.value >= 3 ? { valTone: 'good' as const } : {}),
-        ticks: [20, 60],
-        tip: c.multipleTip(medStr, multiple.sample),
-        delayMs: 110,
-      }),
-    );
-    reachHasContent = true;
-  } else if (insight.breakoutDetail) {
-    const reachStr = formatReach(insight.breakoutDetail.value);
-    const valText = insight.breakoutDetail.estimated ? c.breakoutProjected(reachStr) : reachStr;
-    const fillPct = Math.max(6, Math.min(100, (insight.breakoutDetail.value / 5) * 100));
-    reachCard.appendChild(
-      buildMeter({
-        icon: 'target',
-        label: c.breakout,
-        valueText: valText,
-        fillPct,
-        tone: insight.breakoutDetail.value >= 3 ? 'good' : 'info',
-        ...(insight.breakoutDetail.value >= 3 ? { valTone: 'good' as const } : {}),
-        ticks: [20, 60],
-        tip: c.breakoutTip,
-        delayMs: 110,
-      }),
-    );
-    reachHasContent = true;
-  }
-
-  if (insight.ageHours !== undefined && Number.isFinite(insight.ageHours)) {
-    const maxHours = resolveConfig().velocityMaxAgeHours;
-    const expired = insight.ageHours > maxHours;
-    const elapsedPct = clampPct((insight.ageHours / maxHours) * 100);
-    const ageLabel = formatAge(insight.ageHours, language) ?? `${insight.ageHours.toFixed(1)}h`;
-    const leftHours = Math.max(0, maxHours - insight.ageHours);
-    const leftText = formatHoursShort(leftHours, language);
-    const tone: MeterTone = expired ? 'accent' : elapsedPct >= 80 ? 'warn' : 'good';
-    reachCard.appendChild(
-      buildMeter({
-        icon: 'clock',
-        label: c.windowLabel,
-        valueText: expired ? c.windowExpired : c.windowLeft(leftText),
-        fillPct: expired ? 100 : Math.max(4, elapsedPct),
-        tone,
-        ...(expired
-          ? { valTone: 'accent' as const }
-          : elapsedPct >= 80
-            ? { valTone: 'warn' as const }
-            : {}),
-        tip: expired ? c.windowTipExpired(ageLabel) : c.windowTipActive(ageLabel, leftText),
-        delayMs: 170,
-      }),
-    );
-    reachHasContent = true;
-  }
-
-  if (reachHasContent) heroCards.push(reachCard);
-
-  if (heroCards.length > 0) {
-    const duo = document.createElement('div');
-    duo.className = 'fs-pi-duo';
-    duo.append(...heroCards);
-    nodes.push(duo);
-  }
 
   return nodes;
 }
@@ -2897,48 +2801,31 @@ function buildEngagementTab(ctx: TabRenderContext): HTMLElement[] {
   const { insight } = snapshot;
   const nodes: HTMLElement[] = [];
 
-  const topRates: HTMLElement[] = [];
-  if (ratios.totalEngagementRate !== null) {
-    const card = document.createElement('div');
-    card.className = 'fs-pi-bench-card';
-    card.appendChild(
-      buildMeter({
-        icon: 'activity',
-        label: c.totalEngagement,
-        valueText: `${formatPercent(ratios.totalEngagementRate)} (${formatCount(ratios.totalEngagement, language)})`,
-        fillPct: (ratios.totalEngagementRate / 0.05) * 100,
-        tone: ratios.totalEngagementRate >= 0.02 ? 'good' : 'info',
-        ...(ratios.totalEngagementRate >= 0.02 ? { valTone: 'good' as const } : {}),
-        ticks: [40],
-        tip: c.totalEngagementTip,
-        delayMs: 50,
-      }),
-    );
-    topRates.push(card);
-  }
-  if (insight.engagementRate !== null) {
-    const card = document.createElement('div');
-    card.className = 'fs-pi-bench-card';
-    card.appendChild(
-      buildMeter({
-        icon: 'zap',
-        label: c.weightedEngagement,
-        valueText: formatPercent(insight.engagementRate),
-        fillPct: (insight.engagementRate / 0.06) * 100,
-        tone: insight.engagementRate >= 0.025 ? 'good' : 'accent',
-        ...(insight.engagementRate >= 0.025 ? { valTone: 'good' as const } : {}),
-        ticks: [41.7],
-        tip: c.weightedTip,
-        delayMs: 90,
-      }),
-    );
-    topRates.push(card);
-  }
-  if (topRates.length > 0) {
-    const topGrid = document.createElement('div');
-    topGrid.className = 'fs-pi-bench-grid';
-    topGrid.append(...topRates);
-    nodes.push(topGrid);
+  // 顶行极简总览（去掉额外卡片和重复进度条，视觉重心直接落到 2×2 基准尺）
+  if (ratios.totalEngagementRate !== null || insight.engagementRate !== null) {
+    const strip = document.createElement('div');
+    strip.className = 'fs-pi-rate-strip';
+    if (ratios.totalEngagementRate !== null) {
+      const item = document.createElement('span');
+      item.className =
+        ratios.totalEngagementRate >= 0.02 ? 'fs-pi-rate-item is-good' : 'fs-pi-rate-item';
+      item.setAttribute('data-fs-tip', c.totalEngagementTip);
+      const val = document.createElement('strong');
+      val.textContent = `${formatPercent(ratios.totalEngagementRate)} (${formatCount(ratios.totalEngagement, language)})`;
+      item.append(makeIcon('activity', 13), document.createTextNode(c.totalEngagement), val);
+      strip.appendChild(item);
+    }
+    if (insight.engagementRate !== null) {
+      const item = document.createElement('span');
+      item.className =
+        insight.engagementRate >= 0.025 ? 'fs-pi-rate-item is-good' : 'fs-pi-rate-item';
+      item.setAttribute('data-fs-tip', c.weightedTip);
+      const val = document.createElement('strong');
+      val.textContent = formatPercent(insight.engagementRate);
+      item.append(makeIcon('zap', 13), document.createTextNode(c.weightedEngagement), val);
+      strip.appendChild(item);
+    }
+    nodes.push(strip);
   }
 
   const benchItems: Array<{
@@ -3728,9 +3615,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     stageEl.className = 'fs-pi-stage';
     panel.appendChild(stageEl);
 
-    // 4. 持久底栏
-    const quotesPath = safeStatusPath(insight.handle, insight.postId, '/quotes');
-    const retweetsPath = safeStatusPath(insight.handle, insight.postId, '/retweets');
+    // 4. 持久底栏（极简：左实测增速，右仅保留主复制按钮，避免与上方 6 格跳转重复）
     const foot = document.createElement('div');
     foot.className = 'fs-pi-foot';
     const footNoteEl = document.createElement('span');
@@ -3738,26 +3623,6 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
 
     const actions = document.createElement('div');
     actions.className = 'fs-pi-foot-actions';
-    if (quotesPath) {
-      const qLink = document.createElement('a');
-      qLink.className = 'fs-pi-btn';
-      qLink.href = quotesPath;
-      qLink.target = '_blank';
-      qLink.rel = 'noopener noreferrer';
-      qLink.setAttribute('data-fs-tip', c.openQuotesTip);
-      qLink.append(makeIcon('quote', 12), document.createTextNode(c.openQuotes));
-      actions.appendChild(qLink);
-    }
-    if (retweetsPath) {
-      const rLink = document.createElement('a');
-      rLink.className = 'fs-pi-btn';
-      rLink.href = retweetsPath;
-      rLink.target = '_blank';
-      rLink.rel = 'noopener noreferrer';
-      rLink.setAttribute('data-fs-tip', c.openRetweetsTip);
-      rLink.append(makeIcon('repeat', 12), document.createTextNode(c.openRetweets));
-      actions.appendChild(rLink);
-    }
 
     const copyBtnEl = document.createElement('button');
     copyBtnEl.type = 'button';
