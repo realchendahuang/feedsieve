@@ -4651,6 +4651,26 @@ input:not([type]):focus-visible,
   color: #ffffff;
 }
 
+.studio-inline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--tone-radius-sm);
+  background: var(--surface-sunken);
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-inline-bar .row-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 365 天热力图（共用组件：发现 › 博主 & 创作 › 概览） */
 .year-heatmap-stats {
   display: grid;

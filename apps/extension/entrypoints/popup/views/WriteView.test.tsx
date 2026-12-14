@@ -181,6 +181,75 @@ describe('发帖页只读排期台', () => {
     const after = rootEl.querySelector('.write-week-head')?.textContent;
     expect(after).not.toBe(before);
   });
+
+  it('有创作者受众 7×24 数据时显示受众高峰并可一键套用', async () => {
+    const hourly: Array<{ isoHour: string; count: number }> = [];
+    for (let d = 0; d < 7; d++) {
+      for (let h = 0; h < 24; h++) {
+        const dt = new Date(2026, 11, 1 + d, h, 0, 0);
+        hourly.push({
+          isoHour: dt.toISOString(),
+          count: h === 10 || h === 11 || h === 20 || h === 21 ? 900 : 80,
+        });
+      }
+    }
+    (browser.storage.local.get as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      async (key: string) => {
+        if (key === 'scheduleSetupV1') return { scheduleSetupV1: true };
+        if (key === 'creatorStudioIndexV1') {
+          return {
+            creatorStudioIndexV1: {
+              lastHandle: 'alice',
+              handles: ['alice'],
+              updatedAt: Date.now(),
+            },
+          };
+        }
+        if (key === 'creatorStudioV1:alice') {
+          return {
+            'creatorStudioV1:alice': {
+              handle: 'alice',
+              updatedAt: Date.now(),
+              followers: {},
+              daily: [],
+              contentItems: [],
+              videoDaily: [],
+              videoList: [],
+              audience: {
+                capturedAt: Date.now(),
+                hourlyActivity: hourly,
+                countries: [],
+                inNetworkCount: 100,
+                outOfNetworkCount: 50,
+                devices: { ios: 50, android: 30, web: 20, other: 0 },
+                ages: {},
+                genders: {},
+              },
+            },
+          };
+        }
+        return {};
+      },
+    );
+
+    const rootEl = await renderWriteView();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const bar = rootEl.querySelector('.studio-inline-bar');
+    expect(bar?.textContent).toContain('受众高峰');
+    expect(bar?.textContent).toContain('10:00');
+    const applyBtn = bar?.querySelector<HTMLButtonElement>('button');
+    if (!applyBtn) throw new Error('apply audience button not found');
+    await act(async () => {
+      applyBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const saved = (
+      browser.storage.local.set as unknown as ReturnType<typeof vi.fn>
+    ).mock.calls.find(([payload]) => payload && 'composeScheduleV1' in (payload as object));
+    expect(saved).toBeTruthy();
+  });
 });
 
 describe('发帖页滚动位置', () => {

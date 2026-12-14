@@ -4,7 +4,11 @@
  * 2. `/i/jf/creators/original_content_rewards`：在收益主列上方插紧凑 RPM 区间校准条（M4 启用）
  * 3. `/i/account_analytics/video`：原位将 `Untitled` 还原为对应推文摘要 + 直达链接（M5 启用）
  */
-import { calibratePersonalRpm, summarizeContentMetrics } from '@feedsieve/metrics';
+import {
+  calibratePersonalRpm,
+  summarizeContentMetrics,
+  summarizeVideoFunnel,
+} from '@feedsieve/metrics';
 import { formatCount } from '../insight/format';
 import type { UiLanguage } from '../platform/i18n';
 import { downloadTextFile, studioContentToCsv, studioContentToMarkdown } from './studio-export';
@@ -33,6 +37,11 @@ const COPY = {
     needOverview: '打开一次概览页即可校准单价',
     openOverview: '打开创作看板',
     openTweet: '原帖',
+    videoTag: 'FeedSieve · 视频完播',
+    videoFunnel: (p25: number, p50: number, comp: number) =>
+      `25% ${p25}% · 50% ${p50}% · 完播 ${comp}%`,
+    videoAvg: (sec: string) => `人均 ${sec}s`,
+    videoLinked: (n: number) => `已还原 ${n} 条标题`,
   },
   en: {
     contentTag: 'FeedSieve · 15 metrics',
@@ -50,6 +59,11 @@ const COPY = {
     needOverview: 'Open Analytics overview once to calibrate RPM',
     openOverview: 'Open Studio panel',
     openTweet: 'Post',
+    videoTag: 'FeedSieve · Video retention',
+    videoFunnel: (p25: number, p50: number, comp: number) =>
+      `25% ${p25}% · 50% ${p50}% · Complete ${comp}%`,
+    videoAvg: (sec: string) => `Avg ${sec}s`,
+    videoLinked: (n: number) => `${n} titles linked`,
   },
 } as const;
 
@@ -195,6 +209,17 @@ export function createStudioPageEnhance(deps: {
 }) {
   let latestData: StudioAccountData | null = null;
   let rendering = false;
+  let videoObserver: MutationObserver | null = null;
+  let videoRetryTimer: number | null = null;
+
+  const stopVideoObserver = (): void => {
+    videoObserver?.disconnect();
+    videoObserver = null;
+    if (videoRetryTimer !== null) {
+      window.clearTimeout(videoRetryTimer);
+      videoRetryTimer = null;
+    }
+  };
 
   const renderContentBar = (data: StudioAccountData): void => {
     if (data.contentItems.length === 0) return;
@@ -352,8 +377,7 @@ export function createStudioPageEnhance(deps: {
     bar.append(meta, actions);
   };
 
-  const renderVideoTitles = (data: StudioAccountData): void => {
-    if (data.videoList.length === 0) return;
+  const renderVideoEnhancements = (data: StudioAccountData): void => {
     const anchor = findPrimaryAnchor();
     if (!anchor) return;
     ensureStudioEnhanceStyles();
@@ -365,36 +389,115 @@ export function createStudioPageEnhance(deps: {
     const handle = data.handle !== STUDIO_DEFAULT_BUCKET ? data.handle : 'i';
     const c = COPY[deps.getLanguage()];
 
-    // 按视频表格行顺序匹配 Untitled 单元格与 videoListProviderQuery 列表（同序且带精确 postId）
-    const rows = [...anchor.querySelectorAll('tr, [role="row"]')].filter((row) =>
-      (row.textContent ?? '').includes('Untitled'),
-    );
-    rows.forEach((row, index) => {
-      const video = data.videoList[index];
-      if (!video?.postId) return;
-      if (row.querySelector(`[${STUDIO_ENHANCE_ATTR}="video-title"]`)) return;
-      const untitledNode = [...row.querySelectorAll('td, div, span, p')].find(
-        (el) => el.childElementCount === 0 && (el.textContent ?? '').trim() === 'Untitled',
+    let linkedCount = 0;
+    if (data.videoList.length > 0) {
+      // 按视频表格行顺序匹配 Untitled 单元格与 videoListProviderQuery 列表（同序且带精确 postId）
+      const rows = [...anchor.querySelectorAll('tr, [role="row"]')].filter((row) =>
+        (row.textContent ?? '').includes('Untitled'),
       );
-      if (!untitledNode?.parentElement) return;
-      const snippet = textByPostId.get(video.postId);
-      const link = document.createElement('a');
-      link.className = 'fs-video-title-link';
-      link.setAttribute(STUDIO_ENHANCE_ATTR, 'video-title');
-      link.href = `https://x.com/${handle}/status/${video.postId}`;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.textContent = snippet
-        ? snippet.slice(0, 28)
-        : `${c.openTweet} #${video.postId.slice(-5)}`;
-      link.title = snippet ?? link.href;
-      untitledNode.insertAdjacentElement('afterend', link);
-    });
+      rows.forEach((row, index) => {
+        const video = data.videoList[index];
+        if (!video?.postId) return;
+        if (row.querySelector(`[${STUDIO_ENHANCE_ATTR}="video-title"]`)) {
+          linkedCount += 1;
+          return;
+        }
+        const untitledNode = [...row.querySelectorAll('td, div, span, p')].find(
+          (el) => el.childElementCount === 0 && (el.textContent ?? '').trim() === 'Untitled',
+        );
+        if (!untitledNode?.parentElement) return;
+        const snippet = textByPostId.get(video.postId);
+        const link = document.createElement('a');
+        link.className = 'fs-video-title-link';
+        link.setAttribute(STUDIO_ENHANCE_ATTR, 'video-title');
+        link.href = `https://x.com/${handle}/status/${video.postId}`;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = snippet
+          ? snippet.slice(0, 28)
+          : `${c.openTweet} #${video.postId.slice(-5)}`;
+        link.title = snippet ?? link.href;
+        untitledNode.insertAdjacentElement('afterend', link);
+        linkedCount += 1;
+      });
+    }
+
+    const funnel = summarizeVideoFunnel(data.videoDaily);
+    if (funnel.start > 0 || linkedCount > 0) {
+      let bar = anchor.querySelector<HTMLElement>(`[${STUDIO_ENHANCE_ATTR}="video-bar"]`);
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'fs-studio-bar';
+        bar.setAttribute(STUDIO_ENHANCE_ATTR, 'video-bar');
+        const tablist = anchor.querySelector('[role="tablist"]');
+        if (tablist?.parentElement) {
+          tablist.parentElement.insertAdjacentElement('afterend', bar);
+        } else {
+          anchor.prepend(bar);
+        }
+      }
+      bar.replaceChildren();
+      const meta = document.createElement('div');
+      meta.className = 'fs-studio-bar-meta';
+
+      const brand = document.createElement('span');
+      brand.className = 'fs-studio-bar-brand';
+      brand.textContent = c.videoTag;
+      meta.append(brand);
+
+      if (funnel.start > 0) {
+        const pFunnel = document.createElement('span');
+        pFunnel.className = 'fs-studio-bar-pill';
+        pFunnel.textContent = c.videoFunnel(
+          Math.round((funnel.retention25 ?? 0) * 100),
+          Math.round((funnel.retention50 ?? 0) * 100),
+          Math.round((funnel.completionRate ?? 0) * 100),
+        );
+        meta.append(pFunnel);
+        if (funnel.avgWatchSec !== null) {
+          const pAvg = document.createElement('span');
+          pAvg.className = 'fs-studio-bar-pill';
+          pAvg.textContent = c.videoAvg(String(funnel.avgWatchSec));
+          meta.append(pAvg);
+        }
+      }
+      if (linkedCount > 0) {
+        const pLinked = document.createElement('span');
+        pLinked.className = 'fs-studio-bar-pill';
+        pLinked.textContent = c.videoLinked(linkedCount);
+        meta.append(pLinked);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'fs-studio-bar-actions';
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'fs-studio-bar-btn is-primary';
+      openBtn.textContent = c.openOverview;
+      openBtn.addEventListener('click', () => deps.openStudioPanel('studioOverview'));
+      actions.append(openBtn);
+      bar.append(meta, actions);
+    }
+
+    // 表格行可能滞后于接口返回，监听一次主列 DOM 变更补齐 Untitled 还原
+    if (data.videoList.length > 0 && !videoObserver) {
+      videoObserver = new MutationObserver(() => {
+        if (videoRetryTimer !== null) return;
+        videoRetryTimer = window.setTimeout(() => {
+          videoRetryTimer = null;
+          if (latestData && VIDEO_PATH_RE.test(location.pathname)) {
+            renderVideoEnhancements(latestData);
+          }
+        }, 250);
+      });
+      videoObserver.observe(anchor, { childList: true, subtree: true });
+    }
   };
 
   const refresh = async (overrideData?: StudioAccountData | null): Promise<void> => {
     if (rendering) return;
     if (!deps.isEnabled()) {
+      stopVideoObserver();
       removeBars();
       return;
     }
@@ -402,6 +505,7 @@ export function createStudioPageEnhance(deps: {
     const onContent = CONTENT_PATH_RE.test(path);
     const onRewards = REWARDS_PATH_RE.test(path);
     const onVideo = VIDEO_PATH_RE.test(path);
+    if (!onVideo) stopVideoObserver();
     if (!onContent && !onRewards && !onVideo) {
       removeBars();
       return;
@@ -412,7 +516,7 @@ export function createStudioPageEnhance(deps: {
       if (!latestData) return;
       if (onContent) renderContentBar(latestData);
       if (onRewards) renderRewardsBar(latestData);
-      if (onVideo) renderVideoTitles(latestData);
+      if (onVideo) renderVideoEnhancements(latestData);
     } finally {
       rendering = false;
     }
@@ -423,6 +527,7 @@ export function createStudioPageEnhance(deps: {
       void refresh(overrideData);
     },
     stop(): void {
+      stopVideoObserver();
       latestData = null;
       removeBars();
     },

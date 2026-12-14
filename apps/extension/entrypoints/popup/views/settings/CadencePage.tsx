@@ -1,4 +1,9 @@
-import { analyzeProfile, HEATMAP_SLOT_HOURS } from '@feedsieve/metrics';
+import {
+  analyzeProfile,
+  buildAudienceHeatmap,
+  HEATMAP_SLOT_HOURS,
+  recommendWindowsFromAudience,
+} from '@feedsieve/metrics';
 import { useMemo, useState } from 'react';
 import { getSelfHandle } from '../../../../src/lib/community/following-allowlist';
 import {
@@ -16,6 +21,7 @@ import {
 } from '../../../../src/lib/compose/schedule-slots';
 import { setScheduleSettings } from '../../../../src/lib/compose/schedule-store';
 import type { UiLanguage } from '../../../../src/lib/platform/i18n';
+import { getStudioData } from '../../../../src/lib/studio/studio-store';
 import { asCatalogEntry } from '../profile-model';
 import { AppIcon, EmptyState, HelpIcon, IconButton, Row, Toggle } from '../shared';
 
@@ -43,11 +49,12 @@ const COPY = {
     minutes: (m: number) => (m % 60 === 0 ? `${m / 60} 小时` : `${m} 分钟`),
     preview: (n: number) => `本周最多 ${n} 条`,
     previewEmpty: '还没有时段，排不了',
-    recommend: '按我的数据推荐',
+    recommend: '按受众与数据推荐',
     recommendHint:
-      '用「主页」里你自己账号各发帖时段的爆款倍数，挑表现最好的 3 个时段，每个时段 1 小时、每小时 1 条。要先打开过自己的主页。',
-    recommendNone: '自己主页的数据还不够，先打开自己的主页刷一会儿',
+      '优先按创作者工作室「受众」页的 7×24 活跃高峰推荐最多 3 个黄金时段；未同步受众时回退到自己主页的发帖爆款时段。',
+    recommendNone: '还没有足够的受众或主页数据，先打开 X 受众分析页或自己的主页刷一会儿',
     recommended: (list: string) => `已换成 ${list}`,
+    recommendedAudience: (list: string) => `已按受众活跃高峰换成 ${list}`,
     invalidWindow: '结束时间要晚于开始时间',
   },
   en: {
@@ -75,11 +82,13 @@ const COPY = {
     minutes: (m: number) => (m % 60 === 0 ? `${m / 60}h` : `${m}m`),
     preview: (n: number) => `Up to ${n} posts this week`,
     previewEmpty: 'No window yet, nothing can be scheduled',
-    recommend: 'Suggest from my data',
+    recommend: 'Suggest from audience & data',
     recommendHint:
-      'Picks the 3 best posting periods from your own Profile view, one hour each with 1 post per hour. Open your own profile first.',
-    recommendNone: 'Not enough data on your profile yet; open your profile and scroll a bit',
+      'Prefers peak hours from Creator Studio Audience (7×24 active times); falls back to your own profile outlier periods.',
+    recommendNone:
+      'Not enough audience or profile data yet; open X Audience analytics or your profile first',
     recommended: (list: string) => `Changed to ${list}`,
+    recommendedAudience: (list: string) => `Applied audience peaks: ${list}`,
     invalidWindow: 'End time must be later than start time',
   },
 } as const;
@@ -166,6 +175,30 @@ export default function CadencePage({
 
   async function recommend(): Promise<void> {
     const self = await getSelfHandle();
+    // 优先使用创作者工作室「受众」7×24 真实活跃时段推荐
+    const studio = await getStudioData(self).catch(() => null);
+    if (studio?.audience && studio.audience.hourlyActivity.length > 0) {
+      const audienceMap = buildAudienceHeatmap(studio.audience.hourlyActivity);
+      const peaks = recommendWindowsFromAudience(audienceMap, 3);
+      if (peaks.length > 0) {
+        const labels = peaks.map(
+          (w) =>
+            `${formatClock(w.startHour * 60)}–${formatClock(Math.min(w.endHour * 60, 23 * 60 + 59))}`,
+        );
+        save({
+          windows: peaks.map((w, index) => ({
+            id: `aud${index + 1}-${Date.now().toString(36)}`,
+            days: [0, 1, 2, 3, 4, 5, 6],
+            start: formatClock(w.startHour * 60),
+            end: formatClock(Math.min(w.endHour * 60, 23 * 60 + 59)),
+            perHour: 1,
+          })),
+        });
+        notify(t.recommendedAudience(labels.join(language === 'zh' ? '、' : ', ')));
+        return;
+      }
+    }
+
     const entry = self
       ? asCatalogEntry(
           await browser.runtime
