@@ -146,7 +146,7 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
               href={`${GITHUB_URL}/blob/main/DISCLAIMER.md`}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-1 inline-block text-gold"
+              className="mt-1 inline-block font-medium text-ink underline underline-offset-4"
             >
               完整免责声明 →
             </a>
@@ -162,7 +162,7 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
             <StatCard label="总数" value={counts?.all ?? 0} />
             <StatCard label="AI 号" value={counts?.ai ?? 0} tone={KIND.ai.color} />
             <StatCard label="疑似" value={counts?.suspect ?? 0} tone={KIND.suspect.color} />
-            <StatCard label="维护者审计" value={counts?.audit ?? 0} tone="var(--gold)" />
+            <StatCard label="维护者审计" value={counts?.audit ?? 0} tone="var(--tone-ink)" />
             <StatCard label="已进公共名单" value={counts?.listed ?? 0} />
           </div>
 
@@ -189,7 +189,7 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
                 value={sort}
                 onChange={(e) => setSort(e.target.value as SortKey)}
                 aria-label="排序"
-                className="tone-focus h-9 cursor-pointer rounded-full border border-line bg-surface px-3 text-xs font-semibold text-mist focus:border-gold"
+                className="h-9 cursor-pointer tone-field rounded-full px-3 text-[length:var(--tone-text-sm)] font-medium text-mist"
               >
                 {SORTS.map((s) => (
                   <option key={s.key} value={s.key}>
@@ -203,13 +203,13 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="搜账号"
                 aria-label="搜索账号"
-                className="tone-focus h-9 w-44 rounded-full border border-line bg-surface px-4 text-sm focus:border-gold"
+                className="h-9 w-44 tone-field rounded-full px-4 text-[length:var(--tone-text-caption)]"
               />
               <button
                 type="button"
                 disabled={rows.length === 0}
                 onClick={() => copyHandles(rows.map((entry) => entry.handle))}
-                className="h-9 cursor-pointer rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-mist transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                className="tone-pressable tone-focus h-9 cursor-pointer rounded-full border border-[var(--tone-border-strong)] bg-surface px-3.5 text-[length:var(--tone-text-sm)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash disabled:cursor-not-allowed disabled:opacity-45"
               >
                 复制全部（{rows.length}）
               </button>
@@ -250,7 +250,7 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
               内容来自被判定账号的公开回复或维护者的公开审计，仅供「是否值得屏蔽」参考，不构成事实认定。
             </p>
             <p className="flex shrink-0 items-center gap-3">
-              <Link to="/lists/apply" className="font-semibold text-gold hover:text-gold-deep">
+              <Link to="/lists/apply" className="font-medium text-ink underline underline-offset-4">
                 误判申诉 →
               </Link>
               <StoreLinks label="装扩展自动折叠" />

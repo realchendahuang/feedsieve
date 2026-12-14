@@ -9,7 +9,9 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
-    }
+    },
+    "./tone-tokens.css": "./styles/tone-tokens.css",
+    "./tone-tailwind-v4.css": "./styles/tone-tailwind-v4.css"
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",

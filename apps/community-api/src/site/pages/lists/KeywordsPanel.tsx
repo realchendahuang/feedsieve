@@ -74,7 +74,7 @@ export function KeywordsPanel({ data }: { data: KeywordPublicData }) {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="搜词"
           aria-label="搜索词库规则"
-          className="tone-focus h-9 w-56 rounded-full border border-line bg-surface px-4 text-sm focus:border-gold focus:ring-[3px] focus:ring-ring/30"
+          className="h-9 w-56 tone-field rounded-full px-4 text-[length:var(--tone-text-caption)]"
         />
       </div>
       <form onSubmit={submit} className="mb-6 flex flex-wrap gap-2">
@@ -85,12 +85,12 @@ export function KeywordsPanel({ data }: { data: KeywordPublicData }) {
           placeholder="想加入词库的词，逗号分隔"
           maxLength={200}
           autoComplete="off"
-          className="tone-focus h-10 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-sm focus:border-gold focus:ring-[3px] focus:ring-ring/30"
+          className="h-10 min-w-0 flex-1 tone-field rounded-full px-4 text-[length:var(--tone-text-caption)]"
         />
         <button
           type="submit"
           disabled={busy}
-          className="h-10 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+          className="tone-pressable tone-bevel-cta tone-focus h-10 cursor-pointer rounded-full bg-primary px-6 text-[length:var(--tone-text-caption)] font-medium text-primary-foreground shadow-[var(--tone-bevel-primary)] transition-colors hover:bg-[var(--tone-primary-hover)] disabled:opacity-45"
         >
           提交
         </button>

@@ -112,7 +112,7 @@ export function BlacklistPanel({
           placeholder="搜账号"
           aria-label="搜索黑名单账号"
           id="blacklist-search"
-          className="tone-focus h-9 w-56 rounded-full border border-line bg-surface px-4 text-sm focus:border-gold focus:ring-[3px] focus:ring-ring/30"
+          className="h-9 w-56 tone-field rounded-full px-4 text-[length:var(--tone-text-caption)]"
         />
       </div>
       <div className={cn('overflow-hidden panel-card transition-opacity', loading && 'opacity-60')}>
@@ -148,7 +148,7 @@ export function BlacklistPanel({
                     }}
                     className={cn(
                       'border-b border-line/40',
-                      expandable && 'hover:bg-wash cursor-pointer',
+                      expandable && 'cursor-pointer hover:bg-wash',
                     )}
                   >
                     <td className="px-4 py-2.5">
@@ -159,7 +159,7 @@ export function BlacklistPanel({
                       {entry.sources.map((src) => (
                         <span
                           key={src}
-                          className="mr-1 rounded-full bg-gold-surface px-2 py-0.5 text-xs font-semibold text-gold"
+                          className="mr-1 rounded-full bg-soft-surface px-2 py-0.5 text-xs font-medium text-ink"
                         >
                           {src === 'maintainer' ? '维护者' : '社区'}
                         </span>
@@ -215,7 +215,7 @@ export function BlacklistPanel({
             type="button"
             disabled={safePage <= 0 || loading}
             onClick={() => handlePageChange(safePage - 1)}
-            className="rounded-full border border-line px-4 py-1.5 transition-colors hover:bg-soft-surface disabled:opacity-40"
+            className="tone-pressable tone-focus cursor-pointer rounded-full border border-[var(--tone-border-strong)] bg-surface px-4 py-1.5 text-[length:var(--tone-text-sm)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash disabled:cursor-not-allowed disabled:opacity-45"
           >
             上一页
           </button>
@@ -226,7 +226,7 @@ export function BlacklistPanel({
             type="button"
             disabled={safePage >= pages - 1 || loading}
             onClick={() => handlePageChange(safePage + 1)}
-            className="rounded-full border border-line px-4 py-1.5 transition-colors hover:bg-soft-surface disabled:opacity-40"
+            className="tone-pressable tone-focus cursor-pointer rounded-full border border-[var(--tone-border-strong)] bg-surface px-4 py-1.5 text-[length:var(--tone-text-sm)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash disabled:cursor-not-allowed disabled:opacity-45"
           >
             下一页
           </button>

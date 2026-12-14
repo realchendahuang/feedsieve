@@ -55,7 +55,7 @@ export function ListPageHeader({
     <div className="border-b border-line/60 pb-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+          <h1 className="text-2xl font-semibold text-ink">{title}</h1>
           {meta && <p className="mt-1 text-sm text-mist">{meta}</p>}
         </div>
         {aside != null && <div className="flex flex-wrap items-center gap-3">{aside}</div>}
@@ -71,7 +71,7 @@ export function HandleLink({ handle, className }: { handle: string; className?: 
       href={xProfileUrl(handle)}
       target="_blank"
       rel="noopener noreferrer"
-      className={cn('font-medium text-ink transition-colors hover:text-gold', className)}
+      className={cn('font-medium text-ink underline-offset-4 hover:underline', className)}
     >
       @{handle}
     </a>

@@ -8,7 +8,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { buttonVariants } from '@/components/ui/button';
 
 /** 共用确认对话框：标题 + 说明 + 破坏性确认按钮（禁用于 pending）。 */
 export function ConfirmDialog({
@@ -37,11 +36,7 @@ export function ConfirmDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>取消</AlertDialogCancel>
-          <AlertDialogAction
-            className={buttonVariants({ variant: 'destructive' })}
-            disabled={pending}
-            onClick={onAction}
-          >
+          <AlertDialogAction variant="destructive" disabled={pending} onClick={onAction}>
             {actionLabel}
           </AlertDialogAction>
         </AlertDialogFooter>

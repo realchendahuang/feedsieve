@@ -158,8 +158,8 @@ export function CommunityAccountsPage() {
                       <span
                         className={
                           entry.listed
-                            ? 'font-semibold text-emerald-600 dark:text-emerald-400'
-                            : 'font-semibold'
+                            ? 'tone-tabular font-semibold text-[var(--tone-success-ink)]'
+                            : 'tone-tabular font-semibold'
                         }
                       >
                         {entry.net_votes}

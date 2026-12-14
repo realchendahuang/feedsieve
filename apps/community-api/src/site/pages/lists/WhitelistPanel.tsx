@@ -25,14 +25,9 @@ function WhitelistCard({ entry }: { entry: RosterWhitelistEntry }) {
       href={xProfileUrl(entry.handle)}
       target="_blank"
       rel="noopener noreferrer"
-      className="group flex h-full flex-col overflow-hidden rounded-2xl bg-surface shadow-[var(--panel-elev)] transition-[background-color,border-color,color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-gold/40 focus-visible:outline-none"
+      className="tone-pressable tone-press-card tone-focus group flex h-full flex-col overflow-hidden panel-card transition-[box-shadow,transform]"
     >
-      <div
-        className="size-full h-14 bg-gradient-to-r from-gold/15 via-surface to-surface sm:h-16"
-        aria-hidden="true"
-      >
-        <div className="size-full bg-gradient-to-t from-surface via-surface/30 to-transparent" />
-      </div>
+      <div className="size-full h-14 bg-soft-surface sm:h-16" aria-hidden="true" />
       <div className="relative z-10 -mt-6 flex flex-1 flex-col px-4 pb-4">
         <Avatar
           url={entry.avatar_url}
@@ -40,20 +35,20 @@ function WhitelistCard({ entry }: { entry: RosterWhitelistEntry }) {
           className="size-12 ring-4 ring-surface"
         />
         <div className="mt-2 min-w-0">
-          <div className="truncate text-sm leading-tight font-semibold text-ink">
+          <div className="truncate text-[length:var(--tone-text-caption)] leading-tight font-semibold text-ink">
             {entry.name ?? `@${entry.handle}`}
           </div>
-          <div className="mt-0.5 truncate text-xs text-mist group-hover:text-gold">
+          <div className="mt-0.5 truncate text-[length:var(--tone-text-sm)] text-fog transition-colors group-hover:text-ink">
             @{entry.handle}
           </div>
         </div>
         <p
-          className="mt-2 line-clamp-3 text-xs leading-relaxed text-mist"
+          className="mt-2 line-clamp-3 text-[length:var(--tone-text-sm)] leading-relaxed text-mist"
           style={{ wordBreak: 'break-word' }}
         >
           {entry.note}
         </p>
-        <div className="mt-auto pt-2 text-xs text-mist tabular-nums">
+        <div className="tone-tabular mt-auto pt-2 text-[length:var(--tone-text-sm)] text-fog">
           入册 {fmtDate(entry.added_at)}
         </div>
       </div>

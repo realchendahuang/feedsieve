@@ -1,174 +1,31 @@
 @import 'tailwindcss';
-@import 'tw-animate-css';
+@import '@feedsieve/shared/tone-tokens.css';
+@import '@feedsieve/shared/tone-tailwind-v4.css';
+@import './styles/tone-fonts.css';
 
 /* ============================================================
    FeedSieve 官网与公示站设计系统 — Tone UI v12.0 (TN-BRAND-111)
-   Radix Sand 暖灰画布（浅 #fdfdfc / 深 #111110）、Radix Tomato 1% 点缀、
-   Apple G² 超椭圆几何（corner-shape: superellipse(1.75)）、双环焦点与
-   12px 最小字号底线。保留 .dark 三态主题切换机与 .goFrame 黄框示例。
+   单源真值：@feedsieve/shared/tone-tokens.css + tone-tailwind-v4.css
+   Radix Sand 暖白画布（浅 #f7f7f5 托 #ffffff 卡片 / 深 #111110 托 #191918 + 1px 顶部高光）、
+   Pure Ink Monochrome（obsidian #1a1a17 / #eeeeec）默认点缀、
+   Apple G² 超椭圆几何（corner-shape: superellipse(1.75)）、
+   自托管双语旗舰字体（Instrument Sans + Inter v4.1 + MiSans VF + IBM Plex Mono）、
+   12px 最小字号底线与 400/500/600 克制字重。
    ============================================================ */
 
-/* dark: 变体从「跟随系统」改为 class 策略，配合三态主题机 */
-@custom-variant dark (&:where(.dark, .dark *));
-
-/* Tailwind v4 自动内容探测从本文件所在目录起扫，扫不到上层 routes 目录；
-   显式声明全部使用点（@source 相对本文件）。 */
-@source "./";
-@source "../routes/";
-
-/* Metric-Calibrated Zero-CLS Local CJK Stack (Tone UI v12.0, zero remote font URLs) */
-@font-face {
-  font-family: 'Tone CJK Local';
-  font-style: normal;
-  font-weight: 100 400;
-  size-adjust: 95.5%;
-  ascent-override: 97%;
-  descent-override: 24%;
-  line-gap-override: 0%;
-  unicode-range:
-    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
-    U+20000-2A6DF;
-  src:
-    local('IBM Plex Sans SC'), local('IBMPlexSansSC-Regular'), local('PingFangSC-Regular'),
-    local('PingFang SC Regular'), local('PingFang SC'), local('HarmonyOS_Sans_SC_Regular'),
-    local('HarmonyOS Sans SC Regular'), local('HarmonyOS Sans SC'), local('MiSans-Regular'),
-    local('MiSans Regular'), local('MiSans'), local('SourceHanSansSC-Regular'),
-    local('Source Han Sans SC Regular'), local('NotoSansCJKsc-Regular'),
-    local('Noto Sans CJK SC Regular'), local('NotoSansSC-Regular'), local('Noto Sans SC Regular'),
-    local('Noto Sans SC'), local('HiraginoSansGB-W3'), local('Hiragino Sans GB W3'),
-    local('Hiragino Sans GB');
-}
-
-@font-face {
-  font-family: 'Tone CJK Local';
-  font-style: normal;
-  font-weight: 500;
-  size-adjust: 95.5%;
-  ascent-override: 97%;
-  descent-override: 24%;
-  line-gap-override: 0%;
-  unicode-range:
-    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
-    U+20000-2A6DF;
-  src:
-    local('IBM Plex Sans SC Medium'), local('IBMPlexSansSC-Medium'), local('PingFangSC-Medium'),
-    local('PingFang SC Medium'), local('HarmonyOS_Sans_SC_Medium'),
-    local('HarmonyOS Sans SC Medium'), local('MiSans-Medium'), local('MiSans Medium'),
-    local('SourceHanSansSC-Medium'), local('Source Han Sans SC Medium'),
-    local('NotoSansCJKsc-Medium'), local('Noto Sans CJK SC Medium'), local('NotoSansSC-Medium'),
-    local('Noto Sans SC Medium'), local('HiraginoSansGB-W3'), local('Hiragino Sans GB W3');
-}
-
-@font-face {
-  font-family: 'Tone CJK Local';
-  font-style: normal;
-  font-weight: 600;
-  size-adjust: 95.5%;
-  ascent-override: 97%;
-  descent-override: 24%;
-  line-gap-override: 0%;
-  unicode-range:
-    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
-    U+20000-2A6DF;
-  src:
-    local('IBM Plex Sans SC SemiBold'), local('IBMPlexSansSC-SemiBold'),
-    local('PingFangSC-Semibold'), local('PingFang SC Semibold'),
-    local('HarmonyOS_Sans_SC_SemiBold'), local('HarmonyOS Sans SC SemiBold'),
-    local('HarmonyOS_Sans_SC_Bold'), local('HarmonyOS Sans SC Bold'), local('MiSans-Demibold'),
-    local('MiSans Demibold'), local('MiSans-Semibold'), local('MiSans Semibold'),
-    local('NotoSansSC-SemiBold'), local('Noto Sans SC SemiBold'), local('SourceHanSansSC-Bold'),
-    local('Source Han Sans SC Bold'), local('NotoSansCJKsc-Bold'), local('Noto Sans CJK SC Bold'),
-    local('NotoSansSC-Bold'), local('Noto Sans SC Bold'), local('HiraginoSansGB-W6'),
-    local('Hiragino Sans GB W6');
-}
-
-@font-face {
-  font-family: 'Tone CJK Fallback';
-  font-style: normal;
-  font-weight: 100 600;
-  size-adjust: 95.5%;
-  ascent-override: 97%;
-  descent-override: 24%;
-  line-gap-override: 0%;
-  unicode-range:
-    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
-    U+20000-2A6DF;
-  src:
-    local('Microsoft YaHei UI'), local('MicrosoftYaHeiUI'), local('Microsoft YaHei'),
-    local('MicrosoftYaHei');
-}
+/* Tailwind v4 自动内容探测从本文件所在目录起扫，显式声明上层 routes 目录 */
+@source './';
+@source '../routes/';
 
 :root {
-  --radius: 1rem;
-  color-scheme: light;
-
-  /* ===== Tone UI v12.0 Official Light Tokens (Radix Sand + Tomato) ===== */
-  --tone-bg: #fdfdfc;
-  --tone-bg-subtle: #f9f9f8;
-  --tone-bg-recessed: #f3f3f2;
-  --tone-bg-surface: #ffffff;
-  --tone-bg-hover: rgba(26, 26, 23, 0.045);
-  --tone-bg-active: rgba(26, 26, 23, 0.08);
-  --tone-ink: #1a1a17;
-  --tone-ink-secondary: #4e4d49;
-  --tone-ink-muted: #5b5a55;
-  --tone-ink-faint: #6e6d68;
-  --tone-border: #e3e3e0;
-  --tone-border-strong: #d8d8d3;
-  --tone-border-hover: #c5c4be;
-
-  --tone-primary: #1a1a17;
-  --tone-primary-hover: #2e2e2a;
-  --tone-ink-on-primary: #fdfdfc;
-
-  --tone-accent: #cc3a1d;
-  --tone-accent-hover: #b73116;
-  --tone-accent-ink: #b92c11;
-  --tone-accent-soft: #feebe7;
-  --tone-accent-border: #f9c6bc;
-
-  --tone-success: #1a7e64;
-  --tone-success-ink: #156f57;
-  --tone-success-soft: #e6f7ed;
-  --tone-warning: #ffc53d;
-  --tone-warning-ink: #945400;
-  --tone-warning-soft: #fff7c2;
-  --tone-danger: #ce2d32;
-  --tone-danger-ink: #bf2328;
-  --tone-danger-soft: #feebec;
-  --tone-info: #006fca;
-  --tone-info-ink: #0863b5;
-  --tone-ai: #5b5bd6;
-
-  --tone-corner-shape: superellipse(1.75);
-  --tone-shadow-card:
-    0 1px 2px rgba(26, 26, 23, 0.04), 0 2px 8px -4px rgba(26, 26, 23, 0.05),
-    0 0 0 1px rgba(26, 26, 23, 0.07);
-  --tone-shadow-popover:
-    0 10px 28px -6px rgba(26, 26, 23, 0.12), 0 2px 6px -1px rgba(26, 26, 23, 0.045),
-    0 0 0 1px rgba(26, 26, 23, 0.08);
-  --tone-shadow-focus:
-    0 0 0 2px var(--tone-bg), 0 0 0 4px var(--tone-accent),
-    0 0 0 6px color-mix(in srgb, var(--tone-accent) 18%, transparent);
-  --tone-glass-bar-bg: rgba(253, 253, 252, 0.84);
-
-  --tone-z-base: 0;
-  --tone-z-sticky: 20;
-  --tone-z-header: 30;
-  --tone-z-dock: 40;
-  --tone-z-modal: 50;
-  --tone-z-popover: 60;
-  --tone-z-toast: 70;
-  --tone-z-tooltip: 80;
-
-  /* ===== 公示站语义槽（统一映射到 Tone UI Token） ===== */
+  /* ===== 公示站语义槽（全部映射至 Tone UI v12.0 官方 Token） ===== */
   --paper: var(--tone-bg);
-  --soft-surface: var(--tone-bg-recessed);
+  --soft-surface: var(--tone-bg-subtle);
   --surface: var(--tone-bg-surface);
   --line: var(--tone-border);
   --ink: var(--tone-ink);
   --mist: var(--tone-ink-secondary);
-  --fog: var(--tone-ink-faint);
+  --fog: var(--tone-ink-muted);
   --gold: var(--tone-accent);
   --gold-deep: var(--tone-accent-ink);
   --gold-warm: var(--tone-warning);
@@ -176,127 +33,48 @@
   --white: #ffffff;
   --black: #111110;
 
-  /* 主按钮：Tone 单色墨黑底暖白字（深色反色） */
-  --primary: var(--tone-primary);
-  --primary-foreground: var(--tone-ink-on-primary);
-
   /* 质感槽 */
   --wash: var(--tone-bg-hover);
   --wash-strong: var(--tone-bg-active);
-  --edge: rgba(26, 26, 23, 0.09);
+  --edge: var(--tone-border);
   --glass: var(--tone-glass-bar-bg);
-  --scrim: rgba(17, 17, 16, 0.42);
-  --card-inset: inset 0 1px 0 0 rgba(255, 255, 255, 0.72);
-  --card-inset-strong: inset 0 1px 0 0 rgba(255, 255, 255, 0.88);
-  --panel-elev: var(--tone-shadow-card);
+  --scrim: var(--tone-scrim);
+  --panel-elev: var(--tone-shadow-border), var(--tone-shadow-card);
 
-  /* 榜单前三名 */
-  --rank-1: #945400;
-  --rank-2: #6e6d68;
-  --rank-3: #b92c11;
+  /* 榜单前三名（语义克制色阶） */
+  --rank-1: var(--tone-warning-ink);
+  --rank-2: var(--tone-ink-muted);
+  --rank-3: var(--tone-ink-secondary);
 
-  /* ===== shadcn 语义映射 ===== */
-  --background: var(--paper);
-  --foreground: var(--ink);
-  --card: var(--surface);
-  --card-foreground: var(--ink);
-  --popover: var(--surface);
-  --popover-foreground: var(--ink);
-  --secondary: var(--soft-surface);
-  --secondary-foreground: var(--ink);
-  --muted: var(--soft-surface);
-  --muted-foreground: var(--mist);
-  --accent: var(--tone-accent-soft);
-  --accent-foreground: var(--tone-accent-ink);
-  --destructive: var(--tone-danger);
-  --border: var(--line);
-  --input: var(--tone-border-strong);
-  --ring: var(--tone-accent);
+  /* shadcn 语义映射兼容 */
   --success: var(--tone-success);
 }
 
-/* ===== 深色：Tone UI v12.0 Radix Sand Dark (#111110) + Tomato ===== */
-.dark {
-  color-scheme: dark;
-
-  --tone-bg: #111110;
-  --tone-bg-subtle: #141413;
-  --tone-bg-recessed: #161615;
-  --tone-bg-surface: #191918;
-  --tone-bg-hover: rgba(240, 240, 236, 0.065);
-  --tone-bg-active: rgba(240, 240, 236, 0.11);
-  --tone-ink: #f0f0ec;
-  --tone-ink-secondary: #cfcdc6;
-  --tone-ink-muted: #adaba3;
-  --tone-ink-faint: #8d8b83;
-  --tone-border: #2e2d2a;
-  --tone-border-strong: #3e3d39;
-  --tone-border-hover: #52504b;
-
-  --tone-primary: #f0f0ec;
-  --tone-primary-hover: #deded8;
-  --tone-ink-on-primary: #111110;
-
-  --tone-accent: #e54d2e;
-  --tone-accent-hover: #d33e20;
-  --tone-accent-ink: #ff977d;
-  --tone-accent-soft: rgba(204, 58, 29, 0.18);
-  --tone-accent-border: rgba(229, 77, 46, 0.36);
-
-  --tone-success: #17785e;
-  --tone-success-ink: #1fd8a4;
-  --tone-success-soft: rgba(27, 127, 101, 0.16);
-  --tone-warning: #ffc53d;
-  --tone-warning-ink: #ffca16;
-  --tone-warning-soft: rgba(255, 197, 61, 0.15);
-  --tone-danger: #c6292e;
-  --tone-danger-ink: #ff9592;
-  --tone-danger-soft: rgba(207, 46, 51, 0.16);
-  --tone-info: #0068c0;
-  --tone-info-ink: #70b8ff;
-  --tone-ai: #5858d2;
-
-  --tone-shadow-card:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.065), 0 4px 16px -6px rgba(0, 0, 0, 0.52),
-    0 0 0 1px rgba(240, 240, 236, 0.085);
-  --tone-shadow-popover:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.085), 0 16px 38px -10px rgba(0, 0, 0, 0.68),
-    0 0 0 1px rgba(240, 240, 236, 0.11);
-  --tone-glass-bar-bg: rgba(17, 17, 16, 0.84);
-
-  --edge: rgba(240, 240, 236, 0.11);
-  --scrim: rgba(0, 0, 0, 0.68);
-  --card-inset: inset 0 1px 0 0 rgba(255, 255, 255, 0.065);
-  --card-inset-strong: inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
-
-  --rank-1: #ffca16;
-  --rank-2: #adaba3;
-  --rank-3: #ff977d;
+.dark,
+[data-theme='dark'],
+[data-tone-mode='dark'] {
+  --panel-elev: var(--tone-specular-top), var(--tone-shadow-border), var(--tone-shadow-card);
 }
 
 @theme inline {
-  --font-sans:
-    'InterVariable', 'Inter Variable', 'Inter', 'IBM Plex Sans SC', 'Tone CJK Local',
-    'Tone CJK Fallback', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC',
-    'MiSans', 'Hiragino Sans GB', 'Microsoft YaHei UI', sans-serif;
-  --font-display:
-    'Instrument Sans Variable', 'Instrument Sans', 'InterVariable', 'Inter', 'IBM Plex Sans SC',
-    'Tone CJK Local', 'Tone CJK Fallback', -apple-system, BlinkMacSystemFont, 'PingFang SC',
-    'HarmonyOS Sans SC', 'MiSans', 'Hiragino Sans GB', 'Microsoft YaHei UI', sans-serif;
-  --font-mono:
-    'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Tone CJK Local',
-    monospace;
+  --font-sans: var(--tone-font-sans);
+  --font-display: var(--tone-font-display);
+  --font-mono: var(--tone-font-mono);
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
-  --radius-xl: 22px;
+  --radius-sm: var(--tone-radius-sm);
+  --radius-md: var(--tone-radius-md);
+  --radius-lg: var(--tone-radius-lg);
+  --radius-xl: var(--tone-radius-xl);
   --radius-2xl: 28px;
 
   --color-paper: var(--paper);
   --color-soft-surface: var(--soft-surface);
   --color-surface: var(--surface);
   --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-wash: var(--wash);
+  --color-wash-strong: var(--wash-strong);
+  --color-scrim: var(--scrim);
   --color-ink: var(--ink);
   --color-mist: var(--mist);
   --color-muted: var(--muted);
@@ -308,6 +86,20 @@
   --color-rank-1: var(--rank-1);
   --color-rank-2: var(--rank-2);
   --color-rank-3: var(--rank-3);
+
+  /* Tone 语义状态扩展色阶 */
+  --color-tone-border-control: var(--tone-border-control);
+  --color-tone-border-control-soft: var(--tone-border-control-soft);
+  --color-tone-success-ink: var(--tone-success-ink);
+  --color-tone-success-border: var(--tone-success-border);
+  --color-tone-warning-ink: var(--tone-warning-ink);
+  --color-tone-warning-border: var(--tone-warning-border);
+  --color-tone-danger-ink: var(--tone-danger-ink);
+  --color-tone-danger-border: var(--tone-danger-border);
+  --color-tone-info-ink: var(--tone-info-ink);
+  --color-tone-info-border: var(--tone-info-border);
+  --color-tone-ai-ink: var(--tone-ai-ink);
+  --color-tone-ai-border: var(--tone-ai-border);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -331,43 +123,26 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
-    scrollbar-width: thin;
-    scrollbar-color: var(--tone-border-strong) transparent;
-  }
-  *::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-  *::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  *::-webkit-scrollbar-thumb {
-    background-color: var(--tone-border-strong);
-    border-radius: 9999px;
-    transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
-  }
-  *::-webkit-scrollbar-thumb:hover {
-    background-color: var(--tone-border-hover);
+    @apply border-border;
   }
   html {
-    @apply bg-paper;
-    /* 恒定保留滚动条槽位：弹窗锁滚动时页面宽度不变 */
+    background-color: var(--tone-bg);
     scrollbar-gutter: stable;
   }
   body {
-    @apply bg-paper font-sans text-foreground antialiased;
-    font-feature-settings:
-      'cv02' 1,
-      'cv03' 1,
-      'cv04' 1;
-    text-autospace: normal;
+    background-color: var(--tone-bg);
+    color: var(--tone-ink);
+    font-family: var(--tone-font-sans);
+    letter-spacing: var(--tone-tracking-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
   h1,
   h2,
   h3,
   h4 {
-    @apply font-display;
+    font-family: var(--tone-font-display);
+    letter-spacing: var(--tone-tracking-heading);
   }
   :where(a, button, summary, input, select, textarea):focus-visible {
     outline: none;
@@ -375,13 +150,7 @@
   }
 }
 
-.tone-focus:focus-visible {
-  outline: none;
-  box-shadow: var(--tone-shadow-focus);
-}
-
-/* 主题切换按钮三态图标：由 html[data-theme-mode] 纯 CSS 驱动，
-   水合前后不换 DOM，首帧图标即正确、零闪烁 */
+/* 主题切换按钮三态图标：由 html[data-theme-mode] 纯 CSS 驱动，首帧即正确、零闪烁 */
 .theme-icon {
   display: none;
 }
@@ -396,19 +165,43 @@ html[data-theme-mode='dark'] .theme-icon-dark {
   display: block;
 }
 
-/* 卡片面板外壳：Tone UI 阴影边框 + Apple G² 超椭圆 */
+/* 卡片面板外壳：Radix Sand 画布上浮起的纯白卡片 + Apple G² 超椭圆 + 深色 1px 顶部高光 */
 @utility panel-card {
-  border-radius: 1rem;
+  border-radius: var(--tone-radius-lg);
   corner-shape: var(--tone-corner-shape);
-  background: var(--surface);
+  background: var(--tone-bg-card);
   box-shadow: var(--panel-elev);
+}
+
+/* Tone 文本输入槽：WCAG 1.4.11 控件边框 + 内凹质感 + 双环焦点 */
+@utility tone-field {
+  border-radius: var(--tone-radius-md);
+  corner-shape: var(--tone-corner-shape);
+  border: 1px solid var(--tone-border-control-soft);
+  background: var(--tone-bg-input);
+  color: var(--tone-ink);
+  box-shadow: var(--tone-input-trough);
+  transition:
+    border-color var(--tone-dur-micro) var(--tone-ease-out),
+    box-shadow var(--tone-dur-micro) var(--tone-ease-out);
+  &::placeholder {
+    color: var(--tone-ink-faint);
+  }
+  &:hover:not(:disabled) {
+    border-color: var(--tone-border-control);
+  }
+  &:focus-visible {
+    outline: none;
+    border-color: var(--tone-control-accent);
+    box-shadow: var(--tone-shadow-input-focus);
+  }
 }
 
 /* 瞬时提示入场 */
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(-10px) scale(0.96);
+    transform: translateY(-8px) scale(0.97);
   }
   to {
     opacity: 1;
@@ -428,11 +221,11 @@ html[data-theme-mode='dark'] .theme-icon-dark {
   }
   100% {
     transform: scaleX(1);
-    opacity: 0.2;
+    opacity: 0.15;
   }
 }
 
-/* Tab 内容切换入场（轻上浮淡入，SSR 安全：纯 CSS 动画） */
+/* Tab 内容切换入场（SSR 安全：纯 CSS 动画，遵守 <= 220ms 动效克制） */
 @keyframes tab-in {
   from {
     opacity: 0;
@@ -444,82 +237,51 @@ html[data-theme-mode='dark'] .theme-icon-dark {
   }
 }
 @utility tab-in {
-  animation: tab-in 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: tab-in var(--tone-dur-surface) var(--tone-ease-out) both;
 }
 
 /* 黄框语义：名单公示的高置信垃圾账号「黄框标注」示例卡 */
 @utility goFrame {
-  border-radius: var(--radius);
+  border-radius: var(--tone-radius-lg);
   corner-shape: var(--tone-corner-shape);
   border: 2px solid var(--tone-warning);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone-warning) 35%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone-warning) 32%, transparent);
 }
 
 /* 拟真浏览器视窗外框 */
 @utility window-frame {
-  border-radius: 1.125rem;
+  border-radius: var(--tone-radius-xl);
   corner-shape: var(--tone-corner-shape);
-  border: 1px solid var(--line);
-  background: var(--surface);
-  box-shadow:
-    0 20px 44px -16px rgba(26, 26, 23, 0.1),
-    0 0 0 1px rgba(26, 26, 23, 0.04);
+  border: 1px solid var(--tone-border);
+  background: var(--tone-bg-surface);
+  box-shadow: var(--tone-shadow-lg);
 }
 
-:where(.dark, .dark *) .window-frame {
-  box-shadow:
-    0 24px 52px -18px rgba(0, 0, 0, 0.62),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+:where(.dark, .dark *, [data-tone-mode='dark'], [data-tone-mode='dark'] *) .window-frame {
+  box-shadow: var(--tone-specular-top), var(--tone-shadow-lg);
 }
 
-/* 极克制暖灰微光底色 */
-@utility glow-gold {
-  position: relative;
-  &::before {
-    content: '';
-    position: absolute;
-    inset: -12px;
-    background: radial-gradient(
-      circle at 50% 30%,
-      color-mix(in srgb, var(--tone-accent) 10%, transparent) 0%,
-      transparent 70%
-    );
-    border-radius: inherit;
-    z-index: -1;
-    pointer-events: none;
-  }
-}
-
-/* 浮动标签胶囊 */
+/* 浮动标签胶囊（圆角胶囊保持 corner-shape: round） */
 @utility pill-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  border-radius: 9999px;
+  border-radius: var(--tone-radius-pill);
+  corner-shape: round;
   padding: 0.35rem 0.85rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  box-shadow: var(--tone-shadow-card);
+  font-size: var(--tone-text-sm);
+  font-weight: 500;
+  color: var(--tone-ink-secondary);
+  background: var(--tone-bg-surface);
+  box-shadow: var(--panel-elev);
 }
 
 /* FAQ 详情展开动画平滑过渡 */
 details[open] summary ~ * {
-  animation: tab-in 180ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  animation: tab-in var(--tone-dur-control) var(--tone-ease-out) forwards;
 }
 
 /* 顶部周刊推广条：用户关掉后首帧脚本给 html 加 .weekly-bar-off，水合前就隐藏 */
 html.weekly-bar-off .weekly-bar {
   display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
 }

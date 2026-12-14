@@ -8,6 +8,12 @@ import { toast } from '../components/ui/toast';
 import { initialOf } from '../lib/utils';
 import { xProfileUrl } from '../site';
 
+const BADGE_TONE = {
+  ai: { bg: 'var(--tone-danger-solid)', fg: 'var(--tone-ink-on-danger)' },
+  mixed: { bg: 'var(--tone-warning-solid)', fg: 'var(--tone-ink-on-warning)' },
+  human: { bg: 'var(--tone-success-solid)', fg: 'var(--tone-ink-on-success)' },
+} as const;
+
 const TONE = {
   ai: 'var(--tone-danger-ink)',
   mixed: 'var(--tone-warning-ink)',
@@ -57,10 +63,12 @@ export function AiPublicPage({
     const evidence = audit.evidencePostIds[0];
     return (
       <main className="mx-auto max-w-3xl px-[clamp(18px,2.2vw,34px)] pt-10 pb-16">
-        <section className="rounded-[var(--radius)] bg-surface p-[clamp(20px,4vw,40px)] shadow-[var(--panel-elev)]">
+        <section className="panel-card p-[clamp(20px,4vw,40px)]">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-semibold text-gold">维护者审计收录</p>
-            <span className="rounded-full bg-[var(--wash-strong)] px-2.5 py-0.5 text-xs font-semibold text-mist">
+            <p className="text-[length:var(--tone-text-caption)] font-semibold text-ink">
+              维护者审计收录
+            </p>
+            <span className="rounded-full bg-[var(--wash-strong)] px-2.5 py-0.5 text-xs font-medium text-mist">
               {categoryLabel(audit.category)}
             </span>
           </div>
@@ -69,17 +77,15 @@ export function AiPublicPage({
               <img
                 src={auditAvatar.replace(/_(normal|bigger|mini|x96)(\.[a-z]+)$/i, '_200x200$2')}
                 alt=""
-                className="size-16 rounded-full object-cover ring-[3px] ring-gold/40"
+                className="size-16 rounded-full object-cover ring-[2px] ring-[var(--tone-border-strong)]"
               />
             ) : (
-              <span className="bg-wash-strong grid size-16 place-items-center rounded-full text-2xl font-semibold text-ink ring-[3px] ring-gold/40">
+              <span className="grid size-16 place-items-center rounded-full bg-wash-strong text-2xl font-semibold text-ink ring-[2px] ring-[var(--tone-border-strong)]">
                 {initialOf(auditName)}
               </span>
             )}
             <div className="min-w-0">
-              <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">
-                {auditName}
-              </h1>
+              <h1 className="truncate text-2xl font-semibold text-ink">{auditName}</h1>
               <a
                 href={xProfileUrl(data.handle)}
                 target="_blank"
@@ -151,9 +157,9 @@ export function AiPublicPage({
     data.state === 'human' ? '社区结论' : data.state === 'contested' ? '社区投票' : 'AI 味检测报告';
   return (
     <main className="mx-auto max-w-3xl px-[clamp(18px,2.2vw,34px)] pt-10 pb-16">
-      <section className="rounded-[var(--radius)] bg-surface p-[clamp(20px,4vw,40px)] shadow-[var(--panel-elev)]">
+      <section className="panel-card p-[clamp(20px,4vw,40px)]">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-semibold" style={{ color }}>
+          <p className="text-[length:var(--tone-text-caption)] font-semibold" style={{ color }}>
             {kicker}
           </p>
           {evidence ? <KindChip kind={kind} /> : null}
@@ -164,18 +170,18 @@ export function AiPublicPage({
               src={data.avatarUrl.replace(/_(normal|bigger|mini|x96)(\.[a-z]+)$/i, '_200x200$2')}
               alt=""
               className="size-16 rounded-full object-cover"
-              style={{ boxShadow: `0 0 0 3px ${color}` }}
+              style={{ boxShadow: `0 0 0 2px ${color}` }}
             />
           ) : (
             <span
-              className="bg-wash-strong grid size-16 place-items-center rounded-full text-2xl font-semibold text-ink"
-              style={{ boxShadow: `0 0 0 3px ${color}` }}
+              className="grid size-16 place-items-center rounded-full bg-wash-strong text-2xl font-semibold text-ink"
+              style={{ boxShadow: `0 0 0 2px ${color}` }}
             >
               {initialOf(name)}
             </span>
           )}
           <div className="min-w-0">
-            <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">{name}</h1>
+            <h1 className="truncate text-2xl font-semibold text-ink">{name}</h1>
             <a
               href={xProfileUrl(data.handle)}
               target="_blank"
@@ -212,8 +218,11 @@ export function AiPublicPage({
             </div>
             <p className="mt-6">
               <span
-                className="rounded-full px-3 py-1 text-sm font-semibold text-white dark:text-[#111110]"
-                style={{ background: color }}
+                className="rounded-full px-3 py-1 text-[length:var(--tone-text-caption)] font-medium"
+                style={{
+                  background: BADGE_TONE[flavor.tone].bg,
+                  color: BADGE_TONE[flavor.tone].fg,
+                }}
               >
                 {flavor.level}
               </span>
@@ -406,7 +415,7 @@ function EvidenceSection({ entry, kind }: { entry: AiSquareEntry; kind: 'ai' | '
   const profile = entry.profile;
 
   return (
-    <section className="mt-4 rounded-[var(--radius)] bg-surface p-6 shadow-[var(--panel-elev)]">
+    <section className="mt-4 panel-card p-6">
       <div className="flex items-center gap-2">
         <h2 className="text-base font-semibold text-ink">
           为什么判为{kind === 'suspect' ? '疑似 AI' : ' AI'}
@@ -458,7 +467,7 @@ function EvidenceSection({ entry, kind }: { entry: AiSquareEntry; kind: 'ai' | '
 /** 最近回复样本：正文 ≤120 字（已由服务端截断，超出时这里补省略号）+ 原帖摘要 + 时间 + 间隔 + 去 X。 */
 function SamplesSection({ entry }: { entry: AiSquareEntry }) {
   return (
-    <section className="mt-4 rounded-[var(--radius)] bg-surface p-6 shadow-[var(--panel-elev)]">
+    <section className="mt-4 panel-card p-6">
       <div className="flex items-center gap-2">
         <h2 className="text-base font-semibold text-ink">最近回复</h2>
         <HelpIcon ariaLabel="回复样本说明">
@@ -516,7 +525,7 @@ function SamplesSection({ entry }: { entry: AiSquareEntry }) {
 function AuditPanel({ audit }: { audit: AiSquareAudit }) {
   const evidence = audit.evidencePostIds[0];
   return (
-    <section className="mt-4 rounded-[var(--radius)] bg-surface p-6 shadow-[var(--panel-elev)]">
+    <section className="mt-4 panel-card p-6">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-base font-semibold text-ink">维护者审计收录</h2>
         <span className="rounded-full bg-[var(--wash-strong)] px-2.5 py-0.5 text-xs font-semibold text-mist">
@@ -546,7 +555,7 @@ function AuditPanel({ audit }: { audit: AiSquareAudit }) {
 /** 屏蔽引导：只给复制 / 跳转 / 装扩展的便利，拉黑动作始终由用户本人在 X 上执行。 */
 function BlockGuide({ handle }: { handle: string }) {
   return (
-    <section className="mt-4 rounded-[var(--radius)] bg-surface p-6 shadow-[var(--panel-elev)]">
+    <section className="mt-4 panel-card p-6">
       <div className="flex items-center gap-2">
         <h2 className="text-base font-semibold text-ink">不想看到它？</h2>
         <HelpIcon ariaLabel="屏蔽说明">

@@ -84,10 +84,12 @@ function StatCard({
 }) {
   return (
     <div className="flex flex-col gap-1 panel-card p-5">
-      <span className="text-xs font-semibold text-mist">{label}</span>
+      <span className="text-[length:var(--tone-text-sm)] font-medium text-fog">{label}</span>
       <span
         className={
-          small ? 'text-sm font-bold break-all tabular-nums' : 'text-2xl font-bold tabular-nums'
+          small
+            ? 'tone-tabular text-[length:var(--tone-text-caption)] font-semibold break-all text-ink'
+            : 'tone-tabular text-2xl font-semibold text-ink'
         }
       >
         {value}

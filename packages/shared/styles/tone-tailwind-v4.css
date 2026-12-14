@@ -1,0 +1,233 @@
+/* ==========================================================================
+ * ToneNote Tailwind CSS v4 Theme — Tone UI (tone)
+ * Default polarity: light · Supports: light, dark
+ * Usage: Import after `@import "tailwindcss";` in your global stylesheet.
+ * ========================================================================== */
+
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  /* Semantic Surface, Ink & Brand Colors (Light) */
+  --color-brand-bg: #f7f7f5;
+  --color-brand-surface: #ffffff;
+  --color-brand-surface-elevated: #ffffff;
+  --color-brand-surface-muted: rgba(26, 26, 23, 0.05);
+  --color-brand-ink: #1a1a17;
+  --color-brand-ink-muted: #504f4a;
+  --color-brand-primary: #1a1a17;
+  --color-brand-primary-fg: #fdfdfc;
+  --color-brand-secondary: #f3f3f2;
+  --color-brand-secondary-fg: #1a1a17;
+  --color-brand-accent: #f3f3f2;
+  --color-brand-accent-fg: #1a1a17;
+  --color-brand-border: #e6e6e1;
+  --color-brand-border-strong: #d2d1cb;
+  --color-brand-ring: rgba(26, 26, 23, 0.22);
+  --color-brand-danger: #ce2d32;
+  --color-brand-danger-fg: #ffffff;
+  --color-brand-success: #1a7e64;
+  --color-brand-warning: #d99b18;
+
+  /* Curated Brand Swatches */
+  --color-swatch-radix-sand-light-ground: #f7f7f5;
+  --color-swatch-radix-sand-stage: #eeeeea;
+  --color-swatch-radix-sand-dark-ground: #111110;
+  --color-swatch-radix-sand-dark-stage: #222220;
+  --color-swatch-pure-ink-monochrome-light: #1a1a17;
+  --color-swatch-pure-ink-monochrome-dark: #eeeeec;
+  --color-swatch-light-muted-ink: #504f4a;
+  --color-swatch-dark-muted-ink: #b3b1a9;
+
+  /* Typography */
+  --font-display: "Tone CJK Sans", "Tone Display", "Instrument Sans Variable", "Instrument Sans", "Tone Sans", "InterVariable", "Inter Variable", "Inter", "MiSans VF", "MiSans", "HarmonyOS Sans", "HarmonyOS Sans SC", "OPPO Sans 4.0", "Tone CJK Local", "Tone CJK Fallback", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
+  --font-sans: "Tone CJK Sans", "Tone Sans", "InterVariable", "Inter Variable", "Inter", "MiSans VF", "MiSans", "HarmonyOS Sans", "HarmonyOS Sans SC", "OPPO Sans 4.0", "Tone CJK Local", "Tone CJK Fallback", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
+  --font-mono: "Tone Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Tone CJK Sans", "MiSans VF", "MiSans", "HarmonyOS Sans", "PingFang SC", "Microsoft YaHei UI", monospace;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-card: 16px;
+  --radius-control: 10px;
+  --radius-pill: 9999px;
+
+  /* Elevation & Shadows */
+  --shadow-card: 0 1px 2px rgba(26, 26, 23, 0.045), 0 4px 12px -2px rgba(26, 26, 23, 0.03);
+  --shadow-elevated: 0 16px 38px -8px rgba(26, 26, 23, 0.13), 0 4px 12px -4px rgba(26, 26, 23, 0.055);
+
+  /* Motion */
+  --ease-brand: cubic-bezier(0.23, 1, 0.32, 1);
+  --default-transition-duration: 220ms;
+}
+
+.dark {
+  color-scheme: dark;
+  --color-brand-bg: #111110;
+  --color-brand-surface: #191918;
+  --color-brand-surface-elevated: #1e1e1c;
+  --color-brand-surface-muted: rgba(240, 240, 236, 0.08);
+  --color-brand-ink: #f0f0ec;
+  --color-brand-ink-muted: #b3b1a9;
+  --color-brand-primary: #f0f0ec;
+  --color-brand-primary-fg: #111110;
+  --color-brand-secondary: #222220;
+  --color-brand-secondary-fg: #f0f0ec;
+  --color-brand-accent: #eeeeec;
+  --color-brand-accent-fg: #111110;
+  --color-brand-border: #252522;
+  --color-brand-border-strong: #43423d;
+  --color-brand-ring: rgba(238, 238, 236, 0.28);
+  --color-brand-danger: #c6292e;
+  --color-brand-danger-fg: #ffffff;
+  --color-brand-success: #17785e;
+  --color-brand-warning: #ffc53d;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.36), 0 6px 16px -4px rgba(0, 0, 0, 0.28);
+  --shadow-elevated: 0 18px 42px -10px rgba(0, 0, 0, 0.64);
+}
+
+/* Runtime --tone-* Semantic Utilities Bridge (requires tokens.css loaded) */
+@theme inline {
+  --color-tone-bg: var(--tone-bg);
+  --color-tone-canvas-base: var(--tone-canvas-base);
+  --color-tone-stage: var(--tone-bg-stage);
+  --color-tone-surface: var(--tone-bg-surface);
+  --color-tone-card: var(--tone-bg-card);
+  --color-tone-sidebar: var(--tone-bg-sidebar);
+  --color-tone-recessed: var(--tone-bg-recessed);
+  --color-tone-subtle: var(--tone-bg-subtle);
+  --color-tone-muted: var(--tone-bg-muted);
+  --color-tone-elevated: var(--tone-bg-elevated);
+  --color-tone-popover: var(--tone-bg-popover);
+  --color-tone-input: var(--tone-bg-input);
+  --color-tone-hover: var(--tone-bg-hover);
+  --color-tone-selected: var(--tone-bg-selected);
+  --color-tone-switch-track: var(--tone-switch-track);
+  --color-tone-control-accent: var(--tone-control-accent);
+  --color-tone-rail: var(--tone-rail);
+  --color-tone-rivet: var(--tone-rivet);
+  --color-tone-optical-grid-line: var(--tone-optical-grid-line);
+  --color-tone-ink: var(--tone-ink);
+  --color-tone-ink-secondary: var(--tone-ink-secondary);
+  --color-tone-ink-muted: var(--tone-ink-muted);
+  --color-tone-ink-faint: var(--tone-ink-faint);
+  --color-tone-ink-disabled: var(--tone-ink-disabled);
+  --color-tone-bg-disabled: var(--tone-bg-disabled);
+  --color-tone-primary: var(--tone-primary);
+  --color-tone-primary-hover: var(--tone-primary-hover);
+  --color-tone-primary-fg: var(--tone-ink-on-primary);
+  --color-tone-secondary: var(--tone-secondary);
+  --color-tone-secondary-hover: var(--tone-secondary-hover);
+  --color-tone-secondary-fg: var(--tone-ink-on-secondary);
+  --color-tone-accent: var(--tone-accent);
+  --color-tone-accent-hover: var(--tone-accent-hover);
+  --color-tone-accent-ink: var(--tone-accent-ink);
+  --color-tone-accent-soft: var(--tone-accent-soft);
+  --color-tone-accent-border: var(--tone-accent-border);
+  --color-tone-border: var(--tone-border);
+  --color-tone-border-subtle: var(--tone-border-subtle);
+  --color-tone-border-strong: var(--tone-border-strong);
+  --color-tone-border-hover: var(--tone-border-hover);
+  --color-tone-grid-line: var(--tone-grid-line);
+  --color-tone-ring: var(--tone-ring);
+  --color-tone-success: var(--tone-success);
+  --color-tone-success-soft: var(--tone-success-soft);
+  --color-tone-warning: var(--tone-warning);
+  --color-tone-warning-soft: var(--tone-warning-soft);
+  --color-tone-danger: var(--tone-danger);
+  --color-tone-danger-solid: var(--tone-danger-solid);
+  --color-tone-danger-soft: var(--tone-danger-soft);
+  --color-tone-danger-fg: var(--tone-ink-on-danger);
+  --color-tone-info: var(--tone-info);
+  --color-tone-info-soft: var(--tone-info-soft);
+  --color-tone-ai: var(--tone-ai);
+  --color-tone-ai-soft: var(--tone-ai-soft);
+  --color-tone-chart-1: var(--tone-chart-1);
+  --color-tone-chart-2: var(--tone-chart-2);
+  --color-tone-chart-3: var(--tone-chart-3);
+  --color-tone-chart-4: var(--tone-chart-4);
+  --color-tone-chart-5: var(--tone-chart-5);
+  --color-tone-chart-6: var(--tone-chart-6);
+  --color-tone-chart-7: var(--tone-chart-7);
+  --color-tone-chart-8: var(--tone-chart-8);
+  --color-tone-glass-bg: var(--tone-glass-bg);
+  --color-tone-glass-bg-clear: var(--tone-glass-bg-clear);
+  --color-tone-glass-bg-elevated: var(--tone-glass-bg-elevated);
+  --color-tone-glass-border: var(--tone-glass-border);
+  --color-tone-glass-specular: var(--tone-glass-specular);
+  --color-tone-glass-caustic: var(--tone-glass-caustic);
+  --color-tone-glass-substrate-bg: var(--tone-glass-substrate-bg);
+  --color-tone-glass-substrate-border: var(--tone-glass-substrate-border);
+  --color-tone-glass-vessel-bg: var(--tone-glass-vessel-bg);
+  --color-tone-glass-vessel-border: var(--tone-glass-vessel-border);
+  --color-tone-glass-lens-bg: var(--tone-glass-lens-bg);
+  --color-tone-glass-lens-border: var(--tone-glass-lens-border);
+  --color-tone-glass-floating-bg: var(--tone-glass-floating-bg);
+  --color-tone-glass-floating-border: var(--tone-glass-floating-border);
+  --color-tone-glass-nested-bg: var(--tone-glass-nested-bg);
+  --color-tone-glass-nested-recessed-bg: var(--tone-glass-nested-recessed-bg);
+  --color-tone-glass-nested-border: var(--tone-glass-nested-border);
+  --font-tone-sans: var(--tone-font-sans);
+  --font-tone-display: var(--tone-font-display);
+  --font-tone-mono: var(--tone-font-mono);
+  --text-tone-display-sm: var(--tone-text-display-sm);
+  --text-tone-display-md: var(--tone-text-display-md);
+  --text-tone-display-lg: var(--tone-text-display-lg);
+  --container-tone-editorial: var(--tone-container-editorial);
+  --spacing-tone-0-5: var(--tone-space-0-5);
+  --spacing-tone-1: var(--tone-space-1);
+  --spacing-tone-1-5: var(--tone-space-1-5);
+  --spacing-tone-2: var(--tone-space-2);
+  --spacing-tone-3: var(--tone-space-3);
+  --spacing-tone-4: var(--tone-space-4);
+  --spacing-tone-5: var(--tone-space-5);
+  --spacing-tone-6: var(--tone-space-6);
+  --spacing-tone-8: var(--tone-space-8);
+  --spacing-tone-10: var(--tone-space-10);
+  --spacing-tone-12: var(--tone-space-12);
+  --spacing-tone-16: var(--tone-space-16);
+  --spacing-tone-gap-inline: var(--tone-gap-inline);
+  --spacing-tone-gap-field: var(--tone-gap-field);
+  --spacing-tone-gap-section: var(--tone-gap-section);
+  --spacing-tone-page-px: var(--tone-page-px);
+  --spacing-tone-section-py: var(--tone-section-py);
+  --spacing-tone-section-py-lg: var(--tone-section-py-lg);
+  --z-tone-base: var(--tone-z-base);
+  --z-tone-sticky: var(--tone-z-sticky);
+  --z-tone-header: var(--tone-z-header);
+  --z-tone-dock: var(--tone-z-dock);
+  --z-tone-modal: var(--tone-z-modal);
+  --z-tone-popover: var(--tone-z-popover);
+  --z-tone-toast: var(--tone-z-toast);
+  --z-tone-tooltip: var(--tone-z-tooltip);
+  --radius-tone-sm: var(--tone-radius-sm);
+  --radius-tone-md: var(--tone-radius-md);
+  --radius-tone-lg: var(--tone-radius-lg);
+  --radius-tone-xl: var(--tone-radius-xl);
+  --radius-tone-pill: var(--tone-radius-pill);
+  --radius-tone-concentric: var(--tone-radius-concentric);
+  --shadow-tone-xs: var(--tone-shadow-xs);
+  --shadow-tone-sm: var(--tone-shadow-sm);
+  --shadow-tone-md: var(--tone-shadow-md);
+  --shadow-tone-lg: var(--tone-shadow-lg);
+  --shadow-tone-soft: var(--tone-shadow-soft);
+  --shadow-tone-focus: var(--tone-shadow-focus);
+  --shadow-tone-bevel-primary: var(--tone-bevel-primary);
+  --shadow-tone-bevel-pressed: var(--tone-bevel-pressed);
+  --shadow-tone-glass: var(--tone-glass-shadow);
+  --shadow-tone-glass-sm: var(--tone-glass-shadow-sm);
+  --shadow-tone-glass-card: var(--tone-glass-card-shadow);
+  --shadow-tone-glass-dialog: var(--tone-glass-dialog-shadow);
+  --shadow-tone-glass-substrate: var(--tone-glass-substrate-shadow);
+  --shadow-tone-glass-vessel: var(--tone-glass-vessel-shadow);
+  --shadow-tone-glass-lens: var(--tone-glass-lens-shadow);
+  --shadow-tone-glass-floating: var(--tone-glass-floating-shadow);
+  --shadow-tone-glass-nested: var(--tone-glass-nested-shadow);
+  --blur-tone-glass: var(--tone-glass-blur);
+  --blur-tone-glass-clear: var(--tone-glass-blur-clear);
+  --blur-tone-glass-substrate: var(--tone-glass-substrate-blur);
+  --blur-tone-glass-vessel: var(--tone-glass-vessel-blur);
+  --blur-tone-glass-lens: var(--tone-glass-lens-blur);
+  --blur-tone-glass-floating: var(--tone-glass-floating-blur);
+  --ease-tone-dialog-spring: var(--tone-ease-dialog-spring);
+}

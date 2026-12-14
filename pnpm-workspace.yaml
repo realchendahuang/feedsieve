@@ -6,10 +6,14 @@ catalog:
   '@types/react': ^19.2.18
   '@types/react-dom': ^19.2.5
   '@tanstack/react-router': ^1.170.35
+  '@base-ui/react': ^1.9.0
+  '@fontsource-variable/instrument-sans': ^5.3.1
+  '@ibm/plex-mono': ^2.5.0
+  '@luzixu/mi-sans': ^0.1.2
   class-variance-authority: ^0.7.1
   clsx: ^2.1.1
+  inter-ui: ^4.1.1
   lucide-react: ^1.40.0
-  radix-ui: ^1.6.7
   tailwind-merge: ^3.6.0
   tailwindcss: ^4.3.3
   '@tailwindcss/vite': ^4.3.3
@@ -24,6 +28,7 @@ packages:
 # esbuild / workerd 的构建脚本需要显式批准（pnpm v10+ 默认不执行依赖构建脚本）。
 # pnpm 11 的正式键是 allowBuilds（map 形式）；onlyBuiltDependencies 仅为兼容仍被识别，二选一即可。
 allowBuilds:
+  '@ibm/plex-mono': false
   esbuild: true
   workerd: true
 

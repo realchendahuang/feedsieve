@@ -30,22 +30,25 @@ const navigation = [
 ] as const;
 
 const navItemClass =
-  'group flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors duration-150 hover:bg-amber-500/10 hover:text-amber-950 dark:hover:text-amber-100 data-[status=active]:bg-amber-500/15 data-[status=active]:font-semibold data-[status=active]:text-amber-900 dark:data-[status=active]:text-amber-300 data-[status=active]:shadow-xs';
+  'tone-focus group flex items-center gap-2.5 rounded-[var(--tone-radius-md)] px-3 py-2 text-[length:var(--tone-text-caption)] font-normal whitespace-nowrap text-[var(--tone-ink-secondary)] transition-colors duration-[var(--tone-dur-micro)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)] data-[status=active]:bg-[var(--tone-bg-surface)] data-[status=active]:font-medium data-[status=active]:text-[var(--tone-ink)] data-[status=active]:shadow-[var(--tone-shadow-xs)]';
 
 export function Layout() {
   return (
-    <div className="relative flex min-h-svh flex-col bg-background md:flex-row">
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_70%_50%_at_50%_-10%,rgba(245,158,11,0.06),transparent)]" />
-      <aside className="relative flex shrink-0 flex-row items-center gap-4 border-b bg-sidebar/90 px-4 py-3 backdrop-blur-md md:w-56 md:flex-col md:items-stretch md:gap-7 md:border-r md:border-b-0 md:px-3.5 md:py-6">
-        <div className="flex items-center gap-3 px-1 py-1">
-          <div className="flex size-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 via-amber-500 to-amber-600 text-white shadow-md ring-1 shadow-amber-500/25 ring-amber-400/40">
+    <div
+      data-tone-density="default"
+      className="relative flex min-h-svh flex-col bg-[var(--tone-bg)] md:flex-row"
+    >
+      {/* 实色暖灰侧边栏（Tone UI 严禁给侧边栏加玻璃模糊与装饰性光晕） */}
+      <aside className="tone-vt-persist-sidebar flex shrink-0 flex-row items-center gap-4 border-b border-[var(--tone-border)] bg-[var(--tone-bg-sidebar)] px-4 py-3 md:w-56 md:flex-col md:items-stretch md:gap-6 md:border-r md:border-b-0 md:px-3.5 md:py-6">
+        <div className="flex items-center gap-2.5 px-1.5 py-0.5">
+          <div className="flex size-8 items-center justify-center rounded-[var(--tone-radius-md)] bg-[var(--tone-primary)] text-[var(--tone-ink-on-primary)] shadow-[var(--tone-bevel-primary)]">
             <svg
               aria-hidden="true"
-              className="size-5"
+              className="size-4"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="2.2"
+              strokeWidth="1.75"
               strokeLinecap="round"
               strokeLinejoin="round"
             >
@@ -53,27 +56,32 @@ export function Layout() {
               <path d="m8.6 12 2.15 2.15 4.75-5" />
             </svg>
           </div>
-          <div className="flex flex-col">
-            <div className="flex items-center gap-1.5">
-              <span className="text-base font-semibold tracking-tight text-foreground">
-                FeedSieve
-              </span>
-              <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
-                Admin
-              </span>
-            </div>
+          <div className="flex items-center gap-1.5">
+            <span className="text-[length:var(--tone-text-base)] font-semibold text-[var(--tone-ink)]">
+              FeedSieve
+            </span>
+            <span className="rounded-full bg-[var(--tone-bg-stage)] px-2 py-0.5 text-xs font-medium text-[var(--tone-ink-secondary)]">
+              Admin
+            </span>
           </div>
         </div>
-        <nav aria-label="管理导航" className="flex gap-1 overflow-x-auto md:flex-col">
+        <nav
+          aria-label="管理导航"
+          className="tone-no-scrollbar flex gap-1 overflow-x-auto md:flex-col"
+        >
           {navigation.map(({ to, label, icon: Icon }) => (
             <Link key={to} to={to} className={navItemClass}>
-              <Icon className="size-4 transition-colors group-hover:text-amber-700 group-data-[status=active]:text-amber-600 dark:group-data-[status=active]:text-amber-400" />
+              <Icon
+                className="size-4 shrink-0 text-[var(--tone-ink-muted)] transition-colors group-hover:text-[var(--tone-ink)] group-data-[status=active]:text-[var(--tone-ink)]"
+                strokeWidth={1.5}
+                absoluteStrokeWidth
+              />
               {label}
             </Link>
           ))}
         </nav>
       </aside>
-      <main className="relative min-w-0 flex-1 px-5 py-7 md:px-8 lg:px-12">
+      <main className="tone-vt-main relative min-w-0 flex-1 px-5 py-7 md:px-8 lg:px-12">
         <div className="mx-auto w-full max-w-6xl">
           <Outlet />
         </div>
@@ -84,26 +92,24 @@ export function Layout() {
 
 export function PageHeader({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
-      <h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
+    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--tone-border)] pb-3.5">
+      <h1 className="text-2xl font-semibold text-[var(--tone-ink)]">{title}</h1>
       {children ? <div className="flex flex-wrap items-center gap-2">{children}</div> : null}
     </header>
   );
 }
 
-/** 辅助说明收进 `!` 图标，悬浮才显示。 */
+/** 辅助说明收进 `!` 图标，悬浮才显示（Tone UI Floating Glass Tooltip）。 */
 export function Hint({ text }: { text: string }) {
   return (
     <Tooltip>
       <TooltipTrigger
-        className="text-muted-foreground/60 transition-colors hover:text-amber-600"
+        className="tone-focus inline-flex cursor-help items-center rounded-full text-[var(--tone-ink-faint)] transition-colors hover:text-[var(--tone-ink)]"
         aria-label={text}
       >
-        <CircleAlert className="size-3.5" />
+        <CircleAlert className="size-3.5" strokeWidth={1.5} absoluteStrokeWidth />
       </TooltipTrigger>
-      <TooltipContent className="max-w-xs border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 shadow-lg">
-        {text}
-      </TooltipContent>
+      <TooltipContent>{text}</TooltipContent>
     </Tooltip>
   );
 }
@@ -112,7 +118,7 @@ export function Loading({ rows = 3 }: { rows?: number }) {
   return (
     <div className="mt-6 space-y-3">
       {Array.from({ length: rows }, (_, index) => (
-        <Skeleton key={index} className="h-12 w-full rounded-xl" />
+        <Skeleton key={index} className="h-12 w-full rounded-[var(--tone-radius-lg)]" />
       ))}
     </div>
   );
@@ -123,24 +129,14 @@ export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => v
   const message = errorText(error);
   const needsRelogin = message === 'access_required' || message === 'http_401';
   return (
-    <div className="mt-6 flex flex-col items-start gap-3 rounded-xl border border-dashed border-destructive/40 bg-destructive/5 p-6 text-sm text-foreground">
-      <span className="font-medium text-destructive">{message}</span>
+    <div className="mt-6 flex flex-col items-start gap-3 rounded-[var(--tone-radius-lg)] border border-[var(--tone-danger-border)] bg-[var(--tone-danger-soft)] p-5 text-[length:var(--tone-text-caption)] text-[var(--tone-ink)]">
+      <span className="font-medium text-[var(--tone-danger-ink)]">{message}</span>
       {needsRelogin ? (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => window.location.reload()}
-          className="border-destructive/30 hover:bg-destructive/10"
-        >
+        <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
           重新登录
         </Button>
       ) : (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onRetry}
-          className="border-destructive/30 hover:bg-destructive/10"
-        >
+        <Button variant="outline" size="sm" onClick={onRetry}>
           重试
         </Button>
       )}

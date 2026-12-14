@@ -44,7 +44,7 @@ export function RescuePanel({
                     <a
                       href="/lists/whitelist"
                       title="该账号已迁入推荐白名单：命中即一票豁免"
-                      className="ml-2 rounded-full bg-gold/10 px-2 py-0.5 align-middle text-xs font-semibold text-gold-deep transition-colors hover:text-gold"
+                      className="ml-2 rounded-full bg-[var(--tone-success-soft)] px-2 py-0.5 align-middle text-xs font-medium text-[var(--tone-success-ink)] transition-colors hover:underline"
                     >
                       已入册
                     </a>
@@ -68,7 +68,7 @@ export function RescuePanel({
             type="button"
             disabled={safePage <= 0}
             onClick={() => setPage(safePage - 1)}
-            className="rounded-full border border-line px-4 py-1.5 transition-colors hover:bg-soft-surface disabled:opacity-40"
+            className="tone-pressable tone-focus cursor-pointer rounded-full border border-[var(--tone-border-strong)] bg-surface px-4 py-1.5 text-[length:var(--tone-text-sm)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash disabled:cursor-not-allowed disabled:opacity-45"
           >
             上一页
           </button>
@@ -79,7 +79,7 @@ export function RescuePanel({
             type="button"
             disabled={safePage >= pages - 1}
             onClick={() => setPage(safePage + 1)}
-            className="rounded-full border border-line px-4 py-1.5 transition-colors hover:bg-soft-surface disabled:opacity-40"
+            className="tone-pressable tone-focus cursor-pointer rounded-full border border-[var(--tone-border-strong)] bg-surface px-4 py-1.5 text-[length:var(--tone-text-sm)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash disabled:cursor-not-allowed disabled:opacity-45"
           >
             下一页
           </button>

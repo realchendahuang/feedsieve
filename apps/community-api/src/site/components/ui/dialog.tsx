@@ -1,27 +1,29 @@
-import * as React from 'react';
-import { Dialog as DialogPrimitive } from 'radix-ui';
+import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
+import * as React from 'react';
 import { cn } from './../../lib/utils';
 
-/** 设计系统弹窗基件：radix-ui Dialog + 站点令牌（surface 卡 / line 边） */
-function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+/** Tone UI v12.0 弹窗基件：@base-ui/react Dialog + Pure CSS Floating Glass 浮层 */
+function Dialog(props: React.ComponentProps<typeof BaseDialog.Root>) {
+  return <BaseDialog.Root data-slot="dialog" {...props} />;
 }
 
-function DialogTrigger(props: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
-  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
+function DialogTrigger(props: React.ComponentProps<typeof BaseDialog.Trigger>) {
+  return <BaseDialog.Trigger data-slot="dialog-trigger" {...props} />;
 }
 
-function DialogOverlay(props: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+function DialogOverlay({
+  className,
+  ...props
+}: React.ComponentProps<typeof BaseDialog.Backdrop>) {
   return (
-    <DialogPrimitive.Overlay
+    <BaseDialog.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        'fixed inset-0 z-50 bg-scrim backdrop-blur-sm',
-        'data-[state=open]:animate-in data-[state=open]:fade-in-0',
-        'data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
-        props.className,
+        'tone-scrim-motion fixed inset-0 bg-[var(--tone-scrim)] backdrop-blur-[4px]',
+        className,
       )}
+      style={{ zIndex: 'var(--tone-z-modal)' }}
       {...props}
     />
   );
@@ -29,38 +31,41 @@ function DialogOverlay(props: React.ComponentProps<typeof DialogPrimitive.Overla
 
 function DialogContent({
   className,
+  style,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content>) {
+}: React.ComponentProps<typeof BaseDialog.Popup>) {
   return (
-    <DialogPrimitive.Portal>
+    <BaseDialog.Portal>
       <DialogOverlay />
-      <DialogPrimitive.Content
+      <BaseDialog.Popup
         data-slot="dialog-content"
-        aria-describedby={undefined}
+        data-tone-glass-surface="true"
         className={cn(
-          'fixed left-[50%] top-20 z-50 grid max-h-[85dvh] w-[calc(100%-2rem)] max-w-md -translate-x-[50%] gap-5 overflow-y-auto rounded-2xl border border-edge bg-surface p-5 shadow-[var(--panel-elev)] sm:top-[50%] sm:-translate-y-[50%] sm:p-6',
-          'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
-          'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
+          'tone-glass-floating tone-popup-motion tone-scrollbar tone-focus fixed top-20 left-1/2 grid max-h-[85dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 gap-5 overflow-y-auto rounded-[var(--tone-radius-xl)] border p-5 text-[var(--tone-ink)] [corner-shape:var(--tone-corner-shape)] sm:top-1/2 sm:-translate-y-1/2 sm:p-6',
           className,
         )}
+        style={{
+          zIndex: 'var(--tone-z-modal)',
+          ...style,
+        }}
         {...props}
       />
-    </DialogPrimitive.Portal>
+    </BaseDialog.Portal>
   );
 }
 
-function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
+function DialogTitle({ className, ...props }: React.ComponentProps<typeof BaseDialog.Title>) {
   return (
-    <DialogPrimitive.Title
+    <BaseDialog.Title
       data-slot="dialog-title"
-      className={cn('text-xl font-semibold tracking-tight', className)}
+      className={cn('text-xl font-semibold text-[var(--tone-ink)]', className)}
       {...props}
     />
   );
 }
 
-function DialogClose(props: React.ComponentProps<typeof DialogPrimitive.Close>) {
-  return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
+function DialogClose(props: React.ComponentProps<typeof BaseDialog.Close>) {
+  return <BaseDialog.Close data-slot="dialog-close" {...props} />;
 }
 
 /** 内容右上角关闭按钮（配合 DialogClose 使用） */
@@ -68,11 +73,19 @@ function DialogCloseX() {
   return (
     <DialogClose
       aria-label="关闭"
-      className="absolute top-4 right-4 rounded-full p-1.5 text-mist transition-[background-color,color,transform] duration-150 hover:bg-wash-strong hover:text-ink active:scale-90"
+      className="tone-pressable tone-press-icon tone-focus absolute top-4 right-4 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-[var(--tone-ink-secondary)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]"
     >
-      <X className="size-4" />
+      <X className="size-4" strokeWidth={1.5} absoluteStrokeWidth />
     </DialogClose>
   );
 }
 
-export { Dialog, DialogTrigger, DialogOverlay, DialogContent, DialogTitle, DialogClose, DialogCloseX };
+export {
+  Dialog,
+  DialogTrigger,
+  DialogOverlay,
+  DialogContent,
+  DialogTitle,
+  DialogClose,
+  DialogCloseX,
+};

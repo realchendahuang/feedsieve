@@ -75,7 +75,7 @@ export function VerifiedPage() {
                     <span className="ml-2 text-xs text-muted-foreground">id {entry.x_user_id}</span>
                   ) : null}
                 </TableCell>
-                <TableCell className="text-right font-semibold text-emerald-600 dark:text-emerald-400">
+                <TableCell className="tone-tabular text-right font-semibold text-[var(--tone-success-ink)]">
                   {entry.net_votes}
                 </TableCell>
                 <TableCell className="text-right">{entry.rescue_count}</TableCell>

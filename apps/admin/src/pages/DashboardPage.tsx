@@ -15,57 +15,40 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Hint, LoadError, Loading, PageHeader } from '../components/layout';
 import { getDashboard } from '../lib/api';
 
-type MetricColor = 'amber' | 'blue' | 'purple' | 'emerald' | 'rose';
+type MetricTone = 'neutral' | 'success' | 'warning';
 
 interface Metric {
   label: string;
   value: string | number | null;
   hint?: string;
   icon: React.ElementType;
-  color: MetricColor;
+  tone?: MetricTone;
 }
 
-const COLOR_STYLES: Record<MetricColor, { iconWrap: string; cardHover: string }> = {
-  amber: {
-    iconWrap: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
-    cardHover: 'hover:border-amber-500/40',
-  },
-  blue: {
-    iconWrap: 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20',
-    cardHover: 'hover:border-sky-500/40',
-  },
-  purple: {
-    iconWrap: 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20',
-    cardHover: 'hover:border-violet-500/40',
-  },
-  emerald: {
-    iconWrap: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-    cardHover: 'hover:border-emerald-500/40',
-  },
-  rose: {
-    iconWrap: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20',
-    cardHover: 'hover:border-rose-500/40',
-  },
+const TONE_ICON: Record<MetricTone, string> = {
+  neutral: 'bg-[var(--tone-bg-subtle)] text-[var(--tone-ink-secondary)]',
+  success: 'bg-[var(--tone-success-soft)] text-[var(--tone-success-ink)]',
+  warning: 'bg-[var(--tone-warning-soft)] text-[var(--tone-warning-ink)]',
 };
 
 function MetricCard({ metric }: { metric: Metric }) {
   const Icon = metric.icon;
-  const style = COLOR_STYLES[metric.color] ?? COLOR_STYLES.amber;
+  const iconCls = TONE_ICON[metric.tone ?? 'neutral'];
   return (
-    <Card
-      className={`group relative overflow-hidden transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:shadow-md ${style.cardHover}`}
-    >
+    <Card className="py-0">
       <CardContent className="space-y-2.5 p-5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-muted-foreground">{metric.label}</span>
+          <span className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink-muted)]">
+            {metric.label}
+          </span>
           <div
-            className={`flex size-8 items-center justify-center rounded-lg border ${style.iconWrap}`}
+            className={`flex size-8 items-center justify-center rounded-[var(--tone-radius-md)] ${iconCls}`}
           >
-            <Icon className="size-4" />
+            <Icon className="size-4" strokeWidth={1.5} absoluteStrokeWidth />
           </div>
         </div>
         <div className="flex items-baseline gap-2">
-          <div className="truncate text-3xl font-semibold tracking-tight text-foreground tabular-nums">
+          <div className="tone-tabular truncate text-3xl font-semibold text-[var(--tone-ink)]">
             {metric.value ?? '—'}
           </div>
           {metric.hint ? <Hint text={metric.hint} /> : null}
@@ -87,40 +70,35 @@ export function DashboardPage() {
       value: dashboard.data?.community_listed ?? null,
       hint: '当前公开名单里的社区账号（政策 v4：净票 ≥3 加独立性，或 2 票加规则命中佐证；已注销不算）',
       icon: ShieldCheck,
-      color: 'amber',
     },
     {
       label: '社区候选',
       value: dashboard.data?.community_candidates ?? null,
       hint: '有票但不在公开名单里的账号',
       icon: UserSearch,
-      color: 'blue',
     },
     {
       label: '维护名单',
       value: dashboard.data?.maintainer_entries ?? null,
       icon: BookOpen,
-      color: 'purple',
     },
     {
       label: '公开条目',
       value: dashboard.data?.public_entries ?? null,
       hint: '客户端实际下载的最终名单大小',
       icon: Layers,
-      color: 'emerald',
+      tone: 'success',
     },
     {
       label: '24h 举报',
       value: dashboard.data?.reports_last_24h ?? null,
       hint: '按安装 × 账号去重后的活跃记录，不是请求次数',
       icon: Flame,
-      color: 'amber',
     },
     {
       label: '24h 活跃',
       value: dashboard.data?.active_installations_last_24h ?? null,
       icon: Activity,
-      color: 'blue',
     },
     {
       label: '快照延迟',
@@ -130,14 +108,13 @@ export function DashboardPage() {
           : null,
       hint: '名单生成与当前时间的差距',
       icon: Clock,
-      color: 'emerald',
     },
     {
       label: '误标反馈',
       value: dashboard.data?.false_positive_feedback ?? null,
       hint: '去重后的当前抢救关系数',
       icon: HeartHandshake,
-      color: 'rose',
+      tone: 'warning',
     },
   ];
   return (
@@ -154,10 +131,10 @@ export function DashboardPage() {
               <MetricCard key={metric.label} metric={metric} />
             ))}
           </div>
-          <div className="mt-5 flex w-fit items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-2.5 text-xs text-muted-foreground">
-            <Tag className="size-3.5 text-amber-600 dark:text-amber-400" />
+          <div className="mt-5 inline-flex items-center gap-2 rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] px-4 py-2.5 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)] shadow-[var(--tone-shadow-border),var(--tone-shadow-xs)]">
+            <Tag className="size-3.5 text-[var(--tone-ink-secondary)]" strokeWidth={1.5} />
             <span>名单快照版本</span>
-            <strong className="font-semibold text-foreground">
+            <strong className="font-mono font-medium text-[var(--tone-ink)]">
               {dashboard.data?.snapshot_version ?? '—'}
             </strong>
           </div>

@@ -32,6 +32,7 @@
     "orbital/**",
     "assets/**",
     "packages/detector/corpus/**",
+    "packages/shared/styles/**",
     "apps/extension/public/community/**",
     "apps/extension/src/lib/detection/variant-tables.json",
     "apps/extension/stats.html",

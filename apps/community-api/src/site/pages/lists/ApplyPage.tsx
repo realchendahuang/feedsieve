@@ -73,7 +73,7 @@ export default function ApplyPage() {
 
   return (
     <main className="mx-auto max-w-2xl px-[clamp(18px,2.2vw,34px)] py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">提交申请</h1>
+      <h1 className="text-2xl font-semibold text-ink">提交申请</h1>
 
       {phase === 'form' ? (
         <form
@@ -105,7 +105,7 @@ export default function ApplyPage() {
             maxLength={16}
             autoComplete="off"
             aria-label="账号名"
-            className="tone-focus h-10 w-full rounded-xl border border-line bg-surface px-4 text-sm focus:border-gold focus:ring-[3px] focus:ring-ring/30"
+            className="h-10 w-full tone-field px-4 text-[length:var(--tone-text-caption)]"
           />
           <input
             type="email"
@@ -114,7 +114,7 @@ export default function ApplyPage() {
             placeholder="邮箱（用于验证）"
             autoComplete="email"
             aria-label="邮箱"
-            className="tone-focus h-10 w-full rounded-xl border border-line bg-surface px-4 text-sm focus:border-gold focus:ring-[3px] focus:ring-ring/30"
+            className="h-10 w-full tone-field px-4 text-[length:var(--tone-text-caption)]"
           />
           <textarea
             value={statement}
@@ -123,12 +123,12 @@ export default function ApplyPage() {
             maxLength={500}
             placeholder="宣言或申诉理由（8–500 字）"
             aria-label="宣言或申诉理由"
-            className="tone-focus w-full rounded-xl border border-line bg-surface px-4 py-3 text-sm focus:border-gold focus:ring-[3px] focus:ring-ring/30"
+            className="w-full tone-field px-4 py-3 text-[length:var(--tone-text-caption)]"
           />
           <button
             type="submit"
             disabled={busy}
-            className="h-10 w-full rounded-full bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="tone-pressable tone-bevel-cta tone-focus h-10 w-full cursor-pointer rounded-full bg-primary text-[length:var(--tone-text-caption)] font-medium text-primary-foreground shadow-[var(--tone-bevel-primary)] transition-colors hover:bg-[var(--tone-primary-hover)] disabled:opacity-45"
           >
             提交
           </button>
@@ -155,12 +155,12 @@ export default function ApplyPage() {
               maxLength={6}
               autoComplete="one-time-code"
               aria-label="6 位验证码"
-              className="tone-focus h-10 flex-1 rounded-xl border border-line bg-surface px-4 text-sm focus:border-gold focus:ring-[3px] focus:ring-ring/30"
+              className="h-10 flex-1 tone-field px-4 text-[length:var(--tone-text-caption)]"
             />
             <button
               type="submit"
               disabled={busy}
-              className="h-10 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="tone-pressable tone-bevel-cta tone-focus h-10 cursor-pointer rounded-full bg-primary px-6 text-[length:var(--tone-text-caption)] font-medium text-primary-foreground shadow-[var(--tone-bevel-primary)] transition-colors hover:bg-[var(--tone-primary-hover)] disabled:opacity-45"
             >
               验证
             </button>
@@ -196,8 +196,10 @@ function KindCard({
   return (
     <label
       data-value={value}
-      className={`cursor-pointer rounded-xl border p-4 transition-colors ${
-        checked ? 'border-gold bg-gold-surface' : 'border-line hover:bg-soft-surface'
+      className={`cursor-pointer rounded-[var(--tone-radius-md)] border p-4 transition-colors ${
+        checked
+          ? 'border-[var(--tone-control-accent)] bg-soft-surface shadow-[var(--tone-shadow-xs)]'
+          : 'border-[var(--tone-border-control-soft)] bg-surface hover:border-[var(--tone-border-control)] hover:bg-wash'
       }`}
     >
       <input

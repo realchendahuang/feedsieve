@@ -1,171 +1,21 @@
 @import 'tailwindcss';
-@import 'tw-animate-css';
+@import '@feedsieve/shared/tone-tokens.css';
+@import '@feedsieve/shared/tone-tailwind-v4.css';
+@import './styles/tone-fonts.css';
 
-@custom-variant dark (&:is(.dark *));
-
-/* Tone UI v12.0 (TN-BRAND-111): Radix Sand 暖灰画布 + Radix Tomato 1% 点缀 + 双环焦点 */
-@font-face {
-  font-family: 'Tone CJK Local';
-  font-style: normal;
-  font-weight: 100 400;
-  size-adjust: 95.5%;
-  ascent-override: 97%;
-  descent-override: 24%;
-  line-gap-override: 0%;
-  unicode-range:
-    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
-    U+20000-2A6DF;
-  src:
-    local('IBM Plex Sans SC'), local('IBMPlexSansSC-Regular'), local('PingFangSC-Regular'),
-    local('PingFang SC Regular'), local('PingFang SC'), local('HarmonyOS_Sans_SC_Regular'),
-    local('HarmonyOS Sans SC Regular'), local('MiSans-Regular'), local('MiSans'),
-    local('SourceHanSansSC-Regular'), local('NotoSansCJKsc-Regular'), local('Noto Sans SC'),
-    local('Hiragino Sans GB');
-}
-
-@font-face {
-  font-family: 'Tone CJK Local';
-  font-style: normal;
-  font-weight: 500;
-  size-adjust: 95.5%;
-  ascent-override: 97%;
-  descent-override: 24%;
-  line-gap-override: 0%;
-  unicode-range:
-    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
-    U+20000-2A6DF;
-  src:
-    local('IBM Plex Sans SC Medium'), local('IBMPlexSansSC-Medium'), local('PingFangSC-Medium'),
-    local('PingFang SC Medium'), local('HarmonyOS_Sans_SC_Medium'), local('MiSans-Medium'),
-    local('SourceHanSansSC-Medium'), local('NotoSansCJKsc-Medium'), local('Hiragino Sans GB');
-}
-
-@font-face {
-  font-family: 'Tone CJK Local';
-  font-style: normal;
-  font-weight: 600;
-  size-adjust: 95.5%;
-  ascent-override: 97%;
-  descent-override: 24%;
-  line-gap-override: 0%;
-  unicode-range:
-    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
-    U+20000-2A6DF;
-  src:
-    local('IBM Plex Sans SC SemiBold'), local('IBMPlexSansSC-SemiBold'),
-    local('PingFangSC-Semibold'), local('PingFang SC Semibold'),
-    local('HarmonyOS_Sans_SC_SemiBold'), local('MiSans-Semibold'), local('NotoSansSC-SemiBold'),
-    local('SourceHanSansSC-Bold'), local('HiraginoSansGB-W6');
-}
-
-@font-face {
-  font-family: 'Tone CJK Fallback';
-  font-style: normal;
-  font-weight: 100 600;
-  size-adjust: 95.5%;
-  ascent-override: 97%;
-  descent-override: 24%;
-  line-gap-override: 0%;
-  unicode-range:
-    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
-    U+20000-2A6DF;
-  src:
-    local('Microsoft YaHei UI'), local('MicrosoftYaHeiUI'), local('Microsoft YaHei'),
-    local('MicrosoftYaHei');
-}
-
-:root {
-  color-scheme: light;
-  --radius: 0.625rem;
-  --tone-bg: #fdfdfc;
-  --tone-bg-subtle: #f9f9f8;
-  --tone-bg-recessed: #f3f3f2;
-  --tone-bg-surface: #ffffff;
-  --tone-ink: #1a1a17;
-  --tone-ink-secondary: #4e4d49;
-  --tone-ink-muted: #5b5a55;
-  --tone-border: #e3e3e0;
-  --tone-border-strong: #d8d8d3;
-  --tone-border-hover: #c5c4be;
-  --tone-accent: #cc3a1d;
-  --tone-accent-ink: #b92c11;
-  --tone-accent-soft: #feebe7;
-  --tone-shadow-focus:
-    0 0 0 2px var(--tone-bg), 0 0 0 4px var(--tone-accent),
-    0 0 0 6px color-mix(in srgb, var(--tone-accent) 18%, transparent);
-  --tone-z-base: 0;
-  --tone-z-sticky: 20;
-  --tone-z-header: 30;
-  --tone-z-dock: 40;
-  --tone-z-modal: 50;
-  --tone-z-popover: 60;
-  --tone-z-toast: 70;
-  --tone-z-tooltip: 80;
-
-  --background: var(--tone-bg);
-  --foreground: var(--tone-ink);
-  --card: var(--tone-bg-surface);
-  --card-foreground: var(--tone-ink);
-  --popover: var(--tone-bg-surface);
-  --popover-foreground: var(--tone-ink);
-  --primary: #1a1a17;
-  --primary-foreground: #fdfdfc;
-  --secondary: var(--tone-bg-recessed);
-  --secondary-foreground: var(--tone-ink-secondary);
-  --muted: var(--tone-bg-recessed);
-  --muted-foreground: var(--tone-ink-muted);
-  --accent: var(--tone-accent-soft);
-  --accent-foreground: var(--tone-accent-ink);
-  --destructive: #ce2d32;
-  --destructive-foreground: #ffffff;
-  --border: var(--tone-border);
-  --input: var(--tone-border-strong);
-  --ring: var(--tone-accent);
-  --chart-1: #cc3a1d;
-  --chart-2: #1a7e64;
-  --chart-3: #006fca;
-  --chart-4: #5b5bd6;
-  --chart-5: #ffc53d;
-  --sidebar: var(--tone-bg-subtle);
-  --sidebar-foreground: var(--tone-ink);
-  --sidebar-primary: #1a1a17;
-  --sidebar-primary-foreground: #fdfdfc;
-  --sidebar-accent: var(--tone-accent-soft);
-  --sidebar-accent-foreground: var(--tone-accent-ink);
-  --sidebar-border: var(--tone-border);
-  --sidebar-ring: var(--tone-accent);
-}
-
-.dark {
-  color-scheme: dark;
-  --tone-bg: #111110;
-  --tone-bg-subtle: #141413;
-  --tone-bg-recessed: #161615;
-  --tone-bg-surface: #191918;
-  --tone-ink: #f0f0ec;
-  --tone-ink-secondary: #cfcdc6;
-  --tone-ink-muted: #adaba3;
-  --tone-border: #2e2d2a;
-  --tone-border-strong: #3e3d39;
-  --tone-border-hover: #52504b;
-  --tone-accent: #e54d2e;
-  --tone-accent-ink: #ff977d;
-  --tone-accent-soft: rgba(204, 58, 29, 0.18);
-
-  --primary: #f0f0ec;
-  --primary-foreground: #111110;
-  --destructive: #c6292e;
-  --destructive-foreground: #ffffff;
-  --chart-1: #e54d2e;
-  --chart-2: #1fd8a4;
-  --chart-3: #70b8ff;
-  --chart-4: #b1a9ff;
-  --chart-5: #ffca16;
-  --sidebar-primary: #f0f0ec;
-  --sidebar-primary-foreground: #111110;
-}
+/* ============================================================
+   FeedSieve 维护后台设计系统 — Tone UI v12.0 (TN-BRAND-111)
+   单源真值：@feedsieve/shared/tone-tokens.css + tone-tailwind-v4.css
+   Radix Sand 暖白画布（#f7f7f5 托 #ffffff 卡片，#f2f2ef 实色侧边栏）、
+   Pure Ink Monochrome（obsidian #1a1a17 / #eeeeec）、
+   自托管双语旗舰字体（Instrument Sans + Inter v4.1 + MiSans VF + IBM Plex Mono）。
+   ============================================================ */
 
 @theme inline {
+  --font-sans: var(--tone-font-sans);
+  --font-display: var(--tone-font-display);
+  --font-mono: var(--tone-font-mono);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -198,57 +48,37 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
-  --radius-xl: 22px;
+
+  --radius-sm: var(--tone-radius-sm);
+  --radius-md: var(--tone-radius-md);
+  --radius-lg: var(--tone-radius-lg);
+  --radius-xl: var(--tone-radius-xl);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
-    scrollbar-width: thin;
-    scrollbar-color: var(--tone-border-strong) transparent;
+    @apply border-border;
   }
-  *::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-  *::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  *::-webkit-scrollbar-thumb {
-    background-color: var(--tone-border-strong);
-    border-radius: 9999px;
-  }
-  *::-webkit-scrollbar-thumb:hover {
-    background-color: var(--tone-border-hover);
+  html {
+    background-color: var(--tone-bg);
   }
   body {
-    @apply bg-background text-foreground antialiased;
-    font-family:
-      'InterVariable', 'Inter Variable', 'Inter', 'IBM Plex Sans SC', 'Tone CJK Local',
-      'Tone CJK Fallback', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC',
-      'MiSans', 'Hiragino Sans GB', 'Microsoft YaHei UI', sans-serif;
-    font-feature-settings:
-      'cv02' 1,
-      'cv03' 1,
-      'cv04' 1;
-    text-autospace: normal;
+    background-color: var(--tone-bg);
+    color: var(--tone-ink);
+    font-family: var(--tone-font-sans);
+    letter-spacing: var(--tone-tracking-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
-}
-
-.tone-focus:focus-visible {
-  outline: none;
-  box-shadow: var(--tone-shadow-focus);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--tone-font-display);
+    letter-spacing: var(--tone-tracking-heading);
+  }
+  :where(a, button, summary, input, select, textarea):focus-visible {
+    outline: none;
+    box-shadow: var(--tone-shadow-focus);
   }
 }

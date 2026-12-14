@@ -32,14 +32,14 @@ export default function GuidePage() {
     <main className="mx-auto max-w-4xl px-[clamp(18px,2.2vw,34px)] py-10 sm:py-14">
       {/* 头部标题与定位 */}
       <div>
-        <div className="inline-flex items-center gap-2 rounded-full border border-gold/30 bg-gold-surface px-3.5 py-1 text-xs font-semibold text-gold">
-          <Flame className="size-3.5" />
+        <div className="inline-flex items-center gap-2 rounded-full bg-surface px-3.5 py-1 text-[length:var(--tone-text-sm)] font-medium text-mist shadow-[var(--panel-elev)]">
+          <Flame className="size-3.5 text-ink" strokeWidth={1.5} />
           <span>福滤娃完整实战与进阶手册</span>
         </div>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+        <h1 className="mt-3 text-3xl font-semibold text-ink sm:text-4xl">
           福滤娃使用教程与实战指南
         </h1>
-        <p className="mt-2 text-base leading-relaxed text-mist">
+        <p className="mt-2 text-[length:var(--tone-text-base)] leading-relaxed text-mist">
           从安装配置、清理黄推、400
           发防封机制、防误伤，到热帖榜和博主主页洞察，一篇讲清福滤娃怎么用。
         </p>
@@ -61,7 +61,7 @@ export default function GuidePage() {
           <a
             key={id}
             href={`#${id}`}
-            className="rounded-full border border-line/60 bg-surface px-3.5 py-1.5 text-xs font-semibold text-mist shadow-sm transition-colors hover:border-ink/20 hover:text-ink"
+            className="tone-pressable tone-focus rounded-full border border-[var(--tone-border-strong)] bg-surface px-3.5 py-1.5 text-[length:var(--tone-text-sm)] font-medium text-mist shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:text-ink"
           >
             {label}
           </a>
@@ -71,13 +71,16 @@ export default function GuidePage() {
       {/* 1. 安装方式 */}
       <section id="install" className="mt-12 scroll-mt-20">
         <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <Download className="size-5 text-gold" />
+          <Download className="size-5 text-fog" strokeWidth={1.5} />
           <h2>一、全平台安装与初始化</h2>
         </div>
 
-        <div className="mt-4 overflow-hidden rounded-2xl border border-line/70 bg-surface shadow-[var(--panel-elev)]">
-          <table className="w-full text-left text-sm" data-testid="guide-table">
-            <tbody className="divide-y divide-line/50">
+        <div className="mt-4 overflow-hidden panel-card">
+          <table
+            className="w-full text-left text-[length:var(--tone-text-caption)]"
+            data-testid="guide-table"
+          >
+            <tbody className="divide-y divide-line">
               <GuideRow label="Chrome 应用商店">
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-3">
@@ -85,16 +88,16 @@ export default function GuidePage() {
                       href={CHROME_STORE_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-semibold text-gold underline-offset-4 hover:underline"
+                      className="inline-flex items-center gap-1 font-medium text-ink underline underline-offset-4 hover:text-mist"
                     >
                       <span>点「添加至 Chrome」，享受自动后台更新</span>
-                      <ExternalLink className="size-3.5" />
+                      <ExternalLink className="size-3.5" strokeWidth={1.5} />
                     </a>
-                    <span className="rounded bg-gold-surface px-2 py-0.5 text-xs font-medium text-gold">
+                    <span className="rounded-[var(--tone-radius-sm)] bg-soft-surface px-2 py-0.5 text-xs font-medium text-mist">
                       官方审核 · 自动同步
                     </span>
                   </div>
-                  <p className="text-xs leading-relaxed text-mist">
+                  <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
                     Edge、Brave、Arc、Vivaldi、Opera 等 Chromium 内核浏览器均支持。Edge
                     用户首次打开页面点顶部提示「允许来自其他应用商店的扩展」即可。
                   </p>
@@ -108,16 +111,16 @@ export default function GuidePage() {
                       href={FIREFOX_STORE_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-semibold text-gold underline-offset-4 hover:underline"
+                      className="inline-flex items-center gap-1 font-medium text-ink underline underline-offset-4 hover:text-mist"
                     >
                       <span>点「添加到 Firefox」，享受自动后台更新</span>
-                      <ExternalLink className="size-3.5" />
+                      <ExternalLink className="size-3.5" strokeWidth={1.5} />
                     </a>
-                    <span className="rounded bg-gold-surface px-2 py-0.5 text-xs font-medium text-gold">
+                    <span className="rounded-[var(--tone-radius-sm)] bg-soft-surface px-2 py-0.5 text-xs font-medium text-mist">
                       官方审核 · 自动同步
                     </span>
                   </div>
-                  <p className="text-xs leading-relaxed text-mist">
+                  <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
                     Firefox 版与 Chrome 版同一套代码（MV3），侧边栏换成原生 sidebar_action。AMO
                     上另有第三方转载的 0.8.2「feedsieve」条目，不是本项目发布， 请认准「FeedSieve
                     福滤娃」。
@@ -188,15 +191,19 @@ export default function GuidePage() {
           </table>
         </div>
 
-        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-line/60 bg-soft-surface p-4 text-xs leading-relaxed text-mist">
-          <Lightbulb className="mt-0.5 size-4 shrink-0 text-gold" />
+        <div className="mt-4 flex items-start gap-2.5 rounded-[var(--tone-radius-md)] bg-soft-surface p-4 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
+          <Lightbulb className="mt-0.5 size-4 shrink-0 text-ink" strokeWidth={1.5} />
           <div>
-            <strong className="text-ink">装好后的第一件事：</strong>
+            <strong className="font-semibold text-ink">装好后的第一件事：</strong>
             点击浏览器右上角的「拼图图标」
-            <Puzzle className="mx-1 inline size-3.5 align-text-bottom text-ink" />
-            ，将 <strong>福滤娃 FeedSieve</strong> 图标固定（Pin）到浏览器工具栏。此时打开任意{' '}
+            <Puzzle className="mx-1 inline size-3.5 align-text-bottom text-ink" strokeWidth={1.5} />
+            ，将 <strong className="font-semibold text-ink">福滤娃 FeedSieve</strong>{' '}
+            图标固定（Pin）到浏览器工具栏。此时打开任意{' '}
             <code className="font-mono text-ink">x.com</code> 页面，扩展会自动激活，
-            <strong>无需注册任何账号、无需配置任何 API Key</strong>。
+            <strong className="font-semibold text-ink">
+              无需注册任何账号、无需配置任何 API Key
+            </strong>
+            。
           </div>
         </div>
       </section>
@@ -204,40 +211,40 @@ export default function GuidePage() {
       {/* 2. 核心理念与黄框识别 */}
       <section id="concept" className="mt-14 scroll-mt-20">
         <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <Layers className="size-5 text-gold" />
+          <Layers className="size-5 text-fog" strokeWidth={1.5} />
           <h2>二、核心设计理念：只框不藏</h2>
         </div>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2 rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)]">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
-              <CheckCircle2 className="size-4 text-emerald-500" />
+          <div className="space-y-2 panel-card p-5">
+            <h3 className="flex items-center gap-2 text-[length:var(--tone-text-caption)] font-semibold text-ink">
+              <CheckCircle2 className="size-4 text-[var(--tone-success)]" strokeWidth={1.5} />
               为什么坚持“只框不藏”？
             </h3>
-            <p className="text-xs leading-relaxed text-mist">
+            <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
               很多插件喜欢粗暴地搞 <code className="font-mono">display: none</code>
               ，把你屏幕上的推文节点吞掉。这不仅是掩耳盗铃（换个手机照样骑脸），而且会造成极严重的“信息盲盒”——你根本不知道它吞了什么、为什么吞，甚至可能吞掉正常博主的优质反驳。福滤娃看到什么就标注什么，机器与算法是雷达，最终决定权永远在你自己手里。
             </p>
           </div>
 
-          <div className="space-y-2 rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)]">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
-              <CheckCircle2 className="size-4 text-gold" />
+          <div className="space-y-2 panel-card p-5">
+            <h3 className="flex items-center gap-2 text-[length:var(--tone-text-caption)] font-semibold text-ink">
+              <CheckCircle2 className="size-4 text-ink" strokeWidth={1.5} />
               黄框上的徽章看什么？
             </h3>
-            <p className="text-xs leading-relaxed text-mist">
+            <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
               高置信垃圾账号被醒目黄框标出后，推文底部会附带一行黄色依据徽章。例如：
-              <code className="rounded bg-gold/15 px-1.5 py-0.5 font-semibold text-gold-deep">
+              <span className="rounded-[var(--tone-radius-sm)] bg-[var(--tone-warning-soft)] px-1.5 py-0.5 font-medium text-[var(--tone-warning-ink)]">
                 黄推 / 成人引流 · 命中话术库
-              </code>
+              </span>
               、
-              <code className="rounded bg-gold/15 px-1.5 py-0.5 font-semibold text-gold-deep">
+              <span className="rounded-[var(--tone-radius-sm)] bg-[var(--tone-warning-soft)] px-1.5 py-0.5 font-medium text-[var(--tone-warning-ink)]">
                 搬运套路复读机
-              </code>{' '}
+              </span>{' '}
               或{' '}
-              <code className="rounded bg-gold/15 px-1.5 py-0.5 font-semibold text-gold-deep">
+              <span className="rounded-[var(--tone-radius-sm)] bg-[var(--tone-warning-soft)] px-1.5 py-0.5 font-medium text-[var(--tone-warning-ink)]">
                 外链诈骗跳转
-              </code>
+              </span>
               。判定依据完全明牌，杜绝莫须有。
             </p>
           </div>
@@ -247,7 +254,7 @@ export default function GuidePage() {
       {/* 3. 上手四步：实战流派 */}
       <section id="start" className="mt-14 scroll-mt-20">
         <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <PlayCircle className="size-5 text-gold" />
+          <PlayCircle className="size-5 text-fog" strokeWidth={1.5} />
           <h2>三、日常清理四种实战流派</h2>
         </div>
 
@@ -282,26 +289,26 @@ export default function GuidePage() {
       {/* 4. 400 发防封与安全边界 */}
       <section id="safety" className="mt-14 scroll-mt-20">
         <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <ShieldAlert className="size-5 text-gold" />
+          <ShieldAlert className="size-5 text-fog" strokeWidth={1.5} />
           <h2>四、批量拉黑的安全边界（400 发防封风控机制）</h2>
         </div>
 
-        <div className="mt-4 space-y-4 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-6 dark:bg-amber-500/10">
+        <div className="mt-4 space-y-4 rounded-[var(--tone-radius-lg)] border border-[var(--tone-warning-border)] bg-[var(--tone-warning-soft)] p-6">
           <div>
-            <h3 className="flex items-center gap-2 text-base font-semibold text-ink">
-              <AlertTriangle className="size-4 text-gold" />
+            <h3 className="flex items-center gap-2 text-[length:var(--tone-text-base)] font-semibold text-ink">
+              <AlertTriangle className="size-4 text-[var(--tone-warning-ink)]" strokeWidth={1.5} />
               推特天天治不了批量黄推，但对正常用户的高频拉黑抓得极严！
             </h3>
-            <p className="mt-2 text-xs leading-relaxed text-mist sm:text-sm">
+            <p className="mt-2 text-[length:var(--tone-text-sm)] leading-relaxed text-mist sm:text-[length:var(--tone-text-caption)]">
               拉黑动作走的是你在浏览器当前已登录的合法推特
               Session，这与你手动在网页上点屏蔽是完全相同的数据通道。但推特内部对普通用户的写操作有非常严格的限流阈值。如果脚本毫无顾忌地几秒内发几百个请求，你的大号大概率会被官方暂时限流（429）甚至风控限制。
             </p>
           </div>
 
-          <div className="grid gap-3 text-xs sm:grid-cols-3">
-            <div className="space-y-1.5 rounded-xl border border-line/70 bg-surface p-4">
+          <div className="grid gap-3 text-[length:var(--tone-text-sm)] sm:grid-cols-3">
+            <div className="space-y-1.5 panel-card p-4">
               <div className="flex items-center gap-1.5 font-semibold text-ink">
-                <Gauge className="size-4 text-gold" />
+                <Gauge className="size-4 text-fog" strokeWidth={1.5} />
                 <span>400 发 / 24 小时配额</span>
               </div>
               <p className="leading-relaxed text-mist">
@@ -309,9 +316,9 @@ export default function GuidePage() {
                 发拉黑配额。配额用尽后队列自动休眠暂停，直到窗口释放。大名单请分几天跑完，别指望一晚把全网清零。
               </p>
             </div>
-            <div className="space-y-1.5 rounded-xl border border-line/70 bg-surface p-4">
+            <div className="space-y-1.5 panel-card p-4">
               <div className="flex items-center gap-1.5 font-semibold text-ink">
-                <Shuffle className="size-4 text-gold" />
+                <Shuffle className="size-4 text-fog" strokeWidth={1.5} />
                 <span>拟人化随机时间抖动</span>
               </div>
               <p className="leading-relaxed text-mist">
@@ -319,9 +326,9 @@ export default function GuidePage() {
                 的随机延迟抖动（Jitter），彻底打碎机械高频特征，模拟真实用户的浏览与点击习惯。
               </p>
             </div>
-            <div className="space-y-1.5 rounded-xl border border-line/70 bg-surface p-4">
+            <div className="space-y-1.5 panel-card p-4">
               <div className="flex items-center gap-1.5 font-semibold text-ink">
-                <ShieldAlert className="size-4 text-gold" />
+                <ShieldAlert className="size-4 text-fog" strokeWidth={1.5} />
                 <span>429 智能装死熔断</span>
               </div>
               <p className="leading-relaxed text-mist">
@@ -336,49 +343,49 @@ export default function GuidePage() {
       {/* 5. 防误伤三重金钟罩 */}
       <section id="shield" className="mt-14 scroll-mt-20">
         <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <ShieldCheck className="size-5 text-gold" />
+          <ShieldCheck className="size-5 text-fog" strokeWidth={1.5} />
           <h2>五、防误伤三重金钟罩</h2>
         </div>
 
         <div className="mt-4 space-y-3">
-          <div className="rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)]">
-            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-600">
+          <div className="panel-card p-5">
+            <div className="flex items-center gap-2 text-[length:var(--tone-text-caption)] font-semibold text-ink">
+              <span className="rounded-full bg-[var(--tone-success-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--tone-success-ink)]">
                 第一重
               </span>
               <span>关注列表本地自动豁免（免死金牌）</span>
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-mist">
+            <p className="mt-2 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
               打开扩展设置页，点击「同步关注列表」。扩展会自动将你当前所有的
               Following（关注博主）存入本地免检白名单中。在本地检测流水线中，关注列表拥有
-              <strong>最高绝对豁免权</strong>
+              <strong className="font-semibold text-ink">最高绝对豁免权</strong>
               ，任何检测规则或黑名单都绝不触碰你关注的人。关注数据纯本地保存，永不上传服务器。
             </p>
           </div>
 
-          <div className="rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)]">
-            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-              <span className="rounded-full bg-gold-surface px-2 py-0.5 text-xs text-gold">
+          <div className="panel-card p-5">
+            <div className="flex items-center gap-2 text-[length:var(--tone-text-caption)] font-semibold text-ink">
+              <span className="rounded-full bg-soft-surface px-2.5 py-0.5 text-xs font-medium text-ink">
                 第二重
               </span>
               <span>已拉黑面板「放回来」秒级撤销</span>
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-mist">
+            <p className="mt-2 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
               扩展弹窗提供独立的「已拉黑」历史列表。所有通过扩展执行的拉黑均有痕迹，支持输入账号关键词快速搜索；点击任意账号右侧的「放回来」按钮，立即撤销拉黑并在推特端恢复正常。
             </p>
           </div>
 
-          <div className="rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)]">
-            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-              <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-xs text-sky-600">
+          <div className="panel-card p-5">
+            <div className="flex items-center gap-2 text-[length:var(--tone-text-caption)] font-semibold text-ink">
+              <span className="rounded-full bg-[var(--tone-info-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--tone-info-ink)]">
                 第三重
               </span>
               <span>社区抢救名单与公开申诉入册</span>
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-mist">
+            <p className="mt-2 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
               社区如果发现某位正常博主被恶意刷票误伤，其他用户在扩展内点击抢救，系统根据净票机制（拉黑票
               − 抢救票 &lt; 3）自动将其从全量黑名单中剔除；博主本人也可以在{' '}
-              <Link to="/lists/apply" className="font-semibold text-gold hover:underline">
+              <Link to="/lists/apply" className="font-medium text-ink underline underline-offset-4">
                 官网申诉页
               </Link>{' '}
               发起申请，经邮箱验证后进入维护者人工复核队列解封。
@@ -387,11 +394,10 @@ export default function GuidePage() {
         </div>
       </section>
 
-      {/* 6. 关键设置与配置迁移 */}
       {/* 6. 热帖 */}
       <section id="hot" className="mt-14 scroll-mt-20">
         <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <TrendingUp className="size-5 text-gold" />
+          <TrendingUp className="size-5 text-fog" strokeWidth={1.5} />
           <h2>六、热帖：刷过的火帖一个不漏</h2>
         </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -419,7 +425,7 @@ export default function GuidePage() {
       {/* 7. 博主主页洞察 */}
       <section id="profile" className="mt-14 scroll-mt-20">
         <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <Search className="size-5 text-gold" />
+          <Search className="size-5 text-fog" strokeWidth={1.5} />
           <h2>七、博主主页洞察：看他的爆款</h2>
         </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -445,7 +451,7 @@ export default function GuidePage() {
 
       <section id="settings" className="mt-14 scroll-mt-20">
         <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <Settings2 className="size-5 text-gold" />
+          <Settings2 className="size-5 text-fog" strokeWidth={1.5} />
           <h2>八、关键设置与配置迁移</h2>
         </div>
 
@@ -456,7 +462,10 @@ export default function GuidePage() {
               <>
                 官方提供 8 个场景规则包共 778
                 条公开规则（黄推/成人引流、套路引流、机器人特征等），默认仅开启「黄推引流」，其他分类随心按需订阅。所有规则公开在{' '}
-                <Link to="/lists/keywords" className="font-semibold text-gold hover:underline">
+                <Link
+                  to="/lists/keywords"
+                  className="font-medium text-ink underline underline-offset-4"
+                >
                   开源词库
                 </Link>
                 。
@@ -481,7 +490,7 @@ export default function GuidePage() {
       {/* 7. 常见问题排查 FAQ */}
       <section id="faq" className="mt-14 scroll-mt-20">
         <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <HelpCircle className="size-5 text-gold" />
+          <HelpCircle className="size-5 text-fog" strokeWidth={1.5} />
           <h2>九、常见问题与故障排查 FAQ</h2>
         </div>
 
@@ -571,7 +580,7 @@ export default function GuidePage() {
                     href={`${GITHUB_URL}/issues`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-semibold text-gold hover:underline"
+                    className="font-medium text-ink underline underline-offset-4"
                   >
                     GitHub Issues
                   </a>
@@ -588,9 +597,9 @@ export default function GuidePage() {
       </section>
 
       {/* 底部引导 */}
-      <section className="mt-14 rounded-2xl border border-gold/40 bg-gradient-to-b from-gold-surface/30 to-surface p-6 text-center shadow-[var(--panel-elev)] sm:p-8">
+      <section className="mt-14 panel-card p-6 text-center sm:p-8">
         <h3 className="text-xl font-semibold text-ink">一切准备就绪，开始体验清爽时间线</h3>
-        <p className="mt-2 text-xs text-mist sm:text-sm">
+        <p className="mt-2 text-[length:var(--tone-text-sm)] text-mist sm:text-[length:var(--tone-text-caption)]">
           遇到任何未尽疑问或特殊反馈，欢迎前往 GitHub 社区与全球推友交流。
         </p>
         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
@@ -601,7 +610,7 @@ export default function GuidePage() {
           />
           <Link
             to="/lists/blacklist"
-            className="hover:bg-wash-strong inline-flex h-10 items-center rounded-full border border-line/70 bg-surface px-5 text-xs font-semibold text-ink shadow-sm transition-colors"
+            className="tone-pressable tone-focus inline-flex h-9 items-center rounded-full border border-[var(--tone-border-strong)] bg-surface px-5 text-[length:var(--tone-text-sm)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash"
           >
             查验社区黑名单
           </Link>
@@ -609,7 +618,7 @@ export default function GuidePage() {
             href={GITHUB_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:bg-wash-strong inline-flex h-10 items-center rounded-full border border-line/70 bg-surface px-5 text-xs font-semibold text-mist shadow-sm transition-colors hover:text-ink"
+            className="tone-pressable tone-focus inline-flex h-9 items-center rounded-full border border-[var(--tone-border-strong)] bg-surface px-5 text-[length:var(--tone-text-sm)] font-medium text-mist shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash hover:text-ink"
           >
             GitHub Issues 反馈
           </a>
@@ -621,12 +630,12 @@ export default function GuidePage() {
 
 function GuideCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="space-y-2 rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)]">
-      <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
-        <CheckCircle2 className="size-4 text-emerald-500" />
+    <div className="space-y-2 panel-card p-5">
+      <h3 className="flex items-center gap-2 text-[length:var(--tone-text-caption)] font-semibold text-ink">
+        <CheckCircle2 className="size-4 text-[var(--tone-success)]" strokeWidth={1.5} />
         {title}
       </h3>
-      <p className="text-xs leading-relaxed text-mist">{children}</p>
+      <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-mist">{children}</p>
     </div>
   );
 }
@@ -634,10 +643,10 @@ function GuideCard({ title, children }: { title: string; children: ReactNode }) 
 function GuideRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <tr className="align-top">
-      <td className="w-1/3 px-4 py-4 text-xs font-semibold text-ink sm:w-1/4 sm:text-sm">
+      <td className="w-1/3 px-4 py-4 text-[length:var(--tone-text-sm)] font-semibold text-ink sm:w-1/4">
         {label}
       </td>
-      <td className="px-4 py-4 text-xs text-mist sm:text-sm">{children}</td>
+      <td className="px-4 py-4 text-[length:var(--tone-text-sm)] text-mist">{children}</td>
     </tr>
   );
 }
@@ -654,22 +663,24 @@ function StepCard({
   desc: string;
 }) {
   return (
-    <div className="flex flex-col justify-between rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)] transition-colors hover:border-ink/20">
+    <div className="flex flex-col justify-between panel-card p-5">
       <div>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="flex size-7 items-center justify-center rounded-lg bg-gold-surface font-mono text-xs font-semibold text-gold">
+            <span className="tone-tabular flex size-7 items-center justify-center rounded-[var(--tone-radius-sm)] bg-soft-surface text-xs font-semibold text-ink">
               {step}
             </span>
-            <h3 className="text-sm font-semibold text-ink">{title}</h3>
+            <h3 className="text-[length:var(--tone-text-caption)] font-semibold text-ink">
+              {title}
+            </h3>
           </div>
           {badge && (
-            <span className="rounded-full border border-line/60 bg-soft-surface px-2 py-0.5 text-xs font-semibold text-mist">
+            <span className="rounded-full bg-soft-surface px-2.5 py-0.5 text-xs font-medium text-mist">
               {badge}
             </span>
           )}
         </div>
-        <p className="mt-2.5 text-xs leading-relaxed text-mist">{desc}</p>
+        <p className="mt-2.5 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">{desc}</p>
       </div>
     </div>
   );
@@ -677,21 +688,28 @@ function StepCard({
 
 function SettingItem({ title, desc }: { title: string; desc: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)]">
-      <h3 className="text-sm font-semibold text-ink">{title}</h3>
-      <div className="mt-1.5 text-xs leading-relaxed text-mist">{desc}</div>
+    <div className="panel-card p-5">
+      <h3 className="text-[length:var(--tone-text-caption)] font-semibold text-ink">{title}</h3>
+      <div className="mt-1.5 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
+        {desc}
+      </div>
     </div>
   );
 }
 
 function FaqItem({ q, a }: { q: string; a: ReactNode }) {
   return (
-    <details className="group rounded-2xl border border-line/70 bg-surface p-5 shadow-[var(--panel-elev)] transition-colors">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-ink select-none">
+    <details className="group panel-card p-5 transition-colors">
+      <summary className="tone-focus flex cursor-pointer list-none items-center justify-between gap-4 rounded-[var(--tone-radius-sm)] text-[length:var(--tone-text-caption)] font-semibold text-ink select-none">
         <span>{q}</span>
-        <ChevronDown className="size-4 shrink-0 text-fog transition-transform duration-200 group-open:rotate-180" />
+        <ChevronDown
+          className="size-4 shrink-0 text-fog transition-transform duration-[var(--tone-dur-control)] group-open:rotate-180"
+          strokeWidth={1.5}
+        />
       </summary>
-      <div className="mt-3 border-t border-line/40 pt-3 text-xs leading-relaxed text-mist">{a}</div>
+      <div className="mt-3 border-t border-line pt-3 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
+        {a}
+      </div>
     </details>
   );
 }

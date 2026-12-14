@@ -1,63 +1,92 @@
-import * as React from "react"
-import { cn } from "@/lib/utils"
-import { ChevronDownIcon } from "lucide-react"
-import { Accordion as AccordionPrimitive } from "radix-ui"
+import { Accordion as BaseAccordion } from '@base-ui/react/accordion';
+import { ChevronDownIcon } from 'lucide-react';
+import * as React from 'react';
+import { cn } from '@/lib/utils';
+
+type AccordionProps = Omit<
+  React.ComponentProps<typeof BaseAccordion.Root>,
+  'multiple' | 'value' | 'defaultValue' | 'onValueChange'
+> & {
+  type?: 'single' | 'multiple';
+  value?: string[];
+  defaultValue?: string[];
+  onValueChange?: (value: string[]) => void;
+};
 
 function Accordion({
+  type = 'single',
+  value,
+  defaultValue,
+  onValueChange,
   ...props
-}: React.ComponentProps<typeof AccordionPrimitive.Root>) {
-  return <AccordionPrimitive.Root data-slot="accordion" {...props} />
+}: AccordionProps) {
+  return (
+    <BaseAccordion.Root
+      data-slot="accordion"
+      multiple={type === 'multiple'}
+      value={value}
+      defaultValue={defaultValue}
+      onValueChange={
+        onValueChange ? (next) => onValueChange(next.map((v) => String(v))) : undefined
+      }
+      {...props}
+    />
+  );
 }
 
 function AccordionItem({
   className,
   ...props
-}: React.ComponentProps<typeof AccordionPrimitive.Item>) {
+}: React.ComponentProps<typeof BaseAccordion.Item>) {
   return (
-    <AccordionPrimitive.Item
+    <BaseAccordion.Item
       data-slot="accordion-item"
-      className={cn("border-b last:border-b-0", className)}
+      className={cn('border-b border-[var(--tone-border)] last:border-b-0', className)}
       {...props}
     />
-  )
+  );
 }
 
 function AccordionTrigger({
   className,
   children,
   ...props
-}: React.ComponentProps<typeof AccordionPrimitive.Trigger>) {
+}: React.ComponentProps<typeof BaseAccordion.Trigger>) {
   return (
-    <AccordionPrimitive.Header className="flex">
-      <AccordionPrimitive.Trigger
+    <BaseAccordion.Header className="m-0 flex">
+      <BaseAccordion.Trigger
         data-slot="accordion-trigger"
         className={cn(
-          "flex flex-1 items-start justify-between gap-4 rounded-md py-4 text-left text-sm font-medium transition-colors hover:underline focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [&[data-state=open]>svg]:rotate-180",
-          className
+          'tone-focus flex flex-1 cursor-pointer items-center justify-between gap-4 rounded-[var(--tone-radius-md)] py-3.5 text-left text-[length:var(--tone-text-caption)] font-medium text-[var(--tone-ink)] transition-colors duration-[var(--tone-dur-micro)] hover:text-[var(--tone-ink)] disabled:pointer-events-none disabled:opacity-45 [&[data-panel-open]>svg]:rotate-180',
+          className,
         )}
         {...props}
       >
         {children}
-        <ChevronDownIcon className="pointer-events-none size-4 shrink-0 translate-y-0.5 text-muted-foreground transition-transform duration-200" />
-      </AccordionPrimitive.Trigger>
-    </AccordionPrimitive.Header>
-  )
+        <ChevronDownIcon
+          className="pointer-events-none size-4 shrink-0 text-[var(--tone-ink-muted)] transition-transform duration-[var(--tone-dur-control)] ease-[var(--tone-ease-out)]"
+          strokeWidth={1.5}
+          absoluteStrokeWidth
+        />
+      </BaseAccordion.Trigger>
+    </BaseAccordion.Header>
+  );
 }
 
 function AccordionContent({
   className,
   children,
   ...props
-}: React.ComponentProps<typeof AccordionPrimitive.Content>) {
+}: React.ComponentProps<typeof BaseAccordion.Panel>) {
   return (
-    <AccordionPrimitive.Content
+    <BaseAccordion.Panel
       data-slot="accordion-content"
-      className="overflow-hidden text-sm data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down"
+      className="h-[var(--accordion-panel-height)] overflow-hidden text-[length:var(--tone-text-caption)] opacity-100 transition-[height,opacity] duration-[var(--tone-dur-panel)] ease-[var(--tone-ease-drawer)] data-[ending-style]:h-0 data-[ending-style]:opacity-0 data-[starting-style]:h-0 data-[starting-style]:opacity-0"
       {...props}
     >
-      <div className={cn("pt-0 pb-4", className)}>{children}</div>
-    </AccordionPrimitive.Content>
-  )
+      <div className={cn('pt-0 pb-4', className)}>{children}</div>
+    </BaseAccordion.Panel>
+  );
 }
 
-export { Accordion, AccordionItem, AccordionTrigger, AccordionContent }
+export { Accordion, AccordionItem, AccordionTrigger, AccordionContent };

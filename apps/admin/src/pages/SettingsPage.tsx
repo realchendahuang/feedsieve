@@ -14,14 +14,18 @@ export function SettingsPage() {
       ) : me.isError ? (
         <LoadError error={me.error} onRetry={() => void me.refetch()} />
       ) : (
-        <Card className="mt-6 max-w-md border-border/80 shadow-xs">
+        <Card className="mt-6 max-w-md py-0">
           <CardContent className="flex items-center gap-3.5 p-5">
-            <div className="flex size-10 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400">
-              <Mail className="size-5" />
+            <div className="flex size-10 items-center justify-center rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-subtle)] text-[var(--tone-ink)]">
+              <Mail className="size-5" strokeWidth={1.5} absoluteStrokeWidth />
             </div>
             <div className="space-y-0.5">
-              <div className="text-xs font-medium text-muted-foreground">维护者身份</div>
-              <div className="text-sm font-semibold break-all text-foreground">{me.data.email}</div>
+              <div className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink-muted)]">
+                维护者身份
+              </div>
+              <div className="text-[length:var(--tone-text-caption)] font-semibold break-all text-[var(--tone-ink)]">
+                {me.data.email}
+              </div>
             </div>
           </CardContent>
         </Card>

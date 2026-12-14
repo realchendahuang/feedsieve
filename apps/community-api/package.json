@@ -15,10 +15,14 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
+    "@base-ui/react": "catalog:",
     "@feedsieve/community-lists": "workspace:*",
     "@feedsieve/detector": "workspace:*",
     "@feedsieve/metrics": "workspace:*",
     "@feedsieve/shared": "workspace:*",
+    "@fontsource-variable/instrument-sans": "catalog:",
+    "@ibm/plex-mono": "catalog:",
+    "@luzixu/mi-sans": "catalog:",
     "@resvg/resvg-wasm": "^2.6.2",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "^1.168.60",
@@ -26,11 +30,11 @@
     "clsx": "catalog:",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.16",
+    "inter-ui": "catalog:",
     "jose": "^6.1.3",
     "lucide-react": "catalog:",
     "nodemailer": "^10.0.6",
     "postgres": "^3.4.9",
-    "radix-ui": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "tailwind-merge": "catalog:"
