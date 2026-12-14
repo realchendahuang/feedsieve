@@ -1,12 +1,12 @@
 /**
  * 单帖实时数据洞察浮层（按需懒加载模块：chunks/lazy-post-insight.js）。
  *
- * 在推文旁直接展开可交互的实时数据面板：
- * - 6 项精确计数（浏览 / 点赞 / 纯转发 / 引用 / 回复 / 收藏），转发与引用一键直达原生列表；
- * - 衍生比率（总互动率 / 加权互动率 / 藏赞比 / 转赞比 / 评赞比 / 引用占比）与 X vm-ranker 权重构成条；
- * - 流速趋势、预计 24h 浏览、破圈倍数、相对常态倍数、冷启动与回复机会诊断；
- * - 帖子详情页自动汇总当前已加载回复里的水军 / AI 号数量与高粉回复者（点击定位）；
- * - 页面收到新的 GraphQL 数据时原地实时刷新，全部文本走 textContent，零额外 X 请求。
+ * 采用 Tone UI v12 分段 Tab + 纯 SVG 可视化图表结构，一屏零滚动：
+ * - 概览：6 项精确计数横条 + 传播指数环形仪表盘 + X 互动分迷你条 + 流速/常态比标尺/48h 推荐窗进度条；
+ * - 算法：X 公开互动分 SVG 环形占比图（悬停查看单项公式）+ 传播指数 100 分三段容量图；
+ * - 互动：总互动率/加权互动 + 藏赞比/转赞比/评赞比/引用占比基准刻度尺 + 原始互动构成条；
+ * - 评论（详情页动态出现）：已加载回复健康度堆叠图（正常/水军/AI 号）+ 高粉回复点击定位；
+ * - 页面收到新的 GraphQL 数据时原地实时刷新并保持当前 Tab，全部文本走 textContent，零额外 X 请求。
  */
 import {
   accountTier,
@@ -17,6 +17,7 @@ import {
   viralScoreDetail,
   type AccountTier,
   type ViralScoreBreakdown,
+  type WeightBreakdown,
   type WeightBreakdownKind,
 } from '@feedsieve/metrics';
 import { extractTweetIdentity, tweetSelectors } from '@feedsieve/x-adapter';
@@ -35,6 +36,8 @@ import type { AuthorEntry } from './tweet-stats';
 export const POST_INSIGHT_POPOVER_CLASS = 'fs-post-insight';
 const POST_INSIGHT_STYLE_ID = 'feedsieve-post-insight-styles';
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+type PostInsightTab = 'overview' | 'algorithm' | 'engagement' | 'replies';
 
 const POST_INSIGHT_CSS = `
   .${POST_INSIGHT_POPOVER_CLASS} {
@@ -58,10 +61,12 @@ const POST_INSIGHT_CSS = `
     --fs-pi-accent-border: #f9c6bc;
     --fs-pi-success: #1a7e64;
     --fs-pi-success-ink: #156f57;
+    --fs-pi-warning: #d97706;
     --fs-pi-warning-ink: #945400;
     --fs-pi-info: #006fca;
     --fs-pi-ai: #5b5bd6;
-    --fs-pi-track: rgba(26, 26, 23, 0.08);
+    --fs-pi-track: rgba(26, 26, 23, 0.085);
+    --fs-pi-tick: rgba(26, 26, 23, 0.3);
     --fs-pi-shadow-xs: 0 0 0 1px rgba(26, 26, 23, 0.06), 0 1px 2px rgba(26, 26, 23, 0.05);
     --fs-pi-shadow-shell:
       inset 0 1px 0 0 rgba(255, 255, 255, 0.88),
@@ -73,17 +78,18 @@ const POST_INSIGHT_CSS = `
       inset 0 -1px 0 0 rgba(26, 26, 23, 0.2),
       0 1px 2px rgba(26, 26, 23, 0.14);
     --fs-pi-focus: 0 0 0 2px #fdfdfc, 0 0 0 4px #cc3a1d, 0 0 0 6px rgba(204, 58, 29, 0.2);
+    --fs-pi-z-popover: 2147483646;
     --fs-pi-ease: cubic-bezier(0.23, 1, 0.32, 1);
     --fs-pi-sans:
       "InterVariable", "Inter", "IBM Plex Sans SC", -apple-system, BlinkMacSystemFont,
       "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
 
     position: fixed;
-    z-index: 2147483647;
+    z-index: var(--fs-pi-z-popover);
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    max-height: min(92vh, 740px);
+    max-height: min(92vh, 640px);
     overflow: hidden;
     border: 0;
     border-radius: 18px;
@@ -104,12 +110,15 @@ const POST_INSIGHT_CSS = `
   @keyframes fs-pi-enter {
     from { opacity: 0; transform: translateY(-4px) scale(0.985); }
   }
+  @keyframes fs-pi-panel-in {
+    from { opacity: 0.35; }
+  }
   html[data-feedsieve-theme='dark'] .${POST_INSIGHT_POPOVER_CLASS} {
     --fs-pi-bg: rgba(24, 24, 23, 0.96);
     --fs-pi-surface: #222220;
     --fs-pi-subtle: #151514;
-    --fs-pi-recessed: rgba(240, 240, 236, 0.048);
-    --fs-pi-hover: rgba(240, 240, 236, 0.075);
+    --fs-pi-recessed: rgba(240, 240, 236, 0.05);
+    --fs-pi-hover: rgba(240, 240, 236, 0.08);
     --fs-pi-ink: #f0f0ec;
     --fs-pi-ink-secondary: #cfcdc6;
     --fs-pi-ink-muted: #adaba3;
@@ -125,10 +134,12 @@ const POST_INSIGHT_CSS = `
     --fs-pi-accent-border: rgba(229, 77, 46, 0.36);
     --fs-pi-success: #17785e;
     --fs-pi-success-ink: #1fd8a4;
+    --fs-pi-warning: #f59e0b;
     --fs-pi-warning-ink: #ffca16;
     --fs-pi-info: #70b8ff;
     --fs-pi-ai: #b1a9ff;
-    --fs-pi-track: rgba(240, 240, 236, 0.09);
+    --fs-pi-track: rgba(240, 240, 236, 0.1);
+    --fs-pi-tick: rgba(240, 240, 236, 0.34);
     --fs-pi-shadow-xs:
       inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
       0 1px 3px rgba(0, 0, 0, 0.45),
@@ -145,14 +156,13 @@ const POST_INSIGHT_CSS = `
     color-scheme: dark;
   }
 
-  /* 顶栏：单行紧凑结构（标题 + 实时点 + 身份信息 | 状态徽标 + 关闭） */
+  /* 顶栏：紧凑单行（标题 + 实时指示点 + 身份信息 | 状态短签 + 关闭） */
   .fs-pi-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 11px 14px 10px;
-    border-bottom: 1px solid var(--fs-pi-border-subtle);
+    gap: 8px;
+    padding: 11px 14px 8px;
   }
   .fs-pi-title-wrap {
     display: flex;
@@ -164,7 +174,7 @@ const POST_INSIGHT_CSS = `
   .fs-pi-title-row {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     flex: none;
   }
   .fs-pi-title {
@@ -174,30 +184,17 @@ const POST_INSIGHT_CSS = `
     color: var(--fs-pi-ink);
     white-space: nowrap;
   }
-  .fs-pi-live {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: auto;
-    padding: 0;
-    border-radius: 0;
-    background: transparent;
-    color: var(--fs-pi-success-ink);
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 1;
-    white-space: nowrap;
-  }
-  .fs-pi-live::before {
-    content: '';
-    width: 6px;
-    height: 6px;
+  .fs-pi-live-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
-    background: currentColor;
+    background: var(--fs-pi-success-ink);
+    flex: none;
+    cursor: help;
   }
   .fs-pi-meta {
     min-width: 0;
-    margin-top: 0;
     color: var(--fs-pi-ink-muted);
     font-size: 12px;
     overflow: hidden;
@@ -207,7 +204,7 @@ const POST_INSIGHT_CSS = `
   .fs-pi-head-right {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     flex: none;
   }
   .fs-pi-close {
@@ -229,30 +226,127 @@ const POST_INSIGHT_CSS = `
   .fs-pi-close:hover { background: var(--fs-pi-hover); color: var(--fs-pi-ink); }
   .fs-pi-close:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
 
+  /* 诊断状态短签 */
+  .fs-pi-notes {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .fs-pi-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 7px;
+    border: 1px solid var(--fs-pi-border-subtle);
+    border-radius: 7px;
+    corner-shape: superellipse(1.75);
+    background: var(--fs-pi-recessed);
+    color: var(--fs-pi-ink-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: help;
+    transition: background-color 140ms var(--fs-pi-ease), border-color 140ms var(--fs-pi-ease), color 140ms var(--fs-pi-ease);
+  }
+  .fs-pi-note svg { flex: none; color: var(--fs-pi-ink-muted); }
+  .fs-pi-note:hover {
+    border-color: var(--fs-pi-border-strong);
+    background: var(--fs-pi-surface);
+    color: var(--fs-pi-ink);
+  }
+  .fs-pi-note.is-good svg { color: var(--fs-pi-success-ink); }
+  .fs-pi-note.is-warn svg { color: var(--fs-pi-warning-ink); }
+  .fs-pi-note.is-accent svg { color: var(--fs-pi-accent-ink); }
+
+  /* Tone UI 分段 Tab 导航条 */
+  .fs-pi-tabs-wrap {
+    padding: 0 14px 10px;
+    border-bottom: 1px solid var(--fs-pi-border-subtle);
+  }
+  .fs-pi-tabs {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 3px;
+    padding: 3px;
+    border-radius: 11px;
+    corner-shape: superellipse(1.75);
+    background: var(--fs-pi-recessed);
+  }
+  .fs-pi-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 8px;
+    corner-shape: superellipse(1.75);
+    background: transparent;
+    color: var(--fs-pi-ink-muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 140ms var(--fs-pi-ease),
+      color 140ms var(--fs-pi-ease),
+      box-shadow 140ms var(--fs-pi-ease);
+  }
+  .fs-pi-tab svg { flex: none; opacity: 0.78; }
+  .fs-pi-tab:hover { color: var(--fs-pi-ink); }
+  .fs-pi-tab[aria-selected='true'] {
+    background: var(--fs-pi-surface);
+    color: var(--fs-pi-ink);
+    font-weight: 600;
+    box-shadow: var(--fs-pi-shadow-xs);
+  }
+  .fs-pi-tab[aria-selected='true'] svg { opacity: 1; color: var(--fs-pi-accent-ink); }
+  .fs-pi-tab:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
+  .fs-pi-tab-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--fs-pi-track);
+    color: var(--fs-pi-ink-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .fs-pi-tab-badge.is-warn {
+    background: var(--fs-pi-accent-soft);
+    color: var(--fs-pi-accent-ink);
+  }
+
+  /* 主内容区：一屏无滚动，Tab 切换保持稳定高度 */
   .fs-pi-body {
     overflow-y: auto;
-    padding: 10px 14px 12px;
+    padding: 12px 14px;
+    min-height: 256px;
     display: flex;
     flex-direction: column;
     gap: 10px;
+    animation: fs-pi-panel-in 140ms var(--fs-pi-ease);
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;
   }
   .fs-pi-body:hover,
-  .fs-pi-body:focus-within {
-    scrollbar-color: var(--fs-pi-border-strong) transparent;
-  }
+  .fs-pi-body:focus-within { scrollbar-color: var(--fs-pi-border-strong) transparent; }
   .fs-pi-body::-webkit-scrollbar { width: 4px; height: 0; }
   .fs-pi-body::-webkit-scrollbar-track { background: transparent; }
-  .fs-pi-body::-webkit-scrollbar-thumb {
-    border-radius: 999px;
-    background: transparent;
-  }
-  .fs-pi-body:hover::-webkit-scrollbar-thumb {
-    background: var(--fs-pi-border-strong);
-  }
+  .fs-pi-body::-webkit-scrollbar-thumb { border-radius: 999px; background: transparent; }
+  .fs-pi-body:hover::-webkit-scrollbar-thumb { background: var(--fs-pi-border-strong); }
 
-  /* Row 1: 6 项核心计数收进一整条 6 列宽横栏，一扫而过无需折两行 */
+  /* 概览 Row 1: 6 项图标主导数字条 */
   .fs-pi-grid {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -265,8 +359,9 @@ const POST_INSIGHT_CSS = `
   .fs-pi-cell {
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    padding: 7px 8px;
+    align-items: center;
+    gap: 2px;
+    padding: 7px 4px 6px;
     border: 0;
     border-radius: 9px;
     corner-shape: superellipse(1.75);
@@ -274,6 +369,7 @@ const POST_INSIGHT_CSS = `
     color: inherit;
     text-decoration: none;
     min-width: 0;
+    text-align: center;
   }
   .fs-pi-cell-link {
     cursor: pointer;
@@ -284,32 +380,19 @@ const POST_INSIGHT_CSS = `
     box-shadow: var(--fs-pi-shadow-xs);
   }
   .fs-pi-cell-link:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
-  .fs-pi-cell-label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 2px;
-    color: var(--fs-pi-ink-muted);
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 1.25;
-  }
-  .fs-pi-cell-label-main {
+  .fs-pi-cell-top {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    min-width: 0;
-    white-space: nowrap;
+    justify-content: center;
+    gap: 2px;
+    color: var(--fs-pi-ink-muted);
   }
-  .fs-pi-cell-label-main svg {
-    flex: none;
-    opacity: 0.72;
-  }
+  .fs-pi-cell-link:hover .fs-pi-cell-top { color: var(--fs-pi-ink); }
   .fs-pi-arrow {
     display: inline-flex;
     align-items: center;
     color: var(--fs-pi-ink-muted);
-    opacity: 0.6;
+    opacity: 0.65;
     transition: color 140ms var(--fs-pi-ease), opacity 140ms var(--fs-pi-ease), transform 140ms var(--fs-pi-ease);
   }
   .fs-pi-cell-link:hover .fs-pi-arrow {
@@ -318,112 +401,46 @@ const POST_INSIGHT_CSS = `
     transform: translate(1px, -1px);
   }
   .fs-pi-cell-val {
-    font-size: 17px;
+    font-size: 15px;
     font-weight: 600;
     line-height: 1.2;
     letter-spacing: -0.025em;
     font-variant-numeric: tabular-nums;
     color: var(--fs-pi-ink);
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .fs-pi-cell-cap {
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.2;
+    color: var(--fs-pi-ink-muted);
+    white-space: nowrap;
+  }
 
-  /* Row 2 & 3: 双列 Bento 布局，左右对称分组、一屏展示零滚动 */
-  .fs-pi-bento {
+  /* 通用双列卡片容器 & 内凹卡片 */
+  .fs-pi-duo {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     align-items: stretch;
   }
-  .fs-pi-bento > :only-child {
-    grid-column: 1 / -1;
-  }
-
-  /* 分组指标列表（位于互动质量 / 传播表现 Bento 卡内） */
-  .fs-pi-rows {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-  .fs-pi-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    min-width: 0;
-    font-size: 12px;
-    line-height: 1.4;
-  }
-  .fs-pi-row-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--fs-pi-ink-muted);
-    white-space: nowrap;
-  }
-  .fs-pi-row-val {
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-    color: var(--fs-pi-ink);
-    white-space: nowrap;
-  }
-  .fs-pi-row-val.is-good { color: var(--fs-pi-success-ink); }
-  .fs-pi-row-val.is-warn { color: var(--fs-pi-warning-ink); }
-  .fs-pi-help {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 14px;
-    height: 14px;
-    border: 0;
-    border-radius: 50%;
-    color: var(--fs-pi-ink-muted);
-    opacity: 0.5;
-    cursor: help;
-    user-select: none;
-    transition: opacity 120ms var(--fs-pi-ease), color 120ms var(--fs-pi-ease);
-  }
-  .fs-pi-help:hover,
-  .fs-pi-row-label[data-fs-tip]:hover .fs-pi-help,
-  .fs-pi-section-title[data-fs-tip]:hover .fs-pi-help {
-    opacity: 1;
-    color: var(--fs-pi-ink);
-  }
-  .fs-pi-row-label[data-fs-tip],
-  .fs-pi-section-title[data-fs-tip],
-  .fs-pi-score-name[data-fs-tip],
-  .fs-pi-foot-note[data-fs-tip] {
-    cursor: help;
-  }
-  .fs-pi-section-title svg {
-    flex: none;
-    color: var(--fs-pi-ink-muted);
-  }
-
-  /* 统一内凹托盘卡片（算法分 / 传播指数 / 互动质量 / 传播表现 / 评论体检） */
+  .fs-pi-duo > :only-child { grid-column: 1 / -1; }
   .fs-pi-section {
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    padding: 10px 12px;
+    gap: 10px;
+    padding: 11px 12px;
     border-radius: 13px;
     corner-shape: superellipse(1.75);
     background: var(--fs-pi-recessed);
     min-width: 0;
   }
-  .fs-pi-section.is-inline {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 8px 12px;
-  }
   .fs-pi-section-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 8px;
     color: var(--fs-pi-ink-secondary);
@@ -436,49 +453,300 @@ const POST_INSIGHT_CSS = `
     gap: 5px;
     white-space: nowrap;
   }
-  .fs-pi-score-total {
-    color: var(--fs-pi-accent-ink);
-    font-size: 15px;
+  .fs-pi-section-title svg { flex: none; color: var(--fs-pi-ink-muted); }
+  .fs-pi-section-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--fs-pi-ink-muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 140ms var(--fs-pi-ease), color 140ms var(--fs-pi-ease);
+  }
+  .fs-pi-section-link:hover { background: var(--fs-pi-hover); color: var(--fs-pi-ink); }
+  .fs-pi-section-link:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
+
+  .fs-pi-help {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    color: var(--fs-pi-ink-muted);
+    opacity: 0.5;
+    cursor: help;
+    user-select: none;
+    transition: opacity 120ms var(--fs-pi-ease), color 120ms var(--fs-pi-ease);
+  }
+  .fs-pi-help:hover,
+  [data-fs-tip]:hover > .fs-pi-help { opacity: 1; color: var(--fs-pi-ink); }
+  [data-fs-tip] { cursor: help; }
+  a[data-fs-tip],
+  button[data-fs-tip] { cursor: pointer; }
+
+  /* 概览左卡：SVG 传播指数环形仪表盘 + X 互动分迷你条 */
+  .fs-pi-gauge-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    flex: 1 1 auto;
+  }
+  .fs-pi-ring-wrap {
+    position: relative;
+    width: 88px;
+    height: 88px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .fs-pi-ring-svg { display: block; width: 88px; height: 88px; }
+  .fs-pi-ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    line-height: 1.05;
+  }
+  .fs-pi-ring-val {
+    font-size: 22px;
     font-weight: 600;
-    line-height: 1;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    color: var(--fs-pi-ink);
+  }
+  .fs-pi-ring-denom {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--fs-pi-ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .fs-pi-ring-pillars {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .fs-pi-mini-pillar {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .fs-pi-mini-pillar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  .fs-pi-mini-pillar-name {
+    color: var(--fs-pi-ink-muted);
+    white-space: nowrap;
+  }
+  .fs-pi-mini-pillar-val {
+    color: var(--fs-pi-ink);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .fs-pi-x-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-top: 8px;
+    border-top: 1px solid var(--fs-pi-border-subtle);
+  }
+  .fs-pi-x-strip-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .fs-pi-x-strip-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--fs-pi-ink-muted);
+    font-weight: 500;
+  }
+  .fs-pi-x-strip-val {
+    color: var(--fs-pi-accent-ink);
+    font-size: 13px;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  .fs-pi-score-total.is-neutral {
-    color: var(--fs-pi-ink);
+
+  /* 概览右卡：流速/预估 KPI + 常态比标尺 + 48h 推荐窗 */
+  .fs-pi-kpi-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
   }
-  .fs-pi-score-total small {
-    margin-left: 2px;
+  .fs-pi-kpi-box {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 7px 8px;
+    border-radius: 9px;
+    corner-shape: superellipse(1.75);
+    background: var(--fs-pi-surface);
+    box-shadow: var(--fs-pi-shadow-xs);
+    min-width: 0;
+  }
+  .fs-pi-kpi-head {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     color: var(--fs-pi-ink-muted);
     font-size: 12px;
-    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
   }
-
-  .fs-pi-bar {
-    display: flex;
-    width: 100%;
-    height: 5px;
+  .fs-pi-kpi-head svg { flex: none; }
+  .fs-pi-kpi-num {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--fs-pi-ink);
+    white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fs-pi-kpi-num.is-good { color: var(--fs-pi-success-ink); }
+  .fs-pi-kpi-num.is-warn { color: var(--fs-pi-warning-ink); }
+
+  /* 标尺进度条（常态比 / 48h 推荐窗 / 互动基准尺） */
+  .fs-pi-meter {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .fs-pi-meter-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  .fs-pi-meter-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--fs-pi-ink-muted);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .fs-pi-meter-label svg { flex: none; }
+  .fs-pi-meter-val {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--fs-pi-ink);
+    white-space: nowrap;
+  }
+  .fs-pi-meter-val.is-good { color: var(--fs-pi-success-ink); }
+  .fs-pi-meter-val.is-warn { color: var(--fs-pi-warning-ink); }
+  .fs-pi-meter-val.is-accent { color: var(--fs-pi-accent-ink); }
+  .fs-pi-meter-track {
+    position: relative;
+    width: 100%;
+    height: 6px;
     border-radius: 999px;
     background: var(--fs-pi-track);
-    gap: 2px;
+    overflow: visible;
   }
-  .fs-pi-seg { display: block; height: 100%; border-radius: 999px; }
-  .fs-pi-seg-reply { background: var(--fs-pi-info); }
-  .fs-pi-seg-quote { background: var(--fs-pi-ai); }
-  .fs-pi-seg-retweet { background: var(--fs-pi-success); }
-  .fs-pi-seg-like { background: var(--fs-pi-accent); }
+  .fs-pi-meter-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--fs-pi-ink);
+    transition: width 200ms var(--fs-pi-ease);
+  }
+  .fs-pi-meter-fill.is-good { background: var(--fs-pi-success); }
+  .fs-pi-meter-fill.is-warn { background: var(--fs-pi-warning); }
+  .fs-pi-meter-fill.is-accent { background: var(--fs-pi-accent); }
+  .fs-pi-meter-fill.is-info { background: var(--fs-pi-info); }
+  .fs-pi-meter-fill.is-ai { background: var(--fs-pi-ai); }
+  .fs-pi-meter-tick {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--fs-pi-tick);
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  /* 算法 Tab：SVG Donut + 图例明细 */
+  .fs-pi-donut-layout {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .fs-pi-donut-wrap {
+    position: relative;
+    width: 104px;
+    height: 104px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .fs-pi-donut-svg { display: block; width: 104px; height: 104px; }
+  .fs-pi-donut-seg {
+    cursor: help;
+    transition: stroke-width 140ms var(--fs-pi-ease), opacity 140ms var(--fs-pi-ease);
+  }
+  .fs-pi-donut-seg:hover { stroke-width: 12.5; }
+  .fs-pi-donut-seg.fs-pi-seg-reply { stroke: var(--fs-pi-info); }
+  .fs-pi-donut-seg.fs-pi-seg-quote { stroke: var(--fs-pi-ai); }
+  .fs-pi-donut-seg.fs-pi-seg-retweet { stroke: var(--fs-pi-success); }
+  .fs-pi-donut-seg.fs-pi-seg-like { stroke: var(--fs-pi-accent); }
+  .fs-pi-donut-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    line-height: 1.1;
+  }
+  .fs-pi-donut-total {
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+    color: var(--fs-pi-accent-ink);
+  }
+  .fs-pi-donut-unit {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--fs-pi-ink-muted);
+  }
 
   .fs-pi-score-list {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-  }
-  .fs-pi-score-entry {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+    gap: 7px;
+    flex: 1 1 auto;
+    min-width: 0;
   }
   .fs-pi-score-item {
     display: flex;
@@ -486,20 +754,37 @@ const POST_INSIGHT_CSS = `
     justify-content: space-between;
     gap: 8px;
     font-size: 12px;
-    line-height: 1.35;
+    line-height: 1.3;
   }
   .fs-pi-score-left {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
     min-width: 0;
   }
   .fs-pi-dot {
-    width: 6px;
-    height: 6px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
     flex: none;
   }
+  .fs-pi-dot.fs-pi-seg-reply,
+  .fs-pi-bar .fs-pi-seg-reply { background: var(--fs-pi-info); }
+  .fs-pi-dot.fs-pi-seg-quote,
+  .fs-pi-bar .fs-pi-seg-quote { background: var(--fs-pi-ai); }
+  .fs-pi-dot.fs-pi-seg-retweet,
+  .fs-pi-bar .fs-pi-seg-retweet { background: var(--fs-pi-success); }
+  .fs-pi-dot.fs-pi-seg-like,
+  .fs-pi-bar .fs-pi-seg-like { background: var(--fs-pi-accent); }
+  .fs-pi-dot.fs-pi-seg-bookmark,
+  .fs-pi-bar .fs-pi-seg-bookmark { background: var(--fs-pi-warning); }
+  .fs-pi-dot.fs-pi-seg-normal,
+  .fs-pi-bar .fs-pi-seg-normal { background: var(--fs-pi-success); }
+  .fs-pi-dot.fs-pi-seg-spam,
+  .fs-pi-bar .fs-pi-seg-spam { background: var(--fs-pi-accent); }
+  .fs-pi-dot.fs-pi-seg-ai,
+  .fs-pi-bar .fs-pi-seg-ai { background: var(--fs-pi-ai); }
+
   .fs-pi-score-name {
     color: var(--fs-pi-ink);
     font-weight: 500;
@@ -507,7 +792,6 @@ const POST_INSIGHT_CSS = `
   }
   .fs-pi-score-formula {
     color: var(--fs-pi-ink-muted);
-    font-size: 12px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
@@ -515,7 +799,7 @@ const POST_INSIGHT_CSS = `
     display: inline-flex;
     align-items: baseline;
     justify-content: flex-end;
-    gap: 4px;
+    gap: 5px;
     flex: none;
     font-variant-numeric: tabular-nums;
   }
@@ -531,65 +815,217 @@ const POST_INSIGHT_CSS = `
     min-width: 32px;
     text-align: right;
     color: var(--fs-pi-ink-muted);
-    font-size: 12px;
   }
-  .fs-pi-mini-track {
+  .fs-pi-score-total {
+    color: var(--fs-pi-ink);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .fs-pi-score-total small {
+    margin-left: 2px;
+    color: var(--fs-pi-ink-muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  /* 堆叠占比横条（通用：X 互动分预览 / 原始互动构成 / 回复健康度） */
+  .fs-pi-bar {
+    display: flex;
     width: 100%;
-    height: 3px;
+    height: 6px;
     overflow: hidden;
     border-radius: 999px;
     background: var(--fs-pi-track);
+    gap: 2px;
   }
-  .fs-pi-mini-fill {
+  .fs-pi-bar.is-thick { height: 9px; }
+  .fs-pi-bar-seg { display: block; height: 100%; border-radius: 999px; }
+
+  /* 传播指数 3 段容量条（45% / 35% / 20%） */
+  .fs-pi-cap-bar {
+    display: flex;
+    width: 100%;
+    gap: 4px;
+    height: 7px;
+  }
+  .fs-pi-cap-zone {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--fs-pi-track);
+    overflow: hidden;
+  }
+  .fs-pi-cap-fill {
     display: block;
     height: 100%;
     border-radius: 999px;
-    background: var(--fs-pi-accent);
   }
+  .fs-pi-cap-fill.is-views { background: var(--fs-pi-info); }
+  .fs-pi-cap-fill.is-engagement { background: var(--fs-pi-accent); }
+  .fs-pi-cap-fill.is-breakout { background: var(--fs-pi-success); }
 
-  /* 诊断状态徽标：内置在顶栏右侧，纯 SVG 图标 + 短结论，完整说明收进 hover */
-  .fs-pi-notes {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 5px;
+  .fs-pi-pillar-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
   }
-  .fs-pi-note {
+  .fs-pi-pillar-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 9px;
+    border-radius: 9px;
+    corner-shape: superellipse(1.75);
+    background: var(--fs-pi-surface);
+    box-shadow: var(--fs-pi-shadow-xs);
+    min-width: 0;
+  }
+  .fs-pi-pillar-top {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    height: 24px;
-    padding: 0 8px;
-    border: 1px solid var(--fs-pi-border-subtle);
-    border-radius: 7px;
-    corner-shape: superellipse(1.75);
-    background: var(--fs-pi-recessed);
-    color: var(--fs-pi-ink-secondary);
+    color: var(--fs-pi-ink-muted);
     font-size: 12px;
     font-weight: 500;
-    line-height: 1;
     white-space: nowrap;
-    cursor: help;
-    transition: background-color 140ms var(--fs-pi-ease), border-color 140ms var(--fs-pi-ease), color 140ms var(--fs-pi-ease);
   }
-  .fs-pi-note svg {
-    flex: none;
-    color: var(--fs-pi-ink-muted);
+  .fs-pi-pillar-top svg { flex: none; }
+  .fs-pi-pillar-nums {
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
+    font-variant-numeric: tabular-nums;
   }
-  .fs-pi-note:hover {
-    border-color: var(--fs-pi-border-strong);
-    background: var(--fs-pi-surface);
+  .fs-pi-pillar-pts {
+    font-size: 14px;
+    font-weight: 600;
     color: var(--fs-pi-ink);
   }
-  .fs-pi-note.is-good svg { color: var(--fs-pi-success-ink); }
-  .fs-pi-note.is-warn svg { color: var(--fs-pi-warning-ink); }
-  .fs-pi-note.is-accent svg { color: var(--fs-pi-accent-ink); }
+  .fs-pi-pillar-max {
+    font-size: 12px;
+    color: var(--fs-pi-ink-muted);
+  }
+
+  /* 互动 Tab：2×2 基准刻度卡 + 原始互动构成条 */
+  .fs-pi-bench-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .fs-pi-bench-card {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 9px 11px;
+    border-radius: 11px;
+    corner-shape: superellipse(1.75);
+    background: var(--fs-pi-recessed);
+    min-width: 0;
+  }
+  .fs-pi-mix-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--fs-pi-ink-secondary);
+  }
+  .fs-pi-mix-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  /* 评论 Tab：健康度图例 + 高粉回复定位卡 */
+  .fs-pi-audit-summary {
+    font-weight: 500;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--fs-pi-ink-muted);
+  }
+  .fs-pi-health-legend {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .fs-pi-health-stat {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    corner-shape: superellipse(1.75);
+    background: var(--fs-pi-surface);
+    box-shadow: var(--fs-pi-shadow-xs);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .fs-pi-health-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--fs-pi-ink-muted);
+  }
+  .fs-pi-health-num {
+    font-weight: 600;
+    color: var(--fs-pi-ink);
+  }
+  .fs-pi-vips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .fs-pi-vip-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 9px;
+    border: 1px solid var(--fs-pi-border);
+    border-radius: 8px;
+    corner-shape: superellipse(1.75);
+    background: var(--fs-pi-surface);
+    color: var(--fs-pi-ink);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    box-shadow: var(--fs-pi-shadow-xs);
+    transition: border-color 140ms var(--fs-pi-ease), background-color 140ms var(--fs-pi-ease), color 140ms var(--fs-pi-ease);
+  }
+  .fs-pi-vip-chip:hover {
+    border-color: var(--fs-pi-accent-border);
+    background: var(--fs-pi-accent-soft);
+    color: var(--fs-pi-accent-ink);
+  }
+  .fs-pi-vip-chip:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
+
+  .fs-pi-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 24px 12px;
+    color: var(--fs-pi-ink-muted);
+    font-size: 12px;
+    text-align: center;
+  }
 
   /* 瞬时 Tone 悬浮解释浮签（承接全部说明文案） */
   .fs-pi-tip {
+    --fs-pi-z-tip: 2147483647;
     position: fixed;
-    z-index: 2147483647;
-    max-width: min(272px, calc(100vw - 16px));
+    z-index: var(--fs-pi-z-tip);
+    max-width: min(276px, calc(100vw - 16px));
     padding: 7px 10px;
     border: 1px solid rgba(240, 240, 236, 0.14);
     border-radius: 9px;
@@ -608,44 +1044,6 @@ const POST_INSIGHT_CSS = `
     color: #f0f0ec;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 34px -6px rgba(0, 0, 0, 0.72);
   }
-  .fs-pi-audit-summary {
-    font-weight: 500;
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-    color: var(--fs-pi-ink-secondary);
-  }
-  .fs-pi-vips {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 5px;
-  }
-  .fs-pi-vip-label {
-    color: var(--fs-pi-ink-muted);
-    font-size: 12px;
-    font-weight: 500;
-  }
-  .fs-pi-vip-chip {
-    height: 24px;
-    padding: 0 8px;
-    border: 1px solid var(--fs-pi-border);
-    border-radius: 7px;
-    corner-shape: superellipse(1.75);
-    background: var(--fs-pi-surface);
-    color: var(--fs-pi-ink);
-    font: inherit;
-    font-size: 12px;
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-    cursor: pointer;
-    transition: border-color 140ms var(--fs-pi-ease), background-color 140ms var(--fs-pi-ease), color 140ms var(--fs-pi-ease);
-  }
-  .fs-pi-vip-chip:hover {
-    border-color: var(--fs-pi-accent-border);
-    background: var(--fs-pi-accent-soft);
-    color: var(--fs-pi-accent-ink);
-  }
-  .fs-pi-vip-chip:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
 
   /* 底部操作栏：暖灰底槽 + Tone 8px 超椭圆按钮 */
   .fs-pi-foot {
@@ -692,9 +1090,7 @@ const POST_INSIGHT_CSS = `
     box-shadow: var(--fs-pi-shadow-xs);
     transition: background-color 140ms var(--fs-pi-ease), border-color 140ms var(--fs-pi-ease), transform 110ms var(--fs-pi-ease);
   }
-  .fs-pi-btn svg {
-    flex: none;
-  }
+  .fs-pi-btn svg { flex: none; }
   .fs-pi-btn:hover { background: var(--fs-pi-hover); border-color: var(--fs-pi-border-strong); }
   .fs-pi-btn:active { transform: scale(0.98); }
   .fs-pi-btn:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
@@ -707,11 +1103,14 @@ const POST_INSIGHT_CSS = `
   }
   .fs-pi-btn-primary:hover { background: var(--fs-pi-primary-hover); border-color: transparent; }
 
-  /* 窄屏自动收折：6 列收为 3×2，双列 Bento 收为单列 */
-  @media (max-width: 580px) {
+  @media (max-width: 500px) {
     .fs-pi-head { flex-wrap: wrap; }
     .fs-pi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .fs-pi-bento { grid-template-columns: 1fr; }
+    .fs-pi-duo,
+    .fs-pi-bench-grid,
+    .fs-pi-pillar-grid { grid-template-columns: 1fr; }
+    .fs-pi-donut-layout { flex-direction: column; }
+    .fs-pi-body { min-height: 0; }
   }
 
   @media (prefers-reduced-transparency: reduce) {
@@ -725,9 +1124,8 @@ const POST_INSIGHT_CSS = `
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .${POST_INSIGHT_POPOVER_CLASS} {
-      animation: none;
-    }
+    .${POST_INSIGHT_POPOVER_CLASS},
+    .fs-pi-body { animation: none; }
   }
 `;
 
@@ -752,8 +1150,11 @@ type PiIconName =
   | 'message'
   | 'bookmark'
   | 'arrowUpRight'
+  | 'chevronRight'
   | 'info'
   | 'barChart'
+  | 'pieChart'
+  | 'layoutGrid'
   | 'gauge'
   | 'clock'
   | 'sprout'
@@ -766,7 +1167,8 @@ type PiIconName =
   | 'check'
   | 'shield'
   | 'activity'
-  | 'trendingUp';
+  | 'trendingUp'
+  | 'users';
 
 const PI_ICON_PATHS: Record<PiIconName, readonly string[]> = {
   close: ['M18 6 6 18', 'm6 6 12 12'],
@@ -787,8 +1189,11 @@ const PI_ICON_PATHS: Record<PiIconName, readonly string[]> = {
   message: ['M7.9 20A9 9 0 1 0 4 16.1L2 22Z'],
   bookmark: ['m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z'],
   arrowUpRight: ['M7 7h10v10', 'M7 17 17 7'],
+  chevronRight: ['m9 18 6-6-6-6'],
   info: ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z', 'M12 16v-4', 'M12 8h.01'],
   barChart: ['M3 3v18h18', 'M18 17V9', 'M13 17V5', 'M8 17v-3'],
+  pieChart: ['M21.21 15.89A10 10 0 1 1 8 2.83', 'M22 12A10 10 0 0 0 12 2v10Z'],
+  layoutGrid: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M14 14h7v7h-7z', 'M3 14h7v7H3z'],
   gauge: ['m12 14 4-4', 'M3.34 19a10 10 0 1 1 17.32 0'],
   clock: ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z', 'M12 6v6l4 2'],
   sprout: [
@@ -822,6 +1227,12 @@ const PI_ICON_PATHS: Record<PiIconName, readonly string[]> = {
   shield: ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z'],
   activity: ['M22 12h-4l-3 9L9 3l-3 9H2'],
   trendingUp: ['m22 7-8.5 8.5-5-5L2 17', 'M16 7h6v6'],
+  users: [
+    'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2',
+    'M9 7a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
+    'M22 21v-2a4 4 0 0 0-3-3.87',
+    'M16 3.13a4 4 0 0 1 0 7.75',
+  ],
 };
 
 function makeIcon(name: PiIconName, size = 13): SVGSVGElement {
@@ -846,7 +1257,7 @@ function makeIcon(name: PiIconName, size = 13): SVGSVGElement {
 const POST_ID_RE = /^\d{1,20}$/;
 const HANDLE_RE = /^[a-zA-Z0-9_]{1,15}$/;
 const COPY_RESET_MS = 1_800;
-const TOP_REPLIERS_LIMIT = 3;
+const TOP_REPLIERS_LIMIT = 4;
 const VIP_MIN_FOLLOWERS = 1_000;
 
 export interface DetailReplyVip {
@@ -867,8 +1278,13 @@ const COPY = {
   zh: {
     title: '帖子数据',
     selfTitle: '我的帖子数据',
-    liveBadge: '实时',
+    liveTip: '实时更新 · 随页面数据自动刷新',
     close: '关闭',
+    tabOverview: '概览',
+    tabAlgorithm: '算法',
+    tabEngagement: '互动',
+    tabReplies: '评论',
+    tabListLabel: '数据视图切换',
     views: '浏览',
     likes: '点赞',
     retweets: '转发',
@@ -882,42 +1298,62 @@ const COPY = {
     openRetweetsTip: '查看纯转发列表',
     openLikes: '点赞名单',
     openPost: '查看帖子详情',
-    groupQuality: '互动质量',
-    groupReach: '传播表现',
+    drillBreakdown: '拆解',
+    reachCardTitle: '传播态势',
     totalEngagement: '总互动率',
+    totalEngagementTip: '全部公开互动（赞+转+引+评+藏）÷ 浏览，标尺刻度为 2% 良好线',
     weightedEngagement: '加权互动',
     weightedTip: '按 X vm-ranker 权重计算：回复 5×、引用 5×、纯转发 1×、点赞 0.708×',
     bookmarkToLike: '藏赞比',
-    bookmarkToLikeTip: '收藏 ÷ 点赞，高于 30% 通常代表高干货 / 工具类内容',
+    bookmarkToLikeTip: '收藏 ÷ 点赞，刻度线 30% 以上通常代表高干货 / 工具类内容',
     repostToLike: '转赞比',
+    repostToLikeTip: '转发 ÷ 点赞，刻度线 20% 以上代表较强的二次传播意愿',
     replyToLike: '评赞比',
-    replyToLikeTip: '回复 ÷ 点赞，高于 100% 通常意味着强讨论或争议',
+    replyToLikeTip: '回复 ÷ 点赞，刻度线 100% 以上通常意味着强讨论或争议',
     quoteShare: '引用占比',
-    quoteShareTip: '引用 ÷ (纯转发 + 引用)，反映带观点的二次传播比例',
-    velocity: '当前流速',
+    quoteShareTip: '引用 ÷ (纯转发 + 引用)，刻度线 30% 以上代表带观点传播较多',
+    actionMixTitle: '原始互动构成',
+    actionMixTip: '按实际操作次数统计的互动占比（可与「算法」页加权占比对照）',
+    velocity: '流速',
+    velocityTip: '当前每小时新增浏览速度',
     trend: { accelerating: '加速 ↑', steady: '平稳', cooling: '回落 ↓' },
     projected: '24h 预估',
-    breakout: '破圈倍数',
+    projectedTip: '按当前流速曲线推算的 24 小时总浏览',
+    breakout: '破圈',
+    breakoutTip: '浏览 ÷ 博主粉丝数；刻度为 1× 达粉线与 3× 破圈线',
     breakoutProjected: (x: string) => `~${x}`,
-    multiple: '相对常态',
+    multiple: '常态比',
     multipleMedian: (m: string) => `中位 ${m}`,
+    multipleTip: (med: string, sample?: number) =>
+      `相对该博主常态中位（${med} 浏览${sample ? `，样本 ${sample} 帖` : ''}）；刻度线为 1× 常态与 3× 爆款线`,
+    windowLabel: '48h 推荐窗',
+    windowLeft: (h: string) => `剩 ${h}`,
+    windowExpired: '已超 48h',
+    windowTipActive: (age: string, left: string) =>
+      `已发 ${age}，距离 X For You 48h 推荐窗口（AgeFilter）关闭约剩 ${left}`,
+    windowTipExpired: (age: string) => `已发 ${age}，已超过 X For You 48h 推荐窗口（AgeFilter）`,
     viral: '传播指数',
     viralTip:
-      '对齐 X 推荐三大机制的 0–100 综合分：预计 24h 浏览（热门池，45 分）+ 平滑加权互动率（排序权重，35 分）+ 破圈表现（抵消非关注 OON ×0.75 折扣，20 分）。',
+      '对齐 X 推荐三大机制的 0–100 综合分：24h 曝光（45 分）+ 互动权重（35 分）+ 破圈系数（20 分）。',
     viralViews: '24h 曝光',
+    viralViewsShort: '曝光',
     viralViewsTip: '预计 24h 浏览（X 热门池门槛，满分 45 分）',
     viralEngagement: '互动权重',
+    viralEngagementShort: '互动',
     viralEngagementTip: '平滑加权互动率（X 排序权重，满分 35 分）',
     viralBreakout: '破圈系数',
+    viralBreakoutShort: '破圈',
     viralBreakoutTip: '破圈表现（抵消非关注 OON ×0.75 折扣，满分 20 分）',
     xScoreTitle: 'X 公开互动分（千展）',
     xScoreLabel: 'X 互动分',
     xScoreUnit: '/ 千展',
     xScoreRawTitle: 'X 公开互动分（总计）',
-    xScoreRawLabel: 'X 互动分',
+    xScoreRawUnit: '总分',
     xScoreTip:
-      '按 X 开源 vm-ranker 权重（回复 5×、引用 5×、转发 1×、点赞 0.708×）折算每千次浏览加分。不含私信 / 复制链接分享、停留时长、举报 / 不感兴趣等前端不可见信号。',
+      '按 X 开源 vm-ranker 权重（回复 5×、引用 5×、转发 1×、点赞 0.708×）折算每千次浏览加分。不含私信分享、停留时长、举报等不可见信号。',
     weightKinds: { reply: '回复', quote: '引用', retweet: '转发', like: '点赞' },
+    noScoreData: '暂无公开互动加分数据',
+    noRatioData: '暂无互动比率数据',
     ageExpiredShort: '超 48h',
     ageExpiredTip: '已发满 48h：已过 X For You 推荐窗口（AgeFilter）',
     coldStartShort: (views: number) => `冷启动 ${views}/200`,
@@ -941,7 +1377,11 @@ const COPY = {
     repliesTitle: '评论体检',
     repliesSummary: (loaded: number, spam: number, ai: number) =>
       `已加载 ${loaded} 条 · 水军 ${spam} · AI 号 ${ai}`,
-    vipLabel: '高粉',
+    repliesNormal: '正常',
+    repliesSpam: '水军',
+    repliesAi: 'AI 号',
+    vipTitle: '高粉回复',
+    vipHint: '点击定位',
     copyData: '复制',
     copyDataTip: '复制完整 Markdown 数据摘要',
     copied: '已复制',
@@ -963,8 +1403,13 @@ const COPY = {
   en: {
     title: 'Post insights',
     selfTitle: 'My post insights',
-    liveBadge: 'Live',
+    liveTip: 'Live · auto-updates from page data',
     close: 'Close',
+    tabOverview: 'Overview',
+    tabAlgorithm: 'Algorithm',
+    tabEngagement: 'Quality',
+    tabReplies: 'Replies',
+    tabListLabel: 'Insight views',
     views: 'Views',
     likes: 'Likes',
     retweets: 'Reposts',
@@ -978,42 +1423,62 @@ const COPY = {
     openRetweetsTip: 'Open repost list',
     openLikes: 'Liked by',
     openPost: 'Open post',
-    groupQuality: 'Engagement',
-    groupReach: 'Reach & velocity',
+    drillBreakdown: 'Details',
+    reachCardTitle: 'Momentum',
     totalEngagement: 'Engagement',
+    totalEngagementTip: 'All public engagements ÷ views; tick marks 2% strong benchmark',
     weightedEngagement: 'Weighted',
     weightedTip: 'X vm-ranker weights: reply 5×, quote 5×, repost 1×, like 0.708×',
     bookmarkToLike: 'Save / Like',
-    bookmarkToLikeTip: 'Bookmarks ÷ Likes; ≥30% usually signals high reference value',
+    bookmarkToLikeTip: 'Bookmarks ÷ Likes; ≥30% tick usually signals high reference value',
     repostToLike: 'Share / Like',
+    repostToLikeTip: 'Reposts ÷ Likes; ≥20% tick signals strong reshare intent',
     replyToLike: 'Reply / Like',
-    replyToLikeTip: 'Replies ÷ Likes; ≥100% often signals heavy debate or ratio',
+    replyToLikeTip: 'Replies ÷ Likes; ≥100% tick often signals heavy debate or ratio',
     quoteShare: 'Quote share',
-    quoteShareTip: 'Quotes ÷ (Reposts + Quotes); share of reshares adding commentary',
+    quoteShareTip: 'Quotes ÷ (Reposts + Quotes); ≥30% tick shows commentary-driven spread',
+    actionMixTitle: 'Raw engagement mix',
+    actionMixTip: 'Share by raw action count (compare against weighted shares in Algorithm)',
     velocity: 'Velocity',
+    velocityTip: 'Current views per hour',
     trend: { accelerating: 'Rising ↑', steady: 'Steady', cooling: 'Cooling ↓' },
     projected: 'Est. 24h',
+    projectedTip: 'Projected 24-hour views at current trajectory',
     breakout: 'Reach',
+    breakoutTip: 'Views ÷ followers; ticks mark 1× baseline and 3× breakout',
     breakoutProjected: (x: string) => `~${x}`,
     multiple: 'vs. typical',
     multipleMedian: (m: string) => `med ${m}`,
+    multipleTip: (med: string, sample?: number) =>
+      `vs author median (${med} views${sample ? `, ${sample} posts` : ''}); ticks at 1× typical & 3× breakout`,
+    windowLabel: '48h window',
+    windowLeft: (h: string) => `${h} left`,
+    windowExpired: 'Over 48h',
+    windowTipActive: (age: string, left: string) =>
+      `${age} old · ~${left} remaining in X For You 48h AgeFilter window`,
+    windowTipExpired: (age: string) => `${age} old · outside X For You 48h AgeFilter window`,
     viral: 'Viral score',
     viralTip:
-      '0–100 composite aligned with X ranking: projected 24h views (popular pool, 45) + smoothed weighted engagement (35) + breakout vs OON ×0.75 discount (20).',
+      '0–100 composite aligned with X ranking: 24h reach (45) + weighted engagement (35) + breakout vs OON discount (20).',
     viralViews: '24h reach',
+    viralViewsShort: 'Reach',
     viralViewsTip: 'Projected 24h views (popular pool threshold, max 45)',
     viralEngagement: 'Engagement',
+    viralEngagementShort: 'Engage',
     viralEngagementTip: 'Smoothed weighted engagement (ranking weight, max 35)',
     viralBreakout: 'Breakout',
+    viralBreakoutShort: 'Breakout',
     viralBreakoutTip: 'Breakout vs out-of-network OON ×0.75 discount (max 20)',
     xScoreTitle: 'X public score (per 1K views)',
     xScoreLabel: 'X score',
     xScoreUnit: '/ 1K',
     xScoreRawTitle: 'X public score (raw)',
-    xScoreRawLabel: 'X score',
+    xScoreRawUnit: 'pts',
     xScoreTip:
-      'Estimated from open-source X vm-ranker weights (reply 5×, quote 5×, repost 1×, like 0.708×) per 1,000 views. Excludes hidden signals (DM/link shares, dwell time, reports, not-interested).',
+      'Estimated from open-source X vm-ranker weights (reply 5×, quote 5×, repost 1×, like 0.708×) per 1,000 views. Excludes hidden signals (DM shares, dwell time, reports).',
     weightKinds: { reply: 'Replies', quote: 'Quotes', retweet: 'Reposts', like: 'Likes' },
+    noScoreData: 'No public engagement score yet',
+    noRatioData: 'No ratio metrics available yet',
     ageExpiredShort: 'Over 48h',
     ageExpiredTip: 'Over 48h old: outside X For You window (AgeFilter)',
     coldStartShort: (views: number) => `Cold start ${views}/200`,
@@ -1034,12 +1499,16 @@ const COPY = {
     replyOppShort: (hours: string, replies: number) => `Window ${hours} · ${replies}`,
     replyOppTip: (hours: string, replies: number) =>
       `${hours} left in reply window · ${replies} replies so far`,
-    repliesTitle: 'Loaded replies',
+    repliesTitle: 'Reply health',
     repliesSummary: (loaded: number, spam: number, ai: number) =>
       `${loaded} loaded · ${spam} spam · ${ai} AI`,
-    vipLabel: 'VIP',
+    repliesNormal: 'Clean',
+    repliesSpam: 'Spam',
+    repliesAi: 'AI',
+    vipTitle: 'Top repliers',
+    vipHint: 'Jump to reply',
     copyData: 'Copy',
-    copyDataTip: 'Copy Markdown summary',
+    copyDataTip: 'Copy full Markdown summary',
     copied: 'Copied',
     copyFailed: 'Failed',
     footMeasured: (min: number, delta: string) => `${min}m +${delta}`,
@@ -1057,6 +1526,13 @@ const COPY = {
     followersShort: (n: string) => `${n} followers`,
   },
 } as const;
+
+type CopyPack = (typeof COPY)[UiLanguage];
+
+function clampPct(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(100, Math.max(0, value));
+}
 
 function formatScorePts(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return '0';
@@ -1297,10 +1773,10 @@ export function formatPostInsightMarkdown(
 }
 
 function positionPopover(el: HTMLElement, anchor: Element | null | undefined): void {
-  const width = Math.min(560, window.innerWidth - 16);
+  const width = Math.min(488, window.innerWidth - 16);
   el.style.width = `${width}px`;
   const rect = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
-  const estHeight = Math.min(el.offsetHeight || 420, window.innerHeight - 16);
+  const estHeight = Math.min(el.offsetHeight || 410, window.innerHeight - 16);
   let top: number;
   let left: number;
   if (rect && (rect.width > 0 || rect.height > 0)) {
@@ -1308,7 +1784,6 @@ function positionPopover(el: HTMLElement, anchor: Element | null | undefined): v
     if (top + estHeight > window.innerHeight - 8) {
       top = Math.max(8, rect.top - estHeight - 8);
     }
-    // 触发按钮通常在推文右上角：优先右对齐锚点，避免把弹窗顶出右边缘
     left = Math.min(Math.max(8, rect.right - width), window.innerWidth - width - 8);
   } else {
     top = Math.max(24, (window.innerHeight - estHeight) / 2);
@@ -1349,66 +1824,228 @@ function makeMetricCell(options: {
     }
   }
 
-  const labelRow = document.createElement('span');
-  labelRow.className = 'fs-pi-cell-label';
-  const labelMain = document.createElement('span');
-  labelMain.className = 'fs-pi-cell-label-main';
-  labelMain.append(makeIcon(options.icon, 12), document.createTextNode(options.label));
-  labelRow.appendChild(labelMain);
+  const top = document.createElement('span');
+  top.className = 'fs-pi-cell-top';
+  top.appendChild(makeIcon(options.icon, 14));
   if (options.href) {
     const arrow = document.createElement('span');
     arrow.className = 'fs-pi-arrow';
     arrow.setAttribute('aria-hidden', 'true');
-    arrow.appendChild(makeIcon('arrowUpRight', 12));
-    labelRow.appendChild(arrow);
+    arrow.appendChild(makeIcon('arrowUpRight', 11));
+    top.appendChild(arrow);
   }
 
   const val = document.createElement('span');
   val.className = 'fs-pi-cell-val';
   val.textContent = options.value;
 
-  cell.append(labelRow, val);
+  const cap = document.createElement('span');
+  cap.className = 'fs-pi-cell-cap';
+  cap.textContent = options.label;
+
+  cell.append(top, val, cap);
   return cell;
 }
 
-interface MetricRowItem {
+type MeterTone = 'default' | 'good' | 'warn' | 'accent' | 'info' | 'ai';
+
+function buildMeter(options: {
+  icon: PiIconName;
   label: string;
-  value: string;
+  valueText: string;
+  fillPct: number;
+  tone?: MeterTone;
+  valTone?: 'good' | 'warn' | 'accent';
+  ticks?: readonly number[];
   tip?: string;
-  tone?: 'good' | 'warn';
-}
+}): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'fs-pi-meter';
+  if (options.tip) wrap.setAttribute('data-fs-tip', options.tip);
 
-function buildGroupCard(icon: PiIconName, groupTitle: string, items: MetricRowItem[]): HTMLElement {
-  const card = document.createElement('div');
-  card.className = 'fs-pi-section';
-  const headRow = document.createElement('div');
-  headRow.className = 'fs-pi-section-head';
-  const tSpan = document.createElement('span');
-  tSpan.className = 'fs-pi-section-title';
-  tSpan.append(makeIcon(icon, 13), document.createTextNode(groupTitle));
-  headRow.appendChild(tSpan);
+  const head = document.createElement('div');
+  head.className = 'fs-pi-meter-head';
+  const label = document.createElement('span');
+  label.className = 'fs-pi-meter-label';
+  label.append(makeIcon(options.icon, 12), document.createTextNode(options.label));
+  const val = document.createElement('span');
+  val.className = options.valTone ? `fs-pi-meter-val is-${options.valTone}` : 'fs-pi-meter-val';
+  val.textContent = options.valueText;
+  head.append(label, val);
 
-  const table = document.createElement('div');
-  table.className = 'fs-pi-rows';
-  for (const row of items) {
-    const line = document.createElement('div');
-    line.className = 'fs-pi-row';
-    const left = document.createElement('span');
-    left.className = 'fs-pi-row-label';
-    left.textContent = row.label;
-    if (row.tip) {
-      left.setAttribute('data-fs-tip', row.tip);
-      left.appendChild(makeHelpMark(row.tip));
+  const track = document.createElement('div');
+  track.className = 'fs-pi-meter-track';
+  const fill = document.createElement('span');
+  fill.className =
+    options.tone && options.tone !== 'default'
+      ? `fs-pi-meter-fill is-${options.tone}`
+      : 'fs-pi-meter-fill';
+  fill.style.width = `${clampPct(options.fillPct).toFixed(1)}%`;
+  track.appendChild(fill);
+
+  if (options.ticks) {
+    for (const tickPct of options.ticks) {
+      const tick = document.createElement('span');
+      tick.className = 'fs-pi-meter-tick';
+      tick.style.left = `${clampPct(tickPct).toFixed(1)}%`;
+      track.appendChild(tick);
     }
-    const right = document.createElement('span');
-    right.className = row.tone ? `fs-pi-row-val is-${row.tone}` : 'fs-pi-row-val';
-    right.textContent = row.value;
-    line.append(left, right);
-    table.appendChild(line);
   }
 
-  card.append(headRow, table);
-  return card;
+  wrap.append(head, track);
+  return wrap;
+}
+
+/** Tone 风格纯 SVG 环形仪表盘（传播指数 0–100） */
+function buildViralRingGauge(score: number): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'fs-pi-ring-wrap';
+  wrap.setAttribute('data-fs-chart', 'viral-ring');
+
+  const size = 88;
+  const stroke = 7.5;
+  const cx = size / 2;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const pct = clampPct(score) / 100;
+
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'fs-pi-ring-svg');
+  svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+  svg.setAttribute('aria-hidden', 'true');
+
+  const bgCircle = document.createElementNS(SVG_NS, 'circle');
+  bgCircle.setAttribute('cx', String(cx));
+  bgCircle.setAttribute('cy', String(cx));
+  bgCircle.setAttribute('r', radius.toFixed(2));
+  bgCircle.setAttribute('fill', 'none');
+  bgCircle.setAttribute('stroke', 'var(--fs-pi-track)');
+  bgCircle.setAttribute('stroke-width', String(stroke));
+  svg.appendChild(bgCircle);
+
+  if (pct > 0) {
+    const fgCircle = document.createElementNS(SVG_NS, 'circle');
+    fgCircle.setAttribute('cx', String(cx));
+    fgCircle.setAttribute('cy', String(cx));
+    fgCircle.setAttribute('r', radius.toFixed(2));
+    fgCircle.setAttribute('fill', 'none');
+    const colorVar =
+      score >= 70
+        ? 'var(--fs-pi-accent)'
+        : score >= 40
+          ? 'var(--fs-pi-success)'
+          : 'var(--fs-pi-ink)';
+    fgCircle.setAttribute('stroke', colorVar);
+    fgCircle.setAttribute('stroke-width', String(stroke));
+    fgCircle.setAttribute('stroke-linecap', 'round');
+    fgCircle.setAttribute('stroke-dasharray', circumference.toFixed(2));
+    fgCircle.setAttribute('stroke-dashoffset', (circumference * (1 - pct)).toFixed(2));
+    fgCircle.setAttribute('transform', `rotate(-90 ${cx} ${cx})`);
+    svg.appendChild(fgCircle);
+  }
+
+  const center = document.createElement('div');
+  center.className = 'fs-pi-ring-center';
+  const val = document.createElement('span');
+  val.className = 'fs-pi-ring-val';
+  val.textContent = String(Math.round(score));
+  const denom = document.createElement('span');
+  denom.className = 'fs-pi-ring-denom';
+  denom.textContent = '/100';
+  center.append(val, denom);
+
+  wrap.append(svg, center);
+  return wrap;
+}
+
+/** 纯 SVG 环形占比图（X 公开互动分 vm-ranker 拆解） */
+function buildScoreDonutChart(breakdown: WeightBreakdown, c: CopyPack): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'fs-pi-donut-wrap';
+  wrap.setAttribute('data-fs-chart', 'x-score-donut');
+
+  const usePer1k = breakdown.totalPer1kViews !== null;
+  const totalVal = usePer1k ? breakdown.totalPer1kViews! : breakdown.totalWeighted;
+
+  const size = 104;
+  const stroke = 10.5;
+  const cx = size / 2;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'fs-pi-donut-svg');
+  svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+  svg.setAttribute('aria-hidden', 'true');
+
+  const track = document.createElementNS(SVG_NS, 'circle');
+  track.setAttribute('cx', String(cx));
+  track.setAttribute('cy', String(cx));
+  track.setAttribute('r', radius.toFixed(2));
+  track.setAttribute('fill', 'none');
+  track.setAttribute('stroke', 'var(--fs-pi-track)');
+  track.setAttribute('stroke-width', String(stroke));
+  svg.appendChild(track);
+
+  const orderedKinds: WeightBreakdownKind[] = ['reply', 'quote', 'retweet', 'like'];
+  const activeParts = orderedKinds
+    .map((kind) => breakdown.parts.find((p) => p.kind === kind))
+    .filter((p): p is WeightBreakdown['parts'][number] => Boolean(p && p.weighted > 0));
+
+  const gap = activeParts.length > 1 ? 3.2 : 0;
+  let offset = 0;
+  for (const part of activeParts) {
+    const rawLen = part.share * circumference;
+    const segLen = Math.max(3, rawLen - gap);
+    const arc = document.createElementNS(SVG_NS, 'circle');
+    arc.setAttribute('class', `fs-pi-donut-seg fs-pi-seg fs-pi-seg-${part.kind}`);
+    arc.setAttribute('cx', String(cx));
+    arc.setAttribute('cy', String(cx));
+    arc.setAttribute('r', radius.toFixed(2));
+    arc.setAttribute('fill', 'none');
+    arc.setAttribute('stroke-width', String(stroke));
+    arc.setAttribute(
+      'stroke-dasharray',
+      `${segLen.toFixed(2)} ${(circumference - segLen).toFixed(2)}`,
+    );
+    arc.setAttribute('stroke-dashoffset', (-offset).toFixed(2));
+    arc.setAttribute('transform', `rotate(-90 ${cx} ${cx})`);
+    const pts = formatScorePts(usePer1k ? part.per1kViews! : part.weighted);
+    arc.setAttribute(
+      'data-fs-tip',
+      `${c.weightKinds[part.kind]} ${formatExact(part.count)} × ${formatWeightFactor(part.weight)} = +${pts} (${Math.round(part.share * 100)}%)`,
+    );
+    svg.appendChild(arc);
+    offset += rawLen;
+  }
+
+  const center = document.createElement('div');
+  center.className = 'fs-pi-donut-center';
+  const totalEl = document.createElement('span');
+  totalEl.className = 'fs-pi-donut-total';
+  totalEl.textContent = `+${formatScorePts(totalVal)}`;
+  const unitEl = document.createElement('span');
+  unitEl.className = 'fs-pi-donut-unit';
+  unitEl.textContent = usePer1k ? c.xScoreUnit : c.xScoreRawUnit;
+  center.append(totalEl, unitEl);
+
+  wrap.append(svg, center);
+  return wrap;
+}
+
+function buildWeightMiniBar(breakdown: WeightBreakdown): HTMLElement {
+  const bar = document.createElement('div');
+  bar.className = 'fs-pi-bar';
+  const orderedKinds: WeightBreakdownKind[] = ['reply', 'quote', 'retweet', 'like'];
+  for (const kind of orderedKinds) {
+    const part = breakdown.parts.find((p) => p.kind === kind);
+    if (!part || part.weighted <= 0) continue;
+    const seg = document.createElement('span');
+    seg.className = `fs-pi-bar-seg fs-pi-seg-${kind}`;
+    seg.style.width = `${Math.max(3, part.share * 100).toFixed(1)}%`;
+    bar.appendChild(seg);
+  }
+  return bar;
 }
 
 interface DiagnosticChip {
@@ -1520,11 +2157,864 @@ function buildDiagnostics(
     });
   }
 
-  return chips.slice(0, 3);
+  return chips.slice(0, 2);
+}
+
+interface TabRenderContext {
+  snapshot: PostInsightSnapshot;
+  language: UiLanguage;
+  c: CopyPack;
+  ratios: ReturnType<typeof postRatios>;
+  breakdown: WeightBreakdown | null;
+  viralDetail: ViralScoreBreakdown | null;
+  audit: DetailReplyAudit | null;
+  onDetail: boolean;
+  onSelectTab: (tab: PostInsightTab) => void;
+  onLocateVip: (postId?: string) => void;
+}
+
+/** Tab 1: 概览 — 6 项图标计数条 + 环形仪表盘 + 传播态势标尺 */
+function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
+  const { snapshot, language, c, breakdown, viralDetail, onDetail, onSelectTab } = ctx;
+  const { insight, multiple, isSelf } = snapshot;
+  const nodes: HTMLElement[] = [];
+
+  const quotesPath = safeStatusPath(insight.handle, insight.postId, '/quotes');
+  const retweetsPath = safeStatusPath(insight.handle, insight.postId, '/retweets');
+  const likesPath = isSelf ? safeStatusPath(insight.handle, insight.postId, '/likes') : null;
+  const postPath = onDetail ? null : safeStatusPath(insight.handle, insight.postId);
+
+  const grid = document.createElement('div');
+  grid.className = 'fs-pi-grid';
+  grid.append(
+    makeMetricCell({
+      icon: 'eye',
+      label: c.views,
+      value: formatExact(insight.views),
+      metricKey: 'views',
+    }),
+    makeMetricCell({
+      icon: 'heart',
+      label: c.likes,
+      value: formatExact(insight.likes),
+      href: likesPath,
+      linkHint: likesPath ? c.openLikes : undefined,
+      metricKey: 'likes',
+    }),
+    makeMetricCell({
+      icon: 'repeat',
+      label: c.retweets,
+      value: formatExact(insight.retweets),
+      href: retweetsPath,
+      linkHint: retweetsPath ? c.openRetweetsTip : undefined,
+      metricKey: 'retweets',
+    }),
+    makeMetricCell({
+      icon: 'quote',
+      label: c.quotes,
+      value: formatExact(insight.quotes),
+      href: quotesPath,
+      linkHint: quotesPath ? c.openQuotesTip : undefined,
+      metricKey: 'quotes',
+    }),
+    makeMetricCell({
+      icon: 'message',
+      label: c.replies,
+      value: formatExact(insight.replies),
+      href: postPath,
+      linkHint: postPath ? c.openPost : undefined,
+      metricKey: 'replies',
+    }),
+    makeMetricCell({
+      icon: 'bookmark',
+      label: c.bookmarks,
+      value: formatExact(insight.bookmarks),
+      metricKey: 'bookmarks',
+    }),
+  );
+  nodes.push(grid);
+
+  const heroCards: HTMLElement[] = [];
+
+  // 左卡：传播指数环形仪表盘 + X 互动分迷你条
+  if (viralDetail || breakdown) {
+    const scoreCard = document.createElement('div');
+    scoreCard.className = 'fs-pi-section';
+    scoreCard.setAttribute('data-fs-section', 'overview-score');
+
+    const head = document.createElement('div');
+    head.className = 'fs-pi-section-head';
+    const title = document.createElement('span');
+    title.className = 'fs-pi-section-title';
+    title.setAttribute('data-fs-tip', viralDetail ? c.viralTip : c.xScoreTip);
+    title.append(
+      makeIcon(viralDetail ? 'gauge' : 'pieChart', 13),
+      document.createTextNode(viralDetail ? c.viral : c.xScoreLabel),
+      makeHelpMark(viralDetail ? c.viralTip : c.xScoreTip),
+    );
+    const drillBtn = document.createElement('button');
+    drillBtn.type = 'button';
+    drillBtn.className = 'fs-pi-section-link';
+    drillBtn.append(document.createTextNode(c.drillBreakdown), makeIcon('chevronRight', 12));
+    drillBtn.addEventListener('click', () => onSelectTab('algorithm'));
+    head.append(title, drillBtn);
+    scoreCard.appendChild(head);
+
+    if (viralDetail) {
+      const stage = document.createElement('div');
+      stage.className = 'fs-pi-gauge-stage';
+      stage.appendChild(buildViralRingGauge(viralDetail.total));
+
+      const pillars = document.createElement('div');
+      pillars.className = 'fs-pi-ring-pillars';
+      const miniItems: Array<{
+        name: string;
+        score: number;
+        max: number;
+        tone: MeterTone;
+        tip: string;
+      }> = [
+        {
+          name: c.viralViewsShort,
+          score: viralDetail.viewsScore,
+          max: viralDetail.viewsMax,
+          tone: 'info',
+          tip: c.viralViewsTip,
+        },
+        {
+          name: c.viralEngagementShort,
+          score: viralDetail.engagementScore,
+          max: viralDetail.engagementMax,
+          tone: 'accent',
+          tip: c.viralEngagementTip,
+        },
+        {
+          name: c.viralBreakoutShort,
+          score: viralDetail.breakoutScore,
+          max: viralDetail.breakoutMax,
+          tone: 'good',
+          tip: c.viralBreakoutTip,
+        },
+      ];
+      for (const item of miniItems) {
+        const box = document.createElement('div');
+        box.className = 'fs-pi-mini-pillar';
+        box.setAttribute(
+          'data-fs-tip',
+          `${item.tip}：+${formatScorePts(item.score)} / ${item.max}`,
+        );
+        const row = document.createElement('div');
+        row.className = 'fs-pi-mini-pillar-row';
+        const nm = document.createElement('span');
+        nm.className = 'fs-pi-mini-pillar-name';
+        nm.textContent = item.name;
+        const vl = document.createElement('span');
+        vl.className = 'fs-pi-mini-pillar-val';
+        vl.textContent = `+${formatScorePts(item.score)}`;
+        row.append(nm, vl);
+        const track = document.createElement('div');
+        track.className = 'fs-pi-meter-track';
+        const fill = document.createElement('span');
+        fill.className = `fs-pi-meter-fill is-${item.tone}`;
+        fill.style.width = `${clampPct((item.score / item.max) * 100).toFixed(1)}%`;
+        track.appendChild(fill);
+        box.append(row, track);
+        pillars.appendChild(box);
+      }
+      stage.appendChild(pillars);
+      scoreCard.appendChild(stage);
+    } else if (breakdown) {
+      const stage = document.createElement('div');
+      stage.className = 'fs-pi-gauge-stage';
+      stage.appendChild(buildScoreDonutChart(breakdown, c));
+      scoreCard.appendChild(stage);
+    }
+
+    if (viralDetail && breakdown) {
+      const strip = document.createElement('div');
+      strip.className = 'fs-pi-x-strip';
+      strip.setAttribute('data-fs-tip', c.xScoreTip);
+      const usePer1k = breakdown.totalPer1kViews !== null;
+      const stripHead = document.createElement('div');
+      stripHead.className = 'fs-pi-x-strip-head';
+      const sLabel = document.createElement('span');
+      sLabel.className = 'fs-pi-x-strip-label';
+      sLabel.append(makeIcon('barChart', 12), document.createTextNode(c.xScoreLabel));
+      const sVal = document.createElement('span');
+      sVal.className = 'fs-pi-x-strip-val';
+      sVal.textContent = `+${formatScorePts(usePer1k ? breakdown.totalPer1kViews! : breakdown.totalWeighted)}${usePer1k ? c.xScoreUnit : ''}`;
+      stripHead.append(sLabel, sVal);
+      strip.append(stripHead, buildWeightMiniBar(breakdown));
+      scoreCard.appendChild(strip);
+    }
+
+    heroCards.push(scoreCard);
+  }
+
+  // 右卡：传播态势（流速 + 24h 预估/破圈 + 常态比刻度条 + 48h 推荐窗进度条）
+  const reachCard = document.createElement('div');
+  reachCard.className = 'fs-pi-section';
+  reachCard.setAttribute('data-fs-section', 'overview-reach');
+
+  const reachHead = document.createElement('div');
+  reachHead.className = 'fs-pi-section-head';
+  const reachTitle = document.createElement('span');
+  reachTitle.className = 'fs-pi-section-title';
+  reachTitle.append(makeIcon('trendingUp', 13), document.createTextNode(c.reachCardTitle));
+  reachHead.appendChild(reachTitle);
+  reachCard.appendChild(reachHead);
+
+  let reachHasContent = false;
+  const kpiPair = document.createElement('div');
+  kpiPair.className = 'fs-pi-kpi-pair';
+
+  if (insight.velocity !== null) {
+    const kpi = document.createElement('div');
+    kpi.className = 'fs-pi-kpi-box';
+    const trend = insight.velocityDetail?.trend;
+    kpi.setAttribute(
+      'data-fs-tip',
+      trend && trend !== 'steady' ? `${c.velocityTip} · ${c.trend[trend]}` : c.velocityTip,
+    );
+    const kh = document.createElement('span');
+    kh.className = 'fs-pi-kpi-head';
+    kh.append(makeIcon('zap', 12), document.createTextNode(c.velocity));
+    const kn = document.createElement('span');
+    const trendMark = trend === 'accelerating' ? ' ↑' : trend === 'cooling' ? ' ↓' : '';
+    kn.className =
+      trend === 'accelerating'
+        ? 'fs-pi-kpi-num is-good'
+        : trend === 'cooling'
+          ? 'fs-pi-kpi-num is-warn'
+          : 'fs-pi-kpi-num';
+    kn.textContent = `${formatVelocity(insight.velocity)}${trendMark}`;
+    kpi.append(kh, kn);
+    kpiPair.appendChild(kpi);
+  }
+
+  if (insight.projected !== null && insight.ageHours !== undefined && insight.ageHours < 24) {
+    const kpi = document.createElement('div');
+    kpi.className = 'fs-pi-kpi-box';
+    kpi.setAttribute('data-fs-tip', c.projectedTip);
+    const kh = document.createElement('span');
+    kh.className = 'fs-pi-kpi-head';
+    kh.append(makeIcon('trendingUp', 12), document.createTextNode(c.projected));
+    const kn = document.createElement('span');
+    kn.className = 'fs-pi-kpi-num';
+    kn.textContent = formatCount(insight.projected, language);
+    kpi.append(kh, kn);
+    kpiPair.appendChild(kpi);
+  } else if (insight.breakoutDetail) {
+    const kpi = document.createElement('div');
+    kpi.className = 'fs-pi-kpi-box';
+    kpi.setAttribute('data-fs-tip', c.breakoutTip);
+    const kh = document.createElement('span');
+    kh.className = 'fs-pi-kpi-head';
+    kh.append(makeIcon('target', 12), document.createTextNode(c.breakout));
+    const kn = document.createElement('span');
+    kn.className = insight.breakoutDetail.value >= 3 ? 'fs-pi-kpi-num is-good' : 'fs-pi-kpi-num';
+    const reachStr = formatReach(insight.breakoutDetail.value);
+    kn.textContent = insight.breakoutDetail.estimated ? c.breakoutProjected(reachStr) : reachStr;
+    kpi.append(kh, kn);
+    kpiPair.appendChild(kpi);
+  }
+
+  if (kpiPair.childElementCount > 0) {
+    reachCard.appendChild(kpiPair);
+    reachHasContent = true;
+  }
+
+  // 常态比 / 破圈 基准标尺（刻度：1× 常态线 = 20%，3× 破圈线 = 60%）
+  if (multiple) {
+    const multStr = `${multiple.estimated ? '~' : ''}${formatMultipleText(multiple.value)}`;
+    const medStr =
+      multiple.medianViews !== undefined
+        ? formatCount(Math.round(multiple.medianViews), language)
+        : '—';
+    const fillPct = Math.max(6, Math.min(100, (multiple.value / 5) * 100));
+    const tone: MeterTone =
+      multiple.value >= 3 ? 'good' : multiple.value >= 1.5 ? 'info' : 'default';
+    reachCard.appendChild(
+      buildMeter({
+        icon: 'barChart',
+        label: c.multiple,
+        valueText: multStr,
+        fillPct,
+        tone,
+        ...(multiple.value >= 3 ? { valTone: 'good' as const } : {}),
+        ticks: [20, 60],
+        tip: c.multipleTip(medStr, multiple.sample),
+      }),
+    );
+    reachHasContent = true;
+  } else if (insight.breakoutDetail) {
+    const reachStr = formatReach(insight.breakoutDetail.value);
+    const valText = insight.breakoutDetail.estimated ? c.breakoutProjected(reachStr) : reachStr;
+    const fillPct = Math.max(6, Math.min(100, (insight.breakoutDetail.value / 5) * 100));
+    reachCard.appendChild(
+      buildMeter({
+        icon: 'target',
+        label: c.breakout,
+        valueText: valText,
+        fillPct,
+        tone: insight.breakoutDetail.value >= 3 ? 'good' : 'info',
+        ...(insight.breakoutDetail.value >= 3 ? { valTone: 'good' as const } : {}),
+        ticks: [20, 60],
+        tip: c.breakoutTip,
+      }),
+    );
+    reachHasContent = true;
+  }
+
+  // 48h X For You 推荐窗口进度条
+  if (insight.ageHours !== undefined && Number.isFinite(insight.ageHours)) {
+    const maxHours = resolveConfig().velocityMaxAgeHours;
+    const expired = insight.ageHours > maxHours;
+    const elapsedPct = clampPct((insight.ageHours / maxHours) * 100);
+    const ageLabel = formatAge(insight.ageHours, language) ?? `${insight.ageHours.toFixed(1)}h`;
+    const leftHours = Math.max(0, maxHours - insight.ageHours);
+    const leftText = formatHoursShort(leftHours, language);
+    const tone: MeterTone = expired ? 'accent' : elapsedPct >= 80 ? 'warn' : 'good';
+    reachCard.appendChild(
+      buildMeter({
+        icon: 'clock',
+        label: c.windowLabel,
+        valueText: expired ? c.windowExpired : c.windowLeft(leftText),
+        fillPct: expired ? 100 : Math.max(4, elapsedPct),
+        tone,
+        ...(expired
+          ? { valTone: 'accent' as const }
+          : elapsedPct >= 80
+            ? { valTone: 'warn' as const }
+            : {}),
+        tip: expired ? c.windowTipExpired(ageLabel) : c.windowTipActive(ageLabel, leftText),
+      }),
+    );
+    reachHasContent = true;
+  }
+
+  if (reachHasContent) heroCards.push(reachCard);
+
+  if (heroCards.length > 0) {
+    const duo = document.createElement('div');
+    duo.className = 'fs-pi-duo';
+    duo.append(...heroCards);
+    nodes.push(duo);
+  }
+
+  return nodes;
+}
+
+/** Tab 2: 算法 — X 公开互动分 SVG 环形占比图 + 传播指数三段容量图 */
+function buildAlgorithmTab(ctx: TabRenderContext): HTMLElement[] {
+  const { c, breakdown, viralDetail } = ctx;
+  const nodes: HTMLElement[] = [];
+
+  if (breakdown) {
+    const section = document.createElement('div');
+    section.className = 'fs-pi-section';
+    section.setAttribute('data-fs-section', 'x-score');
+
+    const usePer1k = breakdown.totalPer1kViews !== null;
+    const sHead = document.createElement('div');
+    sHead.className = 'fs-pi-section-head';
+    const sLeft = document.createElement('span');
+    sLeft.className = 'fs-pi-section-title';
+    sLeft.setAttribute('data-fs-tip', c.xScoreTip);
+    sLeft.append(
+      makeIcon('pieChart', 13),
+      document.createTextNode(c.xScoreLabel),
+      makeHelpMark(c.xScoreTip),
+    );
+    const sUnit = document.createElement('span');
+    sUnit.className = 'fs-pi-audit-summary';
+    sUnit.textContent = 'vm-ranker';
+    sHead.append(sLeft, sUnit);
+
+    const layout = document.createElement('div');
+    layout.className = 'fs-pi-donut-layout';
+    layout.appendChild(buildScoreDonutChart(breakdown, c));
+
+    const list = document.createElement('div');
+    list.className = 'fs-pi-score-list';
+    const sortedParts = breakdown.parts
+      .filter((p) => p.weighted > 0)
+      .toSorted((a, b) => b.weighted - a.weighted);
+    for (const part of sortedParts) {
+      const item = document.createElement('div');
+      item.className = 'fs-pi-score-item';
+      item.setAttribute('data-fs-score-kind', part.kind);
+
+      const left = document.createElement('span');
+      left.className = 'fs-pi-score-left';
+      const dot = document.createElement('span');
+      dot.className = `fs-pi-dot fs-pi-seg-${part.kind}`;
+      const name = document.createElement('span');
+      name.className = 'fs-pi-score-name';
+      name.textContent = c.weightKinds[part.kind];
+      const formula = document.createElement('span');
+      formula.className = 'fs-pi-score-formula';
+      formula.textContent = `${formatExact(part.count)} × ${formatWeightFactor(part.weight)}`;
+      left.append(dot, name, formula);
+
+      const right = document.createElement('span');
+      right.className = 'fs-pi-score-right';
+      const pts = document.createElement('span');
+      pts.className = 'fs-pi-score-pts';
+      pts.textContent = `+${formatScorePts(usePer1k ? part.per1kViews! : part.weighted)}`;
+      const share = document.createElement('span');
+      share.className = 'fs-pi-score-max';
+      share.textContent = `${Math.round(part.share * 100)}%`;
+      right.append(pts, share);
+
+      item.append(left, right);
+      list.appendChild(item);
+    }
+
+    layout.appendChild(list);
+    section.append(sHead, layout);
+    nodes.push(section);
+  }
+
+  if (viralDetail) {
+    const section = document.createElement('div');
+    section.className = 'fs-pi-section';
+    section.setAttribute('data-fs-section', 'viral-score');
+
+    const sHead = document.createElement('div');
+    sHead.className = 'fs-pi-section-head';
+    const sLeft = document.createElement('span');
+    sLeft.className = 'fs-pi-section-title';
+    sLeft.setAttribute('data-fs-tip', c.viralTip);
+    sLeft.append(makeIcon('gauge', 13), document.createTextNode(c.viral), makeHelpMark(c.viralTip));
+    const sTotal = document.createElement('span');
+    sTotal.className = 'fs-pi-score-total';
+    const sDenom = document.createElement('small');
+    sDenom.textContent = '/ 100';
+    sTotal.append(document.createTextNode(String(viralDetail.total)), sDenom);
+    sHead.append(sLeft, sTotal);
+
+    const subItems: Array<{
+      key: 'views' | 'engagement' | 'breakout';
+      icon: PiIconName;
+      label: string;
+      tip: string;
+      score: number;
+      max: number;
+    }> = [
+      {
+        key: 'views',
+        icon: 'eye',
+        label: c.viralViews,
+        tip: c.viralViewsTip,
+        score: viralDetail.viewsScore,
+        max: viralDetail.viewsMax,
+      },
+      {
+        key: 'engagement',
+        icon: 'activity',
+        label: c.viralEngagement,
+        tip: c.viralEngagementTip,
+        score: viralDetail.engagementScore,
+        max: viralDetail.engagementMax,
+      },
+      {
+        key: 'breakout',
+        icon: 'trendingUp',
+        label: c.viralBreakout,
+        tip: c.viralBreakoutTip,
+        score: viralDetail.breakoutScore,
+        max: viralDetail.breakoutMax,
+      },
+    ];
+
+    // 100 分三段容量图（45 / 35 / 20 真实比例分区，直观看到哪一项还有涨分空间）
+    const capBar = document.createElement('div');
+    capBar.className = 'fs-pi-cap-bar';
+    capBar.setAttribute('data-fs-chart', 'viral-capacity');
+    for (const sub of subItems) {
+      const zone = document.createElement('div');
+      zone.className = 'fs-pi-cap-zone';
+      zone.style.flex = `${sub.max} 1 0`;
+      zone.setAttribute('data-fs-tip', `${sub.tip}：+${formatScorePts(sub.score)} / ${sub.max}`);
+      const fill = document.createElement('span');
+      fill.className = `fs-pi-cap-fill is-${sub.key}`;
+      fill.style.width = `${clampPct((sub.score / sub.max) * 100).toFixed(1)}%`;
+      zone.appendChild(fill);
+      capBar.appendChild(zone);
+    }
+
+    const pillarGrid = document.createElement('div');
+    pillarGrid.className = 'fs-pi-pillar-grid';
+    for (const sub of subItems) {
+      const card = document.createElement('div');
+      card.className = 'fs-pi-pillar-card';
+      card.setAttribute('data-fs-viral-part', sub.key);
+      card.setAttribute('data-fs-tip', sub.tip);
+
+      const top = document.createElement('span');
+      top.className = 'fs-pi-pillar-top';
+      top.append(makeIcon(sub.icon, 12), document.createTextNode(sub.label));
+
+      const nums = document.createElement('div');
+      nums.className = 'fs-pi-pillar-nums';
+      const pts = document.createElement('span');
+      pts.className = 'fs-pi-pillar-pts';
+      pts.textContent = `+${formatScorePts(sub.score)}`;
+      const max = document.createElement('span');
+      max.className = 'fs-pi-pillar-max';
+      max.textContent = `/ ${sub.max}`;
+      nums.append(pts, max);
+
+      card.append(top, nums);
+      pillarGrid.appendChild(card);
+    }
+
+    section.append(sHead, capBar, pillarGrid);
+    nodes.push(section);
+  }
+
+  if (nodes.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'fs-pi-empty';
+    empty.append(makeIcon('pieChart', 20), document.createTextNode(c.noScoreData));
+    nodes.push(empty);
+  }
+
+  return nodes;
+}
+
+/** Tab 3: 互动 — 总互动率 KPI + 2×2 基准刻度卡 + 原始互动构成条 */
+function buildEngagementTab(ctx: TabRenderContext): HTMLElement[] {
+  const { snapshot, language, c, ratios } = ctx;
+  const { insight } = snapshot;
+  const nodes: HTMLElement[] = [];
+
+  // 顶行：总互动率 & 加权互动
+  const topRates: HTMLElement[] = [];
+  if (ratios.totalEngagementRate !== null) {
+    const card = document.createElement('div');
+    card.className = 'fs-pi-bench-card';
+    card.appendChild(
+      buildMeter({
+        icon: 'activity',
+        label: c.totalEngagement,
+        valueText: `${formatPercent(ratios.totalEngagementRate)} (${formatCount(ratios.totalEngagement, language)})`,
+        fillPct: (ratios.totalEngagementRate / 0.05) * 100,
+        tone: ratios.totalEngagementRate >= 0.02 ? 'good' : 'info',
+        ...(ratios.totalEngagementRate >= 0.02 ? { valTone: 'good' as const } : {}),
+        ticks: [40],
+        tip: c.totalEngagementTip,
+      }),
+    );
+    topRates.push(card);
+  }
+  if (insight.engagementRate !== null) {
+    const card = document.createElement('div');
+    card.className = 'fs-pi-bench-card';
+    card.appendChild(
+      buildMeter({
+        icon: 'zap',
+        label: c.weightedEngagement,
+        valueText: formatPercent(insight.engagementRate),
+        fillPct: (insight.engagementRate / 0.06) * 100,
+        tone: insight.engagementRate >= 0.025 ? 'good' : 'accent',
+        ...(insight.engagementRate >= 0.025 ? { valTone: 'good' as const } : {}),
+        ticks: [41.7],
+        tip: c.weightedTip,
+      }),
+    );
+    topRates.push(card);
+  }
+  if (topRates.length > 0) {
+    const topGrid = document.createElement('div');
+    topGrid.className = 'fs-pi-bench-grid';
+    topGrid.append(...topRates);
+    nodes.push(topGrid);
+  }
+
+  // 中部：2×2 互动质量基准刻度尺
+  const benchItems: Array<{
+    key: string;
+    icon: PiIconName;
+    label: string;
+    rate: number | null;
+    scaleMax: number;
+    tickPct: number;
+    tone: MeterTone;
+    valTone?: 'good' | 'warn';
+    tip: string;
+  }> = [
+    {
+      key: 'bookmark-like',
+      icon: 'bookmark',
+      label: c.bookmarkToLike,
+      rate: ratios.bookmarkToLike,
+      scaleMax: 0.6,
+      tickPct: 50,
+      tone: ratios.bookmarkToLike !== null && ratios.bookmarkToLike >= 0.3 ? 'good' : 'info',
+      ...(ratios.bookmarkToLike !== null && ratios.bookmarkToLike >= 0.3
+        ? { valTone: 'good' as const }
+        : {}),
+      tip: c.bookmarkToLikeTip,
+    },
+    {
+      key: 'repost-like',
+      icon: 'repeat',
+      label: c.repostToLike,
+      rate: ratios.repostToLike,
+      scaleMax: 0.5,
+      tickPct: 40,
+      tone: ratios.repostToLike !== null && ratios.repostToLike >= 0.2 ? 'good' : 'info',
+      ...(ratios.repostToLike !== null && ratios.repostToLike >= 0.2
+        ? { valTone: 'good' as const }
+        : {}),
+      tip: c.repostToLikeTip,
+    },
+    {
+      key: 'reply-like',
+      icon: 'message',
+      label: c.replyToLike,
+      rate: ratios.replyToLike,
+      scaleMax: 1.5,
+      tickPct: 66.7,
+      tone:
+        ratios.replyToLike !== null && ratios.replyToLike >= 1 && (insight.replies ?? 0) >= 20
+          ? 'warn'
+          : 'info',
+      ...(ratios.replyToLike !== null && ratios.replyToLike >= 1 && (insight.replies ?? 0) >= 20
+        ? { valTone: 'warn' as const }
+        : {}),
+      tip: c.replyToLikeTip,
+    },
+    {
+      key: 'quote-share',
+      icon: 'quote',
+      label: c.quoteShare,
+      rate: ratios.quoteShare,
+      scaleMax: 1,
+      tickPct: 30,
+      tone: ratios.quoteShare !== null && ratios.quoteShare >= 0.3 ? 'ai' : 'default',
+      tip: c.quoteShareTip,
+    },
+  ];
+
+  const hasAnyRatio = benchItems.some((item) => item.rate !== null);
+  if (hasAnyRatio) {
+    const benchGrid = document.createElement('div');
+    benchGrid.className = 'fs-pi-bench-grid';
+    benchGrid.setAttribute('data-fs-section', 'engagement-benchmarks');
+    for (const item of benchItems) {
+      const card = document.createElement('div');
+      card.className = 'fs-pi-bench-card';
+      card.setAttribute('data-fs-ratio', item.key);
+      card.appendChild(
+        buildMeter({
+          icon: item.icon,
+          label: item.label,
+          valueText: item.rate !== null ? formatPercent(item.rate) : '—',
+          fillPct: item.rate !== null ? (item.rate / item.scaleMax) * 100 : 0,
+          tone: item.tone,
+          ...(item.valTone ? { valTone: item.valTone } : {}),
+          ticks: [item.tickPct],
+          tip: item.tip,
+        }),
+      );
+      benchGrid.appendChild(card);
+    }
+    nodes.push(benchGrid);
+  }
+
+  // 底部：原始互动次数分布条
+  const rawEntries: Array<{ key: string; label: string; count: number }> = [
+    { key: 'like', label: c.likes, count: insight.likes ?? 0 },
+    { key: 'bookmark', label: c.bookmarks, count: insight.bookmarks ?? 0 },
+    { key: 'reply', label: c.replies, count: insight.replies ?? 0 },
+    { key: 'retweet', label: c.retweets, count: insight.retweets ?? 0 },
+    { key: 'quote', label: c.quotes, count: insight.quotes ?? 0 },
+  ].filter((entry) => entry.count > 0);
+  const rawTotal = rawEntries.reduce((sum, entry) => sum + entry.count, 0);
+
+  if (rawTotal > 0) {
+    const mixCard = document.createElement('div');
+    mixCard.className = 'fs-pi-section';
+    mixCard.setAttribute('data-fs-section', 'action-mix');
+
+    const mHead = document.createElement('div');
+    mHead.className = 'fs-pi-section-head';
+    const mTitle = document.createElement('span');
+    mTitle.className = 'fs-pi-section-title';
+    mTitle.setAttribute('data-fs-tip', c.actionMixTip);
+    mTitle.append(
+      makeIcon('barChart', 13),
+      document.createTextNode(c.actionMixTitle),
+      makeHelpMark(c.actionMixTip),
+    );
+    const mTotal = document.createElement('span');
+    mTotal.className = 'fs-pi-audit-summary';
+    mTotal.textContent = formatExact(rawTotal);
+    mHead.append(mTitle, mTotal);
+
+    const bar = document.createElement('div');
+    bar.className = 'fs-pi-bar';
+    const legend = document.createElement('div');
+    legend.className = 'fs-pi-mix-legend';
+
+    for (const entry of rawEntries.toSorted((a, b) => b.count - a.count)) {
+      const share = entry.count / rawTotal;
+      const seg = document.createElement('span');
+      seg.className = `fs-pi-bar-seg fs-pi-seg-${entry.key}`;
+      seg.style.width = `${Math.max(3, share * 100).toFixed(1)}%`;
+      seg.setAttribute(
+        'data-fs-tip',
+        `${entry.label} ${formatExact(entry.count)} (${Math.round(share * 100)}%)`,
+      );
+      bar.appendChild(seg);
+
+      const item = document.createElement('span');
+      item.className = 'fs-pi-mix-item';
+      const dot = document.createElement('span');
+      dot.className = `fs-pi-dot fs-pi-seg-${entry.key}`;
+      item.append(dot, document.createTextNode(`${entry.label} ${Math.round(share * 100)}%`));
+      legend.appendChild(item);
+    }
+
+    mixCard.append(mHead, bar, legend);
+    nodes.push(mixCard);
+  }
+
+  if (nodes.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'fs-pi-empty';
+    empty.append(makeIcon('activity', 20), document.createTextNode(c.noRatioData));
+    nodes.push(empty);
+  }
+
+  return nodes;
+}
+
+/** Tab 4: 评论（仅详情页）— 回复健康度堆叠图 + 高粉定位卡 */
+function buildRepliesTab(ctx: TabRenderContext): HTMLElement[] {
+  const { c, audit, onLocateVip } = ctx;
+  if (!audit) return [];
+
+  const nodes: HTMLElement[] = [];
+
+  const healthCard = document.createElement('div');
+  healthCard.className = 'fs-pi-section';
+  healthCard.setAttribute('data-fs-section', 'replies-audit');
+
+  const head = document.createElement('div');
+  head.className = 'fs-pi-section-head';
+  const title = document.createElement('span');
+  title.className = 'fs-pi-section-title';
+  title.append(makeIcon('shield', 13), document.createTextNode(c.repliesTitle));
+  const summary = document.createElement('span');
+  summary.className = 'fs-pi-audit-summary';
+  summary.textContent = c.repliesSummary(audit.loadedReplies, audit.spamCount, audit.aiCount);
+  head.append(title, summary);
+
+  const normalCount = Math.max(0, audit.loadedReplies - audit.spamCount - audit.aiCount);
+  const segSum = Math.max(1, normalCount + audit.spamCount + audit.aiCount);
+  const healthSegs: Array<{ key: 'normal' | 'spam' | 'ai'; label: string; count: number }> = [
+    { key: 'normal', label: c.repliesNormal, count: normalCount },
+    { key: 'spam', label: c.repliesSpam, count: audit.spamCount },
+    { key: 'ai', label: c.repliesAi, count: audit.aiCount },
+  ];
+
+  const bar = document.createElement('div');
+  bar.className = 'fs-pi-bar is-thick';
+  bar.setAttribute('data-fs-chart', 'reply-health');
+  for (const seg of healthSegs) {
+    if (seg.count <= 0) continue;
+    const part = document.createElement('span');
+    part.className = `fs-pi-bar-seg fs-pi-seg-${seg.key}`;
+    part.style.width = `${Math.max(4, (seg.count / segSum) * 100).toFixed(1)}%`;
+    part.setAttribute(
+      'data-fs-tip',
+      `${seg.label} ${seg.count} (${Math.round((seg.count / segSum) * 100)}%)`,
+    );
+    bar.appendChild(part);
+  }
+
+  const legend = document.createElement('div');
+  legend.className = 'fs-pi-health-legend';
+  for (const seg of healthSegs) {
+    const box = document.createElement('div');
+    box.className = 'fs-pi-health-stat';
+    const left = document.createElement('span');
+    left.className = 'fs-pi-health-left';
+    const dot = document.createElement('span');
+    dot.className = `fs-pi-dot fs-pi-seg-${seg.key}`;
+    left.append(dot, document.createTextNode(seg.label));
+    const num = document.createElement('span');
+    num.className = 'fs-pi-health-num';
+    num.textContent = String(seg.count);
+    box.append(left, num);
+    legend.appendChild(box);
+  }
+
+  healthCard.append(head, bar, legend);
+  nodes.push(healthCard);
+
+  if (audit.topRepliers.length > 0) {
+    const vipCard = document.createElement('div');
+    vipCard.className = 'fs-pi-section';
+    const vHead = document.createElement('div');
+    vHead.className = 'fs-pi-section-head';
+    const vTitle = document.createElement('span');
+    vTitle.className = 'fs-pi-section-title';
+    vTitle.append(makeIcon('users', 13), document.createTextNode(c.vipTitle));
+    const vHint = document.createElement('span');
+    vHint.className = 'fs-pi-audit-summary';
+    vHint.textContent = c.vipHint;
+    vHead.append(vTitle, vHint);
+
+    const vipRow = document.createElement('div');
+    vipRow.className = 'fs-pi-vips';
+    for (const vip of audit.topRepliers) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'fs-pi-vip-chip';
+      chip.append(
+        document.createTextNode(`@${vip.handle} · ${compact(vip.followers)}`),
+        makeIcon('arrowUpRight', 12),
+      );
+      chip.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onLocateVip(vip.postId);
+      });
+      vipRow.appendChild(chip);
+    }
+
+    vipCard.append(vHead, vipRow);
+    nodes.push(vipCard);
+  }
+
+  return nodes;
 }
 
 async function defaultCopyText(text: string): Promise<void> {
   await navigator.clipboard.writeText(text);
+}
+
+function renderCopyButtonLabel(
+  btn: HTMLButtonElement,
+  state: 'idle' | 'copied' | 'failed',
+  language: UiLanguage,
+): void {
+  const copyCopy = COPY[language];
+  btn.replaceChildren(
+    makeIcon(state === 'copied' ? 'check' : 'copy', 12),
+    document.createTextNode(
+      state === 'copied'
+        ? copyCopy.copied
+        : state === 'failed'
+          ? copyCopy.copyFailed
+          : copyCopy.copyData,
+    ),
+  );
 }
 
 export function createPostInsightPopover(deps: PostInsightDeps): PostInsightController {
@@ -1533,9 +3023,10 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
 
   let root: HTMLElement | null = null;
   let tipEl: HTMLElement | null = null;
-  let tipTarget: HTMLElement | null = null;
+  let tipTarget: Element | null = null;
   let activePostId: string | null = null;
   let activeAnchor: Element | null = null;
+  let activeTab: PostInsightTab = 'overview';
   let onOutsideDown: ((event: MouseEvent) => void) | null = null;
   let onKeyDown: ((event: KeyboardEvent) => void) | null = null;
   let copyTimer: number | undefined;
@@ -1547,7 +3038,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     tipEl = null;
   }
 
-  function showTip(anchor: HTMLElement, text: string): void {
+  function showTip(anchor: Element, text: string): void {
     if (!text) return;
     tipTarget = anchor;
     if (!tipEl || !tipEl.isConnected) {
@@ -1597,22 +3088,35 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     activeAnchor = null;
   }
 
+  function switchTab(nextTab: PostInsightTab, focusButton = false): void {
+    if (!root || !activePostId) return;
+    hideTip();
+    activeTab = nextTab;
+    const latest = deps.getSnapshot(activePostId);
+    if (!latest) return;
+    renderInto(root, latest);
+    if (focusButton) {
+      root.querySelector<HTMLButtonElement>(`.fs-pi-tab[data-fs-tab="${nextTab}"]`)?.focus();
+    }
+  }
+
   function renderInto(panel: HTMLElement, snapshot: PostInsightSnapshot): void {
     const language = deps.getLanguage();
     const c = COPY[language];
-    const { insight, author, multiple, isSelf } = snapshot;
+    const { insight, author, isSelf } = snapshot;
     const ratios = postRatios(insight);
     const breakdown = engagementWeightBreakdown(insight);
     const viralDetail = computeViralBreakdown(snapshot);
     const audit = collectDetailReplyAudit(insight.postId, deps.getAuthor);
     const onDetail = isOnPostDetailPage(insight.postId);
 
-    const prevBodyScroll = panel.querySelector<HTMLElement>('.fs-pi-body')?.scrollTop ?? 0;
+    if (activeTab === 'replies' && !audit) activeTab = 'overview';
+
     panel.replaceChildren();
 
     const diagnostics = buildDiagnostics(snapshot, ratios, language);
 
-    // 顶栏：单行紧凑结构（左：标题 + 实时点 + 身份信息；右：诊断状态徽标 + 关闭）
+    // 1. 顶栏
     const head = document.createElement('div');
     head.className = 'fs-pi-head';
 
@@ -1624,10 +3128,11 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     const title = document.createElement('span');
     title.className = 'fs-pi-title';
     title.textContent = isSelf ? c.selfTitle : c.title;
-    const live = document.createElement('span');
-    live.className = 'fs-pi-live';
-    live.textContent = c.liveBadge;
-    titleRow.append(title, live);
+    const liveDot = document.createElement('span');
+    liveDot.className = 'fs-pi-live-dot';
+    liveDot.setAttribute('data-fs-tip', c.liveTip);
+    liveDot.setAttribute('aria-label', c.liveTip);
+    titleRow.append(title, liveDot);
 
     const metaParts: string[] = [`@${insight.handle}`];
     if (author?.followers !== undefined) {
@@ -1674,398 +3179,118 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     head.append(titleWrap, headRight);
     panel.appendChild(head);
 
-    // 主体
+    // 2. 分段 Tab 导航条
+    const tabItems: Array<{
+      id: PostInsightTab;
+      icon: PiIconName;
+      label: string;
+      badge?: number;
+      badgeWarn?: boolean;
+    }> = [
+      { id: 'overview', icon: 'layoutGrid', label: c.tabOverview },
+      { id: 'algorithm', icon: 'pieChart', label: c.tabAlgorithm },
+      { id: 'engagement', icon: 'activity', label: c.tabEngagement },
+    ];
+    if (audit) {
+      tabItems.push({
+        id: 'replies',
+        icon: 'shield',
+        label: c.tabReplies,
+        badge: audit.loadedReplies,
+        badgeWarn: audit.spamCount + audit.aiCount > 0,
+      });
+    }
+
+    const tabsWrap = document.createElement('div');
+    tabsWrap.className = 'fs-pi-tabs-wrap';
+    const tabList = document.createElement('div');
+    tabList.className = 'fs-pi-tabs';
+    tabList.setAttribute('role', 'tablist');
+    tabList.setAttribute('aria-label', c.tabListLabel);
+
+    for (let idx = 0; idx < tabItems.length; idx++) {
+      const tab = tabItems[idx]!;
+      const selected = tab.id === activeTab;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'fs-pi-tab';
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('data-fs-tab', tab.id);
+      btn.setAttribute('aria-selected', String(selected));
+      btn.tabIndex = selected ? 0 : -1;
+      btn.append(makeIcon(tab.icon, 13), document.createTextNode(tab.label));
+      if (tab.badge !== undefined) {
+        const badge = document.createElement('span');
+        badge.className = tab.badgeWarn ? 'fs-pi-tab-badge is-warn' : 'fs-pi-tab-badge';
+        badge.textContent = String(tab.badge);
+        btn.appendChild(badge);
+      }
+      btn.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (tab.id !== activeTab) switchTab(tab.id);
+      });
+      btn.addEventListener('keydown', (event) => {
+        if (
+          event.key !== 'ArrowRight' &&
+          event.key !== 'ArrowLeft' &&
+          event.key !== 'Home' &&
+          event.key !== 'End'
+        ) {
+          return;
+        }
+        event.preventDefault();
+        const nextIdx =
+          event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? tabItems.length - 1
+              : (idx + (event.key === 'ArrowRight' ? 1 : -1) + tabItems.length) % tabItems.length;
+        switchTab(tabItems[nextIdx]!.id, true);
+      });
+      tabList.appendChild(btn);
+    }
+
+    tabsWrap.appendChild(tabList);
+    panel.appendChild(tabsWrap);
+
+    // 3. 当前 Tab 面板内容
     const body = document.createElement('div');
     body.className = 'fs-pi-body';
+    body.setAttribute('role', 'tabpanel');
+    body.setAttribute('data-fs-panel', activeTab);
 
-    // 1. 核心 6 项精确计数（3×2）
+    const ctx: TabRenderContext = {
+      snapshot,
+      language,
+      c,
+      ratios,
+      breakdown,
+      viralDetail,
+      audit,
+      onDetail,
+      onSelectTab: (tab) => switchTab(tab),
+      onLocateVip: (postId) => {
+        if (postId) locatePost(postId);
+        close();
+      },
+    };
+
+    const panelNodes =
+      activeTab === 'overview'
+        ? buildOverviewTab(ctx)
+        : activeTab === 'algorithm'
+          ? buildAlgorithmTab(ctx)
+          : activeTab === 'engagement'
+            ? buildEngagementTab(ctx)
+            : buildRepliesTab(ctx);
+    body.append(...panelNodes);
+    panel.appendChild(body);
+
+    // 4. 底部操作栏
     const quotesPath = safeStatusPath(insight.handle, insight.postId, '/quotes');
     const retweetsPath = safeStatusPath(insight.handle, insight.postId, '/retweets');
-    const likesPath = isSelf ? safeStatusPath(insight.handle, insight.postId, '/likes') : null;
-    const postPath = onDetail ? null : safeStatusPath(insight.handle, insight.postId);
 
-    const grid = document.createElement('div');
-    grid.className = 'fs-pi-grid';
-    grid.append(
-      makeMetricCell({
-        icon: 'eye',
-        label: c.views,
-        value: formatExact(insight.views),
-        metricKey: 'views',
-      }),
-      makeMetricCell({
-        icon: 'heart',
-        label: c.likes,
-        value: formatExact(insight.likes),
-        href: likesPath,
-        linkHint: likesPath ? c.openLikes : undefined,
-        metricKey: 'likes',
-      }),
-      makeMetricCell({
-        icon: 'repeat',
-        label: c.retweets,
-        value: formatExact(insight.retweets),
-        href: retweetsPath,
-        linkHint: retweetsPath ? c.openRetweetsTip : undefined,
-        metricKey: 'retweets',
-      }),
-      makeMetricCell({
-        icon: 'quote',
-        label: c.quotes,
-        value: formatExact(insight.quotes),
-        href: quotesPath,
-        linkHint: quotesPath ? c.openQuotesTip : undefined,
-        metricKey: 'quotes',
-      }),
-      makeMetricCell({
-        icon: 'message',
-        label: c.replies,
-        value: formatExact(insight.replies),
-        href: postPath,
-        linkHint: postPath ? c.openPost : undefined,
-        metricKey: 'replies',
-      }),
-      makeMetricCell({
-        icon: 'bookmark',
-        label: c.bookmarks,
-        value: formatExact(insight.bookmarks),
-        metricKey: 'bookmarks',
-      }),
-    );
-    body.appendChild(grid);
-
-    // 2. 双列算法分 Bento（左：X 互动分；右：传播指数）
-    const scoreCards: HTMLElement[] = [];
-
-    if (breakdown) {
-      const section = document.createElement('div');
-      section.className = 'fs-pi-section';
-      section.setAttribute('data-fs-section', 'x-score');
-
-      const usePer1k = breakdown.totalPer1kViews !== null;
-      const sHead = document.createElement('div');
-      sHead.className = 'fs-pi-section-head';
-      const sLeft = document.createElement('span');
-      sLeft.className = 'fs-pi-section-title';
-      sLeft.setAttribute('data-fs-tip', c.xScoreTip);
-      sLeft.append(
-        makeIcon('barChart', 13),
-        document.createTextNode(usePer1k ? c.xScoreLabel : c.xScoreRawLabel),
-        makeHelpMark(c.xScoreTip),
-      );
-      const sTotal = document.createElement('span');
-      sTotal.className = 'fs-pi-score-total';
-      sTotal.append(
-        document.createTextNode(
-          `+${formatScorePts(usePer1k ? breakdown.totalPer1kViews! : breakdown.totalWeighted)}`,
-        ),
-      );
-      if (usePer1k) {
-        const unit = document.createElement('small');
-        unit.textContent = c.xScoreUnit;
-        sTotal.appendChild(unit);
-      }
-      sHead.append(sLeft, sTotal);
-
-      const bar = document.createElement('div');
-      bar.className = 'fs-pi-bar';
-      const orderedKinds: WeightBreakdownKind[] = ['reply', 'quote', 'retweet', 'like'];
-      for (const kind of orderedKinds) {
-        const part = breakdown.parts.find((p) => p.kind === kind);
-        if (!part || part.weighted <= 0) continue;
-        const seg = document.createElement('span');
-        seg.className = `fs-pi-seg fs-pi-seg-${kind}`;
-        seg.style.width = `${Math.max(2, part.share * 100).toFixed(1)}%`;
-        bar.appendChild(seg);
-      }
-
-      const list = document.createElement('div');
-      list.className = 'fs-pi-score-list';
-      const sortedParts = breakdown.parts
-        .filter((p) => p.weighted > 0)
-        .toSorted((a, b) => b.weighted - a.weighted);
-      for (const part of sortedParts) {
-        const item = document.createElement('div');
-        item.className = 'fs-pi-score-item';
-        item.setAttribute('data-fs-score-kind', part.kind);
-
-        const left = document.createElement('span');
-        left.className = 'fs-pi-score-left';
-        const dot = document.createElement('span');
-        dot.className = `fs-pi-dot fs-pi-seg-${part.kind}`;
-        const name = document.createElement('span');
-        name.className = 'fs-pi-score-name';
-        name.textContent = c.weightKinds[part.kind];
-        const formula = document.createElement('span');
-        formula.className = 'fs-pi-score-formula';
-        formula.textContent = `${formatExact(part.count)} × ${formatWeightFactor(part.weight)}`;
-        left.append(dot, name, formula);
-
-        const right = document.createElement('span');
-        right.className = 'fs-pi-score-right';
-        const pts = document.createElement('span');
-        pts.className = 'fs-pi-score-pts';
-        pts.textContent = `+${formatScorePts(usePer1k ? part.per1kViews! : part.weighted)}`;
-        const share = document.createElement('span');
-        share.className = 'fs-pi-score-max';
-        share.textContent = `${Math.round(part.share * 100)}%`;
-        right.append(pts, share);
-
-        item.append(left, right);
-        list.appendChild(item);
-      }
-
-      section.append(sHead, bar, list);
-      scoreCards.push(section);
-    }
-
-    if (viralDetail) {
-      const section = document.createElement('div');
-      section.className = 'fs-pi-section';
-      section.setAttribute('data-fs-section', 'viral-score');
-
-      const sHead = document.createElement('div');
-      sHead.className = 'fs-pi-section-head';
-      const sLeft = document.createElement('span');
-      sLeft.className = 'fs-pi-section-title';
-      sLeft.setAttribute('data-fs-tip', c.viralTip);
-      sLeft.append(
-        makeIcon('gauge', 13),
-        document.createTextNode(c.viral),
-        makeHelpMark(c.viralTip),
-      );
-      const sTotal = document.createElement('span');
-      sTotal.className = 'fs-pi-score-total is-neutral';
-      const sNum = document.createTextNode(String(viralDetail.total));
-      const sDenom = document.createElement('small');
-      sDenom.textContent = '/ 100';
-      sTotal.append(sNum, sDenom);
-      sHead.append(sLeft, sTotal);
-
-      const list = document.createElement('div');
-      list.className = 'fs-pi-score-list';
-      const subItems: Array<{
-        key: string;
-        label: string;
-        tip: string;
-        score: number;
-        max: number;
-      }> = [
-        {
-          key: 'views',
-          label: c.viralViews,
-          tip: c.viralViewsTip,
-          score: viralDetail.viewsScore,
-          max: viralDetail.viewsMax,
-        },
-        {
-          key: 'engagement',
-          label: c.viralEngagement,
-          tip: c.viralEngagementTip,
-          score: viralDetail.engagementScore,
-          max: viralDetail.engagementMax,
-        },
-        {
-          key: 'breakout',
-          label: c.viralBreakout,
-          tip: c.viralBreakoutTip,
-          score: viralDetail.breakoutScore,
-          max: viralDetail.breakoutMax,
-        },
-      ];
-      for (const sub of subItems) {
-        const entry = document.createElement('div');
-        entry.className = 'fs-pi-score-entry';
-        entry.setAttribute('data-fs-viral-part', sub.key);
-
-        const item = document.createElement('div');
-        item.className = 'fs-pi-score-item';
-
-        const left = document.createElement('span');
-        left.className = 'fs-pi-score-left';
-        const name = document.createElement('span');
-        name.className = 'fs-pi-score-name';
-        name.setAttribute('data-fs-tip', sub.tip);
-        name.textContent = sub.label;
-        left.appendChild(name);
-
-        const right = document.createElement('span');
-        right.className = 'fs-pi-score-right';
-        const pts = document.createElement('span');
-        pts.className = sub.score > 0 ? 'fs-pi-score-pts' : 'fs-pi-score-pts is-zero';
-        pts.textContent = `+${formatScorePts(sub.score)}`;
-        const max = document.createElement('span');
-        max.className = 'fs-pi-score-max';
-        max.textContent = `/ ${sub.max}`;
-        right.append(pts, max);
-
-        item.append(left, right);
-
-        const track = document.createElement('div');
-        track.className = 'fs-pi-mini-track';
-        const fill = document.createElement('span');
-        fill.className = 'fs-pi-mini-fill';
-        const ratio = sub.max > 0 ? Math.min(100, Math.max(0, (sub.score / sub.max) * 100)) : 0;
-        fill.style.width = `${ratio.toFixed(1)}%`;
-        track.appendChild(fill);
-
-        entry.append(item, track);
-        list.appendChild(entry);
-      }
-
-      section.append(sHead, list);
-      scoreCards.push(section);
-    }
-
-    if (scoreCards.length > 0) {
-      const scoreBento = document.createElement('div');
-      scoreBento.className = 'fs-pi-bento';
-      scoreBento.append(...scoreCards);
-      body.appendChild(scoreBento);
-    }
-
-    // 3. 双列指标分组 Bento（左：互动质量；右：传播表现，语义分明无混排）
-    const qualityRows: MetricRowItem[] = [];
-    if (ratios.totalEngagementRate !== null) {
-      qualityRows.push({
-        label: c.totalEngagement,
-        value: `${formatPercent(ratios.totalEngagementRate)} (${formatCount(ratios.totalEngagement, language)})`,
-      });
-    }
-    if (insight.engagementRate !== null) {
-      qualityRows.push({
-        label: c.weightedEngagement,
-        value: formatPercent(insight.engagementRate),
-        tip: c.weightedTip,
-      });
-    }
-    if (ratios.bookmarkToLike !== null) {
-      qualityRows.push({
-        label: c.bookmarkToLike,
-        value: formatPercent(ratios.bookmarkToLike),
-        tip: c.bookmarkToLikeTip,
-        ...(ratios.bookmarkToLike >= 0.3 ? { tone: 'good' as const } : {}),
-      });
-    }
-    if (ratios.repostToLike !== null) {
-      qualityRows.push({
-        label: c.repostToLike,
-        value: formatPercent(ratios.repostToLike),
-      });
-    }
-    if (ratios.replyToLike !== null) {
-      qualityRows.push({
-        label: c.replyToLike,
-        value: formatPercent(ratios.replyToLike),
-        tip: c.replyToLikeTip,
-        ...(ratios.replyToLike >= 1 && (insight.replies ?? 0) >= 20
-          ? { tone: 'warn' as const }
-          : {}),
-      });
-    }
-    if (ratios.quoteShare !== null) {
-      qualityRows.push({
-        label: c.quoteShare,
-        value: formatPercent(ratios.quoteShare),
-        tip: c.quoteShareTip,
-      });
-    }
-
-    const reachRows: MetricRowItem[] = [];
-    if (insight.velocity !== null) {
-      const trend = insight.velocityDetail?.trend;
-      const suffix = trend === 'accelerating' || trend === 'cooling' ? ` · ${c.trend[trend]}` : '';
-      reachRows.push({
-        label: c.velocity,
-        value: `${formatVelocity(insight.velocity)}${suffix}`,
-      });
-    }
-    if (insight.projected !== null && insight.ageHours !== undefined && insight.ageHours < 24) {
-      reachRows.push({
-        label: c.projected,
-        value: formatCount(insight.projected, language),
-      });
-    }
-    if (insight.breakoutDetail) {
-      const reach = formatReach(insight.breakoutDetail.value);
-      reachRows.push({
-        label: c.breakout,
-        value: insight.breakoutDetail.estimated ? c.breakoutProjected(reach) : reach,
-        ...(insight.breakoutDetail.value >= 3 ? { tone: 'good' as const } : {}),
-      });
-    }
-    if (multiple) {
-      const multStr = `${multiple.estimated ? '~' : ''}${formatMultipleText(multiple.value)}`;
-      const medPart =
-        multiple.medianViews !== undefined
-          ? ` (${c.multipleMedian(formatCount(Math.round(multiple.medianViews), language))})`
-          : '';
-      reachRows.push({
-        label: c.multiple,
-        value: `${multStr}${medPart}`,
-        ...(multiple.value >= 3 ? { tone: 'good' as const } : {}),
-      });
-    }
-
-    const metricCards: HTMLElement[] = [];
-    if (qualityRows.length > 0) {
-      metricCards.push(buildGroupCard('activity', c.groupQuality, qualityRows));
-    }
-    if (reachRows.length > 0) {
-      metricCards.push(buildGroupCard('trendingUp', c.groupReach, reachRows));
-    }
-    if (metricCards.length > 0) {
-      const metricsBento = document.createElement('div');
-      metricsBento.className = 'fs-pi-bento';
-      metricsBento.append(...metricCards);
-      body.appendChild(metricsBento);
-    }
-
-    // 4. 详情页已加载评论体检（单行横向条）
-    if (audit) {
-      const section = document.createElement('div');
-      section.className = 'fs-pi-section is-inline';
-
-      const sHead = document.createElement('div');
-      sHead.className = 'fs-pi-section-head';
-      const sTitle = document.createElement('span');
-      sTitle.className = 'fs-pi-section-title';
-      sTitle.append(makeIcon('shield', 13), document.createTextNode(c.repliesTitle));
-      const summary = document.createElement('span');
-      summary.className = 'fs-pi-audit-summary';
-      summary.textContent = c.repliesSummary(audit.loadedReplies, audit.spamCount, audit.aiCount);
-      sHead.append(sTitle, summary);
-      section.appendChild(sHead);
-
-      if (audit.topRepliers.length > 0) {
-        const vipRow = document.createElement('div');
-        vipRow.className = 'fs-pi-vips';
-        const label = document.createElement('span');
-        label.className = 'fs-pi-vip-label';
-        label.textContent = c.vipLabel;
-        vipRow.appendChild(label);
-        for (const vip of audit.topRepliers) {
-          const chip = document.createElement('button');
-          chip.type = 'button';
-          chip.className = 'fs-pi-vip-chip';
-          chip.textContent = `@${vip.handle} · ${compact(vip.followers)}`;
-          chip.addEventListener('click', (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (vip.postId) locatePost(vip.postId);
-            close();
-          });
-          vipRow.appendChild(chip);
-        }
-        section.appendChild(vipRow);
-      }
-      body.appendChild(section);
-    }
-
-    panel.appendChild(body);
-    if (prevBodyScroll > 0) body.scrollTop = prevBodyScroll;
-
-    // 底部：数据口径 + 快捷操作
     const foot = document.createElement('div');
     foot.className = 'fs-pi-foot';
 
@@ -2106,25 +3331,11 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       actions.appendChild(rLink);
     }
 
-    const renderCopyLabel = (btn: HTMLButtonElement, state: 'idle' | 'copied' | 'failed'): void => {
-      const copyCopy = COPY[deps.getLanguage()];
-      btn.replaceChildren(
-        makeIcon(state === 'copied' ? 'check' : 'copy', 12),
-        document.createTextNode(
-          state === 'copied'
-            ? copyCopy.copied
-            : state === 'failed'
-              ? copyCopy.copyFailed
-              : copyCopy.copyData,
-        ),
-      );
-    };
-
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
     copyBtn.className = 'fs-pi-btn fs-pi-btn-primary';
     copyBtn.setAttribute('data-fs-tip', c.copyDataTip);
-    renderCopyLabel(copyBtn, copyFeedback);
+    renderCopyButtonLabel(copyBtn, copyFeedback, language);
     copyBtn.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -2134,20 +3345,20 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       void copyText(md)
         .then(() => {
           copyFeedback = 'copied';
-          renderCopyLabel(copyBtn, 'copied');
+          renderCopyButtonLabel(copyBtn, 'copied', deps.getLanguage());
           clearCopyTimer();
           copyTimer = window.setTimeout(() => {
             copyFeedback = 'idle';
-            if (copyBtn.isConnected) renderCopyLabel(copyBtn, 'idle');
+            if (copyBtn.isConnected) renderCopyButtonLabel(copyBtn, 'idle', deps.getLanguage());
           }, COPY_RESET_MS);
         })
         .catch(() => {
           copyFeedback = 'failed';
-          renderCopyLabel(copyBtn, 'failed');
+          renderCopyButtonLabel(copyBtn, 'failed', deps.getLanguage());
           clearCopyTimer();
           copyTimer = window.setTimeout(() => {
             copyFeedback = 'idle';
-            if (copyBtn.isConnected) renderCopyLabel(copyBtn, 'idle');
+            if (copyBtn.isConnected) renderCopyButtonLabel(copyBtn, 'idle', deps.getLanguage());
           }, COPY_RESET_MS);
         });
     });
@@ -2163,10 +3374,12 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       close();
       return;
     }
+    const samePost = activePostId === request.postId;
     close();
     ensurePostInsightStyles();
     activePostId = request.postId;
     activeAnchor = request.anchor ?? null;
+    if (!samePost) activeTab = 'overview';
 
     const panel = document.createElement('div');
     panel.className = POST_INSIGHT_POPOVER_CLASS;
@@ -2176,8 +3389,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       event.stopPropagation();
     });
     const onTipOver = (event: Event): void => {
-      const target =
-        event.target instanceof Element ? event.target.closest<HTMLElement>('[data-fs-tip]') : null;
+      const target = event.target instanceof Element ? event.target.closest('[data-fs-tip]') : null;
       if (!target || !panel.contains(target)) {
         if (tipTarget) hideTip();
         return;
@@ -2189,7 +3401,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     const onTipOut = (event: MouseEvent): void => {
       const next =
         event.relatedTarget instanceof Element
-          ? event.relatedTarget.closest<HTMLElement>('[data-fs-tip]')
+          ? event.relatedTarget.closest('[data-fs-tip]')
           : null;
       if (!next || next !== tipTarget) hideTip();
     };

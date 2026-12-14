@@ -103,7 +103,7 @@ describe('createPostInsightPopover', () => {
 
     // 打开时自动刷新独立样式表，避免重载扩展后残留旧样式导致布局错乱
     expect(document.getElementById('feedsieve-post-insight-styles')?.textContent).toContain(
-      '.fs-pi-score-item',
+      '.fs-pi-tabs',
     );
     expect(document.getElementById('feedsieve-post-insight-styles')?.textContent).toContain(
       'superellipse(1.75)',
@@ -111,6 +111,13 @@ describe('createPostInsightPopover', () => {
 
     const panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
     expect(panel).not.toBeNull();
+    expect(panel.querySelector('[data-fs-panel="overview"]')).not.toBeNull();
+    expect(panel.querySelector('[data-fs-tab="overview"]')?.getAttribute('aria-selected')).toBe(
+      'true',
+    );
+    expect(panel.querySelector('[data-fs-tab="replies"]')).toBeNull();
+
+    // 概览页：6 项精确计数 + SVG 传播指数环形图 + 常态比标尺 + 48h 推荐窗
     expect(panel.querySelector('[data-fs-metric="views"] .fs-pi-cell-val')?.textContent).toBe(
       '45,210',
     );
@@ -126,6 +133,9 @@ describe('createPostInsightPopover', () => {
     expect(panel.querySelector('[data-fs-metric="bookmarks"] .fs-pi-cell-val')?.textContent).toBe(
       '520',
     );
+    expect(panel.querySelector('[data-fs-chart="viral-ring"] svg')).not.toBeNull();
+    expect(panel.textContent).toContain('4.5×');
+    expect(panel.textContent).toContain('48h 推荐窗');
 
     // 他人帖子：纯转发和引用可跳转原生页，点赞不可跳转（X 私有化限制）
     expect(
@@ -135,14 +145,17 @@ describe('createPostInsightPopover', () => {
       panel.querySelector<HTMLAnchorElement>('[data-fs-metric="retweets"]')?.getAttribute('href'),
     ).toBe('/alice/status/1800000000000000101/retweets');
     expect(panel.querySelector('[data-fs-metric="likes"]')?.tagName).toBe('DIV');
+    expect(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(panel.textContent ?? '')).toBe(false);
+    expect(panel.querySelectorAll('svg').length).toBeGreaterThanOrEqual(10);
 
-    // 包含比率、相对常态、X 公开互动分千展明细与传播指数三项加分明细
-    expect(panel.textContent).toContain('藏赞比');
-    expect(panel.textContent).toContain('转赞比');
-    expect(panel.textContent).toContain('评赞比');
-    expect(panel.textContent).toContain('引用占比');
-    expect(panel.textContent).toContain('4.5×');
+    // 概览页点击「拆解」或按方向键可切至「算法」Tab，SVG 环形占比图悬停可弹浮签
+    panel.querySelector<HTMLButtonElement>('.fs-pi-section-link')!.click();
+    expect(panel.querySelector('[data-fs-panel="algorithm"]')).not.toBeNull();
+    expect(panel.querySelector('[data-fs-chart="x-score-donut"] svg')).not.toBeNull();
     expect(panel.querySelectorAll('.fs-pi-seg')).toHaveLength(4);
+    const replySlice = panel.querySelector('.fs-pi-donut-seg.fs-pi-seg-reply')!;
+    replySlice.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    expect(document.querySelector('.fs-pi-tip')?.textContent).toContain('140 × 5');
 
     const xScore = panel.querySelector('[data-fs-section="x-score"]')!;
     expect(xScore.textContent).toContain('X 互动分');
@@ -155,11 +168,9 @@ describe('createPostInsightPopover', () => {
     expect(xScore.querySelector('[data-fs-score-kind="retweet"]')?.textContent).toContain(
       '210 × 1',
     );
-    // 零系统彩色 emoji，全部以精炼标签 + SVG 图标渲染
-    expect(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(panel.textContent ?? '')).toBe(false);
-    expect(panel.querySelectorAll('svg').length).toBeGreaterThanOrEqual(10);
 
     const viralSection = panel.querySelector('[data-fs-section="viral-score"]')!;
+    expect(viralSection.querySelector('[data-fs-chart="viral-capacity"]')).not.toBeNull();
     expect(viralSection.textContent).toContain('传播指数');
     expect(viralSection.querySelector('[data-fs-viral-part="views"]')?.textContent).toContain(
       '/ 45',
@@ -170,8 +181,21 @@ describe('createPostInsightPopover', () => {
     expect(viralSection.querySelector('[data-fs-viral-part="breakout"]')?.textContent).toContain(
       '/ 20',
     );
+    expect(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(panel.textContent ?? '')).toBe(false);
 
-    // 新 GraphQL 数据到来时原地实时更新，弹窗保持打开
+    // 键盘 ArrowRight 从「算法」切换至「互动」Tab：2×2 比率基准刻度尺 + 原始互动构成条
+    panel
+      .querySelector<HTMLButtonElement>('[data-fs-tab="algorithm"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(panel.querySelector('[data-fs-panel="engagement"]')).not.toBeNull();
+    expect(panel.textContent).toContain('藏赞比');
+    expect(panel.textContent).toContain('转赞比');
+    expect(panel.textContent).toContain('评赞比');
+    expect(panel.textContent).toContain('引用占比');
+    expect(panel.querySelector('[data-fs-section="action-mix"]')).not.toBeNull();
+    expect(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(panel.textContent ?? '')).toBe(false);
+
+    // 新 GraphQL 数据到来时原地实时更新，并保留当前所在 Tab（不强跳回概览）
     store.recordTweet(
       {
         postId: '1800000000000000101',
@@ -188,6 +212,10 @@ describe('createPostInsightPopover', () => {
     );
     popover.refresh();
     expect(popover.isOpen()).toBe(true);
+    expect(panel.querySelector('[data-fs-panel="engagement"]')).not.toBeNull();
+
+    // 切回「概览」Tab：计数已实时更新
+    panel.querySelector<HTMLButtonElement>('[data-fs-tab="overview"]')!.click();
     expect(panel.querySelector('[data-fs-metric="views"] .fs-pi-cell-val')?.textContent).toBe(
       '52,000',
     );
@@ -316,6 +344,14 @@ describe('createPostInsightPopover', () => {
 
     popover.open({ postId: '1800000000000000303' });
     const panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
+    const repliesTab = panel.querySelector<HTMLButtonElement>('[data-fs-tab="replies"]')!;
+    expect(repliesTab).not.toBeNull();
+    expect(repliesTab.textContent).toContain('4');
+
+    // 切入「评论」Tab 查看健康度堆叠图与高粉回复
+    repliesTab.click();
+    expect(panel.querySelector('[data-fs-panel="replies"]')).not.toBeNull();
+    expect(panel.querySelector('[data-fs-chart="reply-health"]')).not.toBeNull();
     expect(panel.textContent).toContain('已加载 4 条 · 水军 1 · AI 号 2');
 
     const firstVip = panel.querySelector<HTMLButtonElement>('.fs-pi-vip-chip')!;
