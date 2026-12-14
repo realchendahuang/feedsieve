@@ -385,7 +385,7 @@ describe('hover content', () => {
       NOW,
     );
     const zh = velocityHover(store.insight('1', NOW)!, 'zh');
-    expect(zh.title).toBe('📈 当前流速');
+    expect(zh.title).toBe('当前流速');
     expect(zh.rows.map(([label]) => label)).toEqual(
       expect.arrayContaining(['当前流速', '预计 24 小时浏览', '浏览', '加权互动率']),
     );
@@ -439,7 +439,7 @@ describe('hover content', () => {
 
     // 创作者诊断视角（自己的帖子）：标题切换、显示讨论拉分强、不显示他人视角的回复机会
     const creator = velocityHover(store.insight('1', NOW)!, 'zh', { isSelf: true });
-    expect(creator.title).toBe('🎯 我的帖子诊断');
+    expect(creator.title).toBe('我的帖子诊断');
     expect(creator.rows.some(([k]) => k === '回复机会')).toBe(false);
 
     // 降温 + 低互动提示

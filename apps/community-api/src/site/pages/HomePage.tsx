@@ -14,6 +14,8 @@ import {
   Search,
   CalendarDays,
   Bot,
+  AlertTriangle,
+  Check,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { InstallButtons } from '../components/InstallButtons';
@@ -120,19 +122,19 @@ export default function HomePage() {
           {/* 视窗下方的悬浮标签 */}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 text-xs sm:gap-3">
             <span className="pill-badge text-ink">
-              <span className="font-semibold text-gold">🧹</span> 黄推标出 · 原生拉黑全端同步
+              <Shield className="size-3.5 text-gold" /> 黄推标出 · 原生拉黑全端同步
             </span>
             <span className="pill-badge text-ink">
-              <span className="font-semibold text-gold">🔥</span> 每条帖子的流速 · 热帖榜
+              <Flame className="size-3.5 text-gold" /> 每条帖子的流速 · 热帖榜
             </span>
             <span className="pill-badge text-ink">
-              <span className="font-semibold text-gold">🔍</span> 博主爆款倍数 · 内容与时段规律
+              <Search className="size-3.5 text-gold" /> 博主爆款倍数 · 内容与时段规律
             </span>
             <span className="pill-badge text-ink">
-              <span className="font-semibold text-gold">🗓</span> 发帖时间表 · 下一个空档
+              <CalendarDays className="size-3.5 text-gold" /> 发帖时间表 · 下一个空档
             </span>
             <span className="pill-badge text-ink">
-              <span className="font-semibold text-gold">🤖</span> AI 味检测 · 多人复核
+              <Bot className="size-3.5 text-gold" /> AI 味检测 · 多人复核
             </span>
           </div>
         </div>
@@ -283,10 +285,11 @@ export default function HomePage() {
                 </div>
               </div>
               <p className="mt-2.5 font-sans text-xs leading-relaxed text-ink/90">
-                那一夜你没有拒绝我，我以为这就是爱情……点我置顶链接看更多私密小视频 🔞👇
+                那一夜你没有拒绝我，我以为这就是爱情……点我置顶链接看更多私密小视频
               </p>
-              <div className="mt-2 text-xs font-medium text-gold-deep">
-                ⚠️ 判定依据：匹配成人引流话术库 · 含外部跳转短链
+              <div className="mt-2 flex items-center gap-1.5 text-xs font-medium text-gold-deep">
+                <AlertTriangle className="size-3.5 shrink-0" />
+                <span>判定依据：匹配成人引流话术库 · 含外部跳转短链</span>
               </div>
             </div>
           </div>
@@ -559,10 +562,18 @@ export default function HomePage() {
               </a>
             </div>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-4 text-xs text-fog">
-              <span>✓ 免 API Key</span>
-              <span>✓ 只读页面数据</span>
-              <span>✓ MIT 开源协议</span>
-              <span>✓ 400发安全保护</span>
+              <span className="inline-flex items-center gap-1">
+                <Check className="size-3.5 text-gold" /> 免 API Key
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Check className="size-3.5 text-gold" /> 只读页面数据
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Check className="size-3.5 text-gold" /> MIT 开源协议
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Check className="size-3.5 text-gold" /> 400发安全保护
+              </span>
             </div>
           </div>
         </div>

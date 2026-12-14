@@ -145,7 +145,8 @@ describe('createPostInsightPopover', () => {
     expect(panel.querySelectorAll('.fs-pi-seg')).toHaveLength(4);
 
     const xScore = panel.querySelector('[data-fs-section="x-score"]')!;
-    expect(xScore.textContent).toContain('X 公开互动分（千展）');
+    expect(xScore.textContent).toContain('X 互动分');
+    expect(xScore.textContent).toContain('/ 千展');
     expect(xScore.querySelector('[data-fs-score-kind="like"]')?.textContent).toContain(
       '1,234 × 0.708',
     );
@@ -154,6 +155,9 @@ describe('createPostInsightPopover', () => {
     expect(xScore.querySelector('[data-fs-score-kind="retweet"]')?.textContent).toContain(
       '210 × 1',
     );
+    // 零系统彩色 emoji，全部以精炼标签 + SVG 图标渲染
+    expect(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(panel.textContent ?? '')).toBe(false);
+    expect(panel.querySelectorAll('svg').length).toBeGreaterThanOrEqual(10);
 
     const viralSection = panel.querySelector('[data-fs-section="viral-score"]')!;
     expect(viralSection.textContent).toContain('传播指数');
@@ -235,8 +239,12 @@ describe('createPostInsightPopover', () => {
     expect(
       panel.querySelector<HTMLAnchorElement>('[data-fs-metric="likes"]')?.getAttribute('href'),
     ).toBe('/me/status/1800000000000000202/likes');
-    // 回复数 60 > 点赞数 40：触发高争议提示
-    expect(panel.textContent).toContain('讨论争议度较高');
+    // 回复数 60 > 点赞数 40：显示精炼短标签，完整解释收进 hover 提示
+    expect(panel.textContent).toContain('争议较高');
+    const debateChip = [...panel.querySelectorAll<HTMLElement>('.fs-pi-note')].find((n) =>
+      n.textContent?.includes('争议较高'),
+    )!;
+    expect(debateChip.getAttribute('data-fs-tip')).toContain('讨论争议度较高');
 
     const copyBtn = panel.querySelector<HTMLButtonElement>('.fs-pi-btn-primary')!;
     copyBtn.click();
@@ -248,7 +256,7 @@ describe('createPostInsightPopover', () => {
     expect(copied[0]).toContain('引用: 5');
     expect(copied[0]).toContain('X 公开互动分（千展）');
     expect(copied[0]).toContain('/45');
-    expect(copyBtn.textContent).toBe('已复制 ✓');
+    expect(copyBtn.textContent).toBe('已复制');
 
     const md = formatPostInsightMarkdown(
       {
@@ -372,7 +380,12 @@ describe('createPostInsightPopover', () => {
     });
     popover.open({ postId: '1800000000000000505' });
     const panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
-    expect(panel.textContent).toContain('已发满 48h');
+    expect(panel.textContent).toContain('超 48h');
+    const chip = panel.querySelector<HTMLElement>('.fs-pi-note')!;
+    expect(chip.getAttribute('data-fs-tip')).toContain('AgeFilter');
+    chip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    expect(document.querySelector('.fs-pi-tip')?.textContent).toContain('AgeFilter');
     popover.dispose();
+    expect(document.querySelector('.fs-pi-tip')).toBeNull();
   });
 });

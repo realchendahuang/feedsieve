@@ -14,6 +14,10 @@ import {
   Flame,
   TrendingUp,
   Search,
+  Lightbulb,
+  Puzzle,
+  Gauge,
+  Shuffle,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { InstallButtons } from '../components/InstallButtons';
@@ -184,12 +188,16 @@ export default function GuidePage() {
           </table>
         </div>
 
-        <div className="mt-4 rounded-xl border border-line/60 bg-soft-surface p-4 text-xs leading-relaxed text-mist">
-          <strong className="text-ink">💡 装好后的第一件事：</strong>
-          点击浏览器右上角的「拼图图标」🧩，将 <strong>福滤娃 FeedSieve</strong>{' '}
-          图标固定（Pin）到浏览器工具栏。此时打开任意{' '}
-          <code className="font-mono text-ink">x.com</code> 页面，扩展会自动激活，
-          <strong>无需注册任何账号、无需配置任何 API Key</strong>。
+        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-line/60 bg-soft-surface p-4 text-xs leading-relaxed text-mist">
+          <Lightbulb className="mt-0.5 size-4 shrink-0 text-gold" />
+          <div>
+            <strong className="text-ink">装好后的第一件事：</strong>
+            点击浏览器右上角的「拼图图标」
+            <Puzzle className="mx-1 inline size-3.5 align-text-bottom text-ink" />
+            ，将 <strong>福滤娃 FeedSieve</strong> 图标固定（Pin）到浏览器工具栏。此时打开任意{' '}
+            <code className="font-mono text-ink">x.com</code> 页面，扩展会自动激活，
+            <strong>无需注册任何账号、无需配置任何 API Key</strong>。
+          </div>
         </div>
       </section>
 
@@ -292,21 +300,30 @@ export default function GuidePage() {
 
           <div className="grid gap-3 text-xs sm:grid-cols-3">
             <div className="space-y-1.5 rounded-xl border border-line/70 bg-surface p-4">
-              <div className="font-semibold text-ink">🎯 400 发 / 24 小时配额</div>
+              <div className="flex items-center gap-1.5 font-semibold text-ink">
+                <Gauge className="size-4 text-gold" />
+                <span>400 发 / 24 小时配额</span>
+              </div>
               <p className="leading-relaxed text-mist">
                 本地队列严格锁定 24 小时滑动窗口内最多 400
                 发拉黑配额。配额用尽后队列自动休眠暂停，直到窗口释放。大名单请分几天跑完，别指望一晚把全网清零。
               </p>
             </div>
             <div className="space-y-1.5 rounded-xl border border-line/70 bg-surface p-4">
-              <div className="font-semibold text-ink">🎲 拟人化随机时间抖动</div>
+              <div className="flex items-center gap-1.5 font-semibold text-ink">
+                <Shuffle className="size-4 text-gold" />
+                <span>拟人化随机时间抖动</span>
+              </div>
               <p className="leading-relaxed text-mist">
                 每次批量拉黑之间注入 800ms ~ 2500ms
                 的随机延迟抖动（Jitter），彻底打碎机械高频特征，模拟真实用户的浏览与点击习惯。
               </p>
             </div>
             <div className="space-y-1.5 rounded-xl border border-line/70 bg-surface p-4">
-              <div className="font-semibold text-ink">🛑 429 智能装死熔断</div>
+              <div className="flex items-center gap-1.5 font-semibold text-ink">
+                <ShieldAlert className="size-4 text-gold" />
+                <span>429 智能装死熔断</span>
+              </div>
               <p className="leading-relaxed text-mist">
                 一旦 X 接口返回 429 Too Many Requests
                 限流响应，扩展立即启动保护熔断进入休眠冷却，绝不拿你的推特大号去硬赌风控底线。

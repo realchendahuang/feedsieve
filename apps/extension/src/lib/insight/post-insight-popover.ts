@@ -273,11 +273,27 @@ const POST_INSIGHT_CSS = `
     font-weight: 500;
     line-height: 1.25;
   }
+  .fs-pi-cell-label-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .fs-pi-cell-label-main svg {
+    flex: none;
+    opacity: 0.72;
+  }
   .fs-pi-arrow {
+    display: inline-flex;
+    align-items: center;
     color: var(--fs-pi-ink-muted);
-    font-size: 12px;
-    line-height: 1;
-    transition: color 140ms var(--fs-pi-ease), transform 140ms var(--fs-pi-ease);
+    opacity: 0.65;
+    transition: color 140ms var(--fs-pi-ease), opacity 140ms var(--fs-pi-ease), transform 140ms var(--fs-pi-ease);
+  }
+  .fs-pi-cell-link:hover .fs-pi-arrow {
+    color: var(--fs-pi-accent-ink);
+    opacity: 1;
+    transform: translate(1px, -1px);
   }
   .fs-pi-cell-val {
     font-size: 18px;
@@ -330,16 +346,31 @@ const POST_INSIGHT_CSS = `
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 14px;
-    height: 14px;
-    border: 1px solid var(--fs-pi-border-strong);
+    width: 15px;
+    height: 15px;
+    border: 0;
     border-radius: 50%;
     color: var(--fs-pi-ink-muted);
-    font-size: 12px;
-    font-weight: 600;
-    line-height: 1;
+    opacity: 0.52;
     cursor: help;
     user-select: none;
+    transition: opacity 120ms var(--fs-pi-ease), color 120ms var(--fs-pi-ease);
+  }
+  .fs-pi-help:hover,
+  .fs-pi-row-label[data-fs-tip]:hover .fs-pi-help,
+  .fs-pi-section-title[data-fs-tip]:hover .fs-pi-help {
+    opacity: 1;
+    color: var(--fs-pi-ink);
+  }
+  .fs-pi-row-label[data-fs-tip],
+  .fs-pi-section-title[data-fs-tip],
+  .fs-pi-score-name[data-fs-tip],
+  .fs-pi-foot-note[data-fs-tip] {
+    cursor: help;
+  }
+  .fs-pi-section-title svg {
+    flex: none;
+    color: var(--fs-pi-ink-muted);
   }
 
   /* 算法得分与传播指数卡片：无硬边框暖灰内凹托盘 */
@@ -476,16 +507,65 @@ const POST_INSIGHT_CSS = `
     background: var(--fs-pi-accent);
   }
 
+  /* 诊断状态条：纯 SVG 图标 + 精炼短标签，详细说明全收进 hover 浮签 */
   .fs-pi-notes {
     display: flex;
-    flex-direction: column;
-    gap: 5px;
-    padding: 0 2px;
+    flex-wrap: wrap;
+    gap: 6px;
   }
   .fs-pi-note {
-    font-size: 12px;
-    line-height: 1.45;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 9px;
+    border: 1px solid var(--fs-pi-border-subtle);
+    border-radius: 8px;
+    corner-shape: superellipse(1.75);
+    background: var(--fs-pi-recessed);
     color: var(--fs-pi-ink-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: help;
+    transition: background-color 140ms var(--fs-pi-ease), border-color 140ms var(--fs-pi-ease), color 140ms var(--fs-pi-ease);
+  }
+  .fs-pi-note svg {
+    flex: none;
+    color: var(--fs-pi-ink-muted);
+  }
+  .fs-pi-note:hover {
+    border-color: var(--fs-pi-border-strong);
+    background: var(--fs-pi-surface);
+    color: var(--fs-pi-ink);
+  }
+  .fs-pi-note.is-good svg { color: var(--fs-pi-success-ink); }
+  .fs-pi-note.is-warn svg { color: var(--fs-pi-warning-ink); }
+  .fs-pi-note.is-accent svg { color: var(--fs-pi-accent-ink); }
+
+  /* 瞬时 Tone 悬浮解释浮签（承接全部说明文案） */
+  .fs-pi-tip {
+    position: fixed;
+    z-index: 2147483647;
+    max-width: min(272px, calc(100vw - 16px));
+    padding: 7px 10px;
+    border: 1px solid rgba(240, 240, 236, 0.14);
+    border-radius: 9px;
+    corner-shape: superellipse(1.75);
+    background: rgba(26, 26, 23, 0.94);
+    backdrop-filter: blur(14px) saturate(150%);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    color: #fdfdfc;
+    font: 12px/1.45 var(--fs-pi-sans);
+    box-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.36);
+    pointer-events: none;
+    white-space: pre-line;
+  }
+  html[data-feedsieve-theme='dark'] .fs-pi-tip {
+    background: rgba(34, 34, 32, 0.96);
+    color: #f0f0ec;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 34px -6px rgba(0, 0, 0, 0.72);
   }
   .fs-pi-audit-summary {
     font-weight: 600;
@@ -553,6 +633,7 @@ const POST_INSIGHT_CSS = `
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 5px;
     height: 28px;
     padding: 0 10px;
     border: 1px solid var(--fs-pi-border);
@@ -568,6 +649,9 @@ const POST_INSIGHT_CSS = `
     cursor: pointer;
     box-shadow: var(--fs-pi-shadow-xs);
     transition: background-color 140ms var(--fs-pi-ease), border-color 140ms var(--fs-pi-ease), transform 110ms var(--fs-pi-ease);
+  }
+  .fs-pi-btn svg {
+    flex: none;
   }
   .fs-pi-btn:hover { background: var(--fs-pi-hover); border-color: var(--fs-pi-border-strong); }
   .fs-pi-btn:active { transform: scale(0.98); }
@@ -610,21 +694,99 @@ function ensurePostInsightStyles(): void {
   document.documentElement.appendChild(style);
 }
 
-function makeCloseIcon(): SVGSVGElement {
+type PiIconName =
+  | 'close'
+  | 'eye'
+  | 'heart'
+  | 'repeat'
+  | 'quote'
+  | 'message'
+  | 'bookmark'
+  | 'arrowUpRight'
+  | 'info'
+  | 'barChart'
+  | 'gauge'
+  | 'clock'
+  | 'sprout'
+  | 'target'
+  | 'lightbulb'
+  | 'alert'
+  | 'trendDown'
+  | 'zap'
+  | 'copy'
+  | 'check'
+  | 'shield';
+
+const PI_ICON_PATHS: Record<PiIconName, readonly string[]> = {
+  close: ['M18 6 6 18', 'm6 6 12 12'],
+  eye: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'],
+  heart: [
+    'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z',
+  ],
+  repeat: [
+    'm17 2 4 4-4 4',
+    'M3 11v-1a4 4 0 0 1 4-4h14',
+    'm7 22-4-4 4-4',
+    'M21 13v1a4 4 0 0 1-4 4H3',
+  ],
+  quote: [
+    'M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1Z',
+    'M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1Z',
+  ],
+  message: ['M7.9 20A9 9 0 1 0 4 16.1L2 22Z'],
+  bookmark: ['m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z'],
+  arrowUpRight: ['M7 7h10v10', 'M7 17 17 7'],
+  info: ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z', 'M12 16v-4', 'M12 8h.01'],
+  barChart: ['M3 3v18h18', 'M18 17V9', 'M13 17V5', 'M8 17v-3'],
+  gauge: ['m12 14 4-4', 'M3.34 19a10 10 0 1 1 17.32 0'],
+  clock: ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z', 'M12 6v6l4 2'],
+  sprout: [
+    'M7 20h10',
+    'M10 20c5.5-2.5.8-6.4 3-10',
+    'M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8Z',
+    'M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2Z',
+  ],
+  target: [
+    'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z',
+    'M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z',
+    'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z',
+  ],
+  lightbulb: [
+    'M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5',
+    'M9 18h6',
+    'M10 22h4',
+  ],
+  alert: [
+    'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z',
+    'M12 9v4',
+    'M12 17h.01',
+  ],
+  trendDown: ['m22 17-8.5-8.5-5 5L2 7', 'M16 17h6v-6'],
+  zap: ['M13 2 3 14h9l-1 8 10-12h-9l1-8Z'],
+  copy: [
+    'M9 9h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z',
+    'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1',
+  ],
+  check: ['M20 6 9 17l-5-5'],
+  shield: ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z'],
+};
+
+function makeIcon(name: PiIconName, size = 13): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 16 16');
-  svg.setAttribute('width', '14');
-  svg.setAttribute('height', '14');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
   svg.setAttribute('fill', 'none');
   svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.75');
+  svg.setAttribute('stroke-width', '1.85');
   svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
   svg.setAttribute('aria-hidden', 'true');
-  const p1 = document.createElementNS(SVG_NS, 'path');
-  p1.setAttribute('d', 'M4 4l8 8');
-  const p2 = document.createElementNS(SVG_NS, 'path');
-  p2.setAttribute('d', 'M12 4l-8 8');
-  svg.append(p1, p2);
+  for (const d of PI_ICON_PATHS[name]) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+  }
   return svg;
 }
 
@@ -656,19 +818,22 @@ const COPY = {
     close: '关闭',
     views: '浏览',
     likes: '点赞',
-    retweets: '纯转发',
+    retweets: '转发',
+    retweetsMd: '纯转发',
     quotes: '引用',
     replies: '回复',
     bookmarks: '收藏',
-    openQuotes: '看引用',
-    openRetweets: '看转发',
+    openQuotes: '引用',
+    openQuotesTip: '查看引用这条帖子的推文',
+    openRetweets: '转发',
+    openRetweetsTip: '查看纯转发列表',
     openLikes: '点赞名单',
-    openPost: '详情',
+    openPost: '查看帖子详情',
     totalEngagement: '总互动率',
-    weightedEngagement: '加权互动率',
+    weightedEngagement: '加权互动',
     weightedTip: '按 X vm-ranker 权重计算：回复 5×、引用 5×、纯转发 1×、点赞 0.708×',
     bookmarkToLike: '藏赞比',
-    bookmarkToLikeTip: '收藏 ÷ 点赞，高于 30% 通常代表高干货/工具类内容',
+    bookmarkToLikeTip: '收藏 ÷ 点赞，高于 30% 通常代表高干货 / 工具类内容',
     repostToLike: '转赞比',
     replyToLike: '评赞比',
     replyToLikeTip: '回复 ÷ 点赞，高于 100% 通常意味着强讨论或争议',
@@ -676,49 +841,68 @@ const COPY = {
     quoteShareTip: '引用 ÷ (纯转发 + 引用)，反映带观点的二次传播比例',
     velocity: '当前流速',
     trend: { accelerating: '加速 ↑', steady: '平稳', cooling: '回落 ↓' },
-    projected: '预计 24h 浏览',
+    projected: '24h 预估',
     breakout: '破圈倍数',
-    breakoutProjected: (x: string) => `预计 ~${x}`,
+    breakoutProjected: (x: string) => `~${x}`,
     multiple: '相对常态',
     multipleMedian: (m: string) => `中位 ${m}`,
     viral: '传播指数',
     viralTip:
       '对齐 X 推荐三大机制的 0–100 综合分：预计 24h 浏览（热门池，45 分）+ 平滑加权互动率（排序权重，35 分）+ 破圈表现（抵消非关注 OON ×0.75 折扣，20 分）。',
-    viralViews: '预计 24h 浏览（热门池）',
-    viralEngagement: '加权互动率（排序权重）',
-    viralBreakout: '破圈表现（OON 折扣）',
+    viralViews: '24h 曝光',
+    viralViewsTip: '预计 24h 浏览（X 热门池门槛，满分 45 分）',
+    viralEngagement: '互动权重',
+    viralEngagementTip: '平滑加权互动率（X 排序权重，满分 35 分）',
+    viralBreakout: '破圈系数',
+    viralBreakoutTip: '破圈表现（抵消非关注 OON ×0.75 折扣，满分 20 分）',
     xScoreTitle: 'X 公开互动分（千展）',
+    xScoreLabel: 'X 互动分',
+    xScoreUnit: '/ 千展',
     xScoreRawTitle: 'X 公开互动分（总计）',
+    xScoreRawLabel: 'X 互动分',
     xScoreTip:
-      '按 X 开源 vm-ranker 权重（回复 5×、引用 5×、转发 1×、点赞 0.708×）折算每千次浏览加分。不含私信/复制链接分享、停留时长、举报/不感兴趣等前端不可见信号。',
+      '按 X 开源 vm-ranker 权重（回复 5×、引用 5×、转发 1×、点赞 0.708×）折算每千次浏览加分。不含私信 / 复制链接分享、停留时长、举报 / 不感兴趣等前端不可见信号。',
     weightKinds: { reply: '回复', quote: '引用', retweet: '转发', like: '点赞' },
-    ageExpired: '⏱ 已发满 48h：已过 X For You 推荐窗口（AgeFilter）',
-    coldStart: (views: number, remaining: string) =>
-      `🌱 冷启动试水：曝光 ${views}/200 · 剩余 ${remaining}`,
-    diagStrongDiscussion: '🎯 回复与引用拉分强（5× 权重），具破圈潜质',
-    diagBookmarkRich: '🔖 收藏转化高，偏干货/强回访内容',
-    diagLikesHeavy: '💡 以纯点赞为主，讨论与二次转发较少',
-    diagLowEngagement: '⚠️ 浏览偏高但互动率偏低，可能偏被动曝光',
-    diagCooling: '📉 近期实测增速明显回落，热度趋缓',
-    diagDebate: '⚡ 回复多于点赞，讨论争议度较高',
-    replyOpp: (hours: string, replies: number) => `💬 回复窗口剩 ${hours} · 当前 ${replies} 条回复`,
-    repliesTitle: '已加载评论体检',
+    ageExpiredShort: '超 48h',
+    ageExpiredTip: '已发满 48h：已过 X For You 推荐窗口（AgeFilter）',
+    coldStartShort: (views: number) => `冷启动 ${views}/200`,
+    coldStartTip: (views: number, remaining: string) =>
+      `冷启动试水：曝光 ${views}/200 · 剩余 ${remaining}`,
+    diagStrongDiscussionShort: '讨论强',
+    diagStrongDiscussionTip: '回复与引用拉分强（5× 权重），具破圈潜质',
+    diagBookmarkRichShort: '高收藏',
+    diagBookmarkRichTip: '收藏转化高，偏干货 / 强回访内容',
+    diagLikesHeavyShort: '偏轻点赞',
+    diagLikesHeavyTip: '以纯点赞为主，讨论与二次转发较少',
+    diagLowEngagementShort: '互动偏低',
+    diagLowEngagementTip: '浏览偏高但互动率偏低，可能偏被动曝光',
+    diagCoolingShort: '增速回落',
+    diagCoolingTip: '近期实测增速明显回落，热度趋缓',
+    diagDebateShort: '争议较高',
+    diagDebateTip: '回复多于点赞，讨论争议度较高',
+    replyOppShort: (hours: string, replies: number) => `回复窗 ${hours} · ${replies}评`,
+    replyOppTip: (hours: string, replies: number) =>
+      `回复窗口剩余 ${hours}，当前 ${replies} 条回复，适合切入讨论`,
+    repliesTitle: '评论体检',
     repliesSummary: (loaded: number, spam: number, ai: number) =>
       `已加载 ${loaded} 条 · 水军 ${spam} · AI 号 ${ai}`,
-    vipLabel: '高粉回复',
-    copyData: '复制数据',
-    copied: '已复制 ✓',
-    copyFailed: '复制失败',
-    footMeasured: (min: number, delta: string) => `近 ${min} 分钟实测 +${delta} 浏览`,
-    footLive: '随页面实时更新 · 零额外请求',
+    vipLabel: '高粉',
+    copyData: '复制',
+    copyDataTip: '复制完整 Markdown 数据摘要',
+    copied: '已复制',
+    copyFailed: '失败',
+    footMeasured: (min: number, delta: string) => `近 ${min}m +${delta}`,
+    footMeasuredTip: (min: number, delta: string) => `近 ${min} 分钟实测新增 +${delta} 浏览`,
+    footLive: '实时更新',
+    footLiveTip: '随页面数据实时刷新，零额外 X 请求',
     ageJustNow: '刚刚',
-    ageMins: (m: number) => `${m} 分钟前`,
-    ageHours: (h: string) => `${h} 小时前`,
-    ageDays: (d: number) => `${d} 天前`,
+    ageMins: (m: number) => `${m}m`,
+    ageHours: (h: string) => `${h}h`,
+    ageDays: (d: number) => `${d}d`,
     durationMin: (m: number) => `${m} 分钟`,
     durationHour: (h: number, m: number) => (m > 0 ? `${h} 小时 ${m} 分` : `${h} 小时`),
-    hoursShort: (h: string) => `${h} 小时`,
-    minsShort: (m: number) => `${m} 分钟`,
+    hoursShort: (h: string) => `${h}h`,
+    minsShort: (m: number) => `${m}m`,
     followersShort: (n: string) => `${n} 粉`,
   },
   en: {
@@ -729,15 +913,18 @@ const COPY = {
     views: 'Views',
     likes: 'Likes',
     retweets: 'Reposts',
+    retweetsMd: 'Reposts',
     quotes: 'Quotes',
     replies: 'Replies',
-    bookmarks: 'Bookmarks',
+    bookmarks: 'Saves',
     openQuotes: 'Quotes',
+    openQuotesTip: 'Open quote posts',
     openRetweets: 'Reposts',
+    openRetweetsTip: 'Open repost list',
     openLikes: 'Liked by',
-    openPost: 'Post',
-    totalEngagement: 'Engagement rate',
-    weightedEngagement: 'Weighted rate',
+    openPost: 'Open post',
+    totalEngagement: 'Engagement',
+    weightedEngagement: 'Weighted',
     weightedTip: 'X vm-ranker weights: reply 5×, quote 5×, repost 1×, like 0.708×',
     bookmarkToLike: 'Save / Like',
     bookmarkToLikeTip: 'Bookmarks ÷ Likes; ≥30% usually signals high reference value',
@@ -748,46 +935,64 @@ const COPY = {
     quoteShareTip: 'Quotes ÷ (Reposts + Quotes); share of reshares adding commentary',
     velocity: 'Velocity',
     trend: { accelerating: 'Rising ↑', steady: 'Steady', cooling: 'Cooling ↓' },
-    projected: 'Projected 24h',
-    breakout: 'Reach vs followers',
-    breakoutProjected: (x: string) => `Est. ~${x}`,
+    projected: 'Est. 24h',
+    breakout: 'Reach',
+    breakoutProjected: (x: string) => `~${x}`,
     multiple: 'vs. typical',
-    multipleMedian: (m: string) => `median ${m}`,
+    multipleMedian: (m: string) => `med ${m}`,
     viral: 'Viral score',
     viralTip:
       '0–100 composite aligned with X ranking: projected 24h views (popular pool, 45) + smoothed weighted engagement (35) + breakout vs OON ×0.75 discount (20).',
-    viralViews: 'Projected 24h views (pool)',
-    viralEngagement: 'Weighted engagement',
-    viralBreakout: 'Breakout (vs OON discount)',
+    viralViews: '24h reach',
+    viralViewsTip: 'Projected 24h views (popular pool threshold, max 45)',
+    viralEngagement: 'Engagement',
+    viralEngagementTip: 'Smoothed weighted engagement (ranking weight, max 35)',
+    viralBreakout: 'Breakout',
+    viralBreakoutTip: 'Breakout vs out-of-network OON ×0.75 discount (max 20)',
     xScoreTitle: 'X public score (per 1K views)',
+    xScoreLabel: 'X score',
+    xScoreUnit: '/ 1K',
     xScoreRawTitle: 'X public score (raw)',
+    xScoreRawLabel: 'X score',
     xScoreTip:
       'Estimated from open-source X vm-ranker weights (reply 5×, quote 5×, repost 1×, like 0.708×) per 1,000 views. Excludes hidden signals (DM/link shares, dwell time, reports, not-interested).',
     weightKinds: { reply: 'Replies', quote: 'Quotes', retweet: 'Reposts', like: 'Likes' },
-    ageExpired: '⏱ Over 48h old: outside X For You window (AgeFilter)',
-    coldStart: (views: number, remaining: string) =>
-      `🌱 Cold-start test: ${views}/200 views · ${remaining} left`,
-    diagStrongDiscussion: '🎯 Strong replies & quotes (5× weight) — breakout potential',
-    diagBookmarkRich: '🔖 High bookmark conversion — strong reference value',
-    diagLikesHeavy: '💡 Mostly likes — low discussion and reshare depth',
-    diagLowEngagement: '⚠️ High views with low engagement — mostly passive reach',
-    diagCooling: '📉 Measured growth has slowed recently',
-    diagDebate: '⚡ More replies than likes — elevated debate / ratio',
-    replyOpp: (hours: string, replies: number) =>
-      `💬 ${hours} left in window · ${replies} replies so far`,
-    repliesTitle: 'Loaded replies check',
+    ageExpiredShort: 'Over 48h',
+    ageExpiredTip: 'Over 48h old: outside X For You window (AgeFilter)',
+    coldStartShort: (views: number) => `Cold start ${views}/200`,
+    coldStartTip: (views: number, remaining: string) =>
+      `Cold-start test: ${views}/200 views · ${remaining} left`,
+    diagStrongDiscussionShort: 'High discussion',
+    diagStrongDiscussionTip: 'Strong replies & quotes (5× weight) — breakout potential',
+    diagBookmarkRichShort: 'High saves',
+    diagBookmarkRichTip: 'High bookmark conversion — strong reference value',
+    diagLikesHeavyShort: 'Likes-heavy',
+    diagLikesHeavyTip: 'Mostly likes — low discussion and reshare depth',
+    diagLowEngagementShort: 'Low engagement',
+    diagLowEngagementTip: 'High views with low engagement — mostly passive reach',
+    diagCoolingShort: 'Cooling',
+    diagCoolingTip: 'Measured growth has slowed recently',
+    diagDebateShort: 'High debate',
+    diagDebateTip: 'More replies than likes — elevated debate / ratio',
+    replyOppShort: (hours: string, replies: number) => `Window ${hours} · ${replies}`,
+    replyOppTip: (hours: string, replies: number) =>
+      `${hours} left in reply window · ${replies} replies so far`,
+    repliesTitle: 'Loaded replies',
     repliesSummary: (loaded: number, spam: number, ai: number) =>
       `${loaded} loaded · ${spam} spam · ${ai} AI`,
-    vipLabel: 'Notable replies',
-    copyData: 'Copy data',
-    copied: 'Copied ✓',
-    copyFailed: 'Copy failed',
-    footMeasured: (min: number, delta: string) => `Measured +${delta} views over ${min}m`,
-    footLive: 'Updates live from loaded page data',
-    ageJustNow: 'just now',
-    ageMins: (m: number) => `${m}m ago`,
-    ageHours: (h: string) => `${h}h ago`,
-    ageDays: (d: number) => `${d}d ago`,
+    vipLabel: 'VIP',
+    copyData: 'Copy',
+    copyDataTip: 'Copy Markdown summary',
+    copied: 'Copied',
+    copyFailed: 'Failed',
+    footMeasured: (min: number, delta: string) => `${min}m +${delta}`,
+    footMeasuredTip: (min: number, delta: string) => `Measured +${delta} views over ${min}m`,
+    footLive: 'Live',
+    footLiveTip: 'Updates live from loaded page data · zero extra requests',
+    ageJustNow: 'now',
+    ageMins: (m: number) => `${m}m`,
+    ageHours: (h: string) => `${h}h`,
+    ageDays: (d: number) => `${d}d`,
     durationMin: (m: number) => `${m}m`,
     durationHour: (h: number, m: number) => (m > 0 ? `${h}h ${m}m` : `${h}h`),
     hoursShort: (h: string) => `${h}h`,
@@ -960,7 +1165,7 @@ export function formatPostInsightMarkdown(
   }
   lines.push('');
   lines.push(
-    `- ${c.views}: ${formatExact(insight.views)} | ${c.likes}: ${formatExact(insight.likes)} | ${c.retweets}: ${formatExact(insight.retweets)} | ${c.quotes}: ${formatExact(insight.quotes)} | ${c.replies}: ${formatExact(insight.replies)} | ${c.bookmarks}: ${formatExact(insight.bookmarks)}`,
+    `- ${c.views}: ${formatExact(insight.views)} | ${c.likes}: ${formatExact(insight.likes)} | ${c.retweetsMd}: ${formatExact(insight.retweets)} | ${c.quotes}: ${formatExact(insight.quotes)} | ${c.replies}: ${formatExact(insight.replies)} | ${c.bookmarks}: ${formatExact(insight.bookmarks)}`,
   );
   const ratioParts: string[] = [];
   if (ratios.totalEngagementRate !== null) {
@@ -1059,13 +1264,14 @@ function positionPopover(el: HTMLElement, anchor: Element | null | undefined): v
 function makeHelpMark(tip: string): HTMLElement {
   const mark = document.createElement('span');
   mark.className = 'fs-pi-help';
-  mark.textContent = '!';
-  mark.title = tip;
+  mark.setAttribute('data-fs-tip', tip);
   mark.setAttribute('aria-label', tip);
+  mark.appendChild(makeIcon('info', 12));
   return mark;
 }
 
 function makeMetricCell(options: {
+  icon: PiIconName;
   label: string;
   value: string;
   href?: string | null;
@@ -1080,17 +1286,23 @@ function makeMetricCell(options: {
     cell.href = options.href;
     cell.target = '_blank';
     cell.rel = 'noopener noreferrer';
-    if (options.linkHint) cell.title = options.linkHint;
+    if (options.linkHint) {
+      cell.setAttribute('data-fs-tip', options.linkHint);
+      cell.setAttribute('aria-label', options.linkHint);
+    }
   }
 
   const labelRow = document.createElement('span');
   labelRow.className = 'fs-pi-cell-label';
-  labelRow.textContent = options.label;
+  const labelMain = document.createElement('span');
+  labelMain.className = 'fs-pi-cell-label-main';
+  labelMain.append(makeIcon(options.icon, 12), document.createTextNode(options.label));
+  labelRow.appendChild(labelMain);
   if (options.href) {
     const arrow = document.createElement('span');
     arrow.className = 'fs-pi-arrow';
     arrow.setAttribute('aria-hidden', 'true');
-    arrow.textContent = '↗';
+    arrow.appendChild(makeIcon('arrowUpRight', 12));
     labelRow.appendChild(arrow);
   }
 
@@ -1102,19 +1314,30 @@ function makeMetricCell(options: {
   return cell;
 }
 
+interface DiagnosticChip {
+  icon: PiIconName;
+  label: string;
+  tip: string;
+  tone?: 'good' | 'warn' | 'accent';
+}
+
 function buildDiagnostics(
   snapshot: PostInsightSnapshot,
   ratios: ReturnType<typeof postRatios>,
   language: UiLanguage,
-): string[] {
+): DiagnosticChip[] {
   const { insight, isSelf } = snapshot;
   const c = COPY[language];
-  const notes: string[] = [];
+  const chips: DiagnosticChip[] = [];
 
   if (insight.coldStart && insight.views !== undefined && insight.coldStartRemainingMs !== null) {
-    notes.push(
-      c.coldStart(insight.views, formatDurationMs(insight.coldStartRemainingMs, language)),
-    );
+    const remaining = formatDurationMs(insight.coldStartRemainingMs, language);
+    chips.push({
+      icon: 'sprout',
+      label: c.coldStartShort(insight.views),
+      tip: c.coldStartTip(insight.views, remaining),
+      tone: 'good',
+    });
   }
 
   const diag = engagementDiagnosis({
@@ -1127,30 +1350,80 @@ function buildDiagnostics(
     forCreator: isSelf,
   });
   if (isSelf) {
-    if (diag === 'strong_discussion') notes.push(c.diagStrongDiscussion);
-    else if (diag === 'bookmark_rich') notes.push(c.diagBookmarkRich);
-    else if (diag === 'likes_heavy') notes.push(c.diagLikesHeavy);
-    else if (diag === 'low_engagement') notes.push(c.diagLowEngagement);
+    if (diag === 'strong_discussion') {
+      chips.push({
+        icon: 'target',
+        label: c.diagStrongDiscussionShort,
+        tip: c.diagStrongDiscussionTip,
+        tone: 'good',
+      });
+    } else if (diag === 'bookmark_rich') {
+      chips.push({
+        icon: 'bookmark',
+        label: c.diagBookmarkRichShort,
+        tip: c.diagBookmarkRichTip,
+        tone: 'good',
+      });
+    } else if (diag === 'likes_heavy') {
+      chips.push({
+        icon: 'lightbulb',
+        label: c.diagLikesHeavyShort,
+        tip: c.diagLikesHeavyTip,
+      });
+    } else if (diag === 'low_engagement') {
+      chips.push({
+        icon: 'alert',
+        label: c.diagLowEngagementShort,
+        tip: c.diagLowEngagementTip,
+        tone: 'warn',
+      });
+    }
   } else {
     const opp = insight.opportunity;
     if (opp && opp.hoursLeft >= 4 && opp.remainingViews >= 3_000 && opp.score >= 80) {
-      notes.push(c.replyOpp(formatHoursShort(opp.hoursLeft, language), opp.competition));
+      const h = formatHoursShort(opp.hoursLeft, language);
+      chips.push({
+        icon: 'message',
+        label: c.replyOppShort(h, opp.competition),
+        tip: c.replyOppTip(h, opp.competition),
+        tone: 'good',
+      });
     } else if (insight.velocityDetail?.trend === 'cooling') {
-      notes.push(c.diagCooling);
+      chips.push({
+        icon: 'trendDown',
+        label: c.diagCoolingShort,
+        tip: c.diagCoolingTip,
+        tone: 'warn',
+      });
     } else if (diag === 'low_engagement') {
-      notes.push(c.diagLowEngagement);
+      chips.push({
+        icon: 'alert',
+        label: c.diagLowEngagementShort,
+        tip: c.diagLowEngagementTip,
+        tone: 'warn',
+      });
     }
   }
 
   if (ratios.replyToLike !== null && ratios.replyToLike >= 1 && (insight.replies ?? 0) >= 20) {
-    notes.push(c.diagDebate);
+    chips.push({
+      icon: 'zap',
+      label: c.diagDebateShort,
+      tip: c.diagDebateTip,
+      tone: 'warn',
+    });
   }
 
   if (insight.ageHours !== undefined && insight.ageHours > resolveConfig().velocityMaxAgeHours) {
-    notes.push(c.ageExpired);
+    chips.push({
+      icon: 'clock',
+      label: c.ageExpiredShort,
+      tip: c.ageExpiredTip,
+      tone: 'accent',
+    });
   }
 
-  return notes.slice(0, 2);
+  return chips.slice(0, 3);
 }
 
 async function defaultCopyText(text: string): Promise<void> {
@@ -1162,12 +1435,45 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
   const locatePost = deps.locatePost ?? scrollToPost;
 
   let root: HTMLElement | null = null;
+  let tipEl: HTMLElement | null = null;
+  let tipTarget: HTMLElement | null = null;
   let activePostId: string | null = null;
   let activeAnchor: Element | null = null;
   let onOutsideDown: ((event: MouseEvent) => void) | null = null;
   let onKeyDown: ((event: KeyboardEvent) => void) | null = null;
   let copyTimer: number | undefined;
   let copyFeedback: 'idle' | 'copied' | 'failed' = 'idle';
+
+  function hideTip(): void {
+    tipTarget = null;
+    tipEl?.remove();
+    tipEl = null;
+  }
+
+  function showTip(anchor: HTMLElement, text: string): void {
+    if (!text) return;
+    tipTarget = anchor;
+    if (!tipEl || !tipEl.isConnected) {
+      tipEl = document.createElement('div');
+      tipEl.className = 'fs-pi-tip';
+      tipEl.setAttribute('role', 'tooltip');
+      document.body.appendChild(tipEl);
+    }
+    tipEl.textContent = text;
+    tipEl.style.visibility = 'hidden';
+    const rect = anchor.getBoundingClientRect();
+    const w = tipEl.offsetWidth || 180;
+    const h = tipEl.offsetHeight || 34;
+    let top = rect.top - h - 6;
+    if (top < 8) top = rect.bottom + 6;
+    const left = Math.min(
+      Math.max(8, rect.left + rect.width / 2 - w / 2),
+      window.innerWidth - w - 8,
+    );
+    tipEl.style.top = `${Math.round(top)}px`;
+    tipEl.style.left = `${Math.round(left)}px`;
+    tipEl.style.visibility = '';
+  }
 
   function clearCopyTimer(): void {
     if (copyTimer !== undefined) {
@@ -1178,6 +1484,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
 
   function close(): void {
     clearCopyTimer();
+    hideTip();
     copyFeedback = 'idle';
     if (onOutsideDown) {
       document.removeEventListener('mousedown', onOutsideDown, true);
@@ -1239,7 +1546,8 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     closeBtn.type = 'button';
     closeBtn.className = 'fs-pi-close';
     closeBtn.setAttribute('aria-label', c.close);
-    closeBtn.appendChild(makeCloseIcon());
+    closeBtn.setAttribute('data-fs-tip', c.close);
+    closeBtn.appendChild(makeIcon('close', 14));
     closeBtn.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -1262,8 +1570,14 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     const grid = document.createElement('div');
     grid.className = 'fs-pi-grid';
     grid.append(
-      makeMetricCell({ label: c.views, value: formatExact(insight.views), metricKey: 'views' }),
       makeMetricCell({
+        icon: 'eye',
+        label: c.views,
+        value: formatExact(insight.views),
+        metricKey: 'views',
+      }),
+      makeMetricCell({
+        icon: 'heart',
         label: c.likes,
         value: formatExact(insight.likes),
         href: likesPath,
@@ -1271,20 +1585,23 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
         metricKey: 'likes',
       }),
       makeMetricCell({
+        icon: 'repeat',
         label: c.retweets,
         value: formatExact(insight.retweets),
         href: retweetsPath,
-        linkHint: retweetsPath ? c.openRetweets : undefined,
+        linkHint: retweetsPath ? c.openRetweetsTip : undefined,
         metricKey: 'retweets',
       }),
       makeMetricCell({
+        icon: 'quote',
         label: c.quotes,
         value: formatExact(insight.quotes),
         href: quotesPath,
-        linkHint: quotesPath ? c.openQuotes : undefined,
+        linkHint: quotesPath ? c.openQuotesTip : undefined,
         metricKey: 'quotes',
       }),
       makeMetricCell({
+        icon: 'message',
         label: c.replies,
         value: formatExact(insight.replies),
         href: postPath,
@@ -1292,6 +1609,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
         metricKey: 'replies',
       }),
       makeMetricCell({
+        icon: 'bookmark',
         label: c.bookmarks,
         value: formatExact(insight.bookmarks),
         metricKey: 'bookmarks',
@@ -1396,7 +1714,10 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
         const left = document.createElement('span');
         left.className = 'fs-pi-row-label';
         left.textContent = row.label;
-        if (row.tip) left.appendChild(makeHelpMark(row.tip));
+        if (row.tip) {
+          left.setAttribute('data-fs-tip', row.tip);
+          left.appendChild(makeHelpMark(row.tip));
+        }
         const right = document.createElement('span');
         right.className = row.tone ? `fs-pi-row-val is-${row.tone}` : 'fs-pi-row-val';
         right.textContent = row.value;
@@ -1417,11 +1738,24 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       sHead.className = 'fs-pi-section-head';
       const sLeft = document.createElement('span');
       sLeft.className = 'fs-pi-section-title';
-      sLeft.textContent = usePer1k ? c.xScoreTitle : c.xScoreRawTitle;
-      sLeft.appendChild(makeHelpMark(c.xScoreTip));
+      sLeft.setAttribute('data-fs-tip', c.xScoreTip);
+      sLeft.append(
+        makeIcon('barChart', 13),
+        document.createTextNode(usePer1k ? c.xScoreLabel : c.xScoreRawLabel),
+        makeHelpMark(c.xScoreTip),
+      );
       const sTotal = document.createElement('span');
       sTotal.className = 'fs-pi-score-total';
-      sTotal.textContent = `+${formatScorePts(usePer1k ? breakdown.totalPer1kViews! : breakdown.totalWeighted)}`;
+      sTotal.append(
+        document.createTextNode(
+          `+${formatScorePts(usePer1k ? breakdown.totalPer1kViews! : breakdown.totalWeighted)}`,
+        ),
+      );
+      if (usePer1k) {
+        const unit = document.createElement('small');
+        unit.textContent = c.xScoreUnit;
+        sTotal.appendChild(unit);
+      }
       sHead.append(sLeft, sTotal);
 
       const bar = document.createElement('div');
@@ -1486,8 +1820,12 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       sHead.className = 'fs-pi-section-head';
       const sLeft = document.createElement('span');
       sLeft.className = 'fs-pi-section-title';
-      sLeft.textContent = c.viral;
-      sLeft.appendChild(makeHelpMark(c.viralTip));
+      sLeft.setAttribute('data-fs-tip', c.viralTip);
+      sLeft.append(
+        makeIcon('gauge', 13),
+        document.createTextNode(c.viral),
+        makeHelpMark(c.viralTip),
+      );
       const sTotal = document.createElement('span');
       sTotal.className = 'fs-pi-score-total is-neutral';
       const sNum = document.createTextNode(String(viralDetail.total));
@@ -1498,22 +1836,31 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
 
       const list = document.createElement('div');
       list.className = 'fs-pi-score-list';
-      const subItems: Array<{ key: string; label: string; score: number; max: number }> = [
+      const subItems: Array<{
+        key: string;
+        label: string;
+        tip: string;
+        score: number;
+        max: number;
+      }> = [
         {
           key: 'views',
           label: c.viralViews,
+          tip: c.viralViewsTip,
           score: viralDetail.viewsScore,
           max: viralDetail.viewsMax,
         },
         {
           key: 'engagement',
           label: c.viralEngagement,
+          tip: c.viralEngagementTip,
           score: viralDetail.engagementScore,
           max: viralDetail.engagementMax,
         },
         {
           key: 'breakout',
           label: c.viralBreakout,
+          tip: c.viralBreakoutTip,
           score: viralDetail.breakoutScore,
           max: viralDetail.breakoutMax,
         },
@@ -1530,6 +1877,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
         left.className = 'fs-pi-score-left';
         const name = document.createElement('span');
         name.className = 'fs-pi-score-name';
+        name.setAttribute('data-fs-tip', sub.tip);
         name.textContent = sub.label;
         left.appendChild(name);
 
@@ -1561,15 +1909,17 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       body.appendChild(section);
     }
 
-    // 4. 诊断标签（最多 2 条）
+    // 4. 诊断徽标（纯 SVG 图标 + 短结论，完整解释收进 hover）
     const diagnostics = buildDiagnostics(snapshot, ratios, language);
     if (diagnostics.length > 0) {
       const notesWrap = document.createElement('div');
       notesWrap.className = 'fs-pi-notes';
-      for (const noteText of diagnostics) {
-        const item = document.createElement('div');
-        item.className = 'fs-pi-note';
-        item.textContent = noteText;
+      for (const chip of diagnostics) {
+        const item = document.createElement('span');
+        item.className = chip.tone ? `fs-pi-note is-${chip.tone}` : 'fs-pi-note';
+        item.setAttribute('data-fs-tip', chip.tip);
+        item.setAttribute('aria-label', chip.tip);
+        item.append(makeIcon(chip.icon, 13), document.createTextNode(chip.label));
         notesWrap.appendChild(item);
       }
       body.appendChild(notesWrap);
@@ -1583,7 +1933,8 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       const sHead = document.createElement('div');
       sHead.className = 'fs-pi-section-head';
       const sTitle = document.createElement('span');
-      sTitle.textContent = c.repliesTitle;
+      sTitle.className = 'fs-pi-section-title';
+      sTitle.append(makeIcon('shield', 13), document.createTextNode(c.repliesTitle));
       const summary = document.createElement('span');
       summary.className = 'fs-pi-audit-summary';
       summary.textContent = c.repliesSummary(audit.loadedReplies, audit.spamCount, audit.aiCount);
@@ -1625,13 +1976,15 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     const footText = document.createElement('span');
     footText.className = 'fs-pi-foot-note';
     const vDetail = insight.velocityDetail;
-    footText.textContent =
-      vDetail?.source === 'measured' && vDetail.gapMs !== null && vDetail.deltaViews !== null
-        ? c.footMeasured(
-            Math.max(1, Math.round(vDetail.gapMs / 60_000)),
-            formatCount(vDetail.deltaViews, language),
-          )
-        : c.footLive;
+    if (vDetail?.source === 'measured' && vDetail.gapMs !== null && vDetail.deltaViews !== null) {
+      const mins = Math.max(1, Math.round(vDetail.gapMs / 60_000));
+      const delta = formatCount(vDetail.deltaViews, language);
+      footText.textContent = c.footMeasured(mins, delta);
+      footText.setAttribute('data-fs-tip', c.footMeasuredTip(mins, delta));
+    } else {
+      footText.textContent = c.footLive;
+      footText.setAttribute('data-fs-tip', c.footLiveTip);
+    }
 
     const actions = document.createElement('div');
     actions.className = 'fs-pi-foot-actions';
@@ -1642,7 +1995,8 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       qLink.href = quotesPath;
       qLink.target = '_blank';
       qLink.rel = 'noopener noreferrer';
-      qLink.textContent = c.openQuotes;
+      qLink.setAttribute('data-fs-tip', c.openQuotesTip);
+      qLink.append(makeIcon('quote', 12), document.createTextNode(c.openQuotes));
       actions.appendChild(qLink);
     }
     if (retweetsPath) {
@@ -1651,15 +2005,30 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       rLink.href = retweetsPath;
       rLink.target = '_blank';
       rLink.rel = 'noopener noreferrer';
-      rLink.textContent = c.openRetweets;
+      rLink.setAttribute('data-fs-tip', c.openRetweetsTip);
+      rLink.append(makeIcon('repeat', 12), document.createTextNode(c.openRetweets));
       actions.appendChild(rLink);
     }
+
+    const renderCopyLabel = (btn: HTMLButtonElement, state: 'idle' | 'copied' | 'failed'): void => {
+      const copyCopy = COPY[deps.getLanguage()];
+      btn.replaceChildren(
+        makeIcon(state === 'copied' ? 'check' : 'copy', 12),
+        document.createTextNode(
+          state === 'copied'
+            ? copyCopy.copied
+            : state === 'failed'
+              ? copyCopy.copyFailed
+              : copyCopy.copyData,
+        ),
+      );
+    };
 
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
     copyBtn.className = 'fs-pi-btn fs-pi-btn-primary';
-    copyBtn.textContent =
-      copyFeedback === 'copied' ? c.copied : copyFeedback === 'failed' ? c.copyFailed : c.copyData;
+    copyBtn.setAttribute('data-fs-tip', c.copyDataTip);
+    renderCopyLabel(copyBtn, copyFeedback);
     copyBtn.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -1669,20 +2038,20 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       void copyText(md)
         .then(() => {
           copyFeedback = 'copied';
-          copyBtn.textContent = COPY[deps.getLanguage()].copied;
+          renderCopyLabel(copyBtn, 'copied');
           clearCopyTimer();
           copyTimer = window.setTimeout(() => {
             copyFeedback = 'idle';
-            if (copyBtn.isConnected) copyBtn.textContent = COPY[deps.getLanguage()].copyData;
+            if (copyBtn.isConnected) renderCopyLabel(copyBtn, 'idle');
           }, COPY_RESET_MS);
         })
         .catch(() => {
           copyFeedback = 'failed';
-          copyBtn.textContent = COPY[deps.getLanguage()].copyFailed;
+          renderCopyLabel(copyBtn, 'failed');
           clearCopyTimer();
           copyTimer = window.setTimeout(() => {
             copyFeedback = 'idle';
-            if (copyBtn.isConnected) copyBtn.textContent = COPY[deps.getLanguage()].copyData;
+            if (copyBtn.isConnected) renderCopyLabel(copyBtn, 'idle');
           }, COPY_RESET_MS);
         });
     });
@@ -1710,6 +2079,29 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     panel.addEventListener('click', (event) => {
       event.stopPropagation();
     });
+    const onTipOver = (event: Event): void => {
+      const target =
+        event.target instanceof Element ? event.target.closest<HTMLElement>('[data-fs-tip]') : null;
+      if (!target || !panel.contains(target)) {
+        if (tipTarget) hideTip();
+        return;
+      }
+      if (target === tipTarget) return;
+      const tip = target.getAttribute('data-fs-tip');
+      if (tip) showTip(target, tip);
+    };
+    const onTipOut = (event: MouseEvent): void => {
+      const next =
+        event.relatedTarget instanceof Element
+          ? event.relatedTarget.closest<HTMLElement>('[data-fs-tip]')
+          : null;
+      if (!next || next !== tipTarget) hideTip();
+    };
+    panel.addEventListener('mouseover', onTipOver);
+    panel.addEventListener('focusin', onTipOver);
+    panel.addEventListener('mouseout', onTipOut);
+    panel.addEventListener('focusout', hideTip);
+    panel.addEventListener('mouseleave', hideTip);
     renderInto(panel, snapshot);
     document.body.appendChild(panel);
     positionPopover(panel, activeAnchor);

@@ -247,9 +247,7 @@ export function velocityHover(
   }
 
   return {
-    title: isSelf
-      ? `🎯 ${t.creatorTitle}`
-      : `${level === 'none' ? '📈' : '🔥'} ${t.velocityTitle[level]}`,
+    title: isSelf ? t.creatorTitle : t.velocityTitle[level],
     rows,
     notes: notes.slice(0, 2),
     footer: velocityFooter(insight, language),
@@ -271,7 +269,7 @@ export function multipleHover(
   const t = INSIGHT_COPY[language];
   const outlier = result.value >= OUTLIER_MULTIPLE;
   return {
-    title: `${outlier ? '⭐' : '📊'} ${t.multipleTitle[outlier ? 'outlier' : 'normal']}`,
+    title: t.multipleTitle[outlier ? 'outlier' : 'normal'],
     rows: [
       [
         t.multipleTitle.normal,
@@ -313,11 +311,11 @@ export function tierHover(
     now,
   });
   const notes: string[] = [];
-  if (flags.mutualFollowFarm) notes.push(`⚠️ ${t.flagMutual}`);
-  if (flags.newAccount) notes.push(`⚠️ ${t.flagNew}`);
-  if (flags.abnormalFollowRatio) notes.push(`⚠️ ${t.flagRatio}`);
+  if (flags.mutualFollowFarm) notes.push(t.flagMutual);
+  if (flags.newAccount) notes.push(t.flagNew);
+  if (flags.abnormalFollowRatio) notes.push(t.flagRatio);
   if (author.followers <= resolveConfig().coldStartFollowerCap) {
-    notes.push(`🌱 ${t.coldStartTier}`);
+    notes.push(t.coldStartTier);
   }
   return { title: `${tierCode(tier)} · ${tierTitle(tier, language)}`, rows, notes };
 }
