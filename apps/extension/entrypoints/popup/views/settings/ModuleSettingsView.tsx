@@ -49,6 +49,13 @@ import {
   subscribeUiSettings,
   type UiSettings,
 } from '../../../../src/lib/settings/ui-settings';
+import {
+  clearCreatorStudioData,
+  getStudioSettings,
+  setStudioSettings,
+  subscribeStudioSettings,
+  type StudioSettings,
+} from '../../../../src/lib/studio/studio-store';
 import KeywordsView from '../KeywordsView';
 import { AllNotesDirectory, useAccountNotesIndex } from '../ProfileCrmSection';
 import { SkeletonList, STRENGTH_HINTS, STRENGTH_LABELS, SubpageHeader, Toggle } from '../shared';
@@ -126,6 +133,7 @@ export default function ModuleSettingsView({
   const [crmSettings, setCrmSettingsState] = useState<CrmSettings | null>(null);
   const notesIndex = useAccountNotesIndex();
   const [ui, setUi] = useState<UiSettings | null>(null);
+  const [studioSettings, setStudioSettingsState] = useState<StudioSettings | null>(null);
   const [schedule, setSchedule] = useState<ScheduleSettings | null>(null);
 
   useEffect(() => {
@@ -133,6 +141,7 @@ export default function ModuleSettingsView({
     void getProfileLineEnabled().then(setProfileLine);
     void getCrmSettings().then(setCrmSettingsState);
     void getUiSettings().then(setUi);
+    void getStudioSettings().then(setStudioSettingsState);
     void getScheduleSettings().then(setSchedule);
     void getSafetyBudgetOverride().then((value) =>
       setBudgetDraft(String(value ?? SAFETY_PRESETS[DEFAULT_PRESET].dailyLimit)),
@@ -144,6 +153,7 @@ export default function ModuleSettingsView({
       subscribeProfileLineEnabled(setProfileLine),
       subscribeCrmSettings(setCrmSettingsState),
       subscribeUiSettings(setUi),
+      subscribeStudioSettings(setStudioSettingsState),
       subscribeScheduleSettings(setSchedule),
       subscribeKeywordRules(setKeywordRules),
       subscribeKeywordPackCatalog(setCatalog),
@@ -354,13 +364,38 @@ export default function ModuleSettingsView({
 
       {page === 'studioSettings' ? (
         <section className="group">
-          <Row label={t.studioNav} hint={t.moduleStudioHint}>
+          <Row label={t.studioPageEnhance} hint={t.studioPageEnhanceHint}>
             <Toggle
-              checked={modules?.studio ?? true}
-              disabled={modules === null}
-              label={t.studioNav}
-              onChange={(studio) => onUpdateModule({ studio })}
+              checked={studioSettings?.pageEnhancements ?? true}
+              disabled={studioSettings === null}
+              label={t.studioPageEnhance}
+              onChange={(pageEnhancements) => {
+                setStudioSettingsState((prev) => (prev ? { ...prev, pageEnhancements } : prev));
+                void setStudioSettings({ pageEnhancements });
+              }}
             />
+          </Row>
+          <Row label={t.studioSidebarCard} hint={t.studioSidebarCardHint}>
+            <Toggle
+              checked={studioSettings?.homeSidebarCard ?? false}
+              disabled={studioSettings === null}
+              label={t.studioSidebarCard}
+              onChange={(homeSidebarCard) => {
+                setStudioSettingsState((prev) => (prev ? { ...prev, homeSidebarCard } : prev));
+                void setStudioSettings({ homeSidebarCard });
+              }}
+            />
+          </Row>
+          <Row label={t.studioClear} hint={t.studioClearHint}>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                void clearCreatorStudioData().then(() => notify(t.studioCleared));
+              }}
+            >
+              {t.studioClearAction}
+            </button>
           </Row>
         </section>
       ) : null}

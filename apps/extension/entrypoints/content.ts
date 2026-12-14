@@ -108,8 +108,10 @@ import {
   subscribeSearchAssistEnabled,
   subscribeSearchSidebarChannelsEnabled,
 } from '../src/lib/settings/search-assist';
+import { createStudioGuideUi } from '../src/lib/studio/studio-guide-ui';
 import { createStudioIngest } from '../src/lib/studio/studio-ingest';
 import { createStudioPageEnhance } from '../src/lib/studio/studio-page-enhance';
+import { createStudioSidebarCard } from '../src/lib/studio/studio-sidebar-card';
 import {
   DEFAULT_STUDIO_SETTINGS,
   getStudioData,
@@ -623,15 +625,35 @@ export default defineContentScript({
         void send({ type: 'feedsieve:open-studio-panel', view }).catch(() => undefined);
       },
     });
+    const studioSidebarCard = createStudioSidebarCard({
+      getLanguage: () => state.uiLanguage,
+      getSelfHandle: () => state.selfHandle,
+      isEnabled: () => modules.studio && studioSettings.homeSidebarCard,
+      openStudioPanel: () => {
+        void send({ type: 'feedsieve:open-studio-panel', view: 'studioOverview' }).catch(
+          () => undefined,
+        );
+      },
+    });
+    const studioGuideUi = createStudioGuideUi({
+      getLanguage: () => state.uiLanguage,
+      getSelfHandle: () => state.selfHandle,
+      isEnabled: () => modules.studio,
+      openStudioPanel: (view) => {
+        void send({ type: 'feedsieve:open-studio-panel', view }).catch(() => undefined);
+      },
+    });
     const unsubStudioSettings = subscribeStudioSettings((next) => {
       studioSettings = next;
       studioPageEnhance.tick();
+      studioSidebarCard.tick();
     });
     const studioIngest = createStudioIngest({
       getSelfHandle: () => state.selfHandle,
       isEnabled: () => modules.studio,
       onUpdated: (updated) => {
         studioPageEnhance.tick(updated);
+        studioSidebarCard.tick(updated);
       },
     });
     ctx.onInvalidated(() => {
@@ -654,6 +676,8 @@ export default defineContentScript({
       unsubShareSettings();
       unsubStudioSettings();
       studioPageEnhance.stop();
+      studioSidebarCard.stop();
+      studioGuideUi.stop();
       pushLinkCleanConfig(true);
       shareMenu.dispose();
       composeSchedule.stop();
@@ -790,8 +814,12 @@ export default defineContentScript({
         if (next.studio) {
           studioIngest.onNavigate();
           studioPageEnhance.tick();
+          studioSidebarCard.tick();
+          studioGuideUi.tick();
         } else {
           studioPageEnhance.stop();
+          studioSidebarCard.stop();
+          studioGuideUi.stop();
         }
       }
       if (previous.write !== next.write) {
@@ -843,7 +871,9 @@ export default defineContentScript({
     void getStudioSettings().then((next) => {
       studioSettings = next;
       studioPageEnhance.tick();
+      studioSidebarCard.tick();
     });
+    studioGuideUi.start();
     studioIngest.listen(ctx.signal);
     xhrIngest.listenXhrBridge(ctx.signal);
     // 请 background SW 同步社区快照（社区名单仍按自己的节流策略更新）。
@@ -899,12 +929,14 @@ export default defineContentScript({
       resetPageLedger();
       studioIngest.onNavigate();
       studioPageEnhance.tick();
+      studioSidebarCard.tick();
       controller.fullRescan();
     });
     ctx.addEventListener(window, 'hashchange', () => {
       resetPageLedger();
       studioIngest.onNavigate();
       studioPageEnhance.tick();
+      studioSidebarCard.tick();
       controller.fullRescan();
     });
 

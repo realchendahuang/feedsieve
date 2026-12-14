@@ -523,6 +523,17 @@ export const UI_COPY = {
     hotSettings: '热帖设置',
     profileSettings: '博主设置',
     studioSettings: '创作数据设置',
+    studioPageEnhance: '后台页原位增强',
+    studioPageEnhanceHint:
+      '在 X 数据分析内容页顶部显示 15 项指标导出条、在视频页修复 Untitled 标题、在收益页叠加个人 RPM 校准条。',
+    studioSidebarCard: '首页右侧栏创作速览',
+    studioSidebarCardHint:
+      '默认关闭。开启后在 X 首页右侧栏展示极简 3 行速览卡（本期预估或冲刺进度、近 14 天净涨粉与蓝V占比）。',
+    studioClear: '清空本机创作数据',
+    studioClearAction: '清空',
+    studioClearHint:
+      '删除本机保存的创作者工作室快照（日线曝光、内容 15 项指标、受众、视频与收益记录）；绝不影响 X 账号本身。',
+    studioCleared: '已清空本机创作数据',
     writeSettings: '排期设置',
     aiSettings: 'AI 号设置',
     filterSettings: '黑名单设置',
@@ -1094,6 +1105,17 @@ export const UI_COPY = {
     hotSettings: 'Hot settings',
     profileSettings: 'Profile settings',
     studioSettings: 'Analytics settings',
+    studioPageEnhance: 'On-page studio helpers',
+    studioPageEnhanceHint:
+      'Adds a 15-metric export bar on Content analytics, restores Untitled video labels, and overlays RPM calibration on Rewards.',
+    studioSidebarCard: 'Home sidebar quick card',
+    studioSidebarCardHint:
+      'Off by default. Shows a compact 3-line creator summary card in the X home right column.',
+    studioClear: 'Clear local Creator Studio data',
+    studioClearAction: 'Clear',
+    studioClearHint:
+      'Deletes locally stored analytics snapshots (daily views, 15-metric content, audience, video, payouts). Your X account is untouched.',
+    studioCleared: 'Local Creator Studio data cleared',
     writeSettings: 'Schedule settings',
     aiSettings: 'AI settings',
     filterSettings: 'Spam settings',

@@ -31,6 +31,7 @@ import {
   subscribeSearchAssistEnabled,
   subscribeSearchSidebarChannelsEnabled,
 } from '../../../../src/lib/settings/search-assist';
+import { clearCreatorStudioData } from '../../../../src/lib/studio/studio-store';
 import { SkeletonList, SubpageHeader, Toggle } from '../shared';
 import AccountNotesBackupRow from './AccountNotesBackupRow';
 import ArticleBackups from './ArticleBackups';
@@ -258,6 +259,17 @@ export default function GlobalView({
               </Row>
               <Row label={t.profileClear} hint={t.profileClearHint}>
                 <ClearProfilesButton language={language} notify={notify} />
+              </Row>
+              <Row label={t.studioClear} hint={t.studioClearHint}>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    void clearCreatorStudioData().then(() => notify(t.studioCleared));
+                  }}
+                >
+                  {t.studioClearAction}
+                </button>
               </Row>
               <BackupRow
                 language={language}
