@@ -47,46 +47,49 @@ const POST_INSIGHT_CSS = `
   .${POST_INSIGHT_EXIT_CLASS} {
     --fs-pi-bg: #ffffff;
     --fs-pi-surface: #ffffff;
-    --fs-pi-subtle: #fafafa;
-    --fs-pi-recessed: #f5f5f5;
-    --fs-pi-hover: rgba(0, 0, 0, 0.045);
-    --fs-pi-ink: #171717;
-    --fs-pi-ink-secondary: #404040;
-    --fs-pi-ink-muted: #6b6b6b;
-    --fs-pi-border: #e5e5e5;
-    --fs-pi-border-subtle: rgba(0, 0, 0, 0.07);
-    --fs-pi-border-strong: #d4d4d4;
-    --fs-pi-primary: #171717;
-    --fs-pi-primary-hover: #2b2b2b;
-    --fs-pi-on-primary: #ffffff;
-    --fs-pi-accent: #cc3a1d;
-    --fs-pi-accent-ink: #b92c11;
-    --fs-pi-accent-soft: #feebe7;
-    --fs-pi-accent-border: #f9c6bc;
+    --fs-pi-subtle: #f2f2ef;
+    --fs-pi-recessed: #eeeeea;
+    --fs-pi-hover: rgba(26, 26, 23, 0.045);
+    --fs-pi-ink: #1a1a17;
+    --fs-pi-ink-secondary: #383733;
+    --fs-pi-ink-muted: #504f4a;
+    --fs-pi-border: #e6e6e1;
+    --fs-pi-border-subtle: rgba(26, 26, 23, 0.055);
+    --fs-pi-border-strong: #d2d1cb;
+    --fs-pi-primary: #1a1a17;
+    --fs-pi-primary-hover: #2e2e2a;
+    --fs-pi-on-primary: #fdfdfc;
+    --fs-pi-accent: #1a1a17;
+    --fs-pi-accent-ink: #1a1a17;
+    --fs-pi-accent-soft: #eeeeea;
+    --fs-pi-accent-border: #d4d3cd;
+    --fs-pi-chart-warm: #e54d2e;
+    --fs-pi-danger: #ce2d32;
+    --fs-pi-danger-ink: #bf2328;
+    --fs-pi-danger-soft: #fdf1f2;
     --fs-pi-success: #1a7e64;
     --fs-pi-success-ink: #156f57;
-    --fs-pi-warning: #d97706;
-    --fs-pi-warning-ink: #945400;
-    --fs-pi-info: #006fca;
+    --fs-pi-warning: #d99b18;
+    --fs-pi-warning-ink: #8a4f00;
+    --fs-pi-info: #2563a8;
     --fs-pi-ai: #5b5bd6;
-    --fs-pi-track: rgba(0, 0, 0, 0.075);
-    --fs-pi-tick: rgba(0, 0, 0, 0.28);
-    --fs-pi-shadow-xs: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+    --fs-pi-track: rgba(26, 26, 23, 0.075);
+    --fs-pi-tick: rgba(26, 26, 23, 0.28);
+    --fs-pi-shadow-xs: 0 0 0 1px rgba(26, 26, 23, 0.06), 0 1px 2px rgba(26, 26, 23, 0.035);
     --fs-pi-shadow-shell:
-      0 20px 50px -12px rgba(0, 0, 0, 0.16),
-      0 4px 14px -2px rgba(0, 0, 0, 0.06),
-      0 0 0 1px rgba(0, 0, 0, 0.08);
-    --fs-pi-bevel-primary:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.16),
-      inset 0 -1px 0 0 rgba(0, 0, 0, 0.2),
-      0 1px 2px rgba(0, 0, 0, 0.12);
-    --fs-pi-focus: 0 0 0 2px #ffffff, 0 0 0 4px #cc3a1d, 0 0 0 6px rgba(204, 58, 29, 0.2);
-    --fs-pi-z-popover: 2147483646;
-    --fs-pi-ease: cubic-bezier(0.22, 1, 0.36, 1);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.72),
+      0 20px 48px rgba(26, 26, 23, 0.12),
+      0 3px 10px rgba(26, 26, 23, 0.05),
+      0 0 0 1px rgba(26, 26, 23, 0.08);
+    --fs-pi-bevel-primary: 0 1px 2px rgba(26, 26, 23, 0.08);
+    --fs-pi-focus: 0 0 0 2px #f7f7f5, 0 0 0 4px #1a1a17, 0 0 0 6px rgba(26, 26, 23, 0.18);
+    --fs-pi-z-popover: var(--fs-tone-z-popover, 2147483060);
+    --fs-pi-ease: cubic-bezier(0.23, 1, 0.32, 1);
     --fs-pi-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     --fs-pi-sans:
-      "InterVariable", "Inter", "IBM Plex Sans SC", -apple-system, BlinkMacSystemFont,
-      "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
+      "InterVariable", "Inter Variable", "Inter", "MiSans VF", "MiSans", "HarmonyOS Sans",
+      "HarmonyOS Sans SC", "OPPO Sans 4.0", -apple-system, BlinkMacSystemFont, "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
 
     position: fixed;
     z-index: var(--fs-pi-z-popover);
@@ -166,45 +169,46 @@ const POST_INSIGHT_CSS = `
 
   html[data-feedsieve-theme='dark'] .${POST_INSIGHT_POPOVER_CLASS},
   html[data-feedsieve-theme='dark'] .${POST_INSIGHT_EXIT_CLASS} {
-    --fs-pi-bg: #161618;
-    --fs-pi-surface: #1f1f23;
-    --fs-pi-subtle: #121214;
-    --fs-pi-recessed: rgba(255, 255, 255, 0.055);
-    --fs-pi-hover: rgba(255, 255, 255, 0.08);
-    --fs-pi-ink: #f4f4f5;
-    --fs-pi-ink-secondary: #d4d4d8;
-    --fs-pi-ink-muted: #a1a1aa;
-    --fs-pi-border: #2c2c31;
-    --fs-pi-border-subtle: rgba(255, 255, 255, 0.08);
-    --fs-pi-border-strong: #3f3f46;
-    --fs-pi-primary: #f4f4f5;
-    --fs-pi-primary-hover: #e4e4e7;
-    --fs-pi-on-primary: #111113;
-    --fs-pi-accent: #e54d2e;
-    --fs-pi-accent-ink: #ff977d;
-    --fs-pi-accent-soft: rgba(204, 58, 29, 0.18);
-    --fs-pi-accent-border: rgba(229, 77, 46, 0.36);
+    --fs-pi-bg: #191918;
+    --fs-pi-surface: #222220;
+    --fs-pi-subtle: #141413;
+    --fs-pi-recessed: #131312;
+    --fs-pi-hover: rgba(240, 240, 236, 0.065);
+    --fs-pi-ink: #f0f0ec;
+    --fs-pi-ink-secondary: #d2d0c9;
+    --fs-pi-ink-muted: #b3b1a9;
+    --fs-pi-border: #252522;
+    --fs-pi-border-subtle: rgba(240, 240, 236, 0.06);
+    --fs-pi-border-strong: #43423d;
+    --fs-pi-primary: #f0f0ec;
+    --fs-pi-primary-hover: #deded8;
+    --fs-pi-on-primary: #111110;
+    --fs-pi-accent: #eeeeec;
+    --fs-pi-accent-ink: #eeeeec;
+    --fs-pi-accent-soft: rgba(238, 238, 236, 0.1);
+    --fs-pi-accent-border: rgba(238, 238, 236, 0.22);
+    --fs-pi-chart-warm: #e54d2e;
+    --fs-pi-danger: #c6292e;
+    --fs-pi-danger-ink: #ff9592;
+    --fs-pi-danger-soft: rgba(207, 46, 51, 0.16);
     --fs-pi-success: #17785e;
     --fs-pi-success-ink: #1fd8a4;
-    --fs-pi-warning: #f59e0b;
+    --fs-pi-warning: #ffc53d;
     --fs-pi-warning-ink: #ffca16;
     --fs-pi-info: #70b8ff;
     --fs-pi-ai: #b1a9ff;
-    --fs-pi-track: rgba(255, 255, 255, 0.1);
-    --fs-pi-tick: rgba(255, 255, 255, 0.34);
+    --fs-pi-track: rgba(240, 240, 236, 0.1);
+    --fs-pi-tick: rgba(240, 240, 236, 0.34);
     --fs-pi-shadow-xs:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
-      0 1px 3px rgba(0, 0, 0, 0.45),
-      0 0 0 1px rgba(255, 255, 255, 0.08);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.055),
+      0 1px 3px rgba(0, 0, 0, 0.4),
+      0 0 0 1px rgba(240, 240, 236, 0.07);
     --fs-pi-shadow-shell:
       inset 0 1px 0 0 rgba(255, 255, 255, 0.085),
-      0 24px 56px -12px rgba(0, 0, 0, 0.78),
-      0 0 0 1px rgba(255, 255, 255, 0.11);
-    --fs-pi-bevel-primary:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.42),
-      inset 0 -1px 0 0 rgba(0, 0, 0, 0.2),
-      0 1px 3px rgba(0, 0, 0, 0.4);
-    --fs-pi-focus: 0 0 0 2px #161618, 0 0 0 4px #e54d2e, 0 0 0 6px rgba(229, 77, 46, 0.3);
+      0 24px 56px -12px rgba(0, 0, 0, 0.72),
+      0 0 0 1px rgba(255, 255, 255, 0.1);
+    --fs-pi-bevel-primary: 0 1px 2px rgba(0, 0, 0, 0.34);
+    --fs-pi-focus: 0 0 0 2px #111110, 0 0 0 4px #eeeeec, 0 0 0 6px rgba(238, 238, 236, 0.22);
     color-scheme: dark;
   }
 
@@ -317,7 +321,7 @@ const POST_INSIGHT_CSS = `
   }
   .fs-pi-note.is-good svg { color: var(--fs-pi-success-ink); }
   .fs-pi-note.is-warn svg { color: var(--fs-pi-warning-ink); }
-  .fs-pi-note.is-accent svg { color: var(--fs-pi-accent-ink); }
+  .fs-pi-note.is-accent svg { color: var(--fs-pi-danger-ink); }
 
   /* Tone UI 分段 Tab 导航条 + 真正滑动的白色指示滑块 */
   .fs-pi-tabs-wrap {
@@ -405,8 +409,8 @@ const POST_INSIGHT_CSS = `
     font-variant-numeric: tabular-nums;
   }
   .fs-pi-tab-badge.is-warn {
-    background: var(--fs-pi-accent-soft);
-    color: var(--fs-pi-accent-ink);
+    background: var(--fs-pi-danger-soft);
+    color: var(--fs-pi-danger-ink);
   }
 
   /* 内容舞台：平滑过渡高度 + 方向滑入 */
@@ -685,7 +689,7 @@ const POST_INSIGHT_CSS = `
     text-overflow: ellipsis;
   }
   .fs-pi-hero-verdict.is-good { color: var(--fs-pi-success-ink); }
-  .fs-pi-hero-verdict.is-accent { color: var(--fs-pi-accent-ink); }
+  .fs-pi-hero-verdict.is-accent { color: var(--fs-pi-danger-ink); }
   .fs-pi-hero-facts {
     display: flex;
     flex-wrap: wrap;
@@ -708,7 +712,7 @@ const POST_INSIGHT_CSS = `
   }
   .fs-pi-fact.is-good strong { color: var(--fs-pi-success-ink); }
   .fs-pi-fact.is-warn strong { color: var(--fs-pi-warning-ink); }
-  .fs-pi-fact.is-accent strong { color: var(--fs-pi-accent-ink); }
+  .fs-pi-fact.is-accent strong { color: var(--fs-pi-danger-ink); }
 
   /* 互动 Tab 顶部极简总览行（替代冗余的双卡进度条） */
   .fs-pi-rate-strip {
@@ -765,7 +769,7 @@ const POST_INSIGHT_CSS = `
   }
   .fs-pi-meter-val.is-good { color: var(--fs-pi-success-ink); }
   .fs-pi-meter-val.is-warn { color: var(--fs-pi-warning-ink); }
-  .fs-pi-meter-val.is-accent { color: var(--fs-pi-accent-ink); }
+  .fs-pi-meter-val.is-accent { color: var(--fs-pi-danger-ink); }
   .fs-pi-meter-track {
     position: relative;
     width: 100%;
@@ -783,7 +787,7 @@ const POST_INSIGHT_CSS = `
   }
   .fs-pi-meter-fill.is-good { background: var(--fs-pi-success); }
   .fs-pi-meter-fill.is-warn { background: var(--fs-pi-warning); }
-  .fs-pi-meter-fill.is-accent { background: var(--fs-pi-accent); }
+  .fs-pi-meter-fill.is-accent { background: var(--fs-pi-chart-warm); }
   .fs-pi-meter-fill.is-info { background: var(--fs-pi-info); }
   .fs-pi-meter-fill.is-ai { background: var(--fs-pi-ai); }
   .fs-pi-meter-tick {
@@ -823,7 +827,7 @@ const POST_INSIGHT_CSS = `
   .fs-pi-donut-seg.fs-pi-seg-reply { stroke: var(--fs-pi-info); }
   .fs-pi-donut-seg.fs-pi-seg-quote { stroke: var(--fs-pi-ai); }
   .fs-pi-donut-seg.fs-pi-seg-retweet { stroke: var(--fs-pi-success); }
-  .fs-pi-donut-seg.fs-pi-seg-like { stroke: var(--fs-pi-accent); }
+  .fs-pi-donut-seg.fs-pi-seg-like { stroke: var(--fs-pi-chart-warm); }
 
   .fs-pi-donut-layout[data-fs-hover-kind] .fs-pi-donut-seg { opacity: 0.3; }
   .fs-pi-donut-layout[data-fs-hover-kind='reply'] .fs-pi-donut-seg.fs-pi-seg-reply,
@@ -905,13 +909,13 @@ const POST_INSIGHT_CSS = `
   .fs-pi-dot.fs-pi-seg-retweet,
   .fs-pi-bar .fs-pi-seg-retweet { background: var(--fs-pi-success); }
   .fs-pi-dot.fs-pi-seg-like,
-  .fs-pi-bar .fs-pi-seg-like { background: var(--fs-pi-accent); }
+  .fs-pi-bar .fs-pi-seg-like { background: var(--fs-pi-chart-warm); }
   .fs-pi-dot.fs-pi-seg-bookmark,
   .fs-pi-bar .fs-pi-seg-bookmark { background: var(--fs-pi-warning); }
   .fs-pi-dot.fs-pi-seg-normal,
   .fs-pi-bar .fs-pi-seg-normal { background: var(--fs-pi-success); }
   .fs-pi-dot.fs-pi-seg-spam,
-  .fs-pi-bar .fs-pi-seg-spam { background: var(--fs-pi-accent); }
+  .fs-pi-bar .fs-pi-seg-spam { background: var(--fs-pi-danger); }
   .fs-pi-dot.fs-pi-seg-ai,
   .fs-pi-bar .fs-pi-seg-ai { background: var(--fs-pi-ai); }
 
@@ -1000,7 +1004,7 @@ const POST_INSIGHT_CSS = `
     transition: width 360ms var(--fs-pi-ease-out);
   }
   .fs-pi-cap-fill.is-views { background: var(--fs-pi-info); }
-  .fs-pi-cap-fill.is-engagement { background: var(--fs-pi-accent); }
+  .fs-pi-cap-fill.is-engagement { background: var(--fs-pi-chart-warm); }
   .fs-pi-cap-fill.is-breakout { background: var(--fs-pi-success); }
 
   .fs-pi-pillar-grid {
@@ -1168,29 +1172,29 @@ const POST_INSIGHT_CSS = `
 
   /* 瞬时平滑跟随悬浮解释浮签 */
   .fs-pi-tip {
-    --fs-pi-z-tip: 2147483647;
+    --fs-pi-z-tip: var(--fs-tone-z-tooltip, 2147483080);
     position: fixed;
     z-index: var(--fs-pi-z-tip);
     max-width: min(276px, calc(100vw - 16px));
     padding: 7px 10px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(240, 240, 236, 0.14);
     border-radius: 9px;
     corner-shape: superellipse(1.75);
-    background: #171717;
-    color: #ffffff;
+    background: #1a1a17;
+    color: #fdfdfc;
     font: 12px/1.45 var(--fs-pi-sans);
-    box-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.32);
+    box-shadow: 0 12px 30px -6px rgba(26, 26, 23, 0.32);
     pointer-events: none;
     white-space: pre-line;
-    animation: fs-pi-tip-in 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: fs-pi-tip-in 150ms cubic-bezier(0.23, 1, 0.32, 1) both;
     transition:
-      top 170ms cubic-bezier(0.22, 1, 0.36, 1),
-      left 170ms cubic-bezier(0.22, 1, 0.36, 1),
+      top 170ms cubic-bezier(0.23, 1, 0.32, 1),
+      left 170ms cubic-bezier(0.23, 1, 0.32, 1),
       opacity 140ms ease;
   }
   html[data-feedsieve-theme='dark'] .fs-pi-tip {
-    background: #27272a;
-    color: #f4f4f5;
+    background: #222220;
+    color: #f0f0ec;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 34px -6px rgba(0, 0, 0, 0.72);
   }
 
@@ -2111,7 +2115,7 @@ function buildViralRingGauge(score: number): HTMLElement {
     fgCircle.setAttribute('fill', 'none');
     const colorVar =
       score >= 70
-        ? 'var(--fs-pi-accent)'
+        ? 'var(--fs-pi-chart-warm)'
         : score >= 40
           ? 'var(--fs-pi-success)'
           : 'var(--fs-pi-ink)';

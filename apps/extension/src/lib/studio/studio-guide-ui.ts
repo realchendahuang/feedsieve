@@ -86,28 +86,26 @@ function ensureGuideStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     .fs-guide-dock {
+      --fs-guide-z-dock: var(--fs-tone-z-dock, 2147483040);
       position: fixed;
       right: 20px;
       bottom: 20px;
-      z-index: 2147483000;
-      width: 304px;
+      z-index: var(--fs-guide-z-dock);
+      width: 308px;
       padding: 12px 14px;
-      border-radius: 14px;
-      border: 1px solid rgba(0, 0, 0, 0.12);
-      background: #ffffff;
-      color: #171717;
-      box-shadow: 0 10px 28px -6px rgba(26, 26, 23, 0.18), 0 2px 6px rgba(26, 26, 23, 0.06);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      border-radius: 16px;
+      corner-shape: var(--fs-tone-corner, superellipse(1.75));
+      border: 1px solid var(--fs-tone-glass-border, rgba(26, 26, 23, 0.085));
+      background: var(--fs-tone-glass-bg, rgba(255, 255, 255, 0.94));
+      backdrop-filter: blur(18px) saturate(165%);
+      -webkit-backdrop-filter: blur(18px) saturate(165%);
+      color: var(--fs-tone-ink, #1a1a17);
+      box-shadow: var(--fs-tone-glass-shadow, 0 20px 48px rgba(26, 26, 23, 0.12), 0 3px 10px rgba(26, 26, 23, 0.05));
+      font-family: var(--fs-tone-sans, "InterVariable", "Inter", "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif);
       font-size: 13px;
       display: flex;
       flex-direction: column;
       gap: 10px;
-    }
-    html[data-feedsieve-theme="dark"] .fs-guide-dock {
-      border-color: rgba(255, 255, 255, 0.16);
-      background: #16181c;
-      color: #f3f4f6;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
     }
     .fs-guide-dock-head {
       display: flex;
@@ -118,20 +116,27 @@ function ensureGuideStyles(): void {
     }
     .fs-guide-dock-count {
       font-size: 12px;
-      color: #cc3a1d;
+      color: var(--fs-tone-ink-muted, #504f4a);
       font-variant-numeric: tabular-nums;
     }
     .fs-guide-close {
       border: 0;
+      border-radius: 999px;
       background: transparent;
-      color: inherit;
-      opacity: 0.6;
+      color: var(--fs-tone-ink-muted, #504f4a);
       cursor: pointer;
       font-size: 16px;
       line-height: 1;
-      padding: 2px 4px;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)), color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
-    .fs-guide-close:hover { opacity: 1; }
+    .fs-guide-close:hover { background: var(--fs-tone-hover, rgba(26, 26, 23, 0.045)); color: var(--fs-tone-ink, #1a1a17); }
+    .fs-guide-close:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-guide-steps {
       display: flex;
       gap: 6px;
@@ -140,56 +145,55 @@ function ensureGuideStyles(): void {
       flex: 1 1 0;
       padding: 5px 6px;
       border-radius: 8px;
-      border: 1px solid rgba(0, 0, 0, 0.1);
-      background: rgba(0, 0, 0, 0.03);
-      color: inherit;
-      font-size: 11px;
+      corner-shape: var(--fs-tone-corner, superellipse(1.75));
+      border: 1px solid var(--fs-tone-border, #e6e6e1);
+      background: var(--fs-tone-recessed, #eeeeea);
+      color: var(--fs-tone-ink-secondary, #383733);
+      font: inherit;
+      font-size: 12px;
       text-align: center;
       cursor: pointer;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)), border-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
-    html[data-feedsieve-theme="dark"] .fs-guide-step {
-      border-color: rgba(255, 255, 255, 0.12);
-      background: rgba(255, 255, 255, 0.05);
-    }
+    .fs-guide-step:hover { background: var(--fs-tone-hover, rgba(26, 26, 23, 0.045)); color: var(--fs-tone-ink, #1a1a17); }
+    .fs-guide-step:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-guide-step.is-done {
-      border-color: rgba(26, 126, 100, 0.4);
-      background: #e6f7ed;
-      color: #156f57;
+      border-color: var(--fs-tone-success-border, #cde8db);
+      background: var(--fs-tone-success-soft, #eef8f3);
+      color: var(--fs-tone-success-ink, #156f57);
       font-weight: 600;
-    }
-    html[data-feedsieve-theme="dark"] .fs-guide-step.is-done {
-      background: rgba(26, 126, 100, 0.22);
-      color: #6ee7b7;
     }
     .fs-guide-next {
       width: 100%;
       height: 34px;
       border: 0;
       border-radius: 999px;
-      background: #171717;
-      color: #ffffff;
+      background: var(--fs-tone-primary, #1a1a17);
+      color: var(--fs-tone-on-primary, #fdfdfc);
+      font: inherit;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
+      transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
-    html[data-feedsieve-theme="dark"] .fs-guide-next {
-      background: #f3f4f6;
-      color: #111111;
-    }
+    .fs-guide-next:hover { background: var(--fs-tone-primary-hover, #2e2e2a); }
+    .fs-guide-next:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-guide-backdrop {
+      --fs-guide-z-modal: var(--fs-tone-z-modal, 2147483050);
       position: fixed;
       inset: 0;
-      z-index: 2147483001;
-      background: rgba(17, 17, 16, 0.45);
-      backdrop-filter: blur(4px);
+      z-index: var(--fs-guide-z-modal);
+      background: var(--fs-tone-backdrop, rgba(17, 17, 16, 0.36));
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 20px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      font-family: var(--fs-tone-sans, "InterVariable", "Inter", "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif);
     }
     .fs-guide-modal {
       position: relative;
@@ -197,41 +201,48 @@ function ensureGuideStyles(): void {
       max-width: 440px;
       padding: 28px 26px 22px;
       border-radius: 20px;
-      border: 1px solid rgba(0, 0, 0, 0.08);
-      background: #ffffff;
-      color: #171717;
-      box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.28);
+      corner-shape: var(--fs-tone-corner, superellipse(1.75));
+      border: 1px solid var(--fs-tone-glass-border, rgba(26, 26, 23, 0.085));
+      background: var(--fs-tone-glass-bg, rgba(255, 255, 255, 0.94));
+      backdrop-filter: blur(18px) saturate(165%);
+      -webkit-backdrop-filter: blur(18px) saturate(165%);
+      color: var(--fs-tone-ink, #1a1a17);
+      box-shadow: var(--fs-tone-glass-shadow, 0 20px 48px rgba(26, 26, 23, 0.12), 0 3px 10px rgba(26, 26, 23, 0.05));
       display: flex;
       flex-direction: column;
       align-items: center;
       text-align: center;
       gap: 14px;
     }
-    html[data-feedsieve-theme="dark"] .fs-guide-modal {
-      border-color: rgba(255, 255, 255, 0.14);
-      background: #16181c;
-      color: #f3f4f6;
-    }
     .fs-guide-modal-close {
       position: absolute;
       top: 14px;
       right: 16px;
       border: 0;
+      border-radius: 999px;
       background: transparent;
-      color: inherit;
-      opacity: 0.55;
+      color: var(--fs-tone-ink-muted, #504f4a);
       font-size: 20px;
       cursor: pointer;
       line-height: 1;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)), color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
-    .fs-guide-modal-close:hover { opacity: 1; }
+    .fs-guide-modal-close:hover { background: var(--fs-tone-hover, rgba(26, 26, 23, 0.045)); color: var(--fs-tone-ink, #1a1a17); }
+    .fs-guide-modal-close:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-guide-avatar-ring {
       position: relative;
       width: 72px;
       height: 72px;
-      padding: 4px;
+      padding: 3px;
       border-radius: 999px;
-      background: conic-gradient(from 45deg, #1a7e64, #f59e0b, #cc3a1d, #006fca, #1a7e64);
+      border: 1px solid var(--fs-tone-border-strong, #d2d1cb);
+      background: var(--fs-tone-subtle, #f2f2ef);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -242,41 +253,33 @@ function ensureGuideStyles(): void {
       height: 64px;
       border-radius: 999px;
       object-fit: cover;
-      border: 3px solid #ffffff;
-      background: #f5f5f5;
+      border: 2px solid var(--fs-tone-surface, #ffffff);
+      background: var(--fs-tone-recessed, #eeeeea);
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 22px;
-      font-weight: 700;
-      color: #171717;
-    }
-    html[data-feedsieve-theme="dark"] .fs-guide-avatar-ring img,
-    html[data-feedsieve-theme="dark"] .fs-guide-avatar-fallback {
-      border-color: #16181c;
-      background: #27272a;
-      color: #f3f4f6;
+      font-weight: 600;
+      color: var(--fs-tone-ink, #1a1a17);
     }
     .fs-guide-title {
       margin: 0;
       font-size: 20px;
-      font-weight: 700;
-      letter-spacing: -0.01em;
+      font-weight: 600;
+      letter-spacing: -0.015em;
     }
     .fs-guide-sub {
       margin: -8px 0 0;
       font-size: 13px;
-      color: #6b6b6b;
-    }
-    html[data-feedsieve-theme="dark"] .fs-guide-sub {
-      color: #a1a1aa;
+      color: var(--fs-tone-ink-muted, #504f4a);
     }
     .fs-guide-summary-box {
       width: 100%;
       padding: 14px;
       border-radius: 14px;
-      background: #fafafa;
-      border: 1px solid rgba(0, 0, 0, 0.06);
+      corner-shape: var(--fs-tone-corner, superellipse(1.75));
+      background: var(--fs-tone-recessed, #eeeeea);
+      border: 1px solid var(--fs-tone-border-subtle, rgba(26, 26, 23, 0.055));
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px 12px;
@@ -284,34 +287,31 @@ function ensureGuideStyles(): void {
       font-size: 12px;
       line-height: 1.4;
     }
-    html[data-feedsieve-theme="dark"] .fs-guide-summary-box {
-      background: rgba(255, 255, 255, 0.04);
-      border-color: rgba(255, 255, 255, 0.08);
-    }
     .fs-guide-item {
       display: flex;
       align-items: flex-start;
       gap: 6px;
     }
     .fs-guide-dot {
-      width: 16px;
-      height: 16px;
+      width: 18px;
+      height: 18px;
       border-radius: 999px;
       flex: none;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 10px;
-      font-weight: 700;
-      margin-top: 1px;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1;
     }
     .fs-guide-dot.is-check {
-      background: #e6f7ed;
-      color: #156f57;
+      background: var(--fs-tone-success-soft, #eef8f3);
+      color: var(--fs-tone-success-ink, #156f57);
     }
     .fs-guide-dot.is-spark {
-      background: #feebe7;
-      color: #cc3a1d;
+      background: var(--fs-tone-surface, #ffffff);
+      border: 1px solid var(--fs-tone-border, #e6e6e1);
+      color: var(--fs-tone-ink, #1a1a17);
     }
     .fs-guide-cta {
       width: 100%;
@@ -319,26 +319,40 @@ function ensureGuideStyles(): void {
       height: 40px;
       border: 0;
       border-radius: 999px;
-      background: #171717;
-      color: #ffffff;
+      background: var(--fs-tone-primary, #1a1a17);
+      color: var(--fs-tone-on-primary, #fdfdfc);
+      font: inherit;
       font-size: 14px;
       font-weight: 600;
       cursor: pointer;
+      transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
-    .fs-guide-cta:hover { background: #2b2b2b; }
-    html[data-feedsieve-theme="dark"] .fs-guide-cta {
-      background: #f3f4f6;
-      color: #111111;
-    }
+    .fs-guide-cta:hover { background: var(--fs-tone-primary-hover, #2e2e2a); }
+    .fs-guide-cta:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-guide-skip {
       border: 0;
+      border-radius: 8px;
       background: transparent;
-      color: #6b6b6b;
+      color: var(--fs-tone-ink-muted, #504f4a);
+      font: inherit;
       font-size: 12px;
       cursor: pointer;
       padding: 4px 8px;
     }
-    .fs-guide-skip:hover { color: inherit; }
+    .fs-guide-skip:hover { color: var(--fs-tone-ink, #1a1a17); }
+    .fs-guide-skip:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
+    @media (prefers-reduced-transparency: reduce) {
+      .fs-guide-dock,
+      .fs-guide-modal {
+        background: var(--fs-tone-surface, #ffffff);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+      }
+      .fs-guide-backdrop {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+      }
+    }
   `;
   document.head.append(style);
 }

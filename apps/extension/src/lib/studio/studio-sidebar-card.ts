@@ -41,37 +41,44 @@ function ensureSidebarCardStyles(): void {
       margin: 0 0 14px;
       padding: 12px 14px;
       border-radius: 16px;
-      border: 1px solid rgba(0, 0, 0, 0.09);
-      background: #ffffff;
-      color: #171717;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      corner-shape: var(--fs-tone-corner, superellipse(1.75));
+      border: 1px solid var(--fs-tone-border, #e6e6e1);
+      background: var(--fs-tone-surface, #ffffff);
+      color: var(--fs-tone-ink, #1a1a17);
+      box-shadow: var(--fs-tone-specular-top, none);
+      font-family: var(--fs-tone-sans, "InterVariable", "Inter", "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif);
       display: flex;
       flex-direction: column;
       gap: 6px;
-    }
-    html[data-feedsieve-theme="dark"] .fs-studio-sidecard {
-      border-color: rgba(255, 255, 255, 0.14);
-      background: #16181c;
-      color: #f3f4f6;
     }
     .fs-studio-sidecard-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       font-size: 13px;
-      font-weight: 700;
+      font-weight: 600;
+      letter-spacing: -0.01em;
     }
     .fs-studio-sidecard-link {
       border: 0;
+      border-radius: 6px;
       background: transparent;
-      color: #cc3a1d;
+      color: var(--fs-tone-ink-secondary, #383733);
+      font: inherit;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      padding: 0;
+      padding: 2px 4px;
+      margin: -2px -4px;
+      transition: color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)), background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
-    html[data-feedsieve-theme="dark"] .fs-studio-sidecard-link {
-      color: #f9735b;
+    .fs-studio-sidecard-link:hover {
+      color: var(--fs-tone-ink, #1a1a17);
+      background: var(--fs-tone-hover, rgba(26, 26, 23, 0.045));
+    }
+    .fs-studio-sidecard-link:focus-visible {
+      outline: none;
+      box-shadow: var(--fs-tone-focus);
     }
     .fs-studio-sidecard-main {
       font-size: 14px;
@@ -83,11 +90,8 @@ function ensureSidebarCardStyles(): void {
       align-items: center;
       gap: 10px;
       font-size: 12px;
-      color: #6b6b6b;
+      color: var(--fs-tone-ink-muted, #504f4a);
       font-variant-numeric: tabular-nums;
-    }
-    html[data-feedsieve-theme="dark"] .fs-studio-sidecard-sub {
-      color: #a1a1aa;
     }
   `;
   document.head.append(style);

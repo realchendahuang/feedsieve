@@ -6,9 +6,9 @@
  */
 import type { RichInlineRun } from '@feedsieve/x-adapter';
 
-/** 中英文及彩色 Emoji 都要能排：优先苹方，再回退到各平台自带的中文字体与 Emoji 字体。 */
+/** 中英文及彩色 Emoji 都要能排：对齐 Tone UI 现代双语字体栈，回退各平台自带中文字体与 Emoji 字体。 */
 export const CARD_FONT =
-  '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, -apple-system, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"';
+  '"InterVariable", "Inter", "MiSans VF", "MiSans", "HarmonyOS Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, -apple-system, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"';
 
 /** 不能出现在行首的标点：断到它们前面时，把上一行最后一个字一起带下来。 */
 const NO_LINE_START = /^[,.;:!?，。、；：？！）」』】》〉…—”’%]+$/;

@@ -120,46 +120,63 @@ function ensureArticleStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     #${PANEL_ID} {
-      position: fixed; right: 16px; bottom: 16px; z-index: 30; width: 232px; max-height: 50vh;
+      position: fixed; right: 16px; bottom: 16px; z-index: var(--fs-tone-z-dock, 40); width: 240px; max-height: 50vh;
       display: flex; flex-direction: column; overflow: hidden;
-      border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 12px;
-      background: var(--fs-article-bg, rgba(21, 24, 28, 0.96)); color: var(--fs-article-fg, #e7e9ea);
-      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
-      font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      border: 1px solid var(--fs-tone-glass-border, rgba(26, 26, 23, 0.085));
+      border-radius: 14px; corner-shape: var(--fs-tone-corner, superellipse(1.75));
+      background: var(--fs-article-bg, var(--fs-tone-glass-bg, rgba(25, 25, 24, 0.94)));
+      backdrop-filter: blur(18px) saturate(165%); -webkit-backdrop-filter: blur(18px) saturate(165%);
+      color: var(--fs-article-fg, var(--fs-tone-ink, #f0f0ec));
+      box-shadow: var(--fs-tone-glass-shadow, 0 20px 48px rgba(26, 26, 23, 0.14));
+      font: 13px/1.4 var(--fs-tone-sans, "InterVariable", "Inter", "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif);
     }
     #${PANEL_ID} .fs-ap-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 12px; }
-    #${PANEL_ID} .fs-ap-title { font-weight: 700; }
-    #${PANEL_ID} .fs-ap-stats { flex: 1; min-width: 0; color: rgba(127, 127, 127, 1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #${PANEL_ID} .fs-ap-title { font-weight: 600; letter-spacing: -0.01em; }
+    #${PANEL_ID} .fs-ap-stats { flex: 1; min-width: 0; color: var(--fs-tone-ink-muted, #504f4a); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #${PANEL_ID} button {
       display: inline-flex; align-items: center; justify-content: center; flex: none;
       width: 26px; height: 26px; padding: 0; border: 0; border-radius: 999px;
       background: transparent; color: inherit; cursor: pointer;
+      transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
-    #${PANEL_ID} button:hover { background: rgba(127, 127, 127, 0.18); }
+    #${PANEL_ID} button:hover { background: var(--fs-tone-hover, rgba(26, 26, 23, 0.06)); }
+    #${PANEL_ID} button:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     #${PANEL_ID} svg { width: 16px; height: 16px; }
     #${PANEL_ID} ol { list-style: none; margin: 0; padding: 0 6px 8px; overflow: auto; }
     #${PANEL_ID} ol:empty { display: none; }
     #${PANEL_ID} li button {
-      display: block; width: 100%; height: auto; padding: 4px 6px; border-radius: 6px; text-align: left;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: inherit;
+      display: block; width: 100%; height: auto; padding: 4px 6px; border-radius: 7px; corner-shape: var(--fs-tone-corner, superellipse(1.75));
+      text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: inherit;
     }
-    #${PANEL_ID} li.fs-ap-l2 button { padding-left: 18px; color: rgba(127, 127, 127, 1); }
-    #${PANEL_ID} li.fs-ap-l3 button { padding-left: 30px; color: rgba(127, 127, 127, 1); }
+    #${PANEL_ID} li.fs-ap-l2 button { padding-left: 18px; color: var(--fs-tone-ink-muted, #504f4a); }
+    #${PANEL_ID} li.fs-ap-l3 button { padding-left: 30px; color: var(--fs-tone-ink-muted, #504f4a); }
     #${PANEL_ID} .fs-ap-image-row { padding: 0 6px 6px; }
     #${PANEL_ID} .fs-ap-image-row button {
       display: flex; align-items: center; justify-content: flex-start; gap: 6px;
-      width: 100%; height: auto; padding: 6px 8px; border-radius: 8px; font: inherit;
+      width: 100%; height: auto; padding: 6px 8px; border-radius: 8px; corner-shape: var(--fs-tone-corner, superellipse(1.75)); font: inherit;
     }
-    #${PANEL_ID} .fs-ap-image-row button:hover { background: rgba(127, 127, 127, 0.18); }
+    #${PANEL_ID} .fs-ap-image-row button:hover { background: var(--fs-tone-hover, rgba(26, 26, 23, 0.06)); }
     #${PANEL_ID}.is-collapsed ol { display: none; }
     #${TOAST_ID} {
-      position: fixed; left: 50%; bottom: 24px; z-index: 40; transform: translateX(-50%);
-      padding: 8px 14px; border-radius: 999px; background: rgb(29, 155, 240); color: #fff;
-      font: 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      position: fixed; left: 50%; bottom: 24px; z-index: var(--fs-tone-z-toast, 70); transform: translateX(-50%);
+      padding: 8px 16px; border-radius: 999px;
+      border: 1px solid var(--fs-tone-floating-dark-border, rgba(240, 240, 236, 0.14));
+      background: var(--fs-tone-floating-dark-bg, rgba(26, 26, 23, 0.94));
+      backdrop-filter: blur(16px) saturate(155%); -webkit-backdrop-filter: blur(16px) saturate(155%);
+      color: var(--fs-tone-floating-dark-fg, #fdfdfc);
+      box-shadow: var(--fs-tone-glass-shadow, 0 18px 44px -8px rgba(26, 26, 23, 0.22));
+      font: 500 13px/1.35 var(--fs-tone-sans, "InterVariable", "Inter", "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif);
       pointer-events: none;
     }
     .fs-ap-flash { animation: fs-ap-flash 1.2s ease-out; }
-    @keyframes fs-ap-flash { from { background: rgba(29, 155, 240, 0.25); } to { background: transparent; } }
+    @keyframes fs-ap-flash { from { background: var(--fs-tone-warning-soft, #fcf8e3); } to { background: transparent; } }
+    @media (prefers-reduced-transparency: reduce) {
+      #${PANEL_ID} { background: var(--fs-tone-surface, #ffffff); backdrop-filter: none; -webkit-backdrop-filter: none; }
+      #${TOAST_ID} { background: #191918; backdrop-filter: none; -webkit-backdrop-filter: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .fs-ap-flash { animation: none; }
+    }
   `;
   (document.head ?? document.documentElement).append(style);
 }
@@ -327,9 +344,9 @@ function themeColors(panel: HTMLElement): void {
   const light = detectArticleTheme() === 'light';
   panel.style.setProperty(
     '--fs-article-bg',
-    light ? 'rgba(255, 255, 255, 0.97)' : 'rgba(21, 24, 28, 0.96)',
+    light ? 'rgba(255, 255, 255, 0.94)' : 'rgba(25, 25, 24, 0.94)',
   );
-  panel.style.setProperty('--fs-article-fg', light ? '#0f1419' : '#e7e9ea');
+  panel.style.setProperty('--fs-article-fg', light ? '#1a1a17' : '#f0f0ec');
 }
 
 export function createArticleHelper(deps: ArticleHelperDeps) {

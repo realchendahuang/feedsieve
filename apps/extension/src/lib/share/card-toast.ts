@@ -96,53 +96,63 @@ const COPY = {
 const TOAST_CSS = `
 :host {
   all: initial;
+  --fs-card-z: 2147483070;
   position: fixed;
   right: 20px;
   bottom: 20px;
-  z-index: 2147483647;
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+  z-index: var(--fs-card-z);
+  font-family: "InterVariable", "Inter Variable", "Inter", "MiSans VF", "MiSans", "HarmonyOS Sans", "HarmonyOS Sans SC", "OPPO Sans 4.0", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
   color-scheme: light dark;
 }
 *, *::before, *::after {
   box-sizing: border-box;
 }
 .panel {
-  --bg: rgba(20, 23, 28, 0.94);
-  --surface: rgba(255, 255, 255, 0.08);
-  --surface-hover: rgba(255, 255, 255, 0.14);
-  --border: rgba(255, 255, 255, 0.14);
-  --fg: #f3f5f7;
-  --muted: #9aa4b2;
-  --accent: #1d9bf0;
-  --accent-fg: #ffffff;
-  --chip-active-bg: rgba(29, 155, 240, 0.22);
-  --chip-active-border: rgba(56, 189, 248, 0.72);
-  --shadow: 0 18px 46px rgba(0, 0, 0, 0.42), 0 4px 12px rgba(0, 0, 0, 0.24);
-  width: 348px;
+  --bg: rgba(25, 25, 24, 0.94);
+  --bg-solid: #191918;
+  --surface: rgba(240, 240, 236, 0.065);
+  --surface-hover: rgba(240, 240, 236, 0.11);
+  --border: rgba(255, 255, 255, 0.13);
+  --fg: #f0f0ec;
+  --muted: #b3b1a9;
+  --accent: #f0f0ec;
+  --accent-hover: #deded8;
+  --accent-fg: #111110;
+  --chip-active-bg: rgba(238, 238, 236, 0.14);
+  --chip-active-border: rgba(238, 238, 236, 0.45);
+  --shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.09), 0 20px 48px -10px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --focus: 0 0 0 2px #111110, 0 0 0 4px #eeeeec, 0 0 0 6px rgba(238, 238, 236, 0.22);
+  width: 356px;
   max-width: calc(100vw - 24px);
   border-radius: 16px;
+  corner-shape: superellipse(1.75);
   background: var(--bg);
   color: var(--fg);
   border: 1px solid var(--border);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
   padding: 12px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  animation: fs-card-in 160ms ease-out;
+  animation: fs-card-in 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .panel[data-theme="light"] {
-  --bg: rgba(255, 255, 255, 0.96);
-  --surface: rgba(15, 20, 25, 0.05);
-  --surface-hover: rgba(15, 20, 25, 0.1);
-  --border: rgba(15, 20, 25, 0.12);
-  --fg: #0f1419;
-  --muted: #536471;
-  --chip-active-bg: rgba(29, 155, 240, 0.12);
-  --chip-active-border: #1d9bf0;
-  --shadow: 0 16px 40px rgba(15, 23, 42, 0.18), 0 3px 10px rgba(15, 23, 42, 0.08);
+  --bg: rgba(255, 255, 255, 0.94);
+  --bg-solid: #ffffff;
+  --surface: #eeeeea;
+  --surface-hover: rgba(26, 26, 23, 0.08);
+  --border: rgba(26, 26, 23, 0.09);
+  --fg: #1a1a17;
+  --muted: #504f4a;
+  --accent: #1a1a17;
+  --accent-hover: #2e2e2a;
+  --accent-fg: #fdfdfc;
+  --chip-active-bg: #eeeeea;
+  --chip-active-border: #1a1a17;
+  --shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.72), 0 20px 48px rgba(26, 26, 23, 0.12), 0 3px 10px rgba(26, 26, 23, 0.05);
+  --focus: 0 0 0 2px #f7f7f5, 0 0 0 4px #1a1a17, 0 0 0 6px rgba(26, 26, 23, 0.18);
 }
 @keyframes fs-card-in {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }
@@ -159,6 +169,7 @@ const TOAST_CSS = `
   flex: 0 0 68px;
   padding: 0;
   border-radius: 10px;
+  corner-shape: superellipse(1.75);
   border: 1px solid var(--border);
   background: var(--surface);
   overflow: hidden;
@@ -167,6 +178,10 @@ const TOAST_CSS = `
   align-items: center;
   justify-content: center;
   position: relative;
+}
+.thumb-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
 }
 .thumb-btn:disabled {
   cursor: default;
@@ -211,29 +226,34 @@ const TOAST_CSS = `
   white-space: nowrap;
 }
 .trunc-note {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   line-height: 1.25;
 }
 .close-btn {
   flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: none;
   border-radius: 999px;
   background: transparent;
   color: var(--muted);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
+  transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), color 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .close-btn:hover {
   background: var(--surface-hover);
   color: var(--fg);
+}
+.close-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
 }
 .actions {
   display: flex;
@@ -247,6 +267,7 @@ const TOAST_CSS = `
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--fg);
+  font: inherit;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -254,9 +275,14 @@ const TOAST_CSS = `
   align-items: center;
   justify-content: center;
   white-space: nowrap;
+  transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .btn:hover:not(:disabled) {
   background: var(--surface-hover);
+}
+.btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
 }
 .btn:disabled {
   opacity: 0.45;
@@ -268,8 +294,8 @@ const TOAST_CSS = `
   color: var(--accent-fg);
 }
 .btn-primary:hover:not(:disabled) {
-  filter: brightness(1.06);
-  background: var(--accent);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 .row {
   display: flex;
@@ -287,21 +313,29 @@ const TOAST_CSS = `
   background: var(--surface);
   color: var(--fg);
   border-radius: 9px;
-  padding: 4px 2px 3px;
+  corner-shape: superellipse(1.75);
+  padding: 5px 2px 4px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  font-size: 10.5px;
-  line-height: 1.1;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.15;
+  transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .swatch-btn:hover {
   background: var(--surface-hover);
 }
+.swatch-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
 .swatch-btn[aria-pressed="true"] {
   border-color: var(--chip-active-border);
   background: var(--chip-active-bg);
+  font-weight: 600;
 }
 .swatch-dot {
   width: 18px;
@@ -311,19 +345,25 @@ const TOAST_CSS = `
   display: block;
 }
 .chip {
-  height: 25px;
+  height: 26px;
   padding: 0 9px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--fg);
-  font-size: 11.5px;
+  font: inherit;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .chip:hover {
   background: var(--surface-hover);
+}
+.chip:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
 }
 .chip[aria-pressed="true"] {
   border-color: var(--chip-active-border);
@@ -333,7 +373,7 @@ const TOAST_CSS = `
 .lightbox {
   position: fixed;
   inset: 0;
-  background: rgba(8, 10, 14, 0.8);
+  background: rgba(17, 17, 16, 0.78);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   display: flex;
@@ -342,12 +382,13 @@ const TOAST_CSS = `
   justify-content: center;
   gap: 12px;
   padding: 24px;
-  z-index: 2147483647;
+  z-index: var(--fs-card-z);
 }
 .lightbox-img {
   max-width: min(92vw, 760px);
   max-height: 82vh;
   border-radius: 14px;
+  corner-shape: superellipse(1.75);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
   display: block;
 }
@@ -358,6 +399,23 @@ const TOAST_CSS = `
 }
 .hidden {
   display: none !important;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .panel {
+    background: var(--bg-solid);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .lightbox {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .thumb-skeleton {
+    animation: none;
+  }
 }
 `;
 

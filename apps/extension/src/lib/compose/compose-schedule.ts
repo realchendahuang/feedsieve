@@ -785,17 +785,34 @@ function ensureComposeStyles(): void {
   style.textContent = `
     [${BAR_ATTR}] {
       display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
-      padding: 4px 16px 12px; font: 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      padding: 4px 16px 12px;
+      font: 13px/1.3 var(--fs-tone-sans, "InterVariable", "Inter", "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif);
     }
     [${BAR_ATTR}] button {
-      height: 28px; padding: 0 10px; border-radius: 999px; cursor: pointer;
-      border: 1px solid rgba(29, 155, 240, 0.5); background: transparent; color: rgb(29, 155, 240);
-      font: inherit; white-space: nowrap;
+      height: 28px; padding: 0 11px; border-radius: 999px; cursor: pointer;
+      border: 1px solid var(--fs-tone-border-strong, #d2d1cb);
+      background: var(--fs-tone-surface, #ffffff);
+      color: var(--fs-tone-ink, #1a1a17);
+      font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap;
+      transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)), border-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
-    [${BAR_ATTR}] button:hover { background: rgba(29, 155, 240, 0.1); }
+    [${BAR_ATTR}] button:hover:not([disabled]) {
+      background: var(--fs-tone-hover, rgba(26, 26, 23, 0.045));
+      border-color: var(--fs-tone-border-hover, #6f6d67);
+    }
+    [${BAR_ATTR}] button:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     [${BAR_ATTR}] button[disabled] { opacity: 0.45; cursor: default; }
-    [${BAR_ATTR}] button.fs-primary { background: rgb(29, 155, 240); color: #fff; border-color: transparent; }
-    [${BAR_ATTR}] .fs-sched-warn { flex-basis: 100%; color: #f59e0b; min-height: 0; }
+    [${BAR_ATTR}] button.fs-primary {
+      background: var(--fs-tone-primary, #1a1a17);
+      color: var(--fs-tone-on-primary, #fdfdfc);
+      border-color: transparent;
+      font-weight: 600;
+    }
+    [${BAR_ATTR}] button.fs-primary:hover:not([disabled]) {
+      background: var(--fs-tone-primary-hover, #2e2e2a);
+      border-color: transparent;
+    }
+    [${BAR_ATTR}] .fs-sched-warn { flex-basis: 100%; color: var(--fs-tone-warning-ink, #8a4f00); font-size: 12px; min-height: 0; }
     [${BAR_ATTR}] .fs-sched-warn:empty { display: none; }
   `;
   (document.head ?? document.documentElement).append(style);

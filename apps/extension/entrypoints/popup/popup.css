@@ -1,209 +1,30 @@
+@import '@feedsieve/shared/tone-tokens.css';
+
 /* =====================================================================
    FeedSieve 弹窗 / 侧边栏样式 — Tone UI v12.0 (TN-BRAND-111)
-   Radix Sand 暖灰画布（浅 #fdfdfc / 深 #111110）、Radix Tomato 1% 点缀、
-   Apple G² 超椭圆几何、12px 最小字号底线、400/500/600 克制字重。
+   单源真值：@feedsieve/shared/tone-tokens.css
+   Radix Sand 暖白画布（浅 #f7f7f5 托 #ffffff 卡片 / 深 #111110 托 #191918 + 1px 顶部高光）、
+   Pure Ink Monochrome（obsidian #1a1a17 / #eeeeec）、Apple G² 超椭圆几何、
+   100% 自然比例双语字体栈、WCAG 1.4.11 控件边框、12px 最小字号底线与 400/500/600 字重。
    弹窗 420px 宽；侧边栏可窄到 300px，所有行在 300px 下不断字、不重叠。
    ===================================================================== */
-
-/* Metric-Calibrated Zero-CLS Local CJK Stack (Tone UI v12.0) */
-@font-face {
-  font-family: 'Tone CJK Local';
-  font-style: normal;
-  font-weight: 100 400;
-  size-adjust: 95.5%;
-  ascent-override: 97%;
-  descent-override: 24%;
-  line-gap-override: 0%;
-  unicode-range:
-    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
-    U+20000-2A6DF;
-  src:
-    local('IBM Plex Sans SC'), local('IBMPlexSansSC-Regular'), local('PingFangSC-Regular'),
-    local('PingFang SC Regular'), local('PingFang SC'), local('HarmonyOS_Sans_SC_Regular'),
-    local('HarmonyOS Sans SC Regular'), local('HarmonyOS Sans SC'), local('MiSans-Regular'),
-    local('MiSans Regular'), local('MiSans'), local('SourceHanSansSC-Regular'),
-    local('Source Han Sans SC Regular'), local('NotoSansCJKsc-Regular'),
-    local('Noto Sans CJK SC Regular'), local('NotoSansSC-Regular'), local('Noto Sans SC Regular'),
-    local('Noto Sans SC'), local('HiraginoSansGB-W3'), local('Hiragino Sans GB W3'),
-    local('Hiragino Sans GB');
-}
-
-@font-face {
-  font-family: 'Tone CJK Local';
-  font-style: normal;
-  font-weight: 500;
-  size-adjust: 95.5%;
-  ascent-override: 97%;
-  descent-override: 24%;
-  line-gap-override: 0%;
-  unicode-range:
-    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
-    U+20000-2A6DF;
-  src:
-    local('IBM Plex Sans SC Medium'), local('IBMPlexSansSC-Medium'), local('PingFangSC-Medium'),
-    local('PingFang SC Medium'), local('HarmonyOS_Sans_SC_Medium'),
-    local('HarmonyOS Sans SC Medium'), local('MiSans-Medium'), local('MiSans Medium'),
-    local('SourceHanSansSC-Medium'), local('Source Han Sans SC Medium'),
-    local('NotoSansCJKsc-Medium'), local('Noto Sans CJK SC Medium'), local('NotoSansSC-Medium'),
-    local('Noto Sans SC Medium'), local('HiraginoSansGB-W3'), local('Hiragino Sans GB W3');
-}
-
-@font-face {
-  font-family: 'Tone CJK Local';
-  font-style: normal;
-  font-weight: 600;
-  size-adjust: 95.5%;
-  ascent-override: 97%;
-  descent-override: 24%;
-  line-gap-override: 0%;
-  unicode-range:
-    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
-    U+20000-2A6DF;
-  src:
-    local('IBM Plex Sans SC SemiBold'), local('IBMPlexSansSC-SemiBold'),
-    local('PingFangSC-Semibold'), local('PingFang SC Semibold'),
-    local('HarmonyOS_Sans_SC_SemiBold'), local('HarmonyOS Sans SC SemiBold'),
-    local('HarmonyOS_Sans_SC_Bold'), local('HarmonyOS Sans SC Bold'), local('MiSans-Demibold'),
-    local('MiSans Demibold'), local('MiSans-Semibold'), local('MiSans Semibold'),
-    local('NotoSansSC-SemiBold'), local('Noto Sans SC SemiBold'), local('SourceHanSansSC-Bold'),
-    local('Source Han Sans SC Bold'), local('NotoSansCJKsc-Bold'), local('Noto Sans CJK SC Bold'),
-    local('NotoSansSC-Bold'), local('Noto Sans SC Bold'), local('HiraginoSansGB-W6'),
-    local('Hiragino Sans GB W6');
-}
-
-@font-face {
-  font-family: 'Tone CJK Fallback';
-  font-style: normal;
-  font-weight: 100 600;
-  size-adjust: 95.5%;
-  ascent-override: 97%;
-  descent-override: 24%;
-  line-gap-override: 0%;
-  unicode-range:
-    U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF,
-    U+20000-2A6DF;
-  src:
-    local('Microsoft YaHei UI'), local('MicrosoftYaHeiUI'), local('Microsoft YaHei'),
-    local('MicrosoftYaHei');
-}
 
 :root {
   color-scheme: light dark;
 
-  /* ---------- Tone UI v12.0 Pure White Neutral Light Tokens + Tomato Accent ---------- */
-  --tone-bg: #ffffff;
-  --tone-bg-subtle: #fafafa;
-  --tone-bg-recessed: #f5f5f5;
-  --tone-bg-surface: #ffffff;
-  --tone-bg-popover: #ffffff;
-  --tone-bg-elevated: #ffffff;
-  --tone-bg-hover: rgba(0, 0, 0, 0.045);
-  --tone-bg-active: rgba(0, 0, 0, 0.08);
-  --tone-bg-muted: rgba(0, 0, 0, 0.05);
-  --tone-bg-selected: rgba(204, 58, 29, 0.09);
-  --tone-switch-track: #d4d4d4;
-
-  --tone-ink: #171717;
-  --tone-ink-secondary: #404040;
-  --tone-ink-muted: #6b6b6b;
-  --tone-ink-faint: #737373;
-  --tone-ink-disabled: #a3a3a3;
-
-  --tone-primary: #171717;
-  --tone-primary-hover: #2b2b2b;
-  --tone-ink-on-primary: #ffffff;
-
-  --tone-accent: #cc3a1d;
-  --tone-accent-hover: #b73116;
-  --tone-accent-ink: #b92c11;
-  --tone-accent-soft: #feebe7;
-  --tone-accent-border: #f9c6bc;
-  --tone-accent-ring: rgba(204, 58, 29, 0.24);
-  --tone-ink-on-accent: #ffffff;
-
-  --tone-border: #e5e5e5;
-  --tone-border-subtle: rgba(0, 0, 0, 0.07);
-  --tone-border-strong: #d4d4d4;
-  --tone-border-hover: #bfbfbf;
-
-  --tone-success: #1a7e64;
-  --tone-success-ink: #156f57;
-  --tone-success-soft: #e6f7ed;
-  --tone-success-border: #b1dec8;
-
-  --tone-warning: #ffc53d;
-  --tone-warning-ink: #945400;
-  --tone-warning-soft: #fff7c2;
-  --tone-warning-border: #f3d673;
-
-  --tone-danger: #ce2d32;
-  --tone-danger-ink: #bf2328;
-  --tone-danger-soft: #feebec;
-  --tone-danger-border: #f9c6c6;
-
-  --tone-info: #006fca;
-  --tone-info-ink: #0863b5;
-  --tone-info-soft: #e6f4fe;
-  --tone-info-border: #acd8fc;
-
-  --tone-ai-accent: #5b5bd6;
-  --tone-ai-ink: #5753c6;
-  --tone-ai-soft: #f0f1fe;
-
-  /* 几何与动效 */
-  --tone-radius-sm: 6px;
-  --tone-radius-md: 10px;
-  --tone-radius-lg: 16px;
-  --tone-radius-pill: 9999px;
-  --tone-corner-shape: superellipse(1.75);
-  --tone-dur-micro: 110ms;
-  --tone-dur-control: 160ms;
-  --tone-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-
-  /* 层级梯队 (0..80) */
-  --tone-z-base: 0;
-  --tone-z-sticky: 20;
-  --tone-z-header: 30;
-  --tone-z-dock: 40;
-  --tone-z-modal: 50;
-  --tone-z-popover: 60;
-  --tone-z-toast: 70;
-  --tone-z-tooltip: 80;
-
-  /* 阴影边框、内凹与双环焦点 */
-  --tone-shadow-xs: 0 0 0 1px rgba(26, 26, 23, 0.055), 0 1px 2px rgba(26, 26, 23, 0.045);
-  --tone-shadow-sm:
-    0 0 0 1px rgba(26, 26, 23, 0.065), 0 2px 8px -2px rgba(26, 26, 23, 0.07),
-    0 1px 2px -1px rgba(26, 26, 23, 0.04);
-  --tone-shadow-popover:
-    0 10px 28px -6px rgba(26, 26, 23, 0.14), 0 2px 6px -1px rgba(26, 26, 23, 0.05),
-    0 0 0 1px rgba(26, 26, 23, 0.08);
-  --tone-bevel-primary:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 0 rgba(26, 26, 23, 0.2),
-    0 1px 2px rgba(26, 26, 23, 0.12);
-  --tone-shadow-input-focus:
-    inset 0 1px 1px rgba(26, 26, 23, 0.02),
-    0 0 0 3px color-mix(in srgb, var(--tone-accent) 16%, transparent);
-  --tone-shadow-focus:
-    0 0 0 2px var(--tone-bg), 0 0 0 4px var(--tone-accent),
-    0 0 0 6px color-mix(in srgb, var(--tone-accent) 18%, transparent);
-  --tone-glass-floating-bg: rgba(26, 26, 23, 0.88);
-  --tone-glass-floating-fg: #fdfdfc;
-  --tone-glass-floating-border: rgba(255, 255, 255, 0.12);
-
-  /* ---------- FeedSieve 语义色映射（全部汇入 Tone UI Token） ---------- */
+  /* ---------- FeedSieve 语义槽（全部汇入 Tone UI v12.0 官方单源 Token） ---------- */
   --surface: var(--tone-bg);
-  --surface-card: var(--tone-bg-surface);
-  --surface-sunken: var(--tone-bg-recessed);
+  --surface-card: var(--tone-bg-card);
+  --surface-sunken: var(--tone-bg-subtle);
   --on-accent: var(--tone-ink-on-accent);
   --warn-bg: var(--tone-warning-soft);
   --warn-tint: var(--tone-warning-soft);
   --warn-fg: var(--tone-warning-ink);
   --warn-fg-strong: var(--tone-warning-ink);
   --muted-strong: var(--tone-ink-muted);
-  --tone-ai: var(--tone-danger);
-  --tone-mixed: var(--tone-warning-ink);
-  --tone-human: var(--tone-success);
+  --verdict-ai: var(--tone-danger);
+  --verdict-mixed: var(--tone-warning-ink);
+  --verdict-human: var(--tone-success);
   --gold: var(--tone-warning-ink);
   --gold-surface: var(--tone-warning-soft);
   --blue-tint: var(--tone-info-soft);
@@ -212,7 +33,7 @@
   --ink-soft: var(--tone-ink-secondary);
   --muted: var(--tone-ink-muted);
   --faint: var(--tone-ink-faint);
-  --line: var(--tone-border-subtle);
+  --line: var(--tone-border);
   --line-strong: var(--tone-border-strong);
   --hover: var(--tone-bg-hover);
   --pressed: var(--tone-bg-active);
@@ -223,20 +44,20 @@
   --danger-bg: var(--tone-danger-soft);
   --danger-fg: var(--tone-danger-ink);
   --success: var(--tone-success-ink);
-  /* 主操作按钮：Tone 单色墨黑底白字（深色整组反色） */
+  /* 主操作按钮：Tone 单色墨黑底暖白字（深色自动反色） */
   --primary-bg: var(--tone-primary);
   --primary-bg-hover: var(--tone-primary-hover);
   --primary-fg: var(--tone-ink-on-primary);
-  /* 浮层（工具提示 / 吐司） */
+  /* 浮层（工具提示 / 吐司）：Pure CSS Overlay Floating Glass */
   --overlay-bg: var(--tone-glass-floating-bg);
-  --overlay-bg-strong: rgba(17, 17, 16, 0.62);
-  --overlay-fg: var(--tone-glass-floating-fg);
-  --overlay-link: #ff977d;
-  /* 键盘焦点环：Tone Tomato 双环焦点 */
+  --overlay-bg-strong: var(--tone-scrim);
+  --overlay-fg: var(--tone-ink);
+  --overlay-link: var(--tone-ink);
+  /* 键盘焦点环：Tone Pure Ink 双环焦点 */
   --focus-ring: var(--tone-accent);
-  --focus-ring-soft: var(--tone-accent-ring);
-  /* 热度条：Tone Tomato 点缀色 */
-  --heat-bar: var(--tone-accent);
+  --focus-ring-soft: var(--tone-ring);
+  /* 热度条：Tone 单色墨标 */
+  --heat-bar: var(--tone-primary);
 
   /* ---------- 标尺 ----------
      间距、字号、控件尺寸、徽章只从这里取。严格遵守 Tone UI 12px 最小字号底线。 */
@@ -251,7 +72,6 @@
   --pad-y: 12px;
 
   /* 字阶：所有字号 ≥ 12px（符合 Tone UI 12px 物理底线） */
-  --fs-2xs: 12px;
   --fs-xs: 12px;
   --fs-sm: 12px;
   --fs-base: 13px;
@@ -279,19 +99,25 @@
   --badge-radius: var(--tone-radius-sm);
 
   /* 浮层与控件阴影 */
-  --shadow-float: var(--tone-shadow-popover);
-  --shadow-rise: var(--tone-shadow-sm);
-  --shadow-knob: 0 1px 3px rgba(26, 26, 23, 0.22), 0 0.5px 1px rgba(26, 26, 23, 0.1);
-  --shadow-seg: var(--tone-shadow-xs);
+  --shadow-float: var(--tone-glass-floating-shadow);
+  --shadow-rise: var(--tone-shadow-border), var(--tone-shadow-card);
+  --shadow-knob: var(--tone-switch-thumb-checked-shadow);
+  --shadow-seg: var(--tone-shadow-border), var(--tone-shadow-xs);
 
-  /* Tone UI 双语本地字体栈（零远端热链） */
-  --sans:
-    'InterVariable', 'Inter Variable', 'Inter', 'IBM Plex Sans SC', 'Tone CJK Local',
-    'Tone CJK Fallback', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC',
-    'MiSans', 'Hiragino Sans GB', 'Microsoft YaHei UI', sans-serif;
-  --mono:
-    'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Tone CJK Local',
-    monospace;
+  /* Tone UI v12.0 官方双语字体栈（100% 自然比例，零远端热链） */
+  --sans: var(--tone-font-sans);
+  --mono: var(--tone-font-mono);
+}
+
+.dark,
+[data-tone-mode='dark'] {
+  --blue: var(--tone-info-ink);
+  --green: var(--tone-success-ink);
+  --red: var(--tone-danger-ink);
+  --gold: var(--tone-warning-ink);
+  --gold-surface: var(--tone-warning-soft);
+  --shadow-rise: var(--tone-specular-top), var(--tone-shadow-border), var(--tone-shadow-card);
+  --shadow-seg: var(--tone-specular-top), var(--tone-shadow-border), var(--tone-shadow-xs);
 }
 
 * {
@@ -761,7 +587,7 @@ a.secondary-button {
   border-radius: var(--tone-radius-md);
   corner-shape: var(--tone-corner-shape);
   background: var(--surface-sunken)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%235b5a55' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23504f4a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
     no-repeat right 8px center;
   color: var(--ink);
   font: inherit;
@@ -840,7 +666,7 @@ a.secondary-button {
   border: 1px solid var(--line-strong);
   border-radius: 50%;
   color: var(--faint);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   font-weight: 600;
   line-height: 1;
   cursor: help;
@@ -886,16 +712,22 @@ input:not([type]),
 .number-input {
   height: var(--control-input);
   padding: 0 10px;
-  border: 1px solid var(--tone-border);
+  border: 1px solid var(--tone-border-control-soft);
   border-radius: var(--tone-radius-sm);
   corner-shape: var(--tone-corner-shape);
-  background: var(--surface-card);
+  background: var(--tone-bg-input);
   color: var(--ink);
   font-size: var(--fs-base);
-  box-shadow: inset 0 1px 2px rgba(26, 26, 23, 0.04);
+  box-shadow: var(--tone-input-trough);
   transition:
-    border-color var(--tone-dur-control) var(--tone-ease-out),
-    box-shadow var(--tone-dur-control) var(--tone-ease-out);
+    border-color var(--tone-dur-micro) var(--tone-ease-out),
+    box-shadow var(--tone-dur-micro) var(--tone-ease-out);
+}
+
+input[type='text']:hover:not(:disabled),
+input:not([type]):hover:not(:disabled),
+.number-input:hover:not(:disabled) {
+  border-color: var(--tone-border-control);
 }
 
 input::placeholder {
@@ -905,7 +737,7 @@ input::placeholder {
 input[type='text']:focus-visible,
 input:not([type]):focus-visible,
 .number-input:focus-visible {
-  border-color: var(--tone-accent);
+  border-color: var(--tone-control-accent);
   outline: none;
   box-shadow: var(--tone-shadow-input-focus);
 }
@@ -955,7 +787,7 @@ input:not([type]):focus-visible,
   border-radius: var(--tone-radius-sm);
   corner-shape: var(--tone-corner-shape);
   background: var(--surface-card)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%235b5a55' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23504f4a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
     no-repeat right 8px center;
   color: var(--ink);
   font-size: var(--fs-base);
@@ -1070,6 +902,8 @@ input:not([type]):focus-visible,
   color: var(--overlay-link);
   font: inherit;
   font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
   white-space: nowrap;
   cursor: pointer;
   pointer-events: auto;
@@ -2621,7 +2455,7 @@ input:not([type]):focus-visible,
   height: 6px;
   margin: 12px 0 10px;
   border-radius: 3px;
-  background: linear-gradient(90deg, var(--tone-human), var(--tone-mixed), var(--tone-ai));
+  background: linear-gradient(90deg, var(--verdict-human), var(--verdict-mixed), var(--verdict-ai));
 }
 .ai-meter span {
   position: absolute;
@@ -2837,7 +2671,7 @@ input:not([type]):focus-visible,
 
 .write-weekday-count {
   color: var(--muted);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2869,7 +2703,7 @@ input:not([type]):focus-visible,
   border-radius: 4px;
   background: var(--fill);
   color: var(--muted);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   line-height: 1.4;
 }
 
@@ -2894,7 +2728,7 @@ input:not([type]):focus-visible,
   border-radius: 4px;
   background: var(--fill);
   color: var(--muted);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -3523,102 +3357,18 @@ input:not([type]):focus-visible,
 }
 
 /* =====================================================================
-   深色模式：跟随系统 / 浏览器外观（prefers-color-scheme）
-   X 自己的三档主题（Default / Dim / Lights out）与系统无关，注入到页面的
-   徽章由 content/styles.ts 单独跟 X 的主题走，不在这里。
+   深色模式：跟随系统 / 浏览器外观（由 main.tsx 同步 html.dark + data-tone-mode，
+   直接复用 @feedsieve/shared/tone-tokens.css 全部深色令牌，仅补下拉 SVG 箭头）
    ===================================================================== */
+.dark .sort-select,
+.dark .manual-reason-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23b3b1a9' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
 @media (prefers-color-scheme: dark) {
-  /* 下拉箭头是内联 SVG，浅色为 #5b5a55；深色换成 Tone Sand muted #adaba3 */
   .sort-select,
   .manual-reason-select {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23adaba3' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  }
-
-  :root {
-    color-scheme: dark;
-    /* ---------- Tone UI v12.0 Pure Neutral Dark Tokens + Tomato Accent ---------- */
-    --tone-bg: #111113;
-    --tone-bg-subtle: #141417;
-    --tone-bg-recessed: #161619;
-    --tone-bg-surface: #18181b;
-    --tone-bg-popover: #1f1f23;
-    --tone-bg-elevated: #27272a;
-    --tone-bg-hover: rgba(255, 255, 255, 0.065);
-    --tone-bg-active: rgba(255, 255, 255, 0.11);
-    --tone-bg-muted: rgba(255, 255, 255, 0.08);
-    --tone-bg-selected: rgba(229, 77, 46, 0.16);
-    --tone-switch-track: #3f3f46;
-
-    --tone-ink: #f4f4f5;
-    --tone-ink-secondary: #d4d4d8;
-    --tone-ink-muted: #a1a1aa;
-    --tone-ink-faint: #71717a;
-    --tone-ink-disabled: #52525b;
-
-    --tone-primary: #f4f4f5;
-    --tone-primary-hover: #e4e4e7;
-    --tone-ink-on-primary: #111113;
-
-    --tone-accent: #c43519;
-    --tone-accent-hover: #d33e20;
-    --tone-accent-ink: #ff977d;
-    --tone-accent-soft: rgba(204, 58, 29, 0.18);
-    --tone-accent-border: rgba(229, 77, 46, 0.36);
-    --tone-accent-ring: rgba(229, 77, 46, 0.34);
-
-    --tone-border: #2c2c31;
-    --tone-border-subtle: rgba(255, 255, 255, 0.08);
-    --tone-border-strong: #3f3f46;
-    --tone-border-hover: #52525b;
-
-    --tone-success: #17785e;
-    --tone-success-ink: #1fd8a4;
-    --tone-success-soft: rgba(27, 127, 101, 0.16);
-    --tone-success-border: rgba(38, 173, 136, 0.32);
-
-    --tone-warning: #ffc53d;
-    --tone-warning-ink: #ffca16;
-    --tone-warning-soft: rgba(255, 197, 61, 0.15);
-    --tone-warning-border: rgba(255, 197, 61, 0.34);
-
-    --tone-danger: #c6292e;
-    --tone-danger-ink: #ff9592;
-    --tone-danger-soft: rgba(207, 46, 51, 0.16);
-    --tone-danger-border: rgba(229, 72, 77, 0.34);
-
-    --tone-info: #0068c0;
-    --tone-info-ink: #70b8ff;
-    --tone-info-soft: rgba(0, 112, 204, 0.16);
-    --tone-info-border: rgba(112, 184, 255, 0.32);
-
-    --tone-ai-accent: #5858d2;
-    --tone-ai-ink: #b1a9ff;
-    --tone-ai-soft: rgba(91, 91, 214, 0.16);
-
-    /* 深色 1px 顶部高光棱线 + 沉底阴影 */
-    --tone-shadow-xs:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.45),
-      0 0 0 1px rgba(240, 240, 236, 0.08);
-    --tone-shadow-sm:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.075), 0 4px 14px -4px rgba(0, 0, 0, 0.58),
-      0 0 0 1px rgba(240, 240, 236, 0.09);
-    --tone-shadow-popover:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.085), 0 16px 38px -10px rgba(0, 0, 0, 0.68),
-      0 0 0 1px rgba(240, 240, 236, 0.11);
-    --tone-bevel-primary:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.4), inset 0 -1px 0 0 rgba(17, 17, 16, 0.16),
-      0 1px 3px rgba(0, 0, 0, 0.36);
-    --tone-glass-floating-bg: rgba(30, 30, 28, 0.86);
-    --tone-glass-floating-fg: #f0f0ec;
-    --tone-glass-floating-border: rgba(240, 240, 236, 0.12);
-
-    --shadow-knob: 0 1.5px 4px rgba(0, 0, 0, 0.55), 0 0.5px 1px rgba(0, 0, 0, 0.35);
-    --blue: var(--tone-info-ink);
-    --green: var(--tone-success-ink);
-    --red: var(--tone-danger-ink);
-    --gold: var(--tone-warning-ink);
-    --gold-surface: rgba(255, 197, 61, 0.12);
-    --overlay-bg-strong: rgba(0, 0, 0, 0.72);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23b3b1a9' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
 }
 
@@ -3763,10 +3513,10 @@ input:not([type]):focus-visible,
   --crm-tag-border: var(--tone-warning-border);
 }
 [data-fs-tag-color='plum'] {
-  --crm-tag-dot: var(--tone-ai-accent);
+  --crm-tag-dot: var(--tone-ai);
   --crm-tag-bg: var(--tone-ai-soft);
   --crm-tag-fg: var(--tone-ai-ink);
-  --crm-tag-border: color-mix(in srgb, var(--tone-ai-accent) 34%, transparent);
+  --crm-tag-border: var(--tone-ai-border);
 }
 [data-fs-tag-color='rose'] {
   --crm-tag-dot: var(--tone-danger);
@@ -3880,7 +3630,7 @@ input:not([type]):focus-visible,
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--crm-tag-dot, #64748b);
+  background: var(--crm-tag-dot, var(--tone-ink-faint));
 }
 
 .crm-tag-pill {
@@ -3917,7 +3667,7 @@ input:not([type]):focus-visible,
 
 .crm-tag-pill.is-choice.is-selected {
   opacity: 1;
-  box-shadow: inset 0 0 0 1px var(--crm-tag-dot, #64748b);
+  box-shadow: inset 0 0 0 1px var(--crm-tag-dot, var(--tone-ink-faint));
 }
 
 .crm-note-meta {
@@ -4107,11 +3857,11 @@ input:not([type]):focus-visible,
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--crm-tag-dot, #64748b);
+  background: var(--crm-tag-dot, var(--tone-ink-faint));
 }
 
 .crm-color-dot.is-selected {
-  border-color: var(--crm-tag-dot, #64748b);
+  border-color: var(--crm-tag-dot, var(--tone-ink-faint));
 }
 
 .crm-editor-foot {
@@ -4569,7 +4319,7 @@ input:not([type]):focus-visible,
 }
 
 .studio-bar-amt {
-  font-size: 10px;
+  font-size: var(--fs-xs);
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -4589,7 +4339,7 @@ input:not([type]):focus-visible,
 }
 
 .studio-bar-date {
-  font-size: 10px;
+  font-size: var(--fs-xs);
   color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
@@ -4640,7 +4390,7 @@ input:not([type]):focus-visible,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   flex: none;
 }
@@ -4648,7 +4398,7 @@ input:not([type]):focus-visible,
 .studio-check-row.is-done .studio-check-badge {
   border-color: var(--tone-success);
   background: var(--tone-success);
-  color: #ffffff;
+  color: var(--tone-ink-on-success);
 }
 
 .studio-inline-bar {
@@ -4695,7 +4445,7 @@ input:not([type]):focus-visible,
 }
 
 .year-heatmap-stat span {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--muted);
 }
 
@@ -4731,47 +4481,45 @@ input:not([type]):focus-visible,
 }
 
 .year-heatmap-cell.lv-1 {
-  background: #b7e4c7;
+  background: color-mix(in srgb, var(--tone-success) 26%, var(--tone-bg-card));
 }
 
 .year-heatmap-cell.lv-2 {
-  background: #52b788;
+  background: color-mix(in srgb, var(--tone-success) 52%, var(--tone-bg-card));
 }
 
 .year-heatmap-cell.lv-3 {
-  background: #2d6a4f;
+  background: color-mix(in srgb, var(--tone-success) 78%, var(--tone-bg-card));
 }
 
 .year-heatmap-cell.lv-4 {
-  background: #1b4332;
+  background: var(--tone-success);
 }
 
 .year-heatmap-cell.is-outlier {
-  background: #f59e0b;
-  box-shadow: 0 0 0 1px rgba(180, 83, 9, 0.35);
+  background: var(--tone-warning);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone-warning-ink) 38%, transparent);
 }
 
 .year-heatmap-cell.is-super {
-  background: #fbbf24;
-  box-shadow: 0 0 0 1px #b45309;
+  background: var(--tone-warning-solid);
+  box-shadow: 0 0 0 1px var(--tone-warning-ink);
 }
 
-@media (prefers-color-scheme: dark) {
-  .year-heatmap-cell.lv-1 {
-    background: #143326;
-  }
+.dark .year-heatmap-cell.lv-1 {
+  background: color-mix(in srgb, var(--tone-success-ink) 22%, var(--tone-bg-card));
+}
 
-  .year-heatmap-cell.lv-2 {
-    background: #1d5c42;
-  }
+.dark .year-heatmap-cell.lv-2 {
+  background: color-mix(in srgb, var(--tone-success-ink) 44%, var(--tone-bg-card));
+}
 
-  .year-heatmap-cell.lv-3 {
-    background: #2a8a63;
-  }
+.dark .year-heatmap-cell.lv-3 {
+  background: color-mix(in srgb, var(--tone-success-ink) 70%, var(--tone-bg-card));
+}
 
-  .year-heatmap-cell.lv-4 {
-    background: #40c48e;
-  }
+.dark .year-heatmap-cell.lv-4 {
+  background: var(--tone-success-ink);
 }
 
 .year-heatmap-foot {
@@ -4779,7 +4527,7 @@ input:not([type]):focus-visible,
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 
@@ -4841,23 +4589,7 @@ input:not([type]):focus-visible,
 
   .help-tooltip,
   .toast-notice {
-    background: var(--tone-ink);
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
-  .help-tooltip,
-  .toast-notice {
-    background: var(--tone-bg-elevated);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    background: var(--tone-bg-popover);
+    color: var(--tone-ink);
   }
 }

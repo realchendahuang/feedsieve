@@ -103,111 +103,156 @@ export function unwatchPageTheme(): void {
 export function ensureStyles(): void {
   const css = `
     html {
-      --fs-tone-bg: #ffffff;
+      --fs-tone-bg: #f7f7f5;
       --fs-tone-surface: #ffffff;
-      --fs-tone-recessed: #f5f5f5;
-      --fs-tone-subtle: #fafafa;
-      --fs-tone-hover: rgba(0, 0, 0, 0.045);
-      --fs-tone-ink: #171717;
-      --fs-tone-ink-secondary: #404040;
-      --fs-tone-ink-muted: #6b6b6b;
-      --fs-tone-border: #e5e5e5;
-      --fs-tone-border-subtle: rgba(0, 0, 0, 0.075);
-      --fs-tone-border-strong: #d4d4d4;
-      --fs-tone-primary: #171717;
-      --fs-tone-primary-hover: #2b2b2b;
-      --fs-tone-on-primary: #ffffff;
-      --fs-tone-accent: #cc3a1d;
-      --fs-tone-accent-ink: #b92c11;
-      --fs-tone-accent-soft: #feebe7;
-      --fs-tone-accent-border: #f9c6bc;
+      --fs-tone-recessed: #eeeeea;
+      --fs-tone-subtle: #f2f2ef;
+      --fs-tone-hover: rgba(26, 26, 23, 0.045);
+      --fs-tone-ink: #1a1a17;
+      --fs-tone-ink-secondary: #383733;
+      --fs-tone-ink-muted: #504f4a;
+      --fs-tone-ink-faint: #63625d;
+      --fs-tone-border: #e6e6e1;
+      --fs-tone-border-subtle: rgba(26, 26, 23, 0.055);
+      --fs-tone-border-strong: #d2d1cb;
+      --fs-tone-border-control: #8f8d86;
+      --fs-tone-border-control-soft: color-mix(in srgb, #8f8d86 48%, #d2d1cb);
+      --fs-tone-border-hover: #6f6d67;
+      --fs-tone-primary: #1a1a17;
+      --fs-tone-primary-hover: #2e2e2a;
+      --fs-tone-on-primary: #fdfdfc;
+      --fs-tone-accent: #1a1a17;
+      --fs-tone-accent-ink: #1a1a17;
+      --fs-tone-accent-soft: #eeeeea;
+      --fs-tone-accent-border: #d4d3cd;
+      --fs-tone-on-accent: #fdfdfc;
       --fs-tone-success: #1a7e64;
       --fs-tone-success-ink: #156f57;
-      --fs-tone-success-soft: #e6f7ed;
-      --fs-tone-warning: #ffc53d;
-      --fs-tone-warning-ink: #945400;
-      --fs-tone-warning-soft: #fff7c2;
-      --fs-tone-warning-border: #f3d673;
+      --fs-tone-success-soft: #eef8f3;
+      --fs-tone-success-border: #cde8db;
+      --fs-tone-warning: #d99b18;
+      --fs-tone-warning-ink: #8a4f00;
+      --fs-tone-warning-soft: #fcf8e3;
+      --fs-tone-warning-border: #eedfa4;
       --fs-tone-danger: #ce2d32;
       --fs-tone-danger-ink: #bf2328;
-      --fs-tone-danger-soft: #feebec;
-      --fs-tone-danger-border: #f9c6c6;
-      --fs-tone-info: #006fca;
-      --fs-tone-info-ink: #0863b5;
-      --fs-tone-info-soft: #e6f4fe;
-      --fs-tone-info-border: #acd8fc;
+      --fs-tone-danger-soft: #fdf1f2;
+      --fs-tone-danger-border: #f4d1d2;
+      --fs-tone-info: #2563a8;
+      --fs-tone-info-ink: #1d5796;
+      --fs-tone-info-soft: #f2f6fb;
+      --fs-tone-info-border: #d7e4f2;
       --fs-tone-ai: #5b5bd6;
-      --fs-tone-ai-ink: #5753c6;
-      --fs-tone-ai-soft: #f0f1fe;
-      --fs-tone-glass-bg: #ffffff;
-      --fs-tone-glass-border: rgba(0, 0, 0, 0.09);
+      --fs-tone-ai-ink: #524ec2;
+      --fs-tone-ai-soft: #f4f4fd;
+      --fs-tone-ai-border: #dcdef9;
+      --fs-tone-specular-top: none;
+      --fs-tone-shadow-card:
+        0 1px 2px rgba(26, 26, 23, 0.045),
+        0 4px 12px -2px rgba(26, 26, 23, 0.03);
+      --fs-tone-input-trough:
+        inset 0 1px 2px rgba(26, 26, 23, 0.04),
+        0 1px 1px rgba(26, 26, 23, 0.02);
+      --fs-tone-glass-bg: rgba(255, 255, 255, 0.94);
+      --fs-tone-glass-border: rgba(26, 26, 23, 0.085);
       --fs-tone-glass-shadow:
-        0 18px 44px -8px rgba(0, 0, 0, 0.16),
-        0 3px 10px -2px rgba(0, 0, 0, 0.06);
-      --fs-tone-floating-dark-bg: #171717;
-      --fs-tone-floating-dark-fg: #ffffff;
-      --fs-tone-floating-dark-muted: #a1a1aa;
-      --fs-tone-floating-dark-border: rgba(255, 255, 255, 0.12);
-      --fs-tone-backdrop: rgba(0, 0, 0, 0.45);
-      --fs-tone-focus: 0 0 0 2px var(--fs-tone-bg), 0 0 0 4px var(--fs-tone-accent), 0 0 0 6px rgba(204, 58, 29, 0.2);
-      --fs-tone-input-focus: inset 0 1px 1px rgba(26, 26, 23, 0.02), 0 0 0 3px rgba(204, 58, 29, 0.16);
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.72),
+        0 20px 48px rgba(26, 26, 23, 0.12),
+        0 3px 10px rgba(26, 26, 23, 0.05);
+      --fs-tone-floating-dark-bg: rgba(26, 26, 23, 0.94);
+      --fs-tone-floating-dark-fg: #fdfdfc;
+      --fs-tone-floating-dark-muted: #b3b1a9;
+      --fs-tone-floating-dark-border: rgba(240, 240, 236, 0.14);
+      --fs-tone-backdrop: rgba(17, 17, 16, 0.36);
+      --fs-tone-focus:
+        0 0 0 2px var(--fs-tone-bg),
+        0 0 0 4px var(--fs-tone-accent),
+        0 0 0 6px color-mix(in srgb, var(--fs-tone-accent) 18%, transparent);
+      --fs-tone-input-focus:
+        var(--fs-tone-input-trough),
+        0 0 0 3px color-mix(in srgb, var(--fs-tone-accent) 16%, transparent);
+      --fs-tone-z-dock: 2147483040;
+      --fs-tone-z-modal: 2147483050;
+      --fs-tone-z-popover: 2147483060;
+      --fs-tone-z-toast: 2147483070;
+      --fs-tone-z-tooltip: 2147483080;
       --fs-tone-corner: superellipse(1.75);
       --fs-tone-ease: cubic-bezier(0.23, 1, 0.32, 1);
       --fs-tone-sans:
-        "InterVariable", "Inter", "IBM Plex Sans SC", -apple-system, BlinkMacSystemFont,
-        "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
-      --fs-tone-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        "InterVariable", "Inter Variable", "Inter", "MiSans VF", "MiSans", "HarmonyOS Sans",
+        "HarmonyOS Sans SC", "OPPO Sans 4.0", -apple-system, BlinkMacSystemFont, "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
+      --fs-tone-mono:
+        "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "MiSans VF",
+        "PingFang SC", monospace;
     }
     html[${THEME_ATTRIBUTE}='dark'] {
-      --fs-tone-bg: #111113;
-      --fs-tone-surface: #18181b;
-      --fs-tone-recessed: #141417;
-      --fs-tone-subtle: #1f1f23;
-      --fs-tone-hover: rgba(255, 255, 255, 0.075);
-      --fs-tone-ink: #f4f4f5;
-      --fs-tone-ink-secondary: #d4d4d8;
-      --fs-tone-ink-muted: #a1a1aa;
-      --fs-tone-border: #2c2c31;
-      --fs-tone-border-subtle: rgba(255, 255, 255, 0.09);
-      --fs-tone-border-strong: #3f3f46;
-      --fs-tone-primary: #f4f4f5;
-      --fs-tone-primary-hover: #e4e4e7;
-      --fs-tone-on-primary: #111113;
-      --fs-tone-accent: #c43519;
-      --fs-tone-accent-ink: #ff977d;
-      --fs-tone-accent-soft: rgba(204, 58, 29, 0.18);
-      --fs-tone-accent-border: rgba(229, 77, 46, 0.36);
+      --fs-tone-bg: #111110;
+      --fs-tone-surface: #191918;
+      --fs-tone-recessed: #131312;
+      --fs-tone-subtle: #141413;
+      --fs-tone-hover: rgba(240, 240, 236, 0.065);
+      --fs-tone-ink: #f0f0ec;
+      --fs-tone-ink-secondary: #d2d0c9;
+      --fs-tone-ink-muted: #b3b1a9;
+      --fs-tone-ink-faint: #929088;
+      --fs-tone-border: #252522;
+      --fs-tone-border-subtle: rgba(240, 240, 236, 0.06);
+      --fs-tone-border-strong: #43423d;
+      --fs-tone-border-control: #696760;
+      --fs-tone-border-control-soft: color-mix(in srgb, #696760 48%, #43423d);
+      --fs-tone-border-hover: #84827a;
+      --fs-tone-primary: #f0f0ec;
+      --fs-tone-primary-hover: #deded8;
+      --fs-tone-on-primary: #111110;
+      --fs-tone-accent: #eeeeec;
+      --fs-tone-accent-ink: #eeeeec;
+      --fs-tone-accent-soft: rgba(238, 238, 236, 0.1);
+      --fs-tone-accent-border: rgba(238, 238, 236, 0.22);
+      --fs-tone-on-accent: #111110;
       --fs-tone-success: #17785e;
       --fs-tone-success-ink: #1fd8a4;
-      --fs-tone-success-soft: rgba(27, 127, 101, 0.18);
+      --fs-tone-success-soft: rgba(27, 127, 101, 0.16);
+      --fs-tone-success-border: rgba(41, 163, 131, 0.34);
       --fs-tone-warning: #ffc53d;
       --fs-tone-warning-ink: #ffca16;
-      --fs-tone-warning-soft: rgba(255, 197, 61, 0.16);
-      --fs-tone-warning-border: rgba(255, 197, 61, 0.34);
+      --fs-tone-warning-soft: rgba(255, 197, 61, 0.15);
+      --fs-tone-warning-border: rgba(255, 197, 61, 0.32);
       --fs-tone-danger: #c6292e;
       --fs-tone-danger-ink: #ff9592;
-      --fs-tone-danger-soft: rgba(207, 46, 51, 0.18);
-      --fs-tone-danger-border: rgba(229, 72, 77, 0.36);
+      --fs-tone-danger-soft: rgba(207, 46, 51, 0.16);
+      --fs-tone-danger-border: rgba(229, 72, 77, 0.34);
       --fs-tone-info: #0068c0;
       --fs-tone-info-ink: #70b8ff;
-      --fs-tone-info-soft: rgba(0, 112, 204, 0.18);
-      --fs-tone-info-border: rgba(112, 184, 255, 0.34);
+      --fs-tone-info-soft: rgba(0, 112, 204, 0.16);
+      --fs-tone-info-border: rgba(0, 144, 255, 0.34);
       --fs-tone-ai: #5858d2;
       --fs-tone-ai-ink: #b1a9ff;
-      --fs-tone-ai-soft: rgba(91, 91, 214, 0.18);
-      --fs-tone-glass-bg: #18181b;
-      --fs-tone-glass-border: rgba(255, 255, 255, 0.12);
+      --fs-tone-ai-soft: rgba(91, 91, 214, 0.16);
+      --fs-tone-ai-border: rgba(91, 91, 214, 0.34);
+      --fs-tone-specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.055);
+      --fs-tone-shadow-card:
+        0 1px 2px rgba(0, 0, 0, 0.36),
+        0 6px 16px -4px rgba(0, 0, 0, 0.28);
+      --fs-tone-input-trough: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+      --fs-tone-glass-bg: rgba(25, 25, 24, 0.94);
+      --fs-tone-glass-border: rgba(255, 255, 255, 0.13);
       --fs-tone-glass-shadow:
-        inset 0 1px 0 0 rgba(255, 255, 255, 0.085),
-        0 20px 48px -10px rgba(0, 0, 0, 0.72),
-        0 0 0 1px rgba(255, 255, 255, 0.09);
-      --fs-tone-floating-dark-bg: #27272a;
-      --fs-tone-floating-dark-fg: #f4f4f5;
-      --fs-tone-floating-dark-muted: #a1a1aa;
-      --fs-tone-floating-dark-border: rgba(255, 255, 255, 0.14);
-      --fs-tone-backdrop: rgba(0, 0, 0, 0.65);
-      --fs-tone-focus: 0 0 0 2px var(--fs-tone-bg), 0 0 0 4px var(--fs-tone-accent), 0 0 0 6px rgba(229, 77, 46, 0.3);
-      --fs-tone-input-focus: inset 0 1px 1px rgba(0, 0, 0, 0.2), 0 0 0 3px rgba(229, 77, 46, 0.24);
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.09),
+        0 20px 48px -10px rgba(0, 0, 0, 0.68),
+        0 0 0 1px rgba(255, 255, 255, 0.08);
+      --fs-tone-floating-dark-bg: rgba(34, 34, 32, 0.96);
+      --fs-tone-floating-dark-fg: #f0f0ec;
+      --fs-tone-floating-dark-muted: #b3b1a9;
+      --fs-tone-floating-dark-border: rgba(240, 240, 236, 0.14);
+      --fs-tone-backdrop: rgba(0, 0, 0, 0.58);
+      --fs-tone-focus:
+        0 0 0 2px var(--fs-tone-bg),
+        0 0 0 4px var(--fs-tone-accent),
+        0 0 0 6px color-mix(in srgb, var(--fs-tone-accent) 22%, transparent);
+      --fs-tone-input-focus:
+        var(--fs-tone-input-trough),
+        0 0 0 3px color-mix(in srgb, var(--fs-tone-accent) 22%, transparent);
     }
 
     /* 标黄：左侧 3px 琥珀警示条 + 极浅暖黄底，融入 X 时间线 */
@@ -342,7 +387,7 @@ export function ensureStyles(): void {
     }
     .fs-velocity[data-fs-level='rocket'] {
       padding: 0 8px 0 6px;
-      background: var(--fs-tone-accent);
+      background: var(--fs-tone-danger);
       color: #ffffff;
     }
     .fs-velocity[data-fs-level='rocket'] svg { animation: fs-flicker 1.6s ease-in-out infinite; }
@@ -402,7 +447,7 @@ export function ensureStyles(): void {
       position: fixed;
       right: 20px;
       bottom: 20px;
-      z-index: 2147483000;
+      z-index: var(--fs-tone-z-dock);
       display: inline-flex;
       align-items: center;
       gap: 6px;
@@ -453,7 +498,7 @@ export function ensureStyles(): void {
     .fs-adv-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 2147483600;
+      z-index: var(--fs-tone-z-modal);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -472,6 +517,8 @@ export function ensureStyles(): void {
       border-radius: 20px;
       corner-shape: var(--fs-tone-corner);
       background: var(--fs-tone-glass-bg);
+      backdrop-filter: blur(18px) saturate(165%);
+      -webkit-backdrop-filter: blur(18px) saturate(165%);
       color: var(--fs-tone-ink);
       box-shadow: var(--fs-tone-glass-shadow);
       color-scheme: light;
@@ -535,14 +582,19 @@ export function ensureStyles(): void {
       height: 32px;
       min-width: 0;
       padding: 0 10px;
-      border: 1px solid var(--fs-tone-border);
+      border: 1px solid var(--fs-tone-border-control-soft);
       border-radius: 8px;
       corner-shape: var(--fs-tone-corner);
       background: var(--fs-tone-surface);
+      box-shadow: var(--fs-tone-input-trough);
       color: var(--fs-tone-ink);
       font: inherit;
       font-size: 13px;
       transition: border-color 140ms var(--fs-tone-ease), box-shadow 140ms var(--fs-tone-ease);
+    }
+    .fs-adv-field input:hover,
+    .fs-adv-field select:hover {
+      border-color: var(--fs-tone-border-control);
     }
     .fs-adv-field input:focus-visible,
     .fs-adv-field select:focus-visible {
@@ -614,14 +666,14 @@ export function ensureStyles(): void {
       user-select: none;
     }
     /* 8 色克制色板：对齐 Tone UI 语义色阶 */
-    [data-fs-color='slate'] { --fs-ch-accent: #5b5a55; --fs-ch-tint: rgba(91, 90, 85, 0.12); --fs-ch-ring: rgba(91, 90, 85, 0.45); }
-    [data-fs-color='blue'] { --fs-ch-accent: #006fca; --fs-ch-tint: rgba(0, 111, 202, 0.12); --fs-ch-ring: rgba(0, 111, 202, 0.45); }
-    [data-fs-color='emerald'] { --fs-ch-accent: #1a7e64; --fs-ch-tint: rgba(26, 126, 100, 0.12); --fs-ch-ring: rgba(26, 126, 100, 0.45); }
-    [data-fs-color='amber'] { --fs-ch-accent: #b26b00; --fs-ch-tint: rgba(255, 197, 61, 0.22); --fs-ch-ring: rgba(178, 107, 0, 0.45); }
-    [data-fs-color='rose'] { --fs-ch-accent: #ce2d32; --fs-ch-tint: rgba(206, 45, 50, 0.12); --fs-ch-ring: rgba(206, 45, 50, 0.45); }
-    [data-fs-color='violet'] { --fs-ch-accent: #5b5bd6; --fs-ch-tint: rgba(91, 91, 214, 0.12); --fs-ch-ring: rgba(91, 91, 214, 0.45); }
-    [data-fs-color='cyan'] { --fs-ch-accent: #0c7792; --fs-ch-tint: rgba(12, 119, 146, 0.12); --fs-ch-ring: rgba(12, 119, 146, 0.45); }
-    [data-fs-color='indigo'] { --fs-ch-accent: #4f46e5; --fs-ch-tint: rgba(79, 70, 229, 0.12); --fs-ch-ring: rgba(79, 70, 229, 0.45); }
+    [data-fs-color='slate'] { --fs-ch-accent: #504f4a; --fs-ch-tint: rgba(80, 79, 74, 0.11); --fs-ch-ring: rgba(80, 79, 74, 0.42); }
+    [data-fs-color='blue'] { --fs-ch-accent: #2563a8; --fs-ch-tint: rgba(37, 99, 168, 0.11); --fs-ch-ring: rgba(37, 99, 168, 0.42); }
+    [data-fs-color='emerald'] { --fs-ch-accent: #1a7e64; --fs-ch-tint: rgba(26, 126, 100, 0.11); --fs-ch-ring: rgba(26, 126, 100, 0.42); }
+    [data-fs-color='amber'] { --fs-ch-accent: #8a4f00; --fs-ch-tint: rgba(217, 155, 24, 0.16); --fs-ch-ring: rgba(138, 79, 0, 0.42); }
+    [data-fs-color='rose'] { --fs-ch-accent: #ce2d32; --fs-ch-tint: rgba(206, 45, 50, 0.11); --fs-ch-ring: rgba(206, 45, 50, 0.42); }
+    [data-fs-color='violet'] { --fs-ch-accent: #5b5bd6; --fs-ch-tint: rgba(91, 91, 214, 0.11); --fs-ch-ring: rgba(91, 91, 214, 0.42); }
+    [data-fs-color='cyan'] { --fs-ch-accent: #0c7792; --fs-ch-tint: rgba(12, 119, 146, 0.11); --fs-ch-ring: rgba(12, 119, 146, 0.42); }
+    [data-fs-color='indigo'] { --fs-ch-accent: #4f46e5; --fs-ch-tint: rgba(79, 70, 229, 0.11); --fs-ch-ring: rgba(79, 70, 229, 0.42); }
 
     /* X 右侧栏常驻频道卡片：布局卡片保持利落无毛玻璃 */
     .fs-ch-card {
@@ -850,14 +902,16 @@ export function ensureStyles(): void {
       min-width: 140px;
       height: 30px;
       padding: 0 10px;
-      border: 1px solid var(--fs-tone-border);
+      border: 1px solid var(--fs-tone-border-control-soft);
       border-radius: 8px;
       corner-shape: var(--fs-tone-corner);
       background: var(--fs-tone-surface);
+      box-shadow: var(--fs-tone-input-trough);
       color: var(--fs-tone-ink);
       font: inherit;
       font-size: 13px;
     }
+    .fs-adv-save-input:hover { border-color: var(--fs-tone-border-control); }
     .fs-adv-save-input:focus-visible { border-color: var(--fs-tone-accent); outline: none; box-shadow: var(--fs-tone-input-focus); }
     .fs-adv-color-picker {
       display: inline-flex;
@@ -964,7 +1018,7 @@ export function ensureStyles(): void {
       left: 50%;
       bottom: 32px;
       transform: translateX(-50%);
-      z-index: 2147483647;
+      z-index: var(--fs-tone-z-toast);
       padding: 8px 16px;
       border: 1px solid var(--fs-tone-floating-dark-border);
       border-radius: 999px;
@@ -1001,7 +1055,7 @@ export function ensureStyles(): void {
     /* 悬停卡片：Tone 浮层毛玻璃卡片，不拦截鼠标 */
     .fs-hovercard {
       position: fixed;
-      z-index: 2147483646;
+      z-index: var(--fs-tone-z-tooltip);
       display: none;
       box-sizing: border-box;
       min-width: 204px;
@@ -1020,7 +1074,7 @@ export function ensureStyles(): void {
       pointer-events: none;
     }
     .fs-hovercard[data-open] { display: block; }
-    .fs-hc-title { font-weight: 600; color: #ffffff; margin-bottom: 6px; }
+    .fs-hc-title { font-weight: 600; color: var(--fs-tone-floating-dark-fg); margin-bottom: 6px; }
     .fs-hc-rows {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
@@ -1065,7 +1119,7 @@ export function ensureStyles(): void {
     .fs-block-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 2147483647;
+      z-index: var(--fs-tone-z-modal);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1084,6 +1138,8 @@ export function ensureStyles(): void {
       border-radius: 18px;
       corner-shape: var(--fs-tone-corner);
       background: var(--fs-tone-glass-bg);
+      backdrop-filter: blur(18px) saturate(165%);
+      -webkit-backdrop-filter: blur(18px) saturate(165%);
       color: var(--fs-tone-ink);
       box-shadow: var(--fs-tone-glass-shadow);
       color-scheme: light;
@@ -1403,7 +1459,7 @@ export function ensureStyles(): void {
     /* 备注轻编辑浮层（Tone 浮层毛玻璃） */
     .fs-note-popover {
       position: fixed;
-      z-index: 2147483647;
+      z-index: var(--fs-tone-z-popover);
       box-sizing: border-box;
       display: flex;
       flex-direction: column;
@@ -1413,6 +1469,8 @@ export function ensureStyles(): void {
       border-radius: 16px;
       corner-shape: var(--fs-tone-corner);
       background: var(--fs-tone-glass-bg);
+      backdrop-filter: blur(18px) saturate(165%);
+      -webkit-backdrop-filter: blur(18px) saturate(165%);
       color: var(--fs-tone-ink);
       box-shadow: var(--fs-tone-glass-shadow);
       color-scheme: light;
@@ -1485,14 +1543,19 @@ export function ensureStyles(): void {
       box-sizing: border-box;
       width: 100%;
       padding: 6px 9px;
-      border: 1px solid var(--fs-tone-border);
+      border: 1px solid var(--fs-tone-border-control-soft);
       border-radius: 8px;
       corner-shape: var(--fs-tone-corner);
       background: var(--fs-tone-surface);
+      box-shadow: var(--fs-tone-input-trough);
       color: var(--fs-tone-ink);
       font: inherit;
       font-size: 13px;
       resize: vertical;
+    }
+    .fs-np-field input:hover,
+    .fs-np-field textarea:hover {
+      border-color: var(--fs-tone-border-control);
     }
     .fs-np-field input:focus-visible,
     .fs-np-field textarea:focus-visible {

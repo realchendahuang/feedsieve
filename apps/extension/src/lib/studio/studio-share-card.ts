@@ -43,58 +43,58 @@ interface ThemePalette {
 
 const PALETTES: Record<StudioCardTheme, ThemePalette> = {
   paper: {
-    bg: '#f7f5f0',
+    bg: '#f7f7f5',
     cardBg: '#ffffff',
-    cardStroke: 'rgba(23, 23, 23, 0.09)',
-    ink: '#171717',
-    sub: '#525252',
-    muted: '#737373',
-    accent: '#cc3a1d',
-    accentSoft: 'rgba(204, 58, 29, 0.1)',
-    gridLine: 'rgba(23, 23, 23, 0.035)',
+    cardStroke: 'rgba(26, 26, 23, 0.09)',
+    ink: '#1a1a17',
+    sub: '#504f4a',
+    muted: '#63625d',
+    accent: '#1a1a17',
+    accentSoft: '#eeeeea',
+    gridLine: 'rgba(26, 26, 23, 0.04)',
     glow: null,
-    heatEmpty: '#eceae4',
-    heatLevels: ['#b7e4c7', '#52b788', '#2d6a4f', '#1b4332'],
-    heatOutlier: '#f59e0b',
-    heatOutlierStroke: 'rgba(180, 83, 9, 0.55)',
-    heatSuper: '#fbbf24',
-    avatarRing: 'rgba(23, 23, 23, 0.18)',
+    heatEmpty: '#eeeeea',
+    heatLevels: ['#cde8db', '#52b788', '#1a7e64', '#145a47'],
+    heatOutlier: '#d99b18',
+    heatOutlierStroke: 'rgba(138, 79, 0, 0.5)',
+    heatSuper: '#ffc53d',
+    avatarRing: 'rgba(26, 26, 23, 0.18)',
   },
   carbon: {
-    bg: '#111215',
-    cardBg: '#191b20',
-    cardStroke: 'rgba(255, 255, 255, 0.1)',
-    ink: '#f4f4f5',
-    sub: '#a1a1aa',
-    muted: '#71717a',
-    accent: '#f9735b',
-    accentSoft: 'rgba(249, 115, 91, 0.14)',
-    gridLine: 'rgba(255, 255, 255, 0.03)',
+    bg: '#111110',
+    cardBg: '#191918',
+    cardStroke: 'rgba(240, 240, 236, 0.1)',
+    ink: '#f0f0ec',
+    sub: '#b3b1a9',
+    muted: '#929088',
+    accent: '#eeeeec',
+    accentSoft: 'rgba(238, 238, 236, 0.1)',
+    gridLine: 'rgba(240, 240, 236, 0.04)',
     glow: null,
-    heatEmpty: '#23262e',
-    heatLevels: ['#143326', '#1d5c42', '#2a8a63', '#40c48e'],
-    heatOutlier: '#f59e0b',
-    heatOutlierStroke: 'rgba(251, 191, 36, 0.65)',
-    heatSuper: '#fde047',
-    avatarRing: 'rgba(255, 255, 255, 0.25)',
+    heatEmpty: '#222220',
+    heatLevels: ['#143326', '#17785e', '#29a383', '#1fd8a4'],
+    heatOutlier: '#ffc53d',
+    heatOutlierStroke: 'rgba(255, 202, 22, 0.65)',
+    heatSuper: '#ffe07a',
+    avatarRing: 'rgba(240, 240, 236, 0.24)',
   },
   'obsidian-gold': {
-    bg: '#0c0b09',
-    cardBg: '#161411',
-    cardStroke: 'rgba(245, 197, 66, 0.18)',
-    ink: '#faf7f0',
-    sub: '#c7beae',
-    muted: '#8c8374',
-    accent: '#f5c542',
-    accentSoft: 'rgba(245, 197, 66, 0.14)',
-    gridLine: 'rgba(245, 197, 66, 0.04)',
-    glow: 'rgba(245, 197, 66, 0.16)',
-    heatEmpty: '#211e19',
-    heatLevels: ['#183829', '#226146', '#2f9168', '#44c992'],
-    heatOutlier: '#f5b72b',
+    bg: '#111110',
+    cardBg: '#191918',
+    cardStroke: 'rgba(255, 197, 61, 0.2)',
+    ink: '#f0f0ec',
+    sub: '#d2d0c9',
+    muted: '#929088',
+    accent: '#ffc53d',
+    accentSoft: 'rgba(255, 197, 61, 0.14)',
+    gridLine: 'rgba(255, 197, 61, 0.04)',
+    glow: 'rgba(255, 197, 61, 0.14)',
+    heatEmpty: '#222220',
+    heatLevels: ['#143326', '#17785e', '#29a383', '#1fd8a4'],
+    heatOutlier: '#ffc53d',
     heatOutlierStroke: 'rgba(255, 224, 122, 0.72)',
     heatSuper: '#ffe07a',
-    avatarRing: 'rgba(245, 197, 66, 0.6)',
+    avatarRing: 'rgba(255, 197, 61, 0.58)',
   },
 };
 
@@ -224,7 +224,7 @@ function drawHeader(
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
   ctx.fillStyle = palette.accent;
-  ctx.font = `700 ${compact ? 26 : 30}px ${CARD_FONT}`;
+  ctx.font = `600 ${compact ? 26 : 30}px ${CARD_FONT}`;
   ctx.fillText(title, pad, topY);
 
   ctx.textAlign = 'right';
@@ -242,7 +242,7 @@ function drawHeader(
   const nameX = pad + avatarSize + 24;
   const name = displayName?.trim() || `@${cleanHandle}`;
   ctx.fillStyle = palette.ink;
-  ctx.font = `800 ${compact ? 38 : 46}px ${CARD_FONT}`;
+  ctx.font = `600 ${compact ? 38 : 46}px ${CARD_FONT}`;
   const nameText = wrapText(ctx, name, w - pad - nameX, 1)[0] ?? name;
   ctx.fillText(nameText, nameX, avatarY + (compact ? 36 : 44));
 
@@ -353,7 +353,7 @@ export async function drawYearHeatmapPoster(
     ctx.fillText(kpi.label, x + 24, ky + (isWide ? 40 : 46));
 
     ctx.fillStyle = kpi.accent ? palette.heatOutlier : palette.ink;
-    ctx.font = `800 ${isWide ? 42 : 50}px ${CARD_FONT}`;
+    ctx.font = `600 ${isWide ? 42 : 50}px ${CARD_FONT}`;
     ctx.fillText(kpi.value, x + 24, ky + (isWide ? 94 : 112));
   });
 
@@ -611,7 +611,7 @@ export async function drawStudioReportPoster(
     ctx.fillText(kpi.label, x + 24, ky + 38);
 
     ctx.fillStyle = kpi.accent ? palette.accent : palette.ink;
-    ctx.font = `800 ${isWide ? 44 : 50}px ${CARD_FONT}`;
+    ctx.font = `600 ${isWide ? 44 : 50}px ${CARD_FONT}`;
     ctx.fillText(kpi.value, x + 24, ky + (isWide ? 94 : 104));
 
     ctx.fillStyle = palette.sub;
@@ -650,7 +650,7 @@ export async function drawStudioReportPoster(
       parts.push(`${t.totalEarnedLabel} $${input.totalEarnedUsd.toLocaleString('en-US')}`);
     }
     ctx.fillStyle = palette.ink;
-    ctx.font = `700 ${isWide ? 24 : 22}px ${CARD_FONT}`;
+    ctx.font = `600 ${isWide ? 24 : 22}px ${CARD_FONT}`;
     ctx.fillText(
       wrapText(ctx, parts.join('   ·   '), W - pad * 2 - 48, 1)[0] ?? '',
       pad + 24,
@@ -685,7 +685,7 @@ export async function drawStudioReportPoster(
         ctx.stroke();
 
         ctx.fillStyle = palette.accent;
-        ctx.font = `800 32px ${CARD_FONT}`;
+        ctx.font = `600 32px ${CARD_FONT}`;
         ctx.fillText(formatCount(post.impressions, input.lang) || '0', cx + 22, y + 48);
 
         const metaText = [
@@ -720,7 +720,7 @@ export async function drawStudioReportPoster(
         ctx.stroke();
 
         ctx.fillStyle = palette.accent;
-        ctx.font = `800 36px ${CARD_FONT}`;
+        ctx.font = `600 36px ${CARD_FONT}`;
         ctx.fillText(formatCount(post.impressions, input.lang) || '0', pad + 26, ry + 56);
 
         ctx.fillStyle = palette.sub;

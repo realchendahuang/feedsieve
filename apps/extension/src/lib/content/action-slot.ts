@@ -191,14 +191,14 @@ export const ACTION_SLOT_CSS = `
     display: inline-grid; place-items: center; width: 34.75px; height: 34.75px; padding: 0;
     border: 0; background: transparent;
   }
-  [${ACTION_SLOT_ATTR}="ai"] { --fs-act-fg: var(--fs-tone-ai-ink, #5753c6); --fs-act-bg: var(--fs-tone-ai-soft, #f0f1fe); }
-  [${ACTION_SLOT_ATTR}="block"] { --fs-act-fg: var(--fs-tone-warning-ink, #945400); --fs-act-bg: var(--fs-tone-warning-soft, #fff7c2); }
+  [${ACTION_SLOT_ATTR}="ai"] { --fs-act-fg: var(--fs-tone-ai-ink, #524ec2); --fs-act-bg: var(--fs-tone-ai-soft, #f4f4fd); }
+  [${ACTION_SLOT_ATTR}="block"] { --fs-act-fg: var(--fs-tone-warning-ink, #8a4f00); --fs-act-bg: var(--fs-tone-warning-soft, #fcf8e3); }
   /* 拉黑：平时不显示（位置照占，布局不跳），悬停这条推文才出现；进行中 / 完成 / 失败时常显 */
   [${ACTION_SLOT_ATTR}="block"] { opacity: 0; transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1); }
   article:hover [${ACTION_SLOT_ATTR}="block"],
   [${ACTION_SLOT_ATTR}="block"]:focus-within,
   [${ACTION_SLOT_ATTR}="block"]:has(button:not([data-fs-state="idle"])) { opacity: 1; }
   [${ACTION_SLOT_ATTR}="block"] button[data-fs-state="busy"] svg { animation: fs-pulse 1s ease-in-out infinite; }
-  [${ACTION_SLOT_ATTR}="block"] button[data-fs-state="done"] .fs-act-ico { color: var(--fs-tone-warning-ink, #945400); }
+  [${ACTION_SLOT_ATTR}="block"] button[data-fs-state="done"] .fs-act-ico { color: var(--fs-tone-warning-ink, #8a4f00); }
   [${ACTION_SLOT_ATTR}="block"] button[data-fs-state="failed"] .fs-act-ico { color: var(--fs-tone-danger-ink, #bf2328); }
 `;

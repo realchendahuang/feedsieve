@@ -406,7 +406,7 @@ function Patterns({
                       value === null
                         ? undefined
                         : {
-                            background: `rgba(255, 173, 31, ${Math.min(1, 0.15 + value / OUTLIER_MULTIPLE).toFixed(2)})`,
+                            background: `color-mix(in srgb, var(--tone-warning) ${Math.round(Math.min(1, 0.15 + value / OUTLIER_MULTIPLE) * 100)}%, transparent)`,
                           }
                     }
                     title={t.profileHeatCell(

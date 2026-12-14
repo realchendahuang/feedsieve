@@ -52,9 +52,9 @@ function initialOf(handle: string): string {
 }
 
 const TONE_COLOR = {
-  ai: 'var(--tone-ai)',
-  mixed: 'var(--tone-mixed)',
-  human: 'var(--tone-human)',
+  ai: 'var(--verdict-ai)',
+  mixed: 'var(--verdict-mixed)',
+  human: 'var(--verdict-human)',
 } as const;
 
 const COPY = {
