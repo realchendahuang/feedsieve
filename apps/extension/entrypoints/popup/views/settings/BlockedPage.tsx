@@ -123,6 +123,7 @@ export default function BlockedPage({
       >
         <input
           id="manual-spam-handle"
+          className="tone-input"
           type="text"
           value={handleInput}
           placeholder={t.missedAccountHint}
@@ -132,7 +133,7 @@ export default function BlockedPage({
           onChange={(event) => setHandleInput(event.target.value)}
         />
         <select
-          className="manual-reason-select"
+          className="manual-reason-select tone-focus"
           value={manualReason}
           aria-label={t.manualReason}
           onChange={(event) =>
@@ -151,7 +152,7 @@ export default function BlockedPage({
         </select>
         <button
           type="submit"
-          className="secondary-button"
+          className="secondary-button tone-btn tone-focus"
           disabled={
             manualRunning ||
             handleInput.trim().length === 0 ||
@@ -170,7 +171,7 @@ export default function BlockedPage({
         </p>
       ) : null}
       {result && result.failed.length > 0 ? (
-        <ul className="failed-list" role="status">
+        <ul className="failed-list tone-scrollbar" role="status">
           {result.failed.map((failure) => (
             <li key={failure.handle}>
               <span>@{failure.handle}</span>
@@ -196,7 +197,7 @@ export default function BlockedPage({
                 {account.tweetSnippet ? (
                   <button
                     type="button"
-                    className="text-button"
+                    className="text-button tone-btn tone-focus"
                     aria-expanded={expanded === account.handle}
                     onClick={() => setExpanded(expanded === account.handle ? null : account.handle)}
                   >
@@ -205,7 +206,7 @@ export default function BlockedPage({
                 ) : null}
                 <button
                   type="button"
-                  className="text-button"
+                  className="text-button tone-btn tone-focus"
                   disabled={running}
                   onClick={() => void runUnblock(account.handle)}
                 >
@@ -220,7 +221,7 @@ export default function BlockedPage({
           <div className="action-bar">
             <button
               type="button"
-              className="secondary-button"
+              className="secondary-button tone-btn tone-focus"
               disabled={running}
               onClick={() => void runUnblock()}
             >

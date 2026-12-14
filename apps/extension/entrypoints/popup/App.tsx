@@ -768,14 +768,14 @@ export default function App() {
             <button
               key={tab.id}
               type="button"
-              className={activeTab === tab.id ? 'is-active' : undefined}
+              className={`tone-focus${activeTab === tab.id ? ' is-active' : ''}`}
               aria-current={activeTab === tab.id ? 'page' : undefined}
               title={tab.title}
               onClick={() => selectTopTab(tab.id)}
             >
               <span>{tab.label}</span>
               {tab.id === 'noise' && activeTab !== 'noise' && pageCount ? (
-                <span className="nav-badge">{Math.min(pageCount, 99)}</span>
+                <span className="nav-badge tone-tabular">{Math.min(pageCount, 99)}</span>
               ) : null}
             </button>
           ))}
@@ -784,7 +784,7 @@ export default function App() {
               // 侧边栏模式不提供切回弹窗的按钮：关闭面板会连带杀掉刚打开的 action popup
               <button
                 type="button"
-                className="icon-button masthead-tool"
+                className="icon-button masthead-tool tone-focus tone-pressable"
                 title={t.openSidePanel}
                 aria-label={t.openSidePanel}
                 onClick={() => void handleOpenSidePanel()}
@@ -794,7 +794,7 @@ export default function App() {
             ) : null}
             <button
               type="button"
-              className={`icon-button masthead-tool nav-settings${activeTab === 'global' ? ' is-active' : ''}`}
+              className={`icon-button masthead-tool nav-settings tone-focus tone-pressable${activeTab === 'global' ? ' is-active' : ''}`}
               title={t.globalTabTitle}
               aria-label={t.settings}
               aria-current={activeTab === 'global' ? 'page' : undefined}
@@ -811,7 +811,7 @@ export default function App() {
               <button
                 key={tab.id}
                 type="button"
-                className={effectiveView === tab.id ? 'is-active' : undefined}
+                className={`tone-focus${effectiveView === tab.id ? ' is-active' : ''}`}
                 aria-current={effectiveView === tab.id ? 'page' : undefined}
                 /* 徽章里的数字不进可读名称：读屏念「黑名单，本页 5 条」而不是「黑名单5」 */
                 aria-label={
@@ -823,7 +823,7 @@ export default function App() {
               >
                 <span>{tab.label}</span>
                 {tab.id === 'filter' && pageCount ? (
-                  <span className="nav-badge" aria-hidden="true">
+                  <span className="nav-badge tone-tabular" aria-hidden="true">
                     {Math.min(pageCount, 99)}
                   </span>
                 ) : null}
@@ -833,7 +833,7 @@ export default function App() {
         ) : null}
       </header>
 
-      <div className="popup-content">
+      <div className="popup-content tone-scrollbar">
         {/* 懒加载的视图读回来之前先占住位置，切换栏目时不闪空白 */}
         <Suspense fallback={<SkeletonList />}>
           {viewReady && effectiveView === 'hot' && !effectiveModuleSettingsOpen ? (

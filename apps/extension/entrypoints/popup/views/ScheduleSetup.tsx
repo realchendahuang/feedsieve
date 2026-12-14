@@ -103,7 +103,7 @@ export default function ScheduleSetup({
     <div className="setup-scrim" role="presentation" onClick={onDismiss}>
       <div
         ref={dialogRef}
-        className="setup-dialog"
+        className="setup-dialog tone-card"
         role="dialog"
         aria-modal="true"
         aria-labelledby="schedule-setup-title"
@@ -115,14 +115,14 @@ export default function ScheduleSetup({
       >
         <h2 id="schedule-setup-title">{c.title}</h2>
 
-        <div className="setup-field">
+        <div className="setup-field tone-field">
           <span className="setup-label">{c.perDay}</span>
           <div className="setup-count">
             {PER_DAY_OPTIONS.map((value) => (
               <button
                 key={value}
                 type="button"
-                className={`chip${!custom && count === value ? ' is-on' : ''}`}
+                className={`chip tone-focus tone-pressable tone-tabular${!custom && count === value ? ' is-on' : ''}`}
                 aria-pressed={!custom && count === value}
                 disabled={value > max}
                 onClick={() => {
@@ -136,7 +136,7 @@ export default function ScheduleSetup({
             <span className="setup-count-custom">
               <button
                 type="button"
-                className={`chip${custom ? ' is-on' : ''}`}
+                className={`chip tone-focus tone-pressable${custom ? ' is-on' : ''}`}
                 aria-pressed={custom}
                 onClick={() => setCustom(true)}
               >
@@ -144,7 +144,7 @@ export default function ScheduleSetup({
               </button>
               {custom ? (
                 <input
-                  className="number-input setup-count-input"
+                  className="number-input setup-count-input tone-input tone-tabular"
                   type="number"
                   inputMode="numeric"
                   min={1}
@@ -164,11 +164,11 @@ export default function ScheduleSetup({
           </div>
         </div>
 
-        <div className="setup-field">
+        <div className="setup-field tone-field">
           <span className="setup-label">{c.when}</span>
           <div className="setup-range">
             <select
-              className="sort-select"
+              className="sort-select tone-focus"
               aria-label={`${c.when} · ${c.from}`}
               value={startHour}
               onChange={(event) => setStart(Number(event.target.value))}
@@ -181,7 +181,7 @@ export default function ScheduleSetup({
             </select>
             <span className="setup-range-sep">{c.to}</span>
             <select
-              className="sort-select"
+              className="sort-select tone-focus"
               aria-label={`${c.when} · ${c.to}`}
               value={endHour}
               onChange={(event) => setEnd(Number(event.target.value))}
@@ -195,7 +195,7 @@ export default function ScheduleSetup({
           </div>
         </div>
 
-        <p className="setup-preview">
+        <p className="setup-preview tone-tabular">
           {count <= LIST_TIMES_UP_TO && count <= span
             ? c.preview(
                 count,
@@ -212,10 +212,14 @@ export default function ScheduleSetup({
         <p className="setup-note">{c.guide}</p>
 
         <div className="setup-actions">
-          <button type="button" className="text-button" onClick={onDismiss}>
+          <button type="button" className="text-button tone-btn tone-focus" onClick={onDismiss}>
             {c.later}
           </button>
-          <button type="button" className="primary-button" onClick={() => onApply(windows)}>
+          <button
+            type="button"
+            className="primary-button tone-btn tone-focus"
+            onClick={() => onApply(windows)}
+          >
             {c.apply}
           </button>
         </div>

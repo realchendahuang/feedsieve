@@ -112,8 +112,8 @@ function BriefLine({ brief, language }: { brief: PageBriefItem; language: UiLang
   ];
   // 和「主页」的洞察卡片同一种样式：浅底卡片，标签在上、数字在下
   return (
-    <section className="kpi-card is-compact" aria-label={t.briefTitle}>
-      <dl className="brief-line">
+    <section className="kpi-card tone-card is-compact" aria-label={t.briefTitle}>
+      <dl className="brief-line tone-tabular">
         {stats.map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
@@ -355,7 +355,7 @@ function ToggleChip({
   return (
     <button
       type="button"
-      className={`chip${pressed ? ' is-on' : ''}`}
+      className={`chip tone-focus tone-pressable${pressed ? ' is-on' : ''}`}
       aria-pressed={pressed}
       onClick={onToggle}
     >
@@ -968,7 +968,7 @@ export default function HotView({ language, sendToXPage, onOpenSettings }: HotVi
         <div className="segmented" role="group" aria-label={t.scopeLabel}>
           <button
             type="button"
-            className={scope === 'mine' ? 'is-selected' : ''}
+            className={`tone-focus${scope === 'mine' ? ' is-selected' : ''}`}
             aria-pressed={scope === 'mine'}
             onClick={() => changeScope('mine')}
           >
@@ -976,7 +976,7 @@ export default function HotView({ language, sendToXPage, onOpenSettings }: HotVi
           </button>
           <button
             type="button"
-            className={scope === 'global' ? 'is-selected' : ''}
+            className={`tone-focus${scope === 'global' ? ' is-selected' : ''}`}
             aria-pressed={scope === 'global'}
             onClick={() => changeScope('global')}
           >
@@ -984,7 +984,7 @@ export default function HotView({ language, sendToXPage, onOpenSettings }: HotVi
           </button>
         </div>
         <select
-          className="sort-select"
+          className="sort-select tone-focus"
           aria-label={t.hotSort}
           value={activeSort}
           onChange={(event) => {
@@ -1000,7 +1000,7 @@ export default function HotView({ language, sendToXPage, onOpenSettings }: HotVi
         <HelpIcon text={helpText} />
         <button
           type="button"
-          className="icon-button toolbar-end"
+          className="icon-button toolbar-end tone-focus tone-pressable"
           aria-label={t.hotSettings}
           title={t.hotSettings}
           onClick={onOpenSettings}
@@ -1038,7 +1038,7 @@ export default function HotView({ language, sendToXPage, onOpenSettings }: HotVi
             </span>
             <button
               type="button"
-              className={`icon-button list-refresh${refreshing ? ' is-spinning' : ''}`}
+              className={`icon-button list-refresh tone-focus tone-pressable${refreshing ? ' is-spinning' : ''}`}
               aria-label={t.globalRefresh}
               title={t.globalRefresh}
               disabled={refreshing}
@@ -1054,7 +1054,11 @@ export default function HotView({ language, sendToXPage, onOpenSettings }: HotVi
 
       {newCount > 0 ? (
         // 和 X 的「显示 N 帖子」一样：点了才换成新的一批，并回到顶部
-        <button type="button" className="new-posts-bar" onClick={showNewPosts}>
+        <button
+          type="button"
+          className="new-posts-bar tone-focus tone-pressable"
+          onClick={showNewPosts}
+        >
           <AppIcon name="refresh" size={13} />
           {t.newPosts(newCount)}
         </button>
@@ -1118,7 +1122,9 @@ export default function HotView({ language, sendToXPage, onOpenSettings }: HotVi
                     <div className="post-head">
                       <div className="post-who">
                         {rank !== null ? (
-                          <span className={`post-rank${rank <= 3 ? ' is-top' : ''}`}>{rank}</span>
+                          <span className={`post-rank tone-tabular${rank <= 3 ? ' is-top' : ''}`}>
+                            {rank}
+                          </span>
                         ) : null}
                         <span className="post-name">{item.displayName ?? item.handle}</span>
                         {item.verified ? <VerifiedMark label={t.verified} /> : null}
@@ -1128,7 +1134,7 @@ export default function HotView({ language, sendToXPage, onOpenSettings }: HotVi
                         ) : null}
                       </div>
                       {velocity ? (
-                        <span className="velocity-tag" data-fs-level={velocity.level}>
+                        <span className="velocity-tag tone-tabular" data-fs-level={velocity.level}>
                           <AppIcon
                             name={velocity.level === 'none' ? 'trending' : 'flame'}
                             size={12}
@@ -1180,7 +1186,7 @@ export default function HotView({ language, sendToXPage, onOpenSettings }: HotVi
                 {/* 卡片本身是链接，按钮都放在卡片外面（链接里不能再套按钮） */}
                 <button
                   type="button"
-                  className={`post-dismiss${hidden ? ' is-restore' : ''}`}
+                  className={`post-dismiss tone-focus tone-pressable${hidden ? ' is-restore' : ''}`}
                   aria-label={hidden ? t.hotRestore : t.hotDismiss}
                   title={hidden ? t.hotRestore : t.hotDismiss}
                   onClick={() => (hidden ? restorePost(item) : dismissPost(item))}
@@ -1192,7 +1198,7 @@ export default function HotView({ language, sendToXPage, onOpenSettings }: HotVi
                     <HotInsight item={item} sort={activeSort} language={language} />
                     <button
                       type="button"
-                      className="reply-button"
+                      className="reply-button tone-focus tone-pressable"
                       onClick={() => void openReply(item)}
                     >
                       <LineIcon name="reply" size={13} />
@@ -1203,7 +1209,7 @@ export default function HotView({ language, sendToXPage, onOpenSettings }: HotVi
                 {leader && more > 0 ? (
                   <button
                     type="button"
-                    className="post-more"
+                    className="post-more tone-focus tone-pressable"
                     aria-expanded={expanded}
                     onClick={() => toggleAuthor(item.handle)}
                   >

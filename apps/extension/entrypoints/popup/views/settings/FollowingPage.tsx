@@ -78,13 +78,13 @@ export default function FollowingPage({
             <span>{t.followingProtected}</span>
             <HelpIcon text={t.followingProtectHint} />
           </div>
-          <span className="row-value">{count ?? '…'}</span>
+          <span className="row-value tone-tabular">{count ?? '…'}</span>
         </div>
         <div className="row">
           <div className="row-label">
             <span>{t.followingLastSync}</span>
           </div>
-          <span className="row-value">
+          <span className="row-value tone-tabular">
             {sync.updatedAt > 0
               ? new Date(sync.updatedAt).toLocaleDateString(language === 'zh' ? 'zh-CN' : 'en', {
                   month: 'short',
@@ -102,7 +102,7 @@ export default function FollowingPage({
       <div className="action-bar">
         <button
           type="button"
-          className="secondary-button"
+          className="secondary-button tone-btn tone-focus"
           disabled={starting || (active && !stale)}
           onClick={() => void start()}
         >

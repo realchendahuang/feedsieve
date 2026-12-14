@@ -269,7 +269,7 @@ function AiFailedList({
   const t = UI_COPY[language];
   if (items.length === 0) return null;
   return (
-    <ul className="failed-list" role="status">
+    <ul className="failed-list tone-scrollbar" role="status">
       {items.map((item) => (
         <li key={item.handle}>
           <span>@{item.handle}</span>
@@ -525,7 +525,7 @@ export function AiView({
           <HelpIcon text={c.currentHint} />
           <button
             type="button"
-            className="text-button toolbar-end"
+            className="text-button tone-btn tone-focus toolbar-end"
             disabled={checking}
             onClick={() => void checkSelf()}
           >
@@ -533,7 +533,7 @@ export function AiView({
           </button>
           <button
             type="button"
-            className="icon-button"
+            className="icon-button tone-focus tone-pressable"
             aria-label={UI_COPY[language].aiSettings}
             title={UI_COPY[language].aiSettings}
             onClick={onOpenSettings}
@@ -588,7 +588,7 @@ export function AiView({
             <span className="row-meta">{remote?.pending ? c.pendingOther : c.notChecked}</span>
             <button
               type="button"
-              className="primary-button"
+              className="primary-button tone-btn tone-focus"
               disabled={checking}
               onClick={() => void start(handle)}
             >
@@ -608,7 +608,7 @@ export function AiView({
           <OfficialLinkIcon target="ai" label={c.aiViewSite} />
           <button
             type="button"
-            className="secondary-button"
+            className="secondary-button tone-btn tone-focus"
             disabled={blocking || queueActive || aiEligible.length === 0}
             onClick={() => {
               notify(null);
@@ -621,14 +621,14 @@ export function AiView({
         {previewOpen ? (
           <div className="ai-preview" aria-label={c.aiPreviewTitle(aiEligible.length)}>
             <p className="ai-preview-title">{c.aiPreviewTitle(aiEligible.length)}</p>
-            <ul className="ai-preview-list">
+            <ul className="ai-preview-list tone-scrollbar">
               {aiEligible.map((entry) => (
                 <li key={entry.handle} className="ai-preview-row">
                   <span className="ai-preview-avatar" aria-hidden="true">
                     {initialOf(entry.handle)}
                   </span>
                   <span className="ai-preview-handle">@{entry.handle}</span>
-                  <span className="ai-preview-score">
+                  <span className="ai-preview-score tone-tabular">
                     {entry.score == null
                       ? c.aiNoScore
                       : c.aiScoreLine(Math.round((entry.score * 100) / 5) * 5)}
@@ -639,13 +639,17 @@ export function AiView({
             <div className="ai-preview-actions">
               <button
                 type="button"
-                className="primary-button"
+                className="primary-button tone-btn tone-focus"
                 disabled={blocking}
                 onClick={() => void confirmAiBlock()}
               >
                 {c.aiPreviewConfirm(aiEligible.length)}
               </button>
-              <button type="button" className="text-button" onClick={() => setPreviewOpen(false)}>
+              <button
+                type="button"
+                className="text-button tone-btn tone-focus"
+                onClick={() => setPreviewOpen(false)}
+              >
                 {c.aiPreviewCancel}
               </button>
             </div>
@@ -686,12 +690,12 @@ export function AiView({
           <>
             <button
               type="button"
-              className="block-head block-head-toggle"
+              className="block-head block-head-toggle tone-focus"
               aria-expanded={historyOpen}
               onClick={() => setHistoryOpen((value) => !value)}
             >
               <h2>{c.history}</h2>
-              <span className="count">{records.length}</span>
+              <span className="count tone-tabular">{records.length}</span>
               <AppIcon name="chevron" size={14} className="chevron-toggle" />
             </button>
             {historyOpen
@@ -704,7 +708,7 @@ export function AiView({
                     <button
                       key={record.handle}
                       type="button"
-                      className="row ai-row"
+                      className="row ai-row tone-focus"
                       onClick={() => void openOnX(`/${record.handle}`)}
                     >
                       <span className="row-label">
@@ -715,7 +719,7 @@ export function AiView({
                       ) : null}
                       {flavor ? (
                         <span
-                          className="row-value ai-row-pct"
+                          className="row-value ai-row-pct tone-tabular"
                           style={{ color: TONE_COLOR[flavor.tone] }}
                         >
                           {flavor.level} · {flavor.percent}%
@@ -766,7 +770,7 @@ function CommunityResult({
           <button
             key={choice}
             type="button"
-            className={`secondary-button${myVote === choice ? ' is-selected' : ''}`}
+            className={`secondary-button tone-btn tone-focus${myVote === choice ? ' is-selected' : ''}`}
             disabled={voting}
             aria-pressed={myVote === choice}
             onClick={() => onVote(choice)}
@@ -803,7 +807,7 @@ function AiResult({
   return (
     <div className="ai-result">
       <div className="ai-hero">
-        <span className="ai-pct" style={{ color }}>
+        <span className="ai-pct tone-tabular" style={{ color }}>
           {flavor.percent}
           <small>%</small>
         </span>
@@ -815,7 +819,7 @@ function AiResult({
         <span style={{ left: `${flavor.percent}%` }} />
       </div>
       {value.comment ? <p className="ai-roast">「{value.comment}」</p> : null}
-      <div className="ai-stats">
+      <div className="ai-stats tone-tabular">
         <div>
           <span>
             {value.rhythm?.span
@@ -843,7 +847,7 @@ function AiResult({
           <button
             key={choice}
             type="button"
-            className={`secondary-button${myVote === choice ? ' is-selected' : ''}`}
+            className={`secondary-button tone-btn tone-focus${myVote === choice ? ' is-selected' : ''}`}
             disabled={voting}
             aria-pressed={myVote === choice}
             onClick={() => onVote(choice)}
@@ -859,7 +863,7 @@ function AiResult({
       {value.expired ? (
         <div className="ai-empty">
           <span className="row-meta">{c.expired}</span>
-          <button type="button" className="secondary-button" onClick={onRetest}>
+          <button type="button" className="secondary-button tone-btn tone-focus" onClick={onRetest}>
             {c.retest}
           </button>
         </div>

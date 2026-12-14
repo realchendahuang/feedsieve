@@ -15,11 +15,13 @@ export function NavRow({
   onOpen: () => void;
 }) {
   return (
-    <button type="button" className="row nav-row" onClick={onOpen}>
+    <button type="button" className="row nav-row tone-focus tone-pressable" onClick={onOpen}>
       <span className="row-label">
         <span>{label}</span>
       </span>
-      {meta === null || meta === undefined ? null : <span className="row-meta">{meta}</span>}
+      {meta === null || meta === undefined ? null : (
+        <span className="row-meta tone-tabular">{meta}</span>
+      )}
       <span className="chevron" aria-hidden="true">
         <AppIcon name="chevron" size={14} />
       </span>
@@ -58,7 +60,7 @@ export function ClearProfilesButton({
   return (
     <button
       type="button"
-      className={`text-button${isArmed('clear') ? ' is-danger' : ''}`}
+      className={`text-button tone-btn tone-focus${isArmed('clear') ? ' is-danger' : ''}`}
       disabled={count === 0}
       onClick={() => void clear()}
     >

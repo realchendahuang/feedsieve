@@ -335,7 +335,7 @@ export default function ModuleSettingsView({
                     key={mode}
                     type="button"
                     disabled={crmSettings === null || !crmSettings.timelineNoteChips}
-                    className={crmSettings?.noteDisplayMode === mode ? 'is-selected' : ''}
+                    className={`tone-focus${crmSettings?.noteDisplayMode === mode ? ' is-selected' : ''}`}
                     aria-pressed={crmSettings?.noteDisplayMode === mode}
                     onClick={() => {
                       setCrmSettingsState((prev) =>
@@ -389,7 +389,7 @@ export default function ModuleSettingsView({
           <Row label={t.studioClear} hint={t.studioClearHint}>
             <button
               type="button"
-              className="text-button"
+              className="text-button tone-btn tone-focus"
               onClick={() => {
                 void clearCreatorStudioData().then(() => notify(t.studioCleared));
               }}
@@ -476,7 +476,7 @@ export default function ModuleSettingsView({
                 <button
                   key={strength}
                   type="button"
-                  className={community.strength === strength ? 'is-selected' : ''}
+                  className={`tone-focus${community.strength === strength ? ' is-selected' : ''}`}
                   aria-pressed={community.strength === strength}
                   onClick={() => void onUpdateCommunity({ strength })}
                 >
@@ -514,7 +514,7 @@ export default function ModuleSettingsView({
               onKeyDown={(event) => {
                 if (event.key === 'Enter') event.currentTarget.blur();
               }}
-              className="number-input"
+              className="number-input tone-input tone-tabular"
             />
           </Row>
         </section>

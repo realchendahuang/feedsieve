@@ -29,12 +29,13 @@ export default function ToastHost() {
   if (!toast) return null;
 
   return (
-    <p className="toast-notice" role="status">
+    <p className="toast-notice tone-glass-floating" role="status">
       <span>{toast.text}</span>
       {toast.actions?.map((action) => (
         <button
           key={action.label}
           type="button"
+          className="tone-focus tone-pressable"
           onClick={() => {
             dismissToast();
             action.run();

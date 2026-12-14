@@ -250,7 +250,7 @@ export default function GlobalView({
               <Row label={t.manualSync} hint={t.manualSyncHint}>
                 <button
                   type="button"
-                  className="text-button"
+                  className="text-button tone-btn tone-focus"
                   disabled={syncing}
                   onClick={() => void syncNow()}
                 >
@@ -263,7 +263,7 @@ export default function GlobalView({
               <Row label={t.studioClear} hint={t.studioClearHint}>
                 <button
                   type="button"
-                  className="text-button"
+                  className="text-button tone-btn tone-focus"
                   onClick={() => {
                     void clearCreatorStudioData().then(() => notify(t.studioCleared));
                   }}
@@ -290,7 +290,7 @@ export default function GlobalView({
           <section className="group">
             <Row label={t.officialSiteLink}>
               <a
-                className="text-button"
+                className="text-button tone-btn tone-focus"
                 href="https://feedsieve.win"
                 target="_blank"
                 rel="noreferrer noopener"
@@ -300,7 +300,7 @@ export default function GlobalView({
             </Row>
             <Row label={t.githubLink}>
               <a
-                className="text-button"
+                className="text-button tone-btn tone-focus"
                 href="https://github.com/realchendahuang/feedsieve"
                 target="_blank"
                 rel="noreferrer noopener"
@@ -310,7 +310,7 @@ export default function GlobalView({
             </Row>
             <Row label={t.weekly}>
               <a
-                className="text-button"
+                className="text-button tone-btn tone-focus"
                 href="https://feedsieve.win/weekly"
                 target="_blank"
                 rel="noreferrer noopener"
@@ -319,7 +319,7 @@ export default function GlobalView({
               </a>
             </Row>
             <Row label={t.versionLabel}>
-              <span className="row-meta">{extensionVersion() || '—'}</span>
+              <span className="row-meta tone-tabular">{extensionVersion() || '—'}</span>
             </Row>
           </section>
         )}
@@ -365,7 +365,7 @@ export default function GlobalView({
                 disabled={
                   modules === null || !modules.shareMenu || shareSettings === null || savingShare
                 }
-                className={shareSettings?.nativeLinkClean === mode ? 'is-selected' : ''}
+                className={`tone-focus${shareSettings?.nativeLinkClean === mode ? ' is-selected' : ''}`}
                 aria-pressed={shareSettings?.nativeLinkClean === mode}
                 onClick={() => void updateShareNativeClean(mode)}
               >
@@ -383,7 +383,7 @@ export default function GlobalView({
                 disabled={
                   modules === null || !modules.shareMenu || shareSettings === null || savingShare
                 }
-                className={shareSettings?.previewProvider === provider ? 'is-selected' : ''}
+                className={`tone-focus${shareSettings?.previewProvider === provider ? ' is-selected' : ''}`}
                 aria-pressed={shareSettings?.previewProvider === provider}
                 onClick={() => void updateSharePreviewProvider(provider)}
               >
@@ -418,7 +418,7 @@ export default function GlobalView({
           <div className="segmented" role="group" aria-label={t.language}>
             <button
               type="button"
-              className={language === 'zh' ? 'is-selected' : ''}
+              className={`tone-focus${language === 'zh' ? ' is-selected' : ''}`}
               aria-pressed={language === 'zh'}
               onClick={() => void selectLanguage('zh')}
             >
@@ -426,7 +426,7 @@ export default function GlobalView({
             </button>
             <button
               type="button"
-              className={language === 'en' ? 'is-selected' : ''}
+              className={`tone-focus${language === 'en' ? ' is-selected' : ''}`}
               aria-pressed={language === 'en'}
               onClick={() => void selectLanguage('en')}
             >

@@ -95,7 +95,7 @@ export default function ArticleBackups({
               </span>
               {backup.versions.length > 1 ? (
                 <select
-                  className="sort-select"
+                  className="sort-select tone-focus"
                   value={pick}
                   aria-label={c.version}
                   onChange={(event) =>
@@ -112,7 +112,7 @@ export default function ArticleBackups({
                   ))}
                 </select>
               ) : (
-                <span className="row-meta">{formatAgo(latest.savedAt, language)}</span>
+                <span className="row-meta tone-tabular">{formatAgo(latest.savedAt, language)}</span>
               )}
               <span className="row-control">
                 <IconButton icon="copy" label={c.copy} onClick={() => copyText(markdown)} />

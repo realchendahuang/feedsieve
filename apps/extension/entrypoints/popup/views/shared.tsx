@@ -375,7 +375,7 @@ export function useTip(text: string) {
             ref={nodeRef}
             id={tooltipId}
             role="tooltip"
-            className="help-tooltip"
+            className="help-tooltip tone-tooltip-content"
             data-placement={position.placement}
             style={{
               left: position.left,
@@ -419,7 +419,13 @@ export function HelpIcon({ text }: { text: string }) {
   const tip = useTip(text);
   return (
     <>
-      <span className="help-icon" role="img" tabIndex={0} aria-label={text} {...tip.handlers}>
+      <span
+        className="help-icon tone-focus"
+        role="img"
+        tabIndex={0}
+        aria-label={text}
+        {...tip.handlers}
+      >
         !
       </span>
       {tip.node}
@@ -446,7 +452,7 @@ export function IconButton({
     <>
       <button
         type="button"
-        className="icon-button"
+        className="icon-button tone-focus tone-pressable"
         aria-label={label}
         disabled={disabled}
         onClick={onClick}
@@ -482,7 +488,7 @@ export function SubpageHeader({
     <header className="subpage-head">
       <button
         type="button"
-        className={`back-button${showBackLabel ? '' : ' is-icon'}`}
+        className={`back-button tone-focus tone-pressable${showBackLabel ? '' : ' is-icon'}`}
         aria-label={`${UI_COPY[language].goBack} · ${backLabel}`}
         onClick={onBack}
       >
@@ -852,7 +858,7 @@ export function OfficialLinkIcon({ target, label }: { target: SiteList; label: s
   return (
     <button
       type="button"
-      className="official-link-icon"
+      className="official-link-icon tone-focus tone-pressable"
       aria-label={label}
       title={label}
       onClick={() => void openOfficialPage(SITE_URLS[target])}
@@ -875,7 +881,7 @@ export function Toggle({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <label className="switch">
+    <label className="switch tone-focus">
       <input
         type="checkbox"
         role="switch"

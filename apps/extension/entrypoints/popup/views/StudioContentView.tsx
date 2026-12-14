@@ -307,7 +307,7 @@ export default function StudioContentView({
           extra={
             <button
               type="button"
-              className="primary-btn"
+              className="primary-btn primary-button tone-btn tone-focus"
               onClick={() => void openXUrl(CONTENT_URL)}
             >
               <span>{c.openContent}</span>
@@ -325,7 +325,7 @@ export default function StudioContentView({
                 <button
                   key={r}
                   type="button"
-                  className={range === r ? 'is-selected' : undefined}
+                  className={`tone-focus${range === r ? ' is-selected' : ''}`}
                   aria-pressed={range === r}
                   onClick={() => {
                     setRange(r);
@@ -337,7 +337,7 @@ export default function StudioContentView({
               ))}
             </div>
             <select
-              className="studio-select"
+              className="studio-select tone-focus"
               aria-label="sort"
               value={sort}
               onChange={(e) => {
@@ -354,45 +354,53 @@ export default function StudioContentView({
           </div>
 
           <div className="studio-kpi-grid">
-            <div className="studio-kpi">
+            <div className="studio-kpi tone-surface">
               <div className="studio-kpi-label">
                 <span>{c.kpiFollows}</span>
                 <HelpIcon text={c.kpiFollowsHint} />
               </div>
-              <div className="studio-kpi-val">+{formatCount(summary.totalFollows, language)}</div>
-              <div className="studio-kpi-sub">
+              <div className="studio-kpi-val tone-tabular">
+                +{formatCount(summary.totalFollows, language)}
+              </div>
+              <div className="studio-kpi-sub tone-tabular">
                 {summary.funnel.followsPer1k !== null
                   ? `${summary.funnel.followsPer1k.toFixed(2)}/1K`
                   : '—'}
               </div>
             </div>
-            <div className="studio-kpi">
+            <div className="studio-kpi tone-surface">
               <div className="studio-kpi-label">
                 <span>{c.kpiExpand}</span>
                 <HelpIcon text={c.kpiExpandHint} />
               </div>
-              <div className="studio-kpi-val">{fmtPct(summary.funnel.detailExpandRate)}</div>
-              <div className="studio-kpi-sub">
+              <div className="studio-kpi-val tone-tabular">
+                {fmtPct(summary.funnel.detailExpandRate)}
+              </div>
+              <div className="studio-kpi-sub tone-tabular">
                 {formatCount(summary.totalDetailExpands, language)}
               </div>
             </div>
-            <div className="studio-kpi">
+            <div className="studio-kpi tone-surface">
               <div className="studio-kpi-label">
                 <span>{c.kpiProfile}</span>
                 <HelpIcon text={c.kpiProfileHint} />
               </div>
-              <div className="studio-kpi-val">{fmtPct(summary.funnel.profileVisitRate, 2)}</div>
-              <div className="studio-kpi-sub">
+              <div className="studio-kpi-val tone-tabular">
+                {fmtPct(summary.funnel.profileVisitRate, 2)}
+              </div>
+              <div className="studio-kpi-sub tone-tabular">
                 {formatCount(summary.totalProfileVisits, language)}
               </div>
             </div>
-            <div className="studio-kpi">
+            <div className="studio-kpi tone-surface">
               <div className="studio-kpi-label">
                 <span>{c.kpiP2F}</span>
                 <HelpIcon text={c.kpiP2FHint} />
               </div>
-              <div className="studio-kpi-val">{fmtPct(summary.funnel.profileToFollowRate)}</div>
-              <div className="studio-kpi-sub">
+              <div className="studio-kpi-val tone-tabular">
+                {fmtPct(summary.funnel.profileToFollowRate)}
+              </div>
+              <div className="studio-kpi-sub tone-tabular">
                 {c.urlClicksTag(summary.totalUrlClicks, fmtPct(summary.funnel.urlClickRate, 2))}
               </div>
             </div>
@@ -432,7 +440,7 @@ export default function StudioContentView({
                 <button
                   key={k}
                   type="button"
-                  className={`studio-chip${kind === k ? ' is-active' : ''}`}
+                  className={`studio-chip tone-focus tone-pressable${kind === k ? ' is-active' : ''}`}
                   aria-pressed={kind === k}
                   onClick={() => {
                     setKind(k);
@@ -440,7 +448,7 @@ export default function StudioContentView({
                   }}
                 >
                   <span>{c.kinds[k]}</span>
-                  <span className="studio-chip-count">{count}</span>
+                  <span className="studio-chip-count tone-tabular">{count}</span>
                 </button>
               );
             })}
@@ -478,13 +486,15 @@ export default function StudioContentView({
                 })();
 
                 return (
-                  <article key={item.postId} className="studio-post-card">
+                  <article key={item.postId} className="studio-post-card tone-card">
                     <div className="studio-post-head">
                       <span className={`studio-kind-badge is-${itemKind}`}>
                         {c.kindTag[itemKind]}
                       </span>
-                      <span className="studio-post-date">{shortDate(item.createdAt)}</span>
-                      <span className="studio-post-highlight">{highlight}</span>
+                      <span className="studio-post-date tone-tabular">
+                        {shortDate(item.createdAt)}
+                      </span>
+                      <span className="studio-post-highlight tone-tabular">{highlight}</span>
                     </div>
                     <a
                       className="studio-post-text"
@@ -494,7 +504,7 @@ export default function StudioContentView({
                     >
                       {item.text || '—'}
                     </a>
-                    <div className="studio-post-metrics">
+                    <div className="studio-post-metrics tone-tabular">
                       <span>
                         {c.colViews} {formatCount(m.impressions, language)}
                       </span>
@@ -525,7 +535,7 @@ export default function StudioContentView({
               {filteredSorted.length > shown ? (
                 <button
                   type="button"
-                  className="secondary-btn studio-load-more"
+                  className="secondary-btn secondary-button studio-load-more tone-btn tone-focus"
                   onClick={() => setShown((prev) => prev + PAGE_SIZE)}
                 >
                   {c.loadMore(filteredSorted.length - shown)}

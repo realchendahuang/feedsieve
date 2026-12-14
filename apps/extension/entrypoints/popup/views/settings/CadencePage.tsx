@@ -231,7 +231,7 @@ export default function CadencePage({
   return (
     <section className="group cadence-page">
       <Row label={t.windows} hint={t.windowsHint}>
-        <button type="button" className="text-button" onClick={addWindow}>
+        <button type="button" className="text-button tone-btn tone-focus" onClick={addWindow}>
           <AppIcon name="plus" size={14} />
           <span>{t.add}</span>
         </button>
@@ -245,7 +245,7 @@ export default function CadencePage({
                 key={day}
                 type="button"
                 aria-pressed={window.days.includes(day)}
-                className={`chip${window.days.includes(day) ? ' is-on' : ''}`}
+                className={`chip tone-focus tone-pressable${window.days.includes(day) ? ' is-on' : ''}`}
                 onClick={() => toggleDay(window, day)}
               >
                 {language === 'zh'
@@ -258,7 +258,7 @@ export default function CadencePage({
             <input
               type="time"
               step={3600}
-              className="number-input write-time-input"
+              className="number-input write-time-input tone-input tone-tabular"
               aria-label={`${t.from} ${window.id}`}
               value={window.start}
               onChange={(event) =>
@@ -269,7 +269,7 @@ export default function CadencePage({
             <input
               type="time"
               step={3600}
-              className="number-input write-time-input"
+              className="number-input write-time-input tone-input tone-tabular"
               aria-label={`${t.to} ${window.id}`}
               value={window.end}
               onChange={(event) =>
@@ -277,7 +277,7 @@ export default function CadencePage({
               }
             />
             <select
-              className="sort-select"
+              className="sort-select tone-focus"
               aria-label={t.perHour}
               value={window.perHour}
               onChange={(event) => updateWindow(window.id, { perHour: Number(event.target.value) })}
@@ -302,7 +302,7 @@ export default function CadencePage({
       </Row>
       <Row label={t.lead} hint={t.leadHint}>
         <select
-          className="sort-select"
+          className="sort-select tone-focus"
           aria-label={t.lead}
           value={schedule.leadMinutes}
           onChange={(event) => save({ leadMinutes: Number(event.target.value) })}
@@ -316,7 +316,7 @@ export default function CadencePage({
       </Row>
       <Row label={t.horizon}>
         <select
-          className="sort-select"
+          className="sort-select tone-focus"
           aria-label={t.horizon}
           value={schedule.horizonDays}
           onChange={(event) => save({ horizonDays: Number(event.target.value) })}
@@ -330,7 +330,7 @@ export default function CadencePage({
       </Row>
       <Row label={t.gap} hint={t.gapHint}>
         <select
-          className="sort-select"
+          className="sort-select tone-focus"
           aria-label={t.gap}
           value={schedule.minGapMinutes}
           onChange={(event) => save({ minGapMinutes: Number(event.target.value) })}
@@ -344,10 +344,14 @@ export default function CadencePage({
       </Row>
 
       <div className="row cadence-foot">
-        <span className="row-meta">
+        <span className="row-meta tone-tabular">
           {summary.capacity > 0 ? t.preview(summary.capacity) : t.previewEmpty}
         </span>
-        <button type="button" className="text-button" onClick={() => void recommend()}>
+        <button
+          type="button"
+          className="text-button tone-btn tone-focus"
+          onClick={() => void recommend()}
+        >
           <AppIcon name="sparkles" size={14} />
           <span>{t.recommend}</span>
         </button>

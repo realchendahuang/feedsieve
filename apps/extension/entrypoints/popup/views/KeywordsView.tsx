@@ -105,13 +105,18 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
         }}
       >
         <input
+          className="tone-input"
           value={phrase}
           maxLength={80}
           placeholder={t.keywordPlaceholder}
           aria-label={t.keywordPlaceholder}
           onChange={(event) => setPhrase(event.target.value)}
         />
-        <button type="submit" className="secondary-button" disabled={!phrase.trim()}>
+        <button
+          type="submit"
+          className="secondary-button tone-btn tone-focus"
+          disabled={!phrase.trim()}
+        >
           {t.addKeyword}
         </button>
       </form>
@@ -160,7 +165,7 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
             <OfficialLinkIcon target="keywords" label={t.siteKeywords} />
             <button
               type="button"
-              className={`icon-button${syncing ? ' is-spinning' : ''}`}
+              className={`icon-button tone-focus tone-pressable${syncing ? ' is-spinning' : ''}`}
               aria-label={t.syncKeywordPacks}
               title={t.syncKeywordPacks}
               onClick={() => void syncPacks()}
@@ -181,12 +186,12 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
                 <div className="row">
                   <button
                     type="button"
-                    className="row-label disclosure"
+                    className="row-label disclosure tone-focus"
                     aria-expanded={open}
                     onClick={() => setExpanded(open ? null : pack.id)}
                   >
                     <span>{pack.name[language]}</span>
-                    <span className="row-meta">
+                    <span className="row-meta tone-tabular">
                       {enabledCount}/{pack.rules.length}
                     </span>
                     <span className={`chevron${open ? ' is-open' : ''}`} aria-hidden="true">

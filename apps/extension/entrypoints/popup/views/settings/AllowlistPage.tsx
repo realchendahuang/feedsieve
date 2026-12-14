@@ -76,6 +76,7 @@ export default function AllowlistPage({ language, notify, recommendList }: Allow
       >
         <input
           id="allowlist-handle"
+          className="tone-input"
           type="text"
           value={handleInput}
           placeholder={t.allowlistPlaceholder}
@@ -86,7 +87,7 @@ export default function AllowlistPage({ language, notify, recommendList }: Allow
         />
         <button
           type="submit"
-          className="secondary-button"
+          className="secondary-button tone-btn tone-focus"
           disabled={adding || handleInput.trim().length === 0}
         >
           {adding ? t.processing : t.allowlistAdd}
@@ -115,7 +116,7 @@ export default function AllowlistPage({ language, notify, recommendList }: Allow
                 </div>
                 <button
                   type="button"
-                  className="icon-button"
+                  className="icon-button tone-focus tone-pressable"
                   aria-label={`${t.removeAllowlist}: @${item.handle}`}
                   title={t.removeAllowlist}
                   onClick={() => void remove(item.handle)}
@@ -132,12 +133,12 @@ export default function AllowlistPage({ language, notify, recommendList }: Allow
         <div className="row">
           <button
             type="button"
-            className="row-label disclosure"
+            className="row-label disclosure tone-focus"
             aria-expanded={showRecommended}
             onClick={() => setShowRecommended((value) => !value)}
           >
             <span>{t.recommendListTitle}</span>
-            <span className="row-meta">{recommendList.length}</span>
+            <span className="row-meta tone-tabular">{recommendList.length}</span>
             <span className={`chevron${showRecommended ? ' is-open' : ''}`} aria-hidden="true">
               <AppIcon name="chevron" size={14} />
             </span>

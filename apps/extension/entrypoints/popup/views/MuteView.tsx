@@ -399,13 +399,13 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
         </div>
         <div className="mute-library-bar">
           <input
-            className="mute-library-search"
+            className="mute-library-search tone-input"
             value={libraryQuery}
             placeholder={t.librarySearch}
             aria-label={t.librarySearch}
             onChange={(event) => setLibraryQuery(event.target.value)}
           />
-          <span className="mute-library-count">
+          <span className="mute-library-count tone-tabular">
             {t.packProgress(addedTotal, libraryWords.length)}
           </span>
         </div>
@@ -417,7 +417,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
               <div className="mute-pack-head">
                 <strong>{entry.name[language]}</strong>
                 <HelpIcon text={entry.description[language]} />
-                <span className="mute-pack-count">{entry.words.length}</span>
+                <span className="mute-pack-count tone-tabular">{entry.words.length}</span>
               </div>
               <div className="mute-chips">
                 {entry.words.map((word) => {
@@ -426,7 +426,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
                     <button
                       key={word}
                       type="button"
-                      className={`mute-chip${added ? ' is-added' : ''}`}
+                      className={`mute-chip tone-focus tone-pressable${added ? ' is-added' : ''}`}
                       disabled={added || busy !== null}
                       title={word}
                       aria-label={`${added ? t.libraryAdded : t.addFromLibrary}: ${word}`}
@@ -450,11 +450,11 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
       <section className="block" aria-label={t.title}>
         <div className="block-head">
           <h2>{t.title}</h2>
-          {rules.length ? <span className="count">{rules.length}</span> : null}
+          {rules.length ? <span className="count tone-tabular">{rules.length}</span> : null}
           <HelpIcon text={t.mineHint} />
           <button
             type="button"
-            className="text-button toolbar-end"
+            className="text-button tone-btn tone-focus toolbar-end"
             title={t.libraryHint}
             onClick={() => setTab('library')}
           >
@@ -462,7 +462,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
           </button>
           <button
             type="button"
-            className={`icon-button${loadState.status === 'loading' ? ' is-spinning' : ''}`}
+            className={`icon-button tone-focus tone-pressable${loadState.status === 'loading' ? ' is-spinning' : ''}`}
             aria-label={t.refresh}
             title={t.refresh}
             disabled={busy !== null || loadState.status === 'loading'}
@@ -481,7 +481,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
                 : t.loadFailed}
             {loadState.code === 'signer_unavailable' ? (
               <a
-                className="text-button"
+                className="text-button tone-btn tone-focus"
                 href={X_MUTED_KEYWORDS_URL}
                 target="_blank"
                 rel="noreferrer noopener"
@@ -489,7 +489,11 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
                 {signerCopy.openSettings}
               </a>
             ) : (
-              <button type="button" className="text-button" onClick={() => void refresh(true)}>
+              <button
+                type="button"
+                className="text-button tone-btn tone-focus"
+                onClick={() => void refresh(true)}
+              >
                 {t.retry}
               </button>
             )}
@@ -497,18 +501,22 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
         ) : null}
 
         {pendingWrite ? (
-          <div className="mute-consent" role="group" aria-label={t.consentTitle}>
+          <div className="mute-consent tone-surface" role="group" aria-label={t.consentTitle}>
             <strong>{t.consentTitle}</strong>
             <p>{t.consentBody}</p>
             <div className="mute-consent-actions">
               <button
                 type="button"
-                className="secondary-button"
+                className="secondary-button tone-btn tone-focus"
                 onClick={() => void confirmConsent()}
               >
                 {t.consentOk}
               </button>
-              <button type="button" className="text-button" onClick={() => setPendingWrite(null)}>
+              <button
+                type="button"
+                className="text-button tone-btn tone-focus"
+                onClick={() => setPendingWrite(null)}
+              >
                 {t.consentCancel}
               </button>
             </div>
@@ -523,6 +531,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
           }}
         >
           <input
+            className="tone-input"
             value={phrase}
             maxLength={MAX_MUTE_PHRASE_LENGTH}
             disabled={busy !== null}
@@ -532,7 +541,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
           />
           <button
             type="submit"
-            className="secondary-button"
+            className="secondary-button tone-btn tone-focus"
             disabled={busy !== null || !phrase.trim()}
           >
             {t.add}
@@ -543,7 +552,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
           <div className="mute-search-field">
             <AppIcon name="search" size={14} />
             <input
-              className="mute-library-search"
+              className="mute-library-search tone-input"
               value={mineQuery}
               placeholder={t.searchMine}
               aria-label={t.searchMine}
@@ -571,7 +580,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
                   {editing ? (
                     <>
                       <input
-                        className="mute-edit-input"
+                        className="mute-edit-input tone-input"
                         value={editingValue}
                         maxLength={MAX_MUTE_PHRASE_LENGTH}
                         disabled={busy !== null}
@@ -589,7 +598,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
                       <div className="mute-actions">
                         <button
                           type="button"
-                          className="text-button"
+                          className="text-button tone-btn tone-focus"
                           disabled={busy !== null || !editingValue.trim()}
                           title={t.editHint}
                           onClick={() => void saveEdit(rule)}
@@ -598,7 +607,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
                         </button>
                         <button
                           type="button"
-                          className="text-button"
+                          className="text-button tone-btn tone-focus"
                           disabled={busy !== null}
                           onClick={cancelEdit}
                         >
@@ -614,7 +623,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
                       <div className="mute-actions">
                         <button
                           type="button"
-                          className="text-button"
+                          className="text-button tone-btn tone-focus"
                           disabled={busy !== null}
                           onClick={() => beginEdit(rule)}
                         >
@@ -622,7 +631,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
                         </button>
                         <button
                           type="button"
-                          className={`text-button${isArmed(rule.id) ? ' is-danger' : ''}`}
+                          className={`text-button tone-btn tone-focus${isArmed(rule.id) ? ' is-danger' : ''}`}
                           disabled={busy !== null}
                           onClick={() => void deleteRule(rule)}
                         >

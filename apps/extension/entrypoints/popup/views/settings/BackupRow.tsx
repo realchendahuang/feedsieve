@@ -337,7 +337,7 @@ export default function BackupRow({
         <div className="row-control">
           <button
             type="button"
-            className="text-button"
+            className="text-button tone-btn tone-focus"
             disabled={!keywordRules || busy}
             onClick={() => void exportConfig()}
           >
@@ -345,7 +345,7 @@ export default function BackupRow({
           </button>
           <button
             type="button"
-            className="text-button"
+            className="text-button tone-btn tone-focus"
             disabled={!keywordRules || busy}
             onClick={chooseFile}
           >
@@ -372,7 +372,7 @@ export default function BackupRow({
         </p>
       ) : null}
       {merge && replace ? (
-        <div className="import-preview" role="status">
+        <div className="import-preview tone-surface" role="status">
           <strong>{t.personalConfigPreview}</strong>
           <ul>
             <li>
@@ -455,7 +455,7 @@ export default function BackupRow({
           <div className="button-row">
             <button
               type="button"
-              className="secondary-button"
+              className="secondary-button tone-btn tone-focus"
               disabled={busy || !preview?.merge.next}
               onClick={() => void apply('merge')}
             >
@@ -463,7 +463,7 @@ export default function BackupRow({
             </button>
             <button
               type="button"
-              className="secondary-button"
+              className="secondary-button tone-btn tone-focus"
               disabled={busy || !preview?.replace.next}
               onClick={() => void apply('replace')}
             >
@@ -471,7 +471,7 @@ export default function BackupRow({
             </button>
             <button
               type="button"
-              className="text-button"
+              className="text-button tone-btn tone-focus"
               disabled={busy}
               onClick={() => setPreview(null)}
             >

@@ -126,7 +126,7 @@ export default function YearHeatmapCard({
   }
 
   return (
-    <section className="studio-card year-heatmap-card" aria-label={c.title}>
+    <section className="studio-card year-heatmap-card tone-card" aria-label={c.title}>
       <div className="studio-card-head">
         <span className="studio-card-title">
           <span>{c.title}</span>
@@ -137,7 +137,7 @@ export default function YearHeatmapCard({
             <button
               key={ratio}
               type="button"
-              className="studio-chip"
+              className="studio-chip tone-focus tone-pressable tone-tabular"
               disabled={busyRatio !== null}
               onClick={() => void exportPoster(ratio)}
             >
@@ -147,7 +147,7 @@ export default function YearHeatmapCard({
         </div>
       </div>
 
-      <div className="year-heatmap-stats">
+      <div className="year-heatmap-stats tone-tabular">
         <div className="year-heatmap-stat">
           <strong>{formatCount(heatmap.totalPosts, language) || '0'}</strong>
           <span>{c.posts}</span>
@@ -166,7 +166,7 @@ export default function YearHeatmapCard({
         </div>
       </div>
 
-      <div className="year-heatmap-scroll" ref={scrollRef}>
+      <div className="year-heatmap-scroll tone-scrollbar" ref={scrollRef}>
         <div className="year-heatmap-grid" role="grid" aria-label={c.title}>
           {heatmap.weeks.map((week, colIndex) => (
             <div key={week[0]?.date ?? colIndex} className="year-heatmap-col" role="row">

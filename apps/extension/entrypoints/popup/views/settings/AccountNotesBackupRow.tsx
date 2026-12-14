@@ -206,7 +206,7 @@ export default function AccountNotesBackupRow({
         <div className="row-label">
           <span>{t.crmBackupTitle}</span>
           <HelpIcon text={t.crmBackupHint} />
-          <span className="row-meta">
+          <span className="row-meta tone-tabular">
             {t.crmBackupMeta(count)}
             {staleHint ? ` · ${staleHint}` : ''}
           </span>
@@ -214,7 +214,7 @@ export default function AccountNotesBackupRow({
         <div className="row-control">
           <button
             type="button"
-            className="text-button"
+            className="text-button tone-btn tone-focus"
             disabled={busy || count === 0}
             onClick={() => void exportAs('json')}
           >
@@ -222,7 +222,7 @@ export default function AccountNotesBackupRow({
           </button>
           <button
             type="button"
-            className="text-button"
+            className="text-button tone-btn tone-focus"
             disabled={busy || count === 0}
             onClick={() => void exportAs('csv')}
           >
@@ -230,7 +230,7 @@ export default function AccountNotesBackupRow({
           </button>
           <button
             type="button"
-            className="text-button"
+            className="text-button tone-btn tone-focus"
             disabled={busy || count === 0}
             onClick={() => void exportAs('md')}
           >
@@ -238,7 +238,7 @@ export default function AccountNotesBackupRow({
           </button>
           <button
             type="button"
-            className="text-button"
+            className="text-button tone-btn tone-focus"
             disabled={busy}
             onClick={() => inputRef.current?.click()}
           >
@@ -262,7 +262,7 @@ export default function AccountNotesBackupRow({
       ) : null}
 
       {preview ? (
-        <div className="import-preview" role="status">
+        <div className="import-preview tone-surface" role="status">
           <strong>{t.crmImportPreviewTitle}</strong>
           <ul>
             <li>
@@ -283,7 +283,7 @@ export default function AccountNotesBackupRow({
           <div className="button-row">
             <button
               type="button"
-              className="secondary-button"
+              className="secondary-button tone-btn tone-focus"
               disabled={busy}
               onClick={() => void applyImport('merge')}
             >
@@ -291,7 +291,7 @@ export default function AccountNotesBackupRow({
             </button>
             <button
               type="button"
-              className="secondary-button"
+              className="secondary-button tone-btn tone-focus"
               disabled={busy}
               onClick={() => void applyImport('replace')}
             >
@@ -299,7 +299,7 @@ export default function AccountNotesBackupRow({
             </button>
             <button
               type="button"
-              className="text-button"
+              className="text-button tone-btn tone-focus"
               disabled={busy}
               onClick={() => setPreview(null)}
             >
@@ -316,7 +316,7 @@ export default function AccountNotesBackupRow({
         </div>
         <button
           type="button"
-          className={`text-button${isArmed('clear-interactions') ? ' is-danger' : ''}`}
+          className={`text-button tone-btn tone-focus${isArmed('clear-interactions') ? ' is-danger' : ''}`}
           onClick={() => void clearInteractions()}
         >
           {isArmed('clear-interactions')

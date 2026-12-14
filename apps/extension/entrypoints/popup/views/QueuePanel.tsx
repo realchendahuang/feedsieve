@@ -27,20 +27,32 @@ export default function QueuePanel({
   const t = UI_COPY[language];
   return (
     <div className="queue-panel">
-      <div className="queue-line">
+      <div className="queue-line tone-tabular">
         <span>{t.queueProgress(done, total)}</span>
         <strong>{statusLabel}</strong>
         <span className="toolbar-end">
           {queue.status === 'running' ? (
-            <button type="button" className="text-button" onClick={() => onControl('pause')}>
+            <button
+              type="button"
+              className="text-button tone-btn tone-focus"
+              onClick={() => onControl('pause')}
+            >
               {t.pause}
             </button>
           ) : (
-            <button type="button" className="text-button" onClick={() => onControl('resume')}>
+            <button
+              type="button"
+              className="text-button tone-btn tone-focus"
+              onClick={() => onControl('resume')}
+            >
               {queue.pauseReason === 'quota_exhausted' ? t.resumeAnyway : t.resume}
             </button>
           )}
-          <button type="button" className="text-button" onClick={() => onControl('cancel')}>
+          <button
+            type="button"
+            className="text-button tone-btn tone-focus"
+            onClick={() => onControl('cancel')}
+          >
             {t.cancel}
           </button>
         </span>

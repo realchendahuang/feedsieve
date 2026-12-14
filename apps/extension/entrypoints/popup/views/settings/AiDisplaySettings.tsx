@@ -78,7 +78,7 @@ export function AiDisplaySettings({ language }: { language: UiLanguage }) {
               type="button"
               aria-pressed={settings.mode === mode}
               disabled={saving}
-              className={settings.mode === mode ? 'is-selected' : ''}
+              className={`tone-focus${settings.mode === mode ? ' is-selected' : ''}`}
               onClick={() => void update({ mode })}
             >
               {c.modes[mode]}
@@ -94,7 +94,7 @@ export function AiDisplaySettings({ language }: { language: UiLanguage }) {
               type="button"
               aria-pressed={settings.scope === scope}
               disabled={saving}
-              className={settings.scope === scope ? 'is-selected' : ''}
+              className={`tone-focus${settings.scope === scope ? ' is-selected' : ''}`}
               onClick={() => void update({ scope })}
             >
               {c.scopes[scope]}

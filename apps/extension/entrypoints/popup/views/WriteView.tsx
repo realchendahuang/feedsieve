@@ -469,7 +469,7 @@ export function WriteView({
       <section className="block" aria-label={c.upcoming}>
         <div className="block-head">
           <h2>{c.upcoming}</h2>
-          {totalUpcoming ? <span className="count">{totalUpcoming}</span> : null}
+          {totalUpcoming ? <span className="count tone-tabular">{totalUpcoming}</span> : null}
           <HelpIcon text={c.upcomingHint} />
           <TipText
             className="row-meta write-synced"
@@ -483,7 +483,7 @@ export function WriteView({
           <IconButton icon="refresh" label={c.sync} onClick={() => void sync()} />
           <button
             type="button"
-            className="icon-button"
+            className="icon-button tone-focus tone-pressable"
             aria-label={UI_COPY[language].writeSettings}
             title={UI_COPY[language].writeSettings}
             onClick={onOpenSettings}
@@ -518,7 +518,11 @@ export function WriteView({
                 )
                 .join(' · ')}
             </span>
-            <button type="button" className="text-button" onClick={() => void applyAudiencePeaks()}>
+            <button
+              type="button"
+              className="text-button tone-btn tone-focus"
+              onClick={() => void applyAudiencePeaks()}
+            >
               {c.applyAudiencePeaks}
             </button>
           </div>
@@ -527,13 +531,13 @@ export function WriteView({
         {weekDays.length ? (
           <>
             <div className="write-week-head">
-              <span className="row-meta">
+              <span className="row-meta tone-tabular">
                 {weekRangeLabel(weekWindow.start, weekWindow.end, language)}
               </span>
               <span className="write-week-arrows">
                 <button
                   type="button"
-                  className="icon-button write-week-arrow is-prev"
+                  className="icon-button write-week-arrow is-prev tone-focus tone-pressable"
                   aria-label={c.prevWeek}
                   title={c.prevWeek}
                   disabled={weekOffset === 0}
@@ -543,7 +547,7 @@ export function WriteView({
                 </button>
                 <button
                   type="button"
-                  className="icon-button write-week-arrow"
+                  className="icon-button write-week-arrow tone-focus tone-pressable"
                   aria-label={c.nextWeek}
                   title={c.nextWeek}
                   disabled={weekOffset >= MAX_WEEK_OFFSET}
@@ -567,7 +571,7 @@ export function WriteView({
                     type="button"
                     role="tab"
                     aria-selected={day.key === activeKey}
-                    className={`write-weekday${day.key === activeKey ? ' is-selected' : ''}${
+                    className={`write-weekday tone-focus tone-pressable${day.key === activeKey ? ' is-selected' : ''}${
                       day.isToday ? ' is-today' : ''
                     }${day.full ? ' is-full' : ''}${
                       day.capacity > 0 && day.used > day.capacity ? ' is-over' : ''
@@ -585,8 +589,10 @@ export function WriteView({
                         ? dayLabel(day.at, now, language)
                         : weekdayLabel(new Date(day.at).getDay(), language)}
                     </span>
-                    <span className="write-weekday-date">{new Date(day.at).getDate()}</span>
-                    <span className="write-weekday-count">{count}</span>
+                    <span className="write-weekday-date tone-tabular">
+                      {new Date(day.at).getDate()}
+                    </span>
+                    <span className="write-weekday-count tone-tabular">{count}</span>
                     {day.mediaCount ? (
                       <span className="write-weekday-media" aria-hidden="true" />
                     ) : null}
@@ -621,14 +627,14 @@ export function WriteView({
                   <button
                     key={item.id}
                     type="button"
-                    className={`write-item is-post${
+                    className={`write-item is-post tone-focus${
                       item.id === selectedItemId ? ' is-selected' : ''
                     }`}
                     onClick={() =>
                       setSelectedItemId((current) => (current === item.id ? null : item.id))
                     }
                   >
-                    <span className="write-time">{clockOf(item.at)}</span>
+                    <span className="write-time tone-tabular">{clockOf(item.at)}</span>
                     <MediaThumbs urls={item.mediaUrls} count={item.media} limit={2} size={24} />
                     <span className="write-text">{item.text || (item.media ? c.noText : '')}</span>
                   </button>
@@ -637,9 +643,9 @@ export function WriteView({
             )}
 
             {selectedItem ? (
-              <section className="write-detail" aria-label={c.detail}>
+              <section className="write-detail tone-surface" aria-label={c.detail}>
                 <div className="write-detail-head">
-                  <span className="write-detail-time">
+                  <span className="write-detail-time tone-tabular">
                     {slotLabel(selectedItem.at, now, language)}
                   </span>
                   <span className="write-status">{c.scheduled}</span>
@@ -662,14 +668,18 @@ export function WriteView({
                 <div className="write-detail-actions">
                   <button
                     type="button"
-                    className="secondary-button"
+                    className="secondary-button tone-btn tone-focus"
                     disabled={!selectedItem.text}
                     onClick={() => copyText(selectedItem.text)}
                   >
                     <AppIcon name="copy" size={14} />
                     <span>{c.copyDraft}</span>
                   </button>
-                  <button type="button" className="secondary-button" onClick={() => void sync()}>
+                  <button
+                    type="button"
+                    className="secondary-button tone-btn tone-focus"
+                    onClick={() => void sync()}
+                  >
                     <AppIcon name="external" size={14} />
                     <span>{c.editInX}</span>
                   </button>
@@ -687,16 +697,24 @@ export function WriteView({
                   {noCadence ? (
                     <button
                       type="button"
-                      className="primary-button"
+                      className="primary-button tone-btn tone-focus"
                       onClick={() => setSetupOpen(true)}
                     >
                       {c.setup}
                     </button>
                   ) : null}
-                  <button type="button" className="secondary-button" onClick={onOpenSettings}>
+                  <button
+                    type="button"
+                    className="secondary-button tone-btn tone-focus"
+                    onClick={onOpenSettings}
+                  >
                     {c.adjust}
                   </button>
-                  <button type="button" className="secondary-button" onClick={() => void sync()}>
+                  <button
+                    type="button"
+                    className="secondary-button tone-btn tone-focus"
+                    onClick={() => void sync()}
+                  >
                     {c.openScheduled}
                   </button>
                 </div>

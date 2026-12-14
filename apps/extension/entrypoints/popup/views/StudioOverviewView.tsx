@@ -561,12 +561,12 @@ export default function StudioOverviewView({
       </div>
 
       {shareOpen ? (
-        <section className="studio-card studio-share-panel" aria-label={c.sharePoster}>
+        <section className="studio-card studio-share-panel tone-card" aria-label={c.sharePoster}>
           <div className="studio-share-row">
             <div className="segmented studio-segmented" role="group">
               <button
                 type="button"
-                className={shareLayout === 'report' ? 'is-selected' : undefined}
+                className={`tone-focus${shareLayout === 'report' ? ' is-selected' : ''}`}
                 aria-pressed={shareLayout === 'report'}
                 onClick={() => setShareLayout('report')}
               >
@@ -574,7 +574,7 @@ export default function StudioOverviewView({
               </button>
               <button
                 type="button"
-                className={shareLayout === 'heatmap' ? 'is-selected' : undefined}
+                className={`tone-focus${shareLayout === 'heatmap' ? ' is-selected' : ''}`}
                 aria-pressed={shareLayout === 'heatmap'}
                 onClick={() => setShareLayout('heatmap')}
               >
@@ -586,7 +586,7 @@ export default function StudioOverviewView({
                 <button
                   key={r}
                   type="button"
-                  className={shareRatio === r ? 'is-selected' : undefined}
+                  className={`tone-focus${shareRatio === r ? ' is-selected' : ''}`}
                   aria-pressed={shareRatio === r}
                   onClick={() => setShareRatio(r)}
                 >
@@ -607,7 +607,7 @@ export default function StudioOverviewView({
               <button
                 key={themeId}
                 type="button"
-                className={`studio-chip${shareTheme === themeId ? ' is-active' : ''}`}
+                className={`studio-chip tone-focus tone-pressable${shareTheme === themeId ? ' is-active' : ''}`}
                 aria-pressed={shareTheme === themeId}
                 onClick={() => setShareTheme(themeId)}
               >
@@ -630,7 +630,7 @@ export default function StudioOverviewView({
           <div className="studio-share-actions">
             <button
               type="button"
-              className="primary-btn"
+              className="primary-btn primary-button tone-btn tone-focus"
               disabled={shareBusy}
               onClick={() => void handleShareAction('copy')}
             >
@@ -638,7 +638,7 @@ export default function StudioOverviewView({
             </button>
             <button
               type="button"
-              className="studio-chip"
+              className="studio-chip tone-focus tone-pressable"
               disabled={shareBusy}
               onClick={() => void handleShareAction('download')}
             >
@@ -646,7 +646,7 @@ export default function StudioOverviewView({
             </button>
             <button
               type="button"
-              className="studio-chip"
+              className="studio-chip tone-focus tone-pressable"
               disabled={shareBusy}
               onClick={() => void handleShareAction('composer')}
             >
@@ -657,7 +657,7 @@ export default function StudioOverviewView({
       ) : null}
 
       {!allThreeSynced ? (
-        <section className="studio-card">
+        <section className="studio-card tone-card">
           <div className="studio-card-head">
             <span className="studio-card-title">
               <span>{c.startGuide}</span>
@@ -665,7 +665,7 @@ export default function StudioOverviewView({
             </span>
             <button
               type="button"
-              className="primary-btn"
+              className="primary-btn primary-button tone-btn tone-focus"
               onClick={() => void startThreeStepGuide()}
             >
               <span>{c.startGuide}</span>
@@ -683,11 +683,13 @@ export default function StudioOverviewView({
                 <button
                   key={step.id}
                   type="button"
-                  className={`studio-check-row${done ? ' is-done' : ''}`}
+                  className={`studio-check-row tone-focus${done ? ' is-done' : ''}`}
                   onClick={() => void openXUrl(step.url)}
                 >
                   <span className="studio-check-left">
-                    <span className="studio-check-badge">{done ? '✓' : index + 1}</span>
+                    <span className="studio-check-badge tone-tabular">
+                      {done ? '✓' : index + 1}
+                    </span>
                     <span>{language === 'zh' ? step.zh : step.en}</span>
                   </span>
                   <AppIcon name="external" size={14} />
@@ -706,7 +708,7 @@ export default function StudioOverviewView({
                 <button
                   key={w}
                   type="button"
-                  className={daysWindow === w ? 'is-selected' : undefined}
+                  className={`tone-focus${daysWindow === w ? ' is-selected' : ''}`}
                   aria-pressed={daysWindow === w}
                   onClick={() => setDaysWindow(w)}
                 >
@@ -717,12 +719,12 @@ export default function StudioOverviewView({
           </div>
 
           <div className="studio-kpi-grid">
-            <div className="studio-kpi">
+            <div className="studio-kpi tone-surface">
               <div className="studio-kpi-label">{c.kpiViews}</div>
-              <div className="studio-kpi-val">
+              <div className="studio-kpi-val tone-tabular">
                 {formatCount(windowStats.impressions, language) || '0'}
               </div>
-              <div className="studio-kpi-sub">
+              <div className="studio-kpi-sub tone-tabular">
                 {c.kpiVerifiedShare(
                   windowStats.verifiedShare !== null
                     ? `${Math.round(windowStats.verifiedShare * 100)}%`
@@ -731,14 +733,14 @@ export default function StudioOverviewView({
               </div>
             </div>
 
-            <div className="studio-kpi">
+            <div className="studio-kpi tone-surface">
               <div className="studio-kpi-label">{c.kpiNetFollows}</div>
-              <div className="studio-kpi-val">
+              <div className="studio-kpi-val tone-tabular">
                 {windowStats.netFollows >= 0
                   ? `+${formatCount(windowStats.netFollows, language) || '0'}`
                   : `-${formatCount(Math.abs(windowStats.netFollows), language)}`}
               </div>
-              <div className="studio-kpi-sub">
+              <div className="studio-kpi-sub tone-tabular">
                 {data?.followers.total !== undefined
                   ? c.kpiFollowers(
                       formatCount(data.followers.total, language),
@@ -750,26 +752,26 @@ export default function StudioOverviewView({
               </div>
             </div>
 
-            <div className="studio-kpi">
+            <div className="studio-kpi tone-surface">
               <div className="studio-kpi-label">{c.kpiActive}</div>
-              <div className="studio-kpi-val">
+              <div className="studio-kpi-val tone-tabular">
                 {activeFollowers !== undefined ? formatCount(activeFollowers, language) : '—'}
               </div>
-              <div className="studio-kpi-sub">{c.kpiActiveSub(activeSharePct)}</div>
+              <div className="studio-kpi-sub tone-tabular">{c.kpiActiveSub(activeSharePct)}</div>
             </div>
 
-            <div className="studio-kpi">
+            <div className="studio-kpi tone-surface">
               <div className="studio-kpi-label">
                 <span>{c.kpiReplyWater}</span>
                 <HelpIcon text={c.kpiReplyWaterHint} />
               </div>
-              <div className="studio-kpi-val">
+              <div className="studio-kpi-val tone-tabular">
                 {contentSummary?.replyImpressionShare !== null &&
                 contentSummary?.replyImpressionShare !== undefined
                   ? `${Math.round(contentSummary.replyImpressionShare * 100)}%`
                   : '—'}
               </div>
-              <div className="studio-kpi-sub">
+              <div className="studio-kpi-sub tone-tabular">
                 {contentSummary
                   ? `+${formatCount(contentSummary.totalFollows, language)} ${language === 'zh' ? '内容涨粉' : 'follows'}`
                   : '—'}
@@ -780,7 +782,7 @@ export default function StudioOverviewView({
           {calibration?.calibrated &&
           calibration.rpmLow !== null &&
           calibration.rpmHigh !== null ? (
-            <section className="studio-card">
+            <section className="studio-card tone-card">
               <div className="studio-card-head">
                 <span className="studio-card-title">
                   <span>{c.payoutCardTitle}</span>
@@ -788,13 +790,13 @@ export default function StudioOverviewView({
                 </span>
                 <button
                   type="button"
-                  className="studio-chip"
+                  className="studio-chip tone-focus tone-pressable"
                   onClick={() => void openXUrl(STUDIO_SYNC_STEPS[2]!.url)}
                 >
                   {c.syncRewards}
                 </button>
               </div>
-              <div className="studio-diag-strip">
+              <div className="studio-diag-strip tone-tabular">
                 <span className="studio-pill is-good">
                   {c.rpmRange(calibration.rpmLow.toFixed(2), calibration.rpmHigh.toFixed(2))}
                 </span>
@@ -818,7 +820,7 @@ export default function StudioOverviewView({
                 </div>
               ) : null}
               {recentPayoutBars.length > 0 ? (
-                <div className="studio-bars" aria-label="payout history">
+                <div className="studio-bars tone-tabular" aria-label="payout history">
                   {recentPayoutBars.map((bar) => (
                     <div key={bar.label} className="studio-bar-col">
                       <span className="studio-bar-amt">${Math.round(bar.amount)}</span>
@@ -833,7 +835,7 @@ export default function StudioOverviewView({
               ) : null}
             </section>
           ) : eligibility ? (
-            <section className="studio-card">
+            <section className="studio-card tone-card">
               <div className="studio-card-head">
                 <span className="studio-card-title">
                   <span>{c.sprintTitle}</span>
@@ -842,7 +844,7 @@ export default function StudioOverviewView({
                 {!hasRewards ? (
                   <button
                     type="button"
-                    className="studio-chip"
+                    className="studio-chip tone-focus tone-pressable"
                     onClick={() => void openXUrl(STUDIO_SYNC_STEPS[2]!.url)}
                   >
                     {c.syncRewards}
@@ -851,7 +853,7 @@ export default function StudioOverviewView({
               </div>
 
               <div className="studio-progress-row">
-                <div className="studio-progress-meta">
+                <div className="studio-progress-meta tone-tabular">
                   <span>{c.sprintViews}</span>
                   <span>
                     {formatCount(eligibility.verifiedViews90d, language) || '0'} /{' '}
@@ -895,27 +897,27 @@ export default function StudioOverviewView({
             </section>
           ) : null}
 
-          <section className="studio-card">
+          <section className="studio-card tone-card">
             <div className="studio-card-head">
               <span className="studio-card-title">{c.audienceTitle}</span>
               <div className="studio-card-actions">
                 <button
                   type="button"
-                  className="studio-chip"
+                  className="studio-chip tone-focus tone-pressable"
                   onClick={() => void openXUrl(AUDIENCE_URL)}
                 >
                   {c.syncAudience}
                 </button>
                 <button
                   type="button"
-                  className="studio-chip"
+                  className="studio-chip tone-focus tone-pressable"
                   onClick={() => void openXUrl(VIDEO_URL)}
                 >
                   {c.syncVideo}
                 </button>
               </div>
             </div>
-            <div className="studio-diag-strip">
+            <div className="studio-diag-strip tone-tabular">
               {outOfNetPct ? (
                 <span className="studio-pill">{c.outOfNetwork(outOfNetPct)}</span>
               ) : null}

@@ -1,8 +1,8 @@
-@import '@feedsieve/shared/tone-tokens.css';
+@import '@feedsieve/shared/tone.css';
 
 /* =====================================================================
    FeedSieve 弹窗 / 侧边栏样式 — Tone UI v12.0 (TN-BRAND-111)
-   单源真值：@feedsieve/shared/tone-tokens.css
+   单源真值：@feedsieve/shared/tone.css
    Radix Sand 暖白画布（浅 #f7f7f5 托 #ffffff 卡片 / 深 #111110 托 #191918 + 1px 顶部高光）、
    Pure Ink Monochrome（obsidian #1a1a17 / #eeeeec）、Apple G² 超椭圆几何、
    100% 自然比例双语字体栈、WCAG 1.4.11 控件边框、12px 最小字号底线与 400/500/600 字重。
@@ -164,8 +164,25 @@ body {
 }
 
 button {
+  min-height: 0;
+  border-radius: 0;
+  box-shadow: none;
   color: inherit;
   font-size: inherit;
+}
+
+select,
+input:not([type='checkbox']):not([type='radio']) {
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+label {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
 }
 
 button:focus-visible,
@@ -186,6 +203,12 @@ dd,
 ul,
 ol {
   margin: 0;
+}
+
+p {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
 }
 
 ul,
@@ -226,9 +249,12 @@ ol {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  min-height: 0;
   padding: 0 7px;
   border: 0;
+  border-radius: 0;
   background: none;
+  box-shadow: none;
   color: var(--muted);
   font-size: var(--fs-base);
   white-space: nowrap;
@@ -326,9 +352,12 @@ ol {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  min-height: 0;
   padding: 0 8px;
   border: 0;
+  border-radius: 0;
   background: none;
+  box-shadow: none;
   color: var(--muted);
   font-size: var(--fs-sm);
   white-space: nowrap;
@@ -418,10 +447,12 @@ ol {
   place-items: center;
   width: var(--control-28);
   height: var(--control-28);
+  min-height: 0;
   padding: 0;
   border: 0;
   border-radius: 6px;
   background: none;
+  box-shadow: none;
   color: var(--muted);
   cursor: pointer;
 }
@@ -505,6 +536,7 @@ ol {
   padding: 0 11px;
   border: 1px solid var(--tone-border);
   background: var(--surface-card);
+  color: var(--ink);
   font-size: var(--fs-base);
   box-shadow: var(--tone-shadow-xs);
 }
@@ -551,6 +583,36 @@ a.secondary-button {
   cursor: default;
 }
 
+/* Tone DOM 契约协同保护：保留 420×600 紧凑弹窗与 300px 侧边栏的精确控件高度与图标尺寸 */
+.primary-button.tone-btn,
+.secondary-button.tone-btn,
+.text-button.tone-btn {
+  min-height: 0;
+}
+
+.text-button.tone-btn {
+  box-shadow: none;
+}
+
+.tone-btn > .app-icon {
+  width: auto;
+  height: auto;
+}
+
+.tone-input,
+.tone-textarea {
+  min-height: 0;
+}
+
+.inline-form .tone-input,
+.mute-library-bar .tone-input,
+.mute-search-field .tone-input,
+.mute-item .tone-input,
+.crm-new-tag .tone-input,
+.google-search .tone-input {
+  width: auto;
+}
+
 .segmented {
   flex: none;
   display: inline-flex;
@@ -563,11 +625,13 @@ a.secondary-button {
 
 .segmented button {
   height: 24px;
+  min-height: 0;
   padding: 0 10px;
   border: 0;
   border-radius: calc(var(--tone-radius-md) - 2px);
   corner-shape: var(--tone-corner-shape);
   background: none;
+  box-shadow: none;
   color: var(--muted);
   font-size: var(--fs-base);
   white-space: nowrap;
@@ -581,7 +645,10 @@ a.secondary-button {
 /* 热帖排序：选项多，用下拉；外观和 segmented 一致 */
 .sort-select {
   flex: none;
+  width: auto;
+  min-width: 0;
   height: var(--control-input);
+  min-height: 0;
   padding: 0 24px 0 10px;
   border: 1px solid var(--tone-border-subtle);
   border-radius: var(--tone-radius-md);
@@ -626,7 +693,7 @@ a.secondary-button {
   height: 16px;
   border-radius: 999px;
   background: var(--tone-switch-track);
-  box-shadow: inset 0 1px 2px rgba(26, 26, 23, 0.12);
+  box-shadow: var(--tone-input-trough);
   transition: background-color var(--tone-dur-control) var(--tone-ease-out);
 }
 
@@ -2238,7 +2305,10 @@ input:not([type]):focus-visible,
 .profile-patterns {
   margin-bottom: 10px;
   padding: 0 0 12px;
+  border: 0;
   border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
 }
 
 .profile-patterns .section-title:first-child {
@@ -2796,9 +2866,10 @@ input:not([type]):focus-visible,
   animation: setup-in 160ms var(--tone-ease-out);
 }
 
+.setup-dialog:focus,
 .setup-dialog:focus-visible {
   outline: none;
-  box-shadow: var(--tone-shadow-focus), var(--shadow-float);
+  box-shadow: var(--shadow-float);
 }
 
 @keyframes setup-in {
@@ -3358,7 +3429,7 @@ input:not([type]):focus-visible,
 
 /* =====================================================================
    深色模式：跟随系统 / 浏览器外观（由 main.tsx 同步 html.dark + data-tone-mode，
-   直接复用 @feedsieve/shared/tone-tokens.css 全部深色令牌，仅补下拉 SVG 箭头）
+   直接复用 @feedsieve/shared/tone.css 全部深色令牌，仅补下拉 SVG 箭头）
    ===================================================================== */
 .dark .sort-select,
 .dark .manual-reason-select {
@@ -3778,6 +3849,10 @@ input:not([type]):focus-visible,
   gap: var(--space-2);
 }
 
+.crm-field > input {
+  width: 100%;
+}
+
 .crm-field > span,
 .crm-field-head > span {
   color: var(--muted);
@@ -4006,6 +4081,40 @@ input:not([type]):focus-visible,
   gap: 10px;
 }
 
+.view-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: var(--control-28);
+}
+
+.view-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.view-meta {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.view-tools {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
 .studio-filter-row {
   display: flex;
   align-items: center;
@@ -4023,13 +4132,19 @@ input:not([type]):focus-visible,
   border: 1px solid var(--line);
 }
 
+.studio-card .studio-segmented {
+  border: 0;
+}
+
 .studio-segmented button {
   flex: 1 1 0;
   height: 24px;
+  min-height: 0;
   padding: 0 4px;
   border: 0;
   border-radius: 4px;
   background: transparent;
+  box-shadow: none;
   color: var(--muted);
   font-size: var(--fs-xs);
   cursor: pointer;
@@ -4044,14 +4159,17 @@ input:not([type]):focus-visible,
 }
 
 .studio-select {
+  flex: none;
+  width: auto;
+  min-width: 0;
   height: 28px;
+  min-height: 0;
   padding: 0 8px;
   border: 1px solid var(--line-strong);
   border-radius: var(--tone-radius-sm);
   background: var(--surface-card);
   color: var(--ink);
   font-size: var(--fs-xs);
-  flex: none;
 }
 
 .studio-kpi-grid {
@@ -4356,10 +4474,12 @@ input:not([type]):focus-visible,
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 0;
   padding: 8px 10px;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: var(--tone-radius-sm);
-  background: var(--surface-card);
+  background: var(--surface-sunken);
+  box-shadow: none;
   color: var(--ink);
   font-size: var(--fs-sm);
   cursor: pointer;
@@ -4371,8 +4491,8 @@ input:not([type]):focus-visible,
 }
 
 .studio-check-row.is-done {
-  border-color: var(--tone-success-border);
   background: var(--tone-success-soft);
+  color: var(--tone-success-ink);
 }
 
 .studio-check-left {

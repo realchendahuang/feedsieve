@@ -59,7 +59,7 @@ export function TierPill({
 }) {
   return (
     <span
-      className={`tier-pill${highlight ? ' is-key' : ''}`}
+      className={`tier-pill tone-tabular${highlight ? ' is-key' : ''}`}
       data-fs-tier-level={tier}
       role="img"
       aria-label={`${compact(followers)} ${language === 'zh' ? '粉丝' : 'followers'}`}
@@ -113,7 +113,7 @@ export function PostActions({
     ['bookmark', t.statBookmarks, item.bookmarks],
   ];
   return (
-    <div className="post-actions">
+    <div className="post-actions tone-tabular">
       {stats.map(([icon, label, value]) => (
         <span key={icon} aria-label={value === undefined ? label : `${label} ${value}`}>
           <LineIcon name={icon} size={16} />
@@ -171,7 +171,7 @@ export function VerifiedMark({ label }: { label: string }) {
       <path
         d="m9 12 2 2 4-4"
         fill="none"
-        stroke="#fff"
+        stroke="var(--tone-ink-on-primary)"
         strokeWidth="2.2"
         strokeLinecap="round"
         strokeLinejoin="round"

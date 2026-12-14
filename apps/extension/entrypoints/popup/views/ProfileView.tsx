@@ -243,7 +243,7 @@ function AccountCard({
         {tools ? <div className="profile-tools">{tools}</div> : null}
       </div>
       {stats.length > 0 ? (
-        <p className="profile-stats">
+        <p className="profile-stats tone-tabular">
           {stats.map(({ value, label, labelFirst }) => (
             <span key={label}>
               {labelFirst ? (
@@ -305,8 +305,8 @@ function BaselineLine({
   ];
   const mature = analysis.baseline?.sample ?? 0;
   return (
-    <section className="kpi-card">
-      <dl>
+    <section className="kpi-card tone-card">
+      <dl className="tone-tabular">
         {stats.map((stat) => (
           <div key={stat.label} className={stat.accent ? 'is-accent' : undefined}>
             <dt>{stat.label}</dt>
@@ -851,7 +851,7 @@ export default function ProfileView({
         <div className="view-toolbar">
           <button
             type="button"
-            className="icon-button toolbar-end"
+            className="icon-button toolbar-end tone-focus tone-pressable"
             aria-label={t.profileSettings}
             title={t.profileSettings}
             onClick={onOpenSettings}
@@ -933,6 +933,7 @@ export default function ProfileView({
       }}
     >
       <input
+        className="tone-input"
         type="text"
         // 用户主动点开的小面板：直接聚焦输入框
         autoFocus
@@ -942,7 +943,7 @@ export default function ProfileView({
         onChange={(event) => setGoogleKeyword(event.target.value)}
       />
       <select
-        className="sort-select"
+        className="sort-select tone-focus"
         aria-label={t.profileRange}
         value={googleRange}
         onChange={(event) => setGoogleRange(event.target.value as GoogleRange)}
@@ -953,7 +954,7 @@ export default function ProfileView({
           </option>
         ))}
       </select>
-      <button type="submit" className="primary-button">
+      <button type="submit" className="primary-button tone-btn tone-focus">
         {t.profileGoogleGo}
       </button>
     </form>
@@ -1021,7 +1022,7 @@ export default function ProfileView({
 
       <div className="view-toolbar">
         <select
-          className="sort-select"
+          className="sort-select tone-focus"
           aria-label={t.profileSort}
           value={sort}
           onChange={(event) => {
@@ -1037,7 +1038,7 @@ export default function ProfileView({
           ))}
         </select>
         <select
-          className="sort-select"
+          className="sort-select tone-focus"
           aria-label={t.profileRange}
           value={range}
           onChange={(event) => {
@@ -1054,7 +1055,7 @@ export default function ProfileView({
         </select>
         <button
           type="button"
-          className={`chip${includeReplies ? ' is-on' : ''}`}
+          className={`chip tone-focus tone-pressable${includeReplies ? ' is-on' : ''}`}
           aria-pressed={includeReplies}
           onClick={() => {
             setIncludeReplies(!includeReplies);

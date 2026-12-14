@@ -174,10 +174,11 @@ function InlineNoteEditor({
   }
 
   return (
-    <div className="crm-editor" onKeyDown={handleKeyDown}>
-      <label className="crm-field">
+    <div className="crm-editor tone-surface" onKeyDown={handleKeyDown}>
+      <label className="crm-field tone-field">
         <span>{t.crmAliasLabel}</span>
         <input
+          className="tone-input"
           type="text"
           autoFocus
           maxLength={MAX_ALIAS_LEN}
@@ -187,7 +188,7 @@ function InlineNoteEditor({
         />
       </label>
 
-      <div className="crm-field">
+      <div className="crm-field tone-field">
         <span>{t.crmTagsLabel}</span>
         {index.tagList.length > 0 ? (
           <div className="crm-tag-list">
@@ -197,7 +198,7 @@ function InlineNoteEditor({
                 <button
                   key={tag.id}
                   type="button"
-                  className={`crm-tag-pill is-choice${selected ? ' is-selected' : ''}`}
+                  className={`crm-tag-pill is-choice tone-focus tone-pressable${selected ? ' is-selected' : ''}`}
                   data-fs-tag-color={tag.color}
                   aria-pressed={selected}
                   onClick={() => toggleTag(tag.id)}
@@ -211,6 +212,7 @@ function InlineNoteEditor({
         ) : null}
         <div className="crm-new-tag">
           <input
+            className="tone-input"
             type="text"
             maxLength={MAX_TAG_LABEL_LEN}
             value={newTagLabel}
@@ -228,7 +230,7 @@ function InlineNoteEditor({
               <button
                 key={color}
                 type="button"
-                className={`crm-color-dot${newTagColor === color ? ' is-selected' : ''}`}
+                className={`crm-color-dot tone-focus${newTagColor === color ? ' is-selected' : ''}`}
                 data-fs-tag-color={color}
                 aria-label={color}
                 aria-pressed={newTagColor === color}
@@ -238,7 +240,7 @@ function InlineNoteEditor({
           </div>
           <button
             type="button"
-            className="text-button"
+            className="text-button tone-btn tone-focus"
             disabled={!newTagLabel.trim()}
             onClick={() => void addTag()}
           >
@@ -247,7 +249,7 @@ function InlineNoteEditor({
         </div>
       </div>
 
-      <div className="crm-field">
+      <div className="crm-field tone-field">
         <div className="crm-field-head">
           <span>{t.crmMetFromLabel}</span>
           {metFromUrl ? (
@@ -255,13 +257,18 @@ function InlineNoteEditor({
               <a href={metFromUrl} target="_blank" rel="noreferrer noopener">
                 {t.crmMetFromLink}
               </a>
-              <button type="button" className="link-button" onClick={() => setMetFromUrl('')}>
+              <button
+                type="button"
+                className="link-button tone-focus"
+                onClick={() => setMetFromUrl('')}
+              >
                 {t.crmClearLink}
               </button>
             </span>
           ) : null}
         </div>
         <input
+          className="tone-input"
           type="text"
           maxLength={MAX_MET_FROM_LEN}
           value={metFrom}
@@ -270,9 +277,10 @@ function InlineNoteEditor({
         />
       </div>
 
-      <label className="crm-field">
+      <label className="crm-field tone-field">
         <span>{t.crmNoteLabel}</span>
         <textarea
+          className="tone-textarea"
           rows={3}
           maxLength={MAX_NOTE_LEN}
           value={note}
@@ -285,19 +293,19 @@ function InlineNoteEditor({
         {existing ? (
           <button
             type="button"
-            className={`text-button${isArmed('delete') ? ' is-danger' : ''}`}
+            className={`text-button tone-btn tone-focus${isArmed('delete') ? ' is-danger' : ''}`}
             onClick={() => void remove()}
           >
             {isArmed('delete') ? t.crmConfirmDelete : t.crmDelete}
           </button>
         ) : null}
         <div className="crm-editor-actions">
-          <button type="button" className="text-button" onClick={onClose}>
+          <button type="button" className="text-button tone-btn tone-focus" onClick={onClose}>
             {t.cancel}
           </button>
           <button
             type="button"
-            className="primary-button"
+            className="primary-button tone-btn tone-focus"
             disabled={saving}
             onClick={() => void save()}
           >
@@ -406,7 +414,7 @@ export function ProfileCrmBar({
           <div className="crm-conv-group">
             <button
               type="button"
-              className={`crm-chip-btn${totalInteractions > 0 ? ' is-accent' : ''}`}
+              className={`crm-chip-btn tone-focus tone-pressable${totalInteractions > 0 ? ' is-accent' : ''}`}
               onClick={() => openConversations('replies')}
             >
               <AppIcon name="message" size={13} />
@@ -419,7 +427,7 @@ export function ProfileCrmBar({
             {totalInteractions > 0 ? (
               <button
                 type="button"
-                className="crm-expand-btn"
+                className="crm-expand-btn tone-focus tone-pressable"
                 aria-expanded={historyOpen}
                 aria-label={t.crmInteractionCounts(interaction!.meToThem, interaction!.themToMe)}
                 onClick={() => setHistoryOpen((prev) => !prev)}
@@ -433,7 +441,7 @@ export function ProfileCrmBar({
 
         <button
           type="button"
-          className={`crm-chip-btn crm-note-trigger${note ? ' has-note' : ''}`}
+          className={`crm-chip-btn crm-note-trigger tone-focus tone-pressable${note ? ' has-note' : ''}`}
           aria-expanded={editing}
           onClick={() => setEditing((prev) => !prev)}
         >
@@ -565,7 +573,7 @@ export function AllNotesDirectory({
       <div className="notes-dir-head">
         <h3 className="section-title">
           {t.crmAllNotes}
-          <span className="notes-dir-count">{t.crmNotesCount(index.list.length)}</span>
+          <span className="notes-dir-count tone-tabular">{t.crmNotesCount(index.list.length)}</span>
         </h3>
       </div>
 
@@ -575,7 +583,7 @@ export function AllNotesDirectory({
         <>
           <input
             type="text"
-            className="notes-search"
+            className="notes-search tone-input"
             value={query}
             placeholder={t.crmSearchNotesPlaceholder}
             aria-label={t.crmSearchNotesPlaceholder}
@@ -585,7 +593,7 @@ export function AllNotesDirectory({
             <div className="notes-tag-filter">
               <button
                 type="button"
-                className={`chip${tagFilter === null ? ' is-on' : ''}`}
+                className={`chip tone-focus tone-pressable${tagFilter === null ? ' is-on' : ''}`}
                 aria-pressed={tagFilter === null}
                 onClick={() => setTagFilter(null)}
               >
@@ -595,7 +603,7 @@ export function AllNotesDirectory({
                 <button
                   key={tag.id}
                   type="button"
-                  className={`crm-tag-pill is-choice${tagFilter === tag.id ? ' is-selected' : ''}`}
+                  className={`crm-tag-pill is-choice tone-focus tone-pressable${tagFilter === tag.id ? ' is-selected' : ''}`}
                   data-fs-tag-color={tag.color}
                   aria-pressed={tagFilter === tag.id}
                   onClick={() => setTagFilter((cur) => (cur === tag.id ? null : tag.id))}
@@ -660,7 +668,7 @@ export function AllNotesDirectory({
                         {convUrl ? (
                           <button
                             type="button"
-                            className="text-button"
+                            className="text-button tone-btn tone-focus"
                             onClick={() => void openTab(convUrl)}
                           >
                             {t.crmConversations}
@@ -668,7 +676,7 @@ export function AllNotesDirectory({
                         ) : null}
                         <button
                           type="button"
-                          className="text-button"
+                          className="text-button tone-btn tone-focus"
                           onClick={() => setEditingId(isEditing ? null : item.id)}
                         >
                           {isEditing ? t.cancel : t.crmEditNote}

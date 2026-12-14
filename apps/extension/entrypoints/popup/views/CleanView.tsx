@@ -71,7 +71,7 @@ function FailedList({
   if (items.length === 0) return null;
   // 失败明细进滚动容器，长失败串不把主操作顶出可视区
   return (
-    <ul className="failed-list" role="status">
+    <ul className="failed-list tone-scrollbar" role="status">
       {items.map((item) => (
         <li key={item.handle}>
           <span>@{item.handle}</span>
@@ -369,16 +369,16 @@ export default function CleanView({
       <section className="block" aria-label={t.pageMarked}>
         <div className="block-head">
           <h2>{t.pageMarked}</h2>
-          {pageCount ? <span className="count">{pageCount}</span> : null}
+          {pageCount ? <span className="count tone-tabular">{pageCount}</span> : null}
           <HelpIcon text={t.manualBlockHint} />
           {safety && safetyUsed > 0 ? (
-            <span className="quota" role="status">
+            <span className="quota tone-tabular" role="status">
               {t.safetyQuota(safetyUsed, safety.budget)}
             </span>
           ) : null}
           <button
             type="button"
-            className={`icon-button toolbar-end${refreshing ? ' is-spinning' : ''}`}
+            className={`icon-button toolbar-end tone-focus tone-pressable${refreshing ? ' is-spinning' : ''}`}
             aria-label={t.refreshPage}
             title={t.refreshPage}
             disabled={running || refreshing}
@@ -388,7 +388,7 @@ export default function CleanView({
           </button>
           <button
             type="button"
-            className="icon-button"
+            className="icon-button tone-focus tone-pressable"
             aria-label={t.filterSettings}
             title={t.filterSettings}
             onClick={onOpenSettings}
@@ -437,7 +437,7 @@ export default function CleanView({
                         <div className="row-actions">
                           <button
                             type="button"
-                            className="text-button"
+                            className="text-button tone-btn tone-focus"
                             title={t.falsePositiveHint}
                             aria-label={`${t.falsePositive}: @${item.handle}`}
                             disabled={isOperating || running}
@@ -447,7 +447,7 @@ export default function CleanView({
                           </button>
                           <button
                             type="button"
-                            className="icon-button"
+                            className="icon-button tone-focus tone-pressable"
                             title={t.excludeItemHint}
                             aria-label={`${t.excludeItem}: @${item.handle}`}
                             onClick={() => forget(item.handle)}
@@ -473,12 +473,16 @@ export default function CleanView({
               })}
             </ul>
             <div className="action-bar">
-              <button type="button" className="text-button" onClick={toggleSelectAll}>
+              <button
+                type="button"
+                className="text-button tone-btn tone-focus"
+                onClick={toggleSelectAll}
+              >
                 {deselectedHandles.size > 0 ? t.selectAll : t.deselectAll}
               </button>
               <button
                 type="button"
-                className="primary-button"
+                className="primary-button tone-btn tone-focus"
                 disabled={pendingCount === 0 || busy}
                 onClick={() => void runBatch()}
               >
@@ -496,14 +500,14 @@ export default function CleanView({
         <div className="row community-row">
           <div className="row-label">
             <strong>{t.communityBlocklist}</strong>
-            <span className="row-meta">
+            <span className="row-meta tone-tabular">
               {communityLoading ? '…' : t.communityRemaining(communityEligible.length)}
             </span>
           </div>
           <OfficialLinkIcon target="blacklist" label={t.siteBlacklist} />
           <button
             type="button"
-            className="secondary-button"
+            className="secondary-button tone-btn tone-focus"
             disabled={busy || communityLoading || communityEligible.length === 0}
             onClick={() => {
               if (!arm('community')) return;
