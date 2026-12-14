@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { Button } from '@/site/components/ui/button';
 import { getWhitelistData } from '@/site/data.functions';
-import { ListPageHeader, HelpIcon } from '@/site/pages/lists/lists-common';
+import { ListPageShell, HelpIcon } from '@/site/pages/lists/lists-common';
 import { WhitelistPanel } from '@/site/pages/lists/WhitelistPanel';
 import { pageHead } from '@/site/seo';
 import { WHITELIST_ISSUE_URL } from '@/site/site';
@@ -24,34 +25,27 @@ function WhitelistRoute() {
   const roster = Route.useLoaderData();
 
   return (
-    <main className="mx-auto max-w-5xl px-[clamp(18px,2.2vw,34px)] pt-8 pb-16">
-      <ListPageHeader
-        title="推荐白名单"
-        meta={roster ? `快照 ${roster.snapshot_version}` : undefined}
-        aside={
-          <>
-            <a
-              href={WHITELIST_ISSUE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-full border border-line px-3.5 py-1.5 text-sm font-semibold text-mist transition-colors hover:text-ink"
-            >
-              申请入册
-            </a>
-            <HelpIcon ariaLabel="白名单说明">
-              推荐白名单为维护者入册账号：扩展在任何识别强度下都不会把该账号标出或拉黑。想加入？点「申请入册」提交
-              Issue。
-            </HelpIcon>
-          </>
-        }
-      />
-      {!roster ? (
-        <p className="mt-10 text-center text-mist">名单加载失败（快照暂不可用）</p>
-      ) : (
-        <div className="mt-6">
-          <WhitelistPanel maintained={roster.whitelist.maintained} />
-        </div>
-      )}
-    </main>
+    <ListPageShell
+      title="推荐白名单"
+      meta={roster ? `快照 ${roster.snapshot_version}` : undefined}
+      aside={
+        <>
+          <Button
+            variant="outline"
+            size="sm"
+            render={<a href={WHITELIST_ISSUE_URL} target="_blank" rel="noopener noreferrer" />}
+          >
+            申请入册
+          </Button>
+          <HelpIcon ariaLabel="白名单说明">
+            推荐白名单为维护者入册账号：扩展在任何识别强度下都不会把该账号标出或拉黑。想加入？点「申请入册」提交
+            Issue。
+          </HelpIcon>
+        </>
+      }
+      empty={roster ? undefined : '名单加载失败（快照暂不可用）'}
+    >
+      {roster ? <WhitelistPanel maintained={roster.whitelist.maintained} /> : null}
+    </ListPageShell>
   );
 }

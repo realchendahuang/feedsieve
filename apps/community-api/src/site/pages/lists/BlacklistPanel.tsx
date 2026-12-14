@@ -1,6 +1,7 @@
 import { categoryLabel } from '@feedsieve/shared';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { BlacklistPageData, RosterBlacklistEntry } from '../../../roster';
+import { Button } from '../../components/ui/button';
 import { cn } from './../../lib/utils';
 import { HandleLink, fmtDate } from './lists-common';
 
@@ -112,11 +113,14 @@ export function BlacklistPanel({
           placeholder="搜账号"
           aria-label="搜索黑名单账号"
           id="blacklist-search"
-          className="h-9 w-56 tone-field rounded-full px-4 text-[length:var(--tone-text-caption)]"
+          className="tone-field-surface h-9 w-56 rounded-full px-4 text-[length:var(--tone-text-caption)]"
         />
       </div>
-      <div className={cn('overflow-hidden panel-card transition-opacity', loading && 'opacity-60')}>
-        <table className="w-full text-sm" id="blacklist-table">
+      <div className={cn('overflow-x-auto panel-card transition-opacity', loading && 'opacity-60')}>
+        <table
+          className="w-full rounded-none border-0 bg-transparent text-sm shadow-none"
+          id="blacklist-table"
+        >
           <thead>
             <tr className="border-b border-line/70 text-left text-xs text-mist">
               <th className="px-4 py-3 font-semibold">账号</th>
@@ -211,25 +215,25 @@ export function BlacklistPanel({
       </div>
       {pages > 1 && (
         <div className="mt-4 flex items-center justify-center gap-3 text-sm text-mist">
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={safePage <= 0 || loading}
             onClick={() => handlePageChange(safePage - 1)}
-            className="tone-pressable tone-focus cursor-pointer rounded-full border border-[var(--tone-border-strong)] bg-surface px-4 py-1.5 text-[length:var(--tone-text-sm)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash disabled:cursor-not-allowed disabled:opacity-45"
           >
             上一页
-          </button>
+          </Button>
           <span className="tabular-nums">
             第 {safePage + 1} / {pages} 页 · {totalFiltered} 条
           </span>
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={safePage >= pages - 1 || loading}
             onClick={() => handlePageChange(safePage + 1)}
-            className="tone-pressable tone-focus cursor-pointer rounded-full border border-[var(--tone-border-strong)] bg-surface px-4 py-1.5 text-[length:var(--tone-text-sm)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash disabled:cursor-not-allowed disabled:opacity-45"
           >
             下一页
-          </button>
+          </Button>
         </div>
       )}
     </div>

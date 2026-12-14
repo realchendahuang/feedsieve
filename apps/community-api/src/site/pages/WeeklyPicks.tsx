@@ -1,5 +1,5 @@
 import { getRouteApi } from '@tanstack/react-router';
-import { ArrowRight, BadgeCheck, ChevronUp, MessageCircle, Newspaper } from 'lucide-react';
+import { ArrowRight, BadgeCheck, ChevronUp, MessageCircle } from 'lucide-react';
 
 const homeRoute = getRouteApi('/_shell/');
 
@@ -18,20 +18,11 @@ export function WeeklyPicks() {
 
   return (
     <section className="mt-20">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="inline-flex items-center gap-1.5 text-[length:var(--tone-text-sm)] font-medium text-fog">
-            <Newspaper className="size-4" strokeWidth={1.5} />
-            <span>小筛子周刊 · 福滤娃出品</span>
-          </div>
-          <h2 className="mt-2 text-2xl font-semibold text-ink sm:text-3xl">本周 X 精选</h2>
-          <p className="mt-2 max-w-xl text-[length:var(--tone-text-caption)] text-mist">
-            滤掉噪音之后留下的好内容：大家在小筛子周刊里推荐、讨论，每周五精选成刊。
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-2xl font-semibold text-ink sm:text-3xl">本周 X 精选</h2>
         <a
           href="/weekly/"
-          className="tone-pressable tone-bevel-cta tone-focus inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-[length:var(--tone-text-caption)] font-medium text-primary-foreground shadow-[var(--tone-bevel-primary)] transition-colors hover:bg-[var(--tone-primary-hover)]"
+          className="tone-pressable tone-bevel-cta tone-focus inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-[length:var(--tone-text-caption)] font-medium text-primary-foreground no-underline shadow-[var(--tone-bevel-primary)] transition-colors hover:bg-[var(--tone-primary-hover)]"
         >
           逛逛小筛子周刊 <ArrowRight className="size-4" strokeWidth={1.5} />
         </a>
@@ -42,7 +33,7 @@ export function WeeklyPicks() {
           <a
             key={p.id}
             href={`/weekly/p/${p.id}`}
-            className="tone-pressable tone-press-card tone-focus flex flex-col panel-card p-5 transition-[box-shadow,transform]"
+            className="tone-pressable tone-press-card tone-focus flex flex-col panel-card p-5 no-underline transition-[box-shadow,transform]"
           >
             <div className="flex items-center gap-2 text-xs font-medium">
               <span

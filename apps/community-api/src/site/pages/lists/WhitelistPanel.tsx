@@ -25,7 +25,7 @@ function WhitelistCard({ entry }: { entry: RosterWhitelistEntry }) {
       href={xProfileUrl(entry.handle)}
       target="_blank"
       rel="noopener noreferrer"
-      className="tone-pressable tone-press-card tone-focus group flex h-full flex-col overflow-hidden panel-card transition-[box-shadow,transform]"
+      className="tone-pressable tone-press-card tone-focus group flex h-full flex-col overflow-hidden panel-card no-underline transition-[box-shadow,transform]"
     >
       <div className="size-full h-14 bg-soft-surface sm:h-16" aria-hidden="true" />
       <div className="relative z-10 -mt-6 flex flex-1 flex-col px-4 pb-4">

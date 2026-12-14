@@ -14,13 +14,13 @@ export function NotFound({ title, description }: { title: string; description?: 
       <div className="mt-6 flex justify-center gap-3">
         <Link
           to="/"
-          className="tone-pressable tone-bevel-cta tone-focus inline-flex h-9 items-center rounded-full bg-primary px-5 text-[length:var(--tone-text-caption)] font-medium text-primary-foreground shadow-[var(--tone-bevel-primary)] transition-colors hover:bg-[var(--tone-primary-hover)]"
+          className="tone-pressable tone-bevel-cta tone-focus inline-flex h-9 items-center rounded-full bg-primary px-5 text-[length:var(--tone-text-caption)] font-medium text-primary-foreground no-underline shadow-[var(--tone-bevel-primary)] transition-colors hover:bg-[var(--tone-primary-hover)]"
         >
           返回首页
         </Link>
         <Link
           to="/lists/blacklist"
-          className="tone-pressable tone-focus inline-flex h-9 items-center rounded-full border border-[var(--tone-border-strong)] bg-surface px-5 text-[length:var(--tone-text-caption)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash"
+          className="tone-pressable tone-focus inline-flex h-9 items-center rounded-full border border-[var(--tone-border-strong)] bg-surface px-5 text-[length:var(--tone-text-caption)] font-medium text-ink no-underline shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash"
         >
           名单公示
         </Link>

@@ -36,7 +36,7 @@ function BlacklistRoute() {
               href="https://github.com/realchendahuang/feedsieve/blob/main/DISCLAIMER.md"
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-1 inline-block text-gold"
+              className="mt-1 inline-block font-medium text-ink underline underline-offset-4"
             >
               完整免责声明 →
             </a>

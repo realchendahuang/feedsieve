@@ -1,5 +1,6 @@
 import { Link, type ErrorComponentProps } from '@tanstack/react-router';
 import { useEffect } from 'react';
+import { Button } from './ui/button';
 
 /** 全站默认错误页：loader / 渲染抛错时的中文兜底（Tone UI v12.0 语义化样式）。 */
 export function DefaultError({ error }: ErrorComponentProps) {
@@ -16,19 +17,12 @@ export function DefaultError({ error }: ErrorComponentProps) {
         {message}
       </p>
       <div className="mt-6 flex flex-wrap gap-3">
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="tone-pressable tone-bevel-cta tone-focus inline-flex h-9 cursor-pointer items-center rounded-full bg-primary px-4 text-[length:var(--tone-text-caption)] font-medium text-primary-foreground shadow-[var(--tone-bevel-primary)] transition-colors hover:bg-[var(--tone-primary-hover)]"
-        >
+        <Button size="sm" onClick={() => window.location.reload()}>
           刷新重试
-        </button>
-        <Link
-          to="/"
-          className="tone-pressable tone-focus inline-flex h-9 items-center rounded-full border border-[var(--tone-border-strong)] bg-surface px-4 text-[length:var(--tone-text-caption)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash"
-        >
+        </Button>
+        <Button variant="outline" size="sm" render={<Link to="/" />}>
           返回首页
-        </Link>
+        </Button>
       </div>
     </div>
   );

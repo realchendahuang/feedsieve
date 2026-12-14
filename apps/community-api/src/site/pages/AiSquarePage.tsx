@@ -5,6 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { AiSquareAudit, AiSquareData, AiSquareEntry } from '@/ai-accounts/square';
 import { StoreLinks } from '@/site/components/InstallButtons';
 import { HelpIcon } from '@/site/components/SiteHeader';
+import { Button } from '@/site/components/ui/button';
 import { toast } from '@/site/components/ui/toast';
 import { initialOf } from '@/site/lib/utils';
 import { ListPageHeader } from '@/site/pages/lists/lists-common';
@@ -169,19 +170,16 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
           <div className="mt-6 flex flex-wrap items-center gap-2">
             <div className="flex flex-wrap items-center gap-1" role="group" aria-label="筛选账号">
               {FILTERS.map((f) => (
-                <button
+                <Button
                   key={f.key}
-                  type="button"
+                  variant={filter === f.key ? 'outline' : 'ghost'}
+                  size="xs"
                   aria-pressed={filter === f.key}
                   onClick={() => setFilter(f.key)}
-                  className={`h-8 cursor-pointer rounded-full px-3.5 text-xs font-semibold transition-colors ${
-                    filter === f.key
-                      ? 'bg-surface text-ink shadow-[var(--panel-elev)]'
-                      : 'text-mist hover:text-ink'
-                  }`}
+                  className={filter === f.key ? 'h-8 px-3.5 font-semibold' : 'h-8 px-3.5'}
                 >
                   {f.label}
-                </button>
+                </Button>
               ))}
             </div>
             <div className="ml-auto flex items-center gap-2">
@@ -189,7 +187,7 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
                 value={sort}
                 onChange={(e) => setSort(e.target.value as SortKey)}
                 aria-label="排序"
-                className="h-9 cursor-pointer tone-field rounded-full px-3 text-[length:var(--tone-text-sm)] font-medium text-mist"
+                className="tone-field-surface h-9 w-auto cursor-pointer rounded-full px-3 text-[length:var(--tone-text-sm)] font-medium text-mist"
               >
                 {SORTS.map((s) => (
                   <option key={s.key} value={s.key}>
@@ -203,16 +201,16 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="搜账号"
                 aria-label="搜索账号"
-                className="h-9 w-44 tone-field rounded-full px-4 text-[length:var(--tone-text-caption)]"
+                className="tone-field-surface h-9 w-44 rounded-full px-4 text-[length:var(--tone-text-caption)]"
               />
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 disabled={rows.length === 0}
                 onClick={() => copyHandles(rows.map((entry) => entry.handle))}
-                className="tone-pressable tone-focus h-9 cursor-pointer rounded-full border border-[var(--tone-border-strong)] bg-surface px-3.5 text-[length:var(--tone-text-sm)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash disabled:cursor-not-allowed disabled:opacity-45"
               >
                 复制全部（{rows.length}）
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -225,16 +223,17 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
             <EmptyState
               title="没有匹配的账号"
               hint={
-                <button
-                  type="button"
+                <Button
+                  variant="outline"
+                  size="xs"
+                  className="mt-2"
                   onClick={() => {
                     setQuery('');
                     setFilter('all');
                   }}
-                  className="mt-2 cursor-pointer rounded-full border border-line px-3.5 py-1.5 text-xs font-semibold text-mist hover:text-ink"
                 >
                   清除筛选
-                </button>
+                </Button>
               }
             />
           ) : (
@@ -361,7 +360,7 @@ function SquareCard({ entry, now }: { entry: AiSquareEntry; now: number }) {
             <Link
               to="/ai/$handle"
               params={{ handle: entry.handle }}
-              className="truncate text-sm font-semibold text-ink hover:text-gold"
+              className="truncate text-sm font-semibold text-ink no-underline hover:text-gold"
             >
               {name}
             </Link>
@@ -373,7 +372,7 @@ function SquareCard({ entry, now }: { entry: AiSquareEntry; now: number }) {
             href={xProfileUrl(entry.handle)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 truncate text-xs text-mist hover:text-ink"
+            className="inline-flex items-center gap-1 truncate text-xs text-mist no-underline hover:text-ink"
           >
             @{entry.handle}
             <ExternalLink className="size-3 shrink-0" />
@@ -451,31 +450,33 @@ function SquareCard({ entry, now }: { entry: AiSquareEntry; now: number }) {
       )}
 
       <div className="mt-4 flex items-center gap-2 border-t border-line/60 pt-3">
-        <Link
-          to="/ai/$handle"
-          params={{ handle: entry.handle }}
-          className="inline-flex h-8 items-center rounded-full bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-95"
+        <Button
+          variant="default"
+          size="xs"
+          render={<Link to="/ai/$handle" params={{ handle: entry.handle }} />}
+          className="h-8 px-3.5"
         >
           详情
-        </Link>
+        </Button>
         <a
           href={xProfileUrl(entry.handle)}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-mist hover:text-ink"
+          className="tone-focus inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-mist no-underline hover:text-ink"
         >
           在 X 上查看
           <ExternalLink className="size-3" />
         </a>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon-xs"
           onClick={() => copyHandle(entry.handle)}
           aria-label={`复制 @${entry.handle}`}
           title="复制 handle"
-          className="ml-auto inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-fog transition-colors hover:bg-[var(--wash-strong)] hover:text-ink"
+          className="ml-auto size-8 text-fog hover:text-ink"
         >
           <Copy className="size-3.5" />
-        </button>
+        </Button>
       </div>
     </article>
   );

@@ -11,7 +11,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   Layers,
-  Flame,
   TrendingUp,
   Search,
   Lightbulb,
@@ -30,20 +29,8 @@ import { CHROME_STORE_URL, FIREFOX_STORE_URL, GITHUB_URL } from '../site';
 export default function GuidePage() {
   return (
     <main className="mx-auto max-w-4xl px-[clamp(18px,2.2vw,34px)] py-10 sm:py-14">
-      {/* 头部标题与定位 */}
-      <div>
-        <div className="inline-flex items-center gap-2 rounded-full bg-surface px-3.5 py-1 text-[length:var(--tone-text-sm)] font-medium text-mist shadow-[var(--panel-elev)]">
-          <Flame className="size-3.5 text-ink" strokeWidth={1.5} />
-          <span>福滤娃完整实战与进阶手册</span>
-        </div>
-        <h1 className="mt-3 text-3xl font-semibold text-ink sm:text-4xl">
-          福滤娃使用教程与实战指南
-        </h1>
-        <p className="mt-2 text-[length:var(--tone-text-base)] leading-relaxed text-mist">
-          从安装配置、清理黄推、400
-          发防封机制、防误伤，到热帖榜和博主主页洞察，一篇讲清福滤娃怎么用。
-        </p>
-      </div>
+      {/* 头部标题 */}
+      <h1 className="text-3xl font-semibold text-ink sm:text-4xl">福滤娃使用教程与实战指南</h1>
 
       {/* 锚点导航胶囊 */}
       <nav className="mt-6 flex flex-wrap gap-2 text-sm" aria-label="教程目录">
@@ -61,7 +48,7 @@ export default function GuidePage() {
           <a
             key={id}
             href={`#${id}`}
-            className="tone-pressable tone-focus rounded-full border border-[var(--tone-border-strong)] bg-surface px-3.5 py-1.5 text-[length:var(--tone-text-sm)] font-medium text-mist shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:text-ink"
+            className="tone-pressable tone-focus rounded-full border border-[var(--tone-border-strong)] bg-surface px-3.5 py-1.5 text-[length:var(--tone-text-sm)] font-medium text-mist no-underline shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:text-ink"
           >
             {label}
           </a>
@@ -75,9 +62,9 @@ export default function GuidePage() {
           <h2>一、全平台安装与初始化</h2>
         </div>
 
-        <div className="mt-4 overflow-hidden panel-card">
+        <div className="mt-4 overflow-x-auto panel-card">
           <table
-            className="w-full text-left text-[length:var(--tone-text-caption)]"
+            className="w-full rounded-none border-0 bg-transparent text-left text-[length:var(--tone-text-caption)] shadow-none"
             data-testid="guide-table"
           >
             <tbody className="divide-y divide-line">
@@ -141,31 +128,34 @@ export default function GuidePage() {
                       GitHub Releases
                     </a>{' '}
                     下载最新{' '}
-                    <code className="rounded bg-soft-surface px-1.5 py-0.5 font-mono">
+                    <code className="rounded-[var(--tone-radius-sm)] bg-soft-surface px-1.5 py-0.5 font-mono">
                       feedsieve-chrome.zip
                     </code>{' '}
                     并解压至本地固定文件夹；
                   </div>
                   <div>
                     2. 打开浏览器地址栏访问{' '}
-                    <code className="rounded bg-soft-surface px-1.5 py-0.5 font-mono text-ink">
+                    <code className="rounded-[var(--tone-radius-sm)] bg-soft-surface px-1.5 py-0.5 font-mono text-ink">
                       chrome://extensions
                     </code>
                     ；
                   </div>
                   <div>
-                    3. 勾选右上角<strong>「开发者模式」</strong>开关；
+                    3. 勾选右上角<strong className="font-semibold text-ink">「开发者模式」</strong>
+                    开关；
                   </div>
                   <div>
-                    4. 点击左上角<strong>「加载已解压的扩展程序」</strong>，选择刚解压的文件夹即可。
+                    4. 点击左上角
+                    <strong className="font-semibold text-ink">「加载已解压的扩展程序」</strong>
+                    ，选择刚解压的文件夹即可。
                   </div>
                   <div className="border-t border-line/60 pt-2 text-xs text-mist">
                     Firefox：下载{' '}
-                    <code className="rounded bg-soft-surface px-1.5 py-0.5 font-mono">
+                    <code className="rounded-[var(--tone-radius-sm)] bg-soft-surface px-1.5 py-0.5 font-mono">
                       feedsieve-firefox.zip
                     </code>
                     ，地址栏打开{' '}
-                    <code className="rounded bg-soft-surface px-1.5 py-0.5 font-mono text-ink">
+                    <code className="rounded-[var(--tone-radius-sm)] bg-soft-surface px-1.5 py-0.5 font-mono text-ink">
                       about:debugging#/runtime/this-firefox
                     </code>
                     ，点「临时载入附加组件」选中这个 zip 即可（重启浏览器后需重新载入，长期使用请装
@@ -177,7 +167,7 @@ export default function GuidePage() {
               <GuideRow label="从源码自构建（极客）">
                 <div className="space-y-1 text-xs sm:text-sm">
                   <div>克隆仓库并在根目录运行：</div>
-                  <pre className="overflow-x-auto rounded-xl bg-soft-surface p-3 font-mono text-xs text-ink">
+                  <pre className="overflow-x-auto rounded-[var(--tone-radius-lg)] border-0 bg-soft-surface p-3 font-mono text-xs text-ink">
                     pnpm install && pnpm build:extension
                   </pre>
                   <div className="text-xs text-mist">
@@ -260,27 +250,19 @@ export default function GuidePage() {
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <StepCard
-            step="01"
             title="随缘单点流（顺手送走）"
-            badge="高频日常"
             desc="日常刷推滚动时间线，如果看到被黄框标出的垃圾账号，推文右上角直接提供「顺手拉黑」按钮。看一眼证据，随手一点，立即调用 X 官方 Block 接口，手机端与平板端即刻同步消失。"
           />
           <StepCard
-            step="02"
             title="批量扫荡流（攒一批一键送走）"
-            badge="强迫症狂喜"
             desc="时间线上所有进入过屏幕视野的黄标账号，会自动暂存进扩展待拉黑队列。刷完推文后，点击右上角扩展图标，核对列表后点击「一键拉黑全部」，扩展将自动以拟人化安全节奏逐个执行出弹。"
           />
           <StepCard
-            step="03"
             title="手动补刀流（标记漏网之鱼）"
-            badge="精准补刀"
             desc="新型伪装变种或漏网的灰产账号？点击该推文右上角的菜单图标「···」，选择「标记垃圾并拉黑」。系统在本地即刻为你屏蔽，同时提取脱敏话术特征。"
           />
           <StepCard
-            step="04"
             title="瞬时撤销流（误伤一秒救回）"
-            badge="后悔药"
             desc="手滑误拉黑了感兴趣的博主或朋友？完全不用慌。打开扩展弹窗进入「已拉黑」列表，找到对应账号点击「放回来」，系统秒级调用 Unblock 接口解除屏蔽并撤回，安全感拉满。"
           />
         </div>
@@ -306,7 +288,7 @@ export default function GuidePage() {
           </div>
 
           <div className="grid gap-3 text-[length:var(--tone-text-sm)] sm:grid-cols-3">
-            <div className="space-y-1.5 panel-card p-4">
+            <div className="space-y-1.5 rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] p-4">
               <div className="flex items-center gap-1.5 font-semibold text-ink">
                 <Gauge className="size-4 text-fog" strokeWidth={1.5} />
                 <span>400 发 / 24 小时配额</span>
@@ -316,7 +298,7 @@ export default function GuidePage() {
                 发拉黑配额。配额用尽后队列自动休眠暂停，直到窗口释放。大名单请分几天跑完，别指望一晚把全网清零。
               </p>
             </div>
-            <div className="space-y-1.5 panel-card p-4">
+            <div className="space-y-1.5 rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] p-4">
               <div className="flex items-center gap-1.5 font-semibold text-ink">
                 <Shuffle className="size-4 text-fog" strokeWidth={1.5} />
                 <span>拟人化随机时间抖动</span>
@@ -326,7 +308,7 @@ export default function GuidePage() {
                 的随机延迟抖动（Jitter），彻底打碎机械高频特征，模拟真实用户的浏览与点击习惯。
               </p>
             </div>
-            <div className="space-y-1.5 panel-card p-4">
+            <div className="space-y-1.5 rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] p-4">
               <div className="flex items-center gap-1.5 font-semibold text-ink">
                 <ShieldAlert className="size-4 text-fog" strokeWidth={1.5} />
                 <span>429 智能装死熔断</span>
@@ -402,9 +384,11 @@ export default function GuidePage() {
         </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <GuideCard title="推文上的流速与量级">
-            推文右上角的数字是当前每小时浏览数：绿色是平稳，<strong>1K/h</strong> 以上变红，
-            <strong>10K/h</strong> 以上实心红。作者名旁是量级（微光 / 新芽 / 新锐 / 星火 / 人气 /
-            达人 / 知名 / 影响力 / 头部 /
+            推文右上角的数字是当前每小时浏览数：绿色是平稳，
+            <strong className="font-semibold text-ink">1K/h</strong> 以上变红，
+            <strong className="font-semibold text-ink">10K/h</strong>{' '}
+            以上实心红。作者名旁是量级（微光 / 新芽 / 新锐 / 星火 / 人气 / 达人 / 知名 / 影响力 /
+            头部 /
             顶流）和粉丝数，悬停能看关注比、注册时间和疑似互关号提示。设置里「流速与量级」可以关掉。
           </GuideCard>
           <GuideCard title="我刷到的">
@@ -598,10 +582,7 @@ export default function GuidePage() {
 
       {/* 底部引导 */}
       <section className="mt-14 panel-card p-6 text-center sm:p-8">
-        <h3 className="text-xl font-semibold text-ink">一切准备就绪，开始体验清爽时间线</h3>
-        <p className="mt-2 text-[length:var(--tone-text-sm)] text-mist sm:text-[length:var(--tone-text-caption)]">
-          遇到任何未尽疑问或特殊反馈，欢迎前往 GitHub 社区与全球推友交流。
-        </p>
+        <h3 className="text-xl font-semibold text-ink">开始体验清爽时间线</h3>
         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
           <InstallButtons
             size="sm"
@@ -610,7 +591,7 @@ export default function GuidePage() {
           />
           <Link
             to="/lists/blacklist"
-            className="tone-pressable tone-focus inline-flex h-9 items-center rounded-full border border-[var(--tone-border-strong)] bg-surface px-5 text-[length:var(--tone-text-sm)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash"
+            className="tone-pressable tone-focus inline-flex h-9 items-center rounded-full border border-[var(--tone-border-strong)] bg-surface px-5 text-[length:var(--tone-text-sm)] font-medium text-ink no-underline shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash"
           >
             查验社区黑名单
           </Link>
@@ -618,7 +599,7 @@ export default function GuidePage() {
             href={GITHUB_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="tone-pressable tone-focus inline-flex h-9 items-center rounded-full border border-[var(--tone-border-strong)] bg-surface px-5 text-[length:var(--tone-text-sm)] font-medium text-mist shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash hover:text-ink"
+            className="tone-pressable tone-focus inline-flex h-9 items-center rounded-full border border-[var(--tone-border-strong)] bg-surface px-5 text-[length:var(--tone-text-sm)] font-medium text-mist no-underline shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash hover:text-ink"
           >
             GitHub Issues 反馈
           </a>
@@ -651,36 +632,12 @@ function GuideRow({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
-function StepCard({
-  step,
-  title,
-  badge,
-  desc,
-}: {
-  step: string;
-  title: string;
-  badge?: string;
-  desc: string;
-}) {
+function StepCard({ title, desc }: { title: string; desc: string }) {
   return (
     <div className="flex flex-col justify-between panel-card p-5">
       <div>
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <span className="tone-tabular flex size-7 items-center justify-center rounded-[var(--tone-radius-sm)] bg-soft-surface text-xs font-semibold text-ink">
-              {step}
-            </span>
-            <h3 className="text-[length:var(--tone-text-caption)] font-semibold text-ink">
-              {title}
-            </h3>
-          </div>
-          {badge && (
-            <span className="rounded-full bg-soft-surface px-2.5 py-0.5 text-xs font-medium text-mist">
-              {badge}
-            </span>
-          )}
-        </div>
-        <p className="mt-2.5 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">{desc}</p>
+        <h3 className="text-[length:var(--tone-text-caption)] font-semibold text-ink">{title}</h3>
+        <p className="mt-2 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">{desc}</p>
       </div>
     </div>
   );
@@ -699,7 +656,7 @@ function SettingItem({ title, desc }: { title: string; desc: ReactNode }) {
 
 function FaqItem({ q, a }: { q: string; a: ReactNode }) {
   return (
-    <details className="group panel-card p-5 transition-colors">
+    <details className="group panel-card border-0 p-5 transition-colors">
       <summary className="tone-focus flex cursor-pointer list-none items-center justify-between gap-4 rounded-[var(--tone-radius-sm)] text-[length:var(--tone-text-caption)] font-semibold text-ink select-none">
         <span>{q}</span>
         <ChevronDown

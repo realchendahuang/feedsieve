@@ -46,7 +46,7 @@ function RootComponent() {
         {/* 主题启动脚本：阻塞在 head、首帧前按存储/系统偏好落 .dark，深色用户不闪白屏 */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
-      <body className="flex min-h-dvh flex-col bg-paper text-foreground antialiased">
+      <body className="tone-app flex min-h-dvh flex-col bg-paper text-foreground antialiased">
         <ThemeProvider>
           <TopLoadingBar />
           <Toaster />

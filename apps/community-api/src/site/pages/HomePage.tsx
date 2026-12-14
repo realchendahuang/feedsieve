@@ -8,13 +8,10 @@ import {
   ArrowRight,
   Flame,
   Shield,
-  Filter,
-  TrendingUp,
   Search,
   CalendarDays,
   Bot,
   AlertTriangle,
-  Check,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { InstallButtons } from '../components/InstallButtons';
@@ -41,11 +38,7 @@ export default function HomePage() {
     <main className="mx-auto max-w-5xl px-[clamp(18px,2.2vw,34px)] pt-10 pb-20 sm:pt-16">
       {/* 1. HERO 头部 */}
       <section className="text-center">
-        <div className="inline-flex items-center gap-2 rounded-full bg-surface px-4 py-1.5 text-[length:var(--tone-text-sm)] font-medium text-mist shadow-[var(--panel-elev)]">
-          <span>清评论 · 看热帖 · 挖博主 · 排发帖 · 辨 AI 味</span>
-        </div>
-
-        <h1 className="tone-display-heading mt-6 text-4xl leading-[1.18] font-semibold text-ink sm:text-6xl">
+        <h1 className="tone-display-heading text-4xl leading-[1.18] font-semibold text-ink sm:text-6xl">
           用了福滤娃，
           <br />
           <span className="text-mist">评论区不骚了，好帖也不漏了。</span>
@@ -53,7 +46,7 @@ export default function HomePage() {
 
         <p className="mx-auto mt-5 max-w-2xl text-[length:var(--tone-text-base)] leading-relaxed text-mist sm:text-[length:var(--tone-text-lg)]">
           开源的中文 X（Twitter）副驾驶：清评论、看热帖、挖博主、排发帖、辨 AI
-          味——一个装全，本地优先，不拿账号冒险。
+          味——本地优先，不拿账号冒险。
         </p>
 
         {/* 核心行动按钮 */}
@@ -67,14 +60,14 @@ export default function HomePage() {
             href={GITHUB_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="tone-pressable tone-focus inline-flex h-11 items-center gap-2 rounded-full border border-[var(--tone-border-strong)] bg-surface px-6 text-[length:var(--tone-text-caption)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash"
+            className="tone-pressable tone-focus inline-flex h-11 items-center gap-2 rounded-full border border-[var(--tone-border-strong)] bg-surface px-6 text-[length:var(--tone-text-caption)] font-medium text-ink no-underline shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash"
           >
             <GithubIcon className="size-4 text-ink" />
             <span>GitHub 开源仓库</span>
           </a>
           <Link
             to="/guide"
-            className="tone-focus inline-flex h-11 items-center rounded-full px-4 text-[length:var(--tone-text-caption)] font-medium text-mist transition-colors hover:text-ink"
+            className="tone-focus inline-flex h-11 items-center rounded-full px-4 text-[length:var(--tone-text-caption)] font-medium text-mist no-underline transition-colors hover:text-ink"
           >
             上手教程 →
           </Link>
@@ -161,19 +154,12 @@ export default function HomePage() {
       {/* 3.5 福滤娃周刊：本周 X 精选 */}
       <WeeklyPicks />
 
-      {/* 3.6 看得准 · 挖得深：热帖与博主主页 */}
+      {/* 3.6 热帖与博主主页 */}
       <section className="mt-20">
         <div className="text-center">
-          <div className="inline-flex items-center gap-1.5 text-[length:var(--tone-text-sm)] font-medium text-fog">
-            <TrendingUp className="size-4" strokeWidth={1.5} />
-            <span>看得准 · 挖得深</span>
-          </div>
-          <h2 className="mt-2 text-2xl font-semibold text-ink sm:text-3xl">
+          <h2 className="text-2xl font-semibold text-ink sm:text-3xl">
             哪条正在火、谁的哪条最好，一眼看清
           </h2>
-          <p className="mx-auto mt-2 max-w-xl text-[length:var(--tone-text-caption)] text-mist">
-            点开扩展或挂在侧边栏，跟着你的浏览自动更新。
-          </p>
         </div>
 
         <div className="mt-10 grid gap-4 md:grid-cols-2">
@@ -225,25 +211,14 @@ export default function HomePage() {
       {/* 4. 清干净 BENTO GRID */}
       <section className="mt-20">
         <div className="text-center">
-          <div className="inline-flex items-center gap-1.5 text-[length:var(--tone-text-sm)] font-medium text-fog">
-            <Filter className="size-4" strokeWidth={1.5} />
-            <span>清干净</span>
-          </div>
-          <h2 className="mt-2 text-2xl font-semibold text-ink sm:text-3xl">只框不藏，拉黑交给你</h2>
-          <p className="mx-auto mt-2 max-w-xl text-[length:var(--tone-text-caption)] text-mist">
-            评论区的黄推和引流号：黄框标出、写明理由，你点了才拉黑。
-          </p>
+          <h2 className="text-2xl font-semibold text-ink sm:text-3xl">只框不藏，拉黑交给你</h2>
         </div>
 
         <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {/* Bento 1: 只框不藏（跨 2 列） */}
           <div className="flex flex-col justify-between panel-card p-6 md:col-span-2 lg:col-span-2">
             <div>
-              <div className="flex items-center gap-2 text-fog">
-                <Filter className="size-4" strokeWidth={1.5} />
-                <span className="text-[length:var(--tone-text-sm)] font-medium">证据明牌</span>
-              </div>
-              <h3 className="mt-2 text-xl font-semibold text-ink">
+              <h3 className="text-xl font-semibold text-ink">
                 只框不藏：推文原汁原味展示，判断权永远归你
               </h3>
               <p className="mt-2 text-[length:var(--tone-text-caption)] leading-relaxed text-mist">
@@ -268,9 +243,9 @@ export default function HomePage() {
                     <div className="text-xs text-fog">@jiaoqi_meir888 · 刚刚</div>
                   </div>
                 </div>
-                <div className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground">
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground">
                   顺手拉黑
-                </div>
+                </span>
               </div>
               <p className="mt-2.5 text-[length:var(--tone-text-sm)] leading-relaxed text-ink">
                 那一夜你没有拒绝我，我以为这就是爱情……点我置顶链接看更多私密小视频
@@ -285,12 +260,9 @@ export default function HomePage() {
           {/* Bento 2: 原生 Block */}
           <div className="flex flex-col justify-between panel-card p-6 md:col-span-2 lg:col-span-1">
             <div>
-              <div className="flex items-center gap-2 text-fog">
-                <Zap className="size-4" strokeWidth={1.5} />
-                <span className="text-[length:var(--tone-text-sm)] font-medium">真拉黑</span>
-              </div>
-              <h3 className="mt-2 text-xl font-semibold text-ink">
-                原生 Block：手机平板全端同步清净
+              <h3 className="flex items-center gap-2 text-xl font-semibold text-ink">
+                <Zap className="size-4 shrink-0 text-fog" strokeWidth={1.5} />
+                <span>原生 Block：手机平板全端同步清净</span>
               </h3>
               <p className="mt-2 text-[length:var(--tone-text-caption)] leading-relaxed text-mist">
                 为什么不做本地隐藏？因为本地隐藏是掩耳盗铃，只在当前浏览器把 DOM 节点设为 display:
@@ -326,12 +298,9 @@ export default function HomePage() {
           {/* Bento 3: 密码学验签（通栏） */}
           <div className="flex flex-col justify-between panel-card p-6 md:col-span-2 lg:col-span-3">
             <div>
-              <div className="flex items-center gap-2 text-fog">
-                <Lock className="size-4" strokeWidth={1.5} />
-                <span className="text-[length:var(--tone-text-sm)] font-medium">密码学防投毒</span>
-              </div>
-              <h3 className="mt-2 text-xl font-semibold text-ink">
-                纯数学验签：Ed25519 签名防篡改与透明开源
+              <h3 className="flex items-center gap-2 text-xl font-semibold text-ink">
+                <Lock className="size-4 shrink-0 text-fog" strokeWidth={1.5} />
+                <span>纯数学验签：Ed25519 签名防篡改与透明开源</span>
               </h3>
               <p className="mt-2 text-[length:var(--tone-text-caption)] leading-relaxed text-mist">
                 所有分发的黑名单快照与规则包均附带官方 Ed25519
@@ -342,7 +311,7 @@ export default function HomePage() {
             <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4 text-[length:var(--tone-text-sm)]">
               <Link
                 to="/lists/keywords"
-                className="inline-flex items-center gap-1 font-medium text-ink underline-offset-4 hover:underline"
+                className="inline-flex items-center gap-1 font-medium text-ink no-underline underline-offset-4 hover:underline"
               >
                 <span>查验 778 条开源词库</span>
                 <ArrowRight className="size-3.5" strokeWidth={1.5} />
@@ -350,14 +319,14 @@ export default function HomePage() {
               <span className="text-fog">·</span>
               <Link
                 to="/lists/whitelist"
-                className="inline-flex items-center gap-1 font-medium text-mist transition-colors hover:text-ink"
+                className="inline-flex items-center gap-1 font-medium text-mist no-underline transition-colors hover:text-ink"
               >
                 <span>查验推荐白名单</span>
               </Link>
               <span className="text-fog">·</span>
               <Link
                 to="/lists/rescue"
-                className="inline-flex items-center gap-1 font-medium text-mist transition-colors hover:text-ink"
+                className="inline-flex items-center gap-1 font-medium text-mist no-underline transition-colors hover:text-ink"
               >
                 <span>查验社区抢救名单</span>
               </Link>
@@ -370,9 +339,6 @@ export default function HomePage() {
       <section className="mt-20">
         <div className="text-center">
           <h2 className="text-2xl font-semibold text-ink sm:text-3xl">传统屏蔽方案 vs 福滤娃</h2>
-          <p className="mt-2 text-[length:var(--tone-text-caption)] text-mist">
-            告别掩耳盗铃，拥抱安全、全端同步的现代清理方案。
-          </p>
         </div>
 
         <div className="mt-8 overflow-hidden panel-card">
@@ -446,14 +412,7 @@ export default function HomePage() {
       {/* 6. 交互式 FAQ 折叠区 */}
       <section className="mt-20">
         <div className="text-center">
-          <div className="inline-flex items-center gap-1.5 text-[length:var(--tone-text-sm)] font-medium text-fog">
-            <Shield className="size-4" strokeWidth={1.5} />
-            <span>问答与解惑</span>
-          </div>
-          <h2 className="mt-2 text-2xl font-semibold text-ink sm:text-3xl">常见问题解答</h2>
-          <p className="mt-2 text-[length:var(--tone-text-caption)] text-mist">
-            你想了解的一切安全机制与设计细节，这里都敞开说明。
-          </p>
+          <h2 className="text-2xl font-semibold text-ink sm:text-3xl">常见问题解答</h2>
         </div>
 
         <div className="mx-auto mt-8 max-w-3xl space-y-3">
@@ -534,10 +493,7 @@ export default function HomePage() {
             <h2 className="text-3xl font-semibold text-ink sm:text-4xl">
               评论区清净了，好帖也不再错过
             </h2>
-            <p className="mt-3 text-[length:var(--tone-text-base)] leading-relaxed text-mist">
-              装上福滤娃，黄推自动标出，火帖自动收集，打开任意博主主页就能看到他的爆款。
-            </p>
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
               <InstallButtons
                 size="lg"
                 chromeLabel="免费安装 Chrome 版"
@@ -545,7 +501,7 @@ export default function HomePage() {
               />
               <Link
                 to="/guide"
-                className="tone-pressable tone-focus inline-flex h-11 items-center rounded-full border border-[var(--tone-border-strong)] bg-surface px-6 text-[length:var(--tone-text-caption)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash"
+                className="tone-pressable tone-focus inline-flex h-11 items-center rounded-full border border-[var(--tone-border-strong)] bg-surface px-6 text-[length:var(--tone-text-caption)] font-medium text-ink no-underline shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash"
               >
                 查看新手教程
               </Link>
@@ -553,25 +509,11 @@ export default function HomePage() {
                 href={GITHUB_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="tone-pressable tone-focus inline-flex h-11 items-center gap-2 rounded-full border border-[var(--tone-border-strong)] bg-surface px-6 text-[length:var(--tone-text-caption)] font-medium text-mist shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash hover:text-ink"
+                className="tone-pressable tone-focus inline-flex h-11 items-center gap-2 rounded-full border border-[var(--tone-border-strong)] bg-surface px-6 text-[length:var(--tone-text-caption)] font-medium text-mist no-underline shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash hover:text-ink"
               >
                 <GithubIcon className="size-4" />
                 <span>Star 支持一下</span>
               </a>
-            </div>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-4 text-[length:var(--tone-text-sm)] text-fog">
-              <span className="inline-flex items-center gap-1">
-                <Check className="size-3.5 text-ink" strokeWidth={1.5} /> 免 API Key
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <Check className="size-3.5 text-ink" strokeWidth={1.5} /> 只读页面数据
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <Check className="size-3.5 text-ink" strokeWidth={1.5} /> MIT 开源协议
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <Check className="size-3.5 text-ink" strokeWidth={1.5} /> 400 发安全保护
-              </span>
             </div>
           </div>
         </div>
@@ -604,7 +546,7 @@ function StatCard({
 
   if (isInternal) {
     return (
-      <Link to={link} className="tone-focus block rounded-[var(--tone-radius-lg)]">
+      <Link to={link} className="tone-focus block rounded-[var(--tone-radius-lg)] no-underline">
         {content}
       </Link>
     );
@@ -614,7 +556,7 @@ function StatCard({
       href={link}
       target="_blank"
       rel="noopener noreferrer"
-      className="tone-focus block rounded-[var(--tone-radius-lg)]"
+      className="tone-focus block rounded-[var(--tone-radius-lg)] no-underline"
     >
       {content}
     </a>
@@ -723,7 +665,7 @@ function ComparisonRow({ dimension, bad, good }: { dimension: string; bad: strin
 
 function FaqItem({ q, a }: { q: string; a: ReactNode }) {
   return (
-    <details className="group panel-card p-5 transition-colors">
+    <details className="group panel-card border-0 p-5 transition-colors">
       <summary className="tone-focus flex cursor-pointer list-none items-center justify-between gap-4 rounded-[var(--tone-radius-sm)] text-[length:var(--tone-text-caption)] font-semibold text-ink select-none">
         <span>{q}</span>
         <ChevronDown

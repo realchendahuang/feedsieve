@@ -73,7 +73,7 @@ function DialogCloseX() {
   return (
     <DialogClose
       aria-label="关闭"
-      className="tone-pressable tone-press-icon tone-focus absolute top-4 right-4 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-[var(--tone-ink-secondary)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]"
+      className="tone-pressable tone-press-icon tone-focus absolute top-4 right-4 inline-flex min-h-0 size-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--tone-ink-secondary)] shadow-none hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]"
     >
       <X className="size-4" strokeWidth={1.5} absoluteStrokeWidth />
     </DialogClose>

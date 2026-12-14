@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { RosterVerifiedEntry } from '../../../roster';
+import { Button } from '../../components/ui/button';
 import { HandleLink, fmtDate } from './lists-common';
 
 /**
@@ -24,8 +25,11 @@ export function RescuePanel({
 
   return (
     <section>
-      <div className="overflow-hidden panel-card">
-        <table className="w-full text-sm" id="verified-table">
+      <div className="overflow-x-auto panel-card">
+        <table
+          className="w-full rounded-none border-0 bg-transparent text-sm shadow-none"
+          id="verified-table"
+        >
           <thead>
             <tr className="border-b border-line/70 text-left text-xs text-mist">
               <th className="px-4 py-3 font-semibold">账号</th>
@@ -44,7 +48,7 @@ export function RescuePanel({
                     <a
                       href="/lists/whitelist"
                       title="该账号已迁入推荐白名单：命中即一票豁免"
-                      className="ml-2 rounded-full bg-[var(--tone-success-soft)] px-2 py-0.5 align-middle text-xs font-medium text-[var(--tone-success-ink)] transition-colors hover:underline"
+                      className="ml-2 rounded-full bg-[var(--tone-success-soft)] px-2 py-0.5 align-middle text-xs font-medium text-[var(--tone-success-ink)] no-underline transition-colors hover:underline"
                     >
                       已入册
                     </a>
@@ -64,25 +68,25 @@ export function RescuePanel({
       </div>
       {pages > 1 && (
         <div className="mt-4 flex items-center justify-center gap-3 text-sm text-mist">
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={safePage <= 0}
             onClick={() => setPage(safePage - 1)}
-            className="tone-pressable tone-focus cursor-pointer rounded-full border border-[var(--tone-border-strong)] bg-surface px-4 py-1.5 text-[length:var(--tone-text-sm)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash disabled:cursor-not-allowed disabled:opacity-45"
           >
             上一页
-          </button>
+          </Button>
           <span className="tabular-nums">
             第 {safePage + 1} / {pages} 页 · {sorted.length} 条
           </span>
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={safePage >= pages - 1}
             onClick={() => setPage(safePage + 1)}
-            className="tone-pressable tone-focus cursor-pointer rounded-full border border-[var(--tone-border-strong)] bg-surface px-4 py-1.5 text-[length:var(--tone-text-sm)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash disabled:cursor-not-allowed disabled:opacity-45"
           >
             下一页
-          </button>
+          </Button>
         </div>
       )}
     </section>

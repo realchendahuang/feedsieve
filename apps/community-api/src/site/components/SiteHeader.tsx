@@ -5,6 +5,7 @@ import { WEEKLY_BAR_STORAGE_KEY, cycleTheme, type ThemeMode } from '../lib/theme
 import { cn } from '../lib/utils';
 import { SITE_NAME, GITHUB_URL } from '../site';
 import { useTheme } from './ThemeProvider';
+import { Button } from './ui/button';
 
 /**
  * 全站单层顶栏导航：首页 + AI 号广场 + 黑名单 + 白名单 + 抢救 + 词库 + 教程。
@@ -21,7 +22,7 @@ const NAV = [
 ] as const;
 
 const NAV_BASE_CLS =
-  'tone-focus shrink-0 rounded-full px-3 py-1.5 text-[length:var(--tone-text-sm)] font-medium text-mist transition-colors duration-[var(--tone-dur-micro)] hover:text-ink whitespace-nowrap';
+  'tone-focus shrink-0 rounded-full px-3 py-1.5 text-[length:var(--tone-text-sm)] font-medium text-mist no-underline transition-colors duration-[var(--tone-dur-micro)] hover:text-ink whitespace-nowrap';
 
 const THEME_META: Record<ThemeMode, { label: string; next: string }> = {
   system: { label: '跟随系统', next: '浅色模式' },
@@ -62,7 +63,7 @@ export function HelpIcon({
         role="tooltip"
         data-tone-glass-surface="true"
         style={{ zIndex: 'var(--tone-z-tooltip)' }}
-        className="tone-glass-floating pointer-events-none absolute top-full left-1/2 mt-2 w-72 -translate-x-1/2 rounded-[var(--tone-radius-md)] border px-3.5 py-3 text-[length:var(--tone-text-sm)] leading-relaxed text-mist opacity-0 transition-opacity duration-[var(--tone-dur-control)] group-focus-within:opacity-100 group-hover:opacity-100"
+        className="tone-glass-floating pointer-events-none invisible absolute top-full left-1/2 mt-2 w-72 -translate-x-1/2 rounded-[var(--tone-radius-md)] border px-3.5 py-3 text-[length:var(--tone-text-sm)] leading-relaxed text-mist opacity-0 transition-opacity duration-[var(--tone-dur-control)] group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
       >
         {children}
       </span>
@@ -97,19 +98,20 @@ function WeeklyBar() {
         </span>
         <a
           href="/weekly/"
-          className="tone-pressable tone-focus inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-[var(--tone-primary-hover)]"
+          className="tone-pressable tone-focus inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground no-underline transition-colors hover:bg-[var(--tone-primary-hover)]"
         >
           去看看
           <ArrowRight className="size-3" strokeWidth={1.5} aria-hidden="true" />
         </a>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon-xs"
           onClick={dismissWeeklyBar}
           aria-label="关闭推广"
-          className="tone-focus -mr-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-fog transition-colors hover:bg-wash hover:text-ink"
+          className="-mr-1 size-6 text-fog hover:text-ink"
         >
           <X className="size-3.5" strokeWidth={1.5} />
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -132,7 +134,7 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
           <Link
             to="/"
             aria-label={SITE_NAME}
-            className="tone-focus flex shrink-0 items-center gap-2 rounded-full"
+            className="tone-focus flex shrink-0 items-center gap-2 rounded-full no-underline"
           >
             <img
               src="/assets/avatar.png"
@@ -176,7 +178,7 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
             {withApply && (
               <Link
                 to="/lists/apply"
-                className="tone-pressable tone-focus hidden h-8 items-center rounded-full border border-[var(--tone-border-strong)] bg-surface px-3.5 text-[length:var(--tone-text-sm)] font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash sm:inline-flex"
+                className="tone-pressable tone-focus hidden h-8 items-center rounded-full border border-[var(--tone-border-strong)] bg-surface px-3.5 text-[length:var(--tone-text-sm)] font-medium text-ink no-underline shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash sm:inline-flex"
               >
                 申请入册
               </Link>
@@ -186,19 +188,20 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
               href={GITHUB_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="tone-pressable tone-press-icon tone-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--tone-border-strong)] bg-surface text-mist shadow-[var(--tone-shadow-xs)] transition-colors select-none hover:border-[var(--tone-border-control)] hover:bg-wash hover:text-ink sm:size-9"
+              className="tone-pressable tone-press-icon tone-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--tone-border-strong)] bg-surface text-mist no-underline shadow-[var(--tone-shadow-xs)] transition-colors select-none hover:border-[var(--tone-border-control)] hover:bg-wash hover:text-ink sm:size-9"
               aria-label="GitHub 源码仓库"
               title="GitHub 开源仓库"
             >
               <GithubIcon className="size-4 text-ink" />
             </a>
 
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="icon-sm"
               onClick={() => setMode(cycleTheme(mode))}
               aria-label={`主题：${THEME_META[mode].label}，点击切换为${THEME_META[mode].next}`}
               title={`主题：${THEME_META[mode].label}（点击切换为${THEME_META[mode].next}）`}
-              className="tone-pressable tone-press-icon tone-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--tone-border-strong)] bg-surface text-mist shadow-[var(--tone-shadow-xs)] transition-colors select-none hover:border-[var(--tone-border-control)] hover:bg-wash hover:text-ink sm:size-9"
+              className="tone-press-icon size-8 text-mist hover:text-ink sm:size-9"
             >
               <Sun
                 className="theme-icon theme-icon-light size-3.5 sm:size-4"
@@ -215,7 +218,7 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
-            </button>
+            </Button>
           </div>
         </div>
       </header>

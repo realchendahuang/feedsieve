@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { getKeywordData } from '@/site/data.functions';
 import { KeywordsPanel } from '@/site/pages/lists/KeywordsPanel';
-import { ListPageHeader, HelpIcon } from '@/site/pages/lists/lists-common';
+import { ListPageShell, HelpIcon } from '@/site/pages/lists/lists-common';
 import { pageHead } from '@/site/seo';
 
 export const Route = createFileRoute('/_shell/lists/keywords')({
@@ -24,26 +24,18 @@ function KeywordsRoute() {
   const data = Route.useLoaderData();
 
   return (
-    <main className="mx-auto max-w-5xl px-[clamp(18px,2.2vw,34px)] pt-8 pb-16">
-      <ListPageHeader
-        title="开源关键词库"
-        meta={
-          data ? `共 ${data.total_rules} 条公开规则 · 版本 ${data.pack_version}` : '词库加载失败'
-        }
-        aside={
-          <HelpIcon ariaLabel="词库说明">
-            官方词库包与扩展执行的规则同源同版本（签名发布）；访客可匿名提交新短语，
-            先挂待审、运营审阅通过后才进入词库。
-          </HelpIcon>
-        }
-      />
-      {data ? (
-        <div className="mt-6">
-          <KeywordsPanel data={data} />
-        </div>
-      ) : (
-        <p className="mt-10 text-center text-mist">词库加载失败</p>
-      )}
-    </main>
+    <ListPageShell
+      title="开源关键词库"
+      meta={data ? `共 ${data.total_rules} 条公开规则 · 版本 ${data.pack_version}` : '词库加载失败'}
+      aside={
+        <HelpIcon ariaLabel="词库说明">
+          官方词库包与扩展执行的规则同源同版本（签名发布）；访客可匿名提交新短语，
+          先挂待审、运营审阅通过后才进入词库。
+        </HelpIcon>
+      }
+      empty={data ? undefined : '词库加载失败'}
+    >
+      {data ? <KeywordsPanel data={data} /> : null}
+    </ListPageShell>
   );
 }

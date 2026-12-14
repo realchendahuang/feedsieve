@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button } from '../../components/ui/button';
 import { ERROR_TEXT, errorText } from './KeywordsPanel';
 
 /**
@@ -105,7 +106,7 @@ export default function ApplyPage() {
             maxLength={16}
             autoComplete="off"
             aria-label="账号名"
-            className="h-10 w-full tone-field px-4 text-[length:var(--tone-text-caption)]"
+            className="tone-field-surface h-10 w-full px-4 text-[length:var(--tone-text-caption)]"
           />
           <input
             type="email"
@@ -114,7 +115,7 @@ export default function ApplyPage() {
             placeholder="邮箱（用于验证）"
             autoComplete="email"
             aria-label="邮箱"
-            className="h-10 w-full tone-field px-4 text-[length:var(--tone-text-caption)]"
+            className="tone-field-surface h-10 w-full px-4 text-[length:var(--tone-text-caption)]"
           />
           <textarea
             value={statement}
@@ -123,20 +124,16 @@ export default function ApplyPage() {
             maxLength={500}
             placeholder="宣言或申诉理由（8–500 字）"
             aria-label="宣言或申诉理由"
-            className="w-full tone-field px-4 py-3 text-[length:var(--tone-text-caption)]"
+            className="tone-field-surface w-full px-4 py-3 text-[length:var(--tone-text-caption)]"
           />
-          <button
-            type="submit"
-            disabled={busy}
-            className="tone-pressable tone-bevel-cta tone-focus h-10 w-full cursor-pointer rounded-full bg-primary text-[length:var(--tone-text-caption)] font-medium text-primary-foreground shadow-[var(--tone-bevel-primary)] transition-colors hover:bg-[var(--tone-primary-hover)] disabled:opacity-45"
-          >
+          <Button type="submit" disabled={busy} className="w-full">
             提交
-          </button>
+          </Button>
           {msg && (
             <p
               id="apply-msg"
               role="status"
-              className={msg.error ? 'text-sm text-destructive' : 'text-sm text-mist'}
+              className={msg.error ? 'text-sm text-[var(--tone-danger-ink)]' : 'text-sm text-mist'}
             >
               {msg.text}
             </p>
@@ -155,21 +152,17 @@ export default function ApplyPage() {
               maxLength={6}
               autoComplete="one-time-code"
               aria-label="6 位验证码"
-              className="h-10 flex-1 tone-field px-4 text-[length:var(--tone-text-caption)]"
+              className="tone-field-surface h-10 w-auto min-w-0 flex-1 px-4 text-[length:var(--tone-text-caption)]"
             />
-            <button
-              type="submit"
-              disabled={busy}
-              className="tone-pressable tone-bevel-cta tone-focus h-10 cursor-pointer rounded-full bg-primary px-6 text-[length:var(--tone-text-caption)] font-medium text-primary-foreground shadow-[var(--tone-bevel-primary)] transition-colors hover:bg-[var(--tone-primary-hover)] disabled:opacity-45"
-            >
+            <Button type="submit" disabled={busy}>
               验证
-            </button>
+            </Button>
           </div>
           {msg && (
             <p
               id="verify-msg"
               role="status"
-              className={msg.error ? 'text-sm text-destructive' : 'text-sm text-mist'}
+              className={msg.error ? 'text-sm text-[var(--tone-danger-ink)]' : 'text-sm text-mist'}
             >
               {msg.text}
             </p>
@@ -196,7 +189,7 @@ function KindCard({
   return (
     <label
       data-value={value}
-      className={`cursor-pointer rounded-[var(--tone-radius-md)] border p-4 transition-colors ${
+      className={`block cursor-pointer rounded-[var(--tone-radius-md)] border p-4 transition-colors ${
         checked
           ? 'border-[var(--tone-control-accent)] bg-soft-surface shadow-[var(--tone-shadow-xs)]'
           : 'border-[var(--tone-border-control-soft)] bg-surface hover:border-[var(--tone-border-control)] hover:bg-wash'
@@ -208,7 +201,7 @@ function KindCard({
         value={value}
         checked={checked}
         onChange={onChange}
-        className="sr-only"
+        className="sr-only min-h-0"
       />
       <span className="block font-semibold">{title}</span>
       <span className="mt-0.5 block text-xs text-mist">{desc}</span>

@@ -1,11 +1,12 @@
+@layer theme, base, tone, components, utilities;
 @import 'tailwindcss';
-@import '@feedsieve/shared/tone-tokens.css';
+@import '@feedsieve/shared/tone.css';
 @import '@feedsieve/shared/tone-tailwind-v4.css';
 @import './styles/tone-fonts.css';
 
 /* ============================================================
    FeedSieve 官网与公示站设计系统 — Tone UI v12.0 (TN-BRAND-111)
-   单源真值：@feedsieve/shared/tone-tokens.css + tone-tailwind-v4.css
+   单源真值：@feedsieve/shared/tone.css + tone-tailwind-v4.css
    Radix Sand 暖白画布（浅 #f7f7f5 托 #ffffff 卡片 / 深 #111110 托 #191918 + 1px 顶部高光）、
    Pure Ink Monochrome（obsidian #1a1a17 / #eeeeec）默认点缀、
    Apple G² 超椭圆几何（corner-shape: superellipse(1.75)）、
@@ -30,8 +31,6 @@
   --gold-deep: var(--tone-accent-ink);
   --gold-warm: var(--tone-warning);
   --gold-surface: var(--tone-accent-soft);
-  --white: #ffffff;
-  --black: #111110;
 
   /* 质感槽 */
   --wash: var(--tone-bg-hover);
@@ -144,7 +143,19 @@
     font-family: var(--tone-font-display);
     letter-spacing: var(--tone-tracking-heading);
   }
+  b,
+  strong {
+    font-weight: var(--tone-weight-semibold);
+  }
   :where(a, button, summary, input, select, textarea):focus-visible {
+    outline: none;
+    box-shadow: var(--tone-shadow-focus);
+  }
+}
+
+/* 确保 .tone-focus 双环焦点不被 @layer utilities 中的 shadow-[...] 遮盖 */
+@layer utilities {
+  .tone-focus:focus-visible {
     outline: none;
     box-shadow: var(--tone-shadow-focus);
   }
@@ -171,30 +182,6 @@ html[data-theme-mode='dark'] .theme-icon-dark {
   corner-shape: var(--tone-corner-shape);
   background: var(--tone-bg-card);
   box-shadow: var(--panel-elev);
-}
-
-/* Tone 文本输入槽：WCAG 1.4.11 控件边框 + 内凹质感 + 双环焦点 */
-@utility tone-field {
-  border-radius: var(--tone-radius-md);
-  corner-shape: var(--tone-corner-shape);
-  border: 1px solid var(--tone-border-control-soft);
-  background: var(--tone-bg-input);
-  color: var(--tone-ink);
-  box-shadow: var(--tone-input-trough);
-  transition:
-    border-color var(--tone-dur-micro) var(--tone-ease-out),
-    box-shadow var(--tone-dur-micro) var(--tone-ease-out);
-  &::placeholder {
-    color: var(--tone-ink-faint);
-  }
-  &:hover:not(:disabled) {
-    border-color: var(--tone-border-control);
-  }
-  &:focus-visible {
-    outline: none;
-    border-color: var(--tone-control-accent);
-    box-shadow: var(--tone-shadow-input-focus);
-  }
 }
 
 /* 瞬时提示入场 */

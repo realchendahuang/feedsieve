@@ -22,8 +22,8 @@ export function ListsTabs() {
           to={tab.to}
           aria-current={pathname === tab.to ? 'page' : undefined}
           className={cn(
-            'rounded-full px-3.5 py-1.5 text-sm font-semibold text-mist transition-colors hover:text-ink',
-            pathname === tab.to && 'bg-surface text-ink shadow-sm',
+            'tone-focus rounded-full px-3.5 py-1.5 text-[length:var(--tone-text-caption)] font-semibold text-mist no-underline transition-colors hover:text-ink',
+            pathname === tab.to && 'bg-surface text-ink shadow-[var(--tone-shadow-xs)]',
           )}
         >
           {tab.label}
@@ -52,7 +52,7 @@ export function ListPageHeader({
   aside?: ReactNode;
 }) {
   return (
-    <div className="border-b border-line/60 pb-5">
+    <div className="border-b border-[var(--tone-border)] pb-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-ink">{title}</h1>
@@ -65,13 +65,44 @@ export function ListPageHeader({
   );
 }
 
+/** 公示页共用壳：统一版心、页头与数据不可用时的降级空态，避免各路由重复铺设布局类名。 */
+export function ListPageShell({
+  title,
+  meta,
+  tabs,
+  aside,
+  empty,
+  children,
+}: {
+  title: string;
+  meta?: string;
+  tabs?: ReactNode;
+  aside?: ReactNode;
+  empty?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <main className="mx-auto max-w-5xl px-[clamp(18px,2.2vw,34px)] pt-8 pb-16">
+      <ListPageHeader title={title} meta={meta} tabs={tabs} aside={aside} />
+      {empty != null ? (
+        <p className="mt-10 text-center text-[var(--tone-ink-secondary)]">{empty}</p>
+      ) : (
+        <div className="mt-6">{children}</div>
+      )}
+    </main>
+  );
+}
+
 export function HandleLink({ handle, className }: { handle: string; className?: string }) {
   return (
     <a
       href={xProfileUrl(handle)}
       target="_blank"
       rel="noopener noreferrer"
-      className={cn('font-medium text-ink underline-offset-4 hover:underline', className)}
+      className={cn(
+        'font-medium text-ink no-underline underline-offset-4 hover:underline',
+        className,
+      )}
     >
       @{handle}
     </a>

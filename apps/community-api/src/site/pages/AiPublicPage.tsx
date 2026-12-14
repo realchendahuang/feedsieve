@@ -4,6 +4,7 @@ import type { AiPublicData } from '@/ai-accounts/public-page';
 import type { AiSquareAudit, AiSquareEntry } from '@/ai-accounts/square';
 import { InstallButtons, StoreLinks } from '../components/InstallButtons';
 import { HelpIcon } from '../components/SiteHeader';
+import { Button } from '../components/ui/button';
 import { toast } from '../components/ui/toast';
 import { initialOf } from '../lib/utils';
 import { xProfileUrl } from '../site';
@@ -90,7 +91,7 @@ export function AiPublicPage({
                 href={xProfileUrl(data.handle)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-sm text-mist hover:text-ink"
+                className="inline-flex items-center gap-1 text-sm text-mist no-underline hover:text-ink"
               >
                 @{data.handle}
                 <ExternalLink className="size-3.5" />
@@ -124,7 +125,7 @@ export function AiPublicPage({
             />
             <a
               href={`/lists/apply?kind=appeal&handle=${encodeURIComponent(data.handle)}`}
-              className="inline-flex h-11 items-center rounded-full px-4 text-sm font-semibold text-mist hover:text-ink"
+              className="tone-focus inline-flex h-11 items-center rounded-full px-4 text-sm font-semibold text-mist no-underline hover:text-ink"
             >
               这是我的账号，我要申诉
             </a>
@@ -214,8 +215,8 @@ export function AiPublicPage({
               }}
             >
               <span
-                className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--tone-bg-surface)] shadow"
-                style={{ left: `${flavor.percent}%`, boxShadow: '0 0 0 2px var(--ink)' }}
+                className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--tone-bg-surface)]"
+                style={{ left: `${flavor.percent}%`, boxShadow: '0 0 0 2px var(--tone-ink)' }}
               />
             </div>
             <p className="mt-6">
@@ -311,7 +312,7 @@ export function AiPublicPage({
           {data.state !== 'human' ? (
             <a
               href={`/lists/apply?kind=appeal&handle=${encodeURIComponent(data.handle)}`}
-              className="inline-flex h-11 items-center rounded-full px-4 text-sm font-semibold text-mist hover:text-ink"
+              className="tone-focus inline-flex h-11 items-center rounded-full px-4 text-sm font-semibold text-mist no-underline hover:text-ink"
             >
               这是我的账号，我要申诉
             </a>
@@ -488,7 +489,7 @@ function SamplesSection({ entry }: { entry: AiSquareEntry }) {
             return (
               <li
                 key={sample.tweetId}
-                className="rounded-[var(--radius-sm)] border border-line/60 p-4"
+                className="rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-subtle)] p-4"
               >
                 <p className="text-sm leading-relaxed break-words text-ink">
                   {sample.text}
@@ -565,23 +566,18 @@ function BlockGuide({ handle }: { handle: string }) {
         </HelpIcon>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => copyHandle(handle)}
-          className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--wash-strong)] px-4 text-xs font-semibold text-ink transition-colors hover:bg-[var(--wash)]"
-        >
+        <Button variant="secondary" size="sm" onClick={() => copyHandle(handle)}>
           <Copy className="size-3.5" />
           复制 @{handle}
-        </button>
-        <a
-          href={xProfileUrl(handle)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-95"
+        </Button>
+        <Button
+          variant="default"
+          size="sm"
+          render={<a href={xProfileUrl(handle)} target="_blank" rel="noopener noreferrer" />}
         >
           在 X 上打开
           <ExternalLink className="size-3.5" />
-        </a>
+        </Button>
         <span className="inline-flex h-9 items-center rounded-full px-4 text-xs text-mist">
           <StoreLinks label="装福滤娃自动折叠" />
         </span>

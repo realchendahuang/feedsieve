@@ -27,7 +27,7 @@ export function InstallButtons({
         href={CHROME_STORE_URL}
         target="_blank"
         rel="noopener noreferrer"
-        className={`tone-pressable tone-bevel-cta tone-focus inline-flex ${pill} items-center justify-center gap-2 rounded-full bg-primary font-medium text-primary-foreground shadow-[var(--tone-bevel-primary)] transition-colors hover:bg-[var(--tone-primary-hover)]`}
+        className={`tone-pressable tone-bevel-cta tone-focus inline-flex ${pill} items-center justify-center gap-2 rounded-full bg-primary font-medium text-primary-foreground no-underline shadow-[var(--tone-bevel-primary)] transition-colors hover:bg-[var(--tone-primary-hover)]`}
       >
         <span>{chromeLabel}</span>
         <ArrowRight className="size-4" strokeWidth={1.5} />
@@ -37,7 +37,7 @@ export function InstallButtons({
         target="_blank"
         rel="noopener noreferrer"
         title="Firefox 附加组件（AMO）官方条目 FeedSieve 福滤娃"
-        className={`tone-pressable tone-focus inline-flex ${pill} items-center justify-center gap-2 rounded-full border border-[var(--tone-border-strong)] bg-surface font-medium text-ink shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash`}
+        className={`tone-pressable tone-focus inline-flex ${pill} items-center justify-center gap-2 rounded-full border border-[var(--tone-border-strong)] bg-surface font-medium text-ink no-underline shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash`}
       >
         <span>{firefoxLabel}</span>
         <ExternalLink className="size-3.5 text-fog" strokeWidth={1.5} />

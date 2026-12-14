@@ -5,7 +5,7 @@ import { cn } from './../../lib/utils';
 
 /* Tone UI v12.0 按钮：Pure Ink Monochrome 主动作 + 浮起白面描边 + 不对称按压回弹 + 双环焦点 */
 const buttonVariants = cva(
-  "tone-pressable tone-focus inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[var(--tone-radius-md)] border text-[length:var(--tone-text-caption)] font-medium whitespace-nowrap select-none disabled:pointer-events-none disabled:opacity-45 aria-invalid:border-[var(--tone-danger)] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "tone-pressable tone-focus inline-flex min-h-0 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[var(--tone-radius-md)] border text-[length:var(--tone-text-caption)] font-medium whitespace-nowrap no-underline select-none disabled:pointer-events-none disabled:opacity-45 aria-invalid:border-[var(--tone-danger)] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -16,11 +16,11 @@ const buttonVariants = cva(
         outline:
           'border-[var(--tone-border-strong)] bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)] hover:border-[var(--tone-border-control)] hover:bg-[var(--tone-bg-hover)]',
         secondary:
-          'border-[var(--tone-border-strong)] bg-[var(--tone-secondary)] text-[var(--tone-ink-on-secondary)] hover:bg-[var(--tone-secondary-hover)] active:bg-[var(--tone-bg-active)]',
+          'border-[var(--tone-border-strong)] bg-[var(--tone-secondary)] text-[var(--tone-ink-on-secondary)] shadow-none hover:bg-[var(--tone-secondary-hover)] active:bg-[var(--tone-bg-active)]',
         ghost:
-          'border-transparent bg-transparent text-[var(--tone-ink-secondary)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]',
-        gold: 'border-[var(--tone-accent-border)] bg-[var(--tone-accent-soft)] text-[var(--tone-accent-ink)] hover:bg-[var(--tone-bg-hover)]',
-        link: 'border-transparent bg-transparent text-[var(--tone-ink)] underline-offset-4 hover:underline',
+          'border-transparent bg-transparent text-[var(--tone-ink-secondary)] shadow-none hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]',
+        gold: 'border-[var(--tone-accent-border)] bg-[var(--tone-accent-soft)] text-[var(--tone-accent-ink)] shadow-none hover:bg-[var(--tone-bg-hover)]',
+        link: 'border-transparent bg-transparent text-[var(--tone-ink)] shadow-none underline-offset-4 hover:underline',
       },
       size: {
         default: 'h-10 rounded-full px-6',
