@@ -1,25 +1,138 @@
+import { computeContentFunnel, DAY_MS, summarizeContentMetrics } from '@feedsieve/metrics';
+import type { StudioContentItem } from '@feedsieve/x-adapter';
+import { useEffect, useMemo, useState } from 'react';
+import { formatCount } from '../../../src/lib/insight/format';
 import { UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
-import { AppIcon, EmptyState, IconButton } from './shared';
+import {
+  downloadTextFile,
+  studioContentToCsv,
+  studioContentToMarkdown,
+} from '../../../src/lib/studio/studio-export';
+import {
+  getStudioData,
+  STUDIO_DEFAULT_BUCKET,
+  subscribeStudioData,
+  type StudioAccountData,
+} from '../../../src/lib/studio/studio-store';
+import { AppIcon, EmptyState, formatAgo, HelpIcon, IconButton, SkeletonList } from './shared';
 
-interface StudioContentViewProps {
-  language: UiLanguage;
-  onOpenSettings: () => void;
-}
+type ContentRange = '7' | '14' | '30' | '90' | 'all';
+type ContentKindFilter = 'all' | 'original' | 'article' | 'reply';
+type ContentSort =
+  | 'follows'
+  | 'followsPer1k'
+  | 'impressions'
+  | 'profileVisitRate'
+  | 'profileToFollowRate'
+  | 'urlClicks'
+  | 'bookmarks'
+  | 'shares'
+  | 'recent';
+
+const PAGE_SIZE = 20;
+const CONTENT_URL =
+  'https://x.com/i/account_analytics/content?type=all&sort=impressions&dir=desc&days=90';
 
 const COPY = {
   zh: {
     title: '内容漏斗',
-    empty: '打开 X 内容分析页（90 天）读取 15 项指标',
+    empty: '打开 X 内容分析页（90 天）同步 15 项指标',
     emptyHint:
-      '页面加载时自动在本地收进近 90 天最多 1,000 条帖子的涨粉、主页访问、详情展开、外链点击与收藏分享。',
+      '打开 X 数据分析 › 内容页后，扩展会自动在本地收进近 90 天最多 1,000 条帖子的涨粉、进主页、详情展开、外链点击、收藏与分享，绝不后台轮询或上传。',
     openContent: '打开 X 内容分析（90 天）',
+    refresh: '去 X 内容页刷新',
+    exportCsv: '导出 15 项 CSV',
+    copyMd: '复制复盘 MD',
+    copiedMd: '已复制复盘 Markdown',
+    exportedCsv: (n: number) => `已导出 ${n} 条帖子 CSV`,
+    updated: (ago: string, n: number) => `${ago}前 · ${n} 条`,
+    ranges: { '7': '7 天', '14': '14 天', '30': '30 天', '90': '90 天', all: '全部' },
+    kinds: { all: '全部', original: '原帖', article: '长文', reply: '回复' },
+    sorts: {
+      follows: '涨粉数',
+      followsPer1k: '千展涨粉',
+      impressions: '曝光',
+      profileVisitRate: '进主页率',
+      profileToFollowRate: '主页转粉率',
+      urlClicks: '外链点击',
+      bookmarks: '收藏',
+      shares: '分享',
+      recent: '最新',
+    },
+    kpiFollows: '涨粉',
+    kpiFollowsHint: '仅来自当前窗口内帖子的直接新增关注，副数字为每 1,000 次曝光涨粉数。',
+    kpiExpand: '详情展开',
+    kpiExpandHint: 'DetailExpands ÷ Impressions：衡量开头钩子是否吸引人点开看全文。',
+    kpiProfile: '进主页',
+    kpiProfileHint: 'ProfileVisits ÷ Impressions：衡量看完帖子后想了解你本人的意愿。',
+    kpiP2F: '主页转粉',
+    kpiP2FHint: 'Follows ÷ ProfileVisits：衡量主页简介与置顶承接新访客的转化效率。',
+    replyWater: (pct: string) => `回复占总曝光 ${pct}`,
+    replyWaterHint:
+      '按 X 原创内容奖励规则，回复产生的曝光不计入收益；若该比例偏高，说明大量曝光消耗在回复而非主帖上。',
+    urlClicksTag: (n: number, pct: string) => `外链 ${formatCount(n, 'zh')} (${pct})`,
+    shortVsArticle: (shortViews: string, artViews: string) =>
+      `短帖均展 ${shortViews} · 长文均展 ${artViews}`,
+    kindTag: { original: '原帖', article: '长文', reply: '回复' },
+    noMatch: '当前筛选下没有帖子',
+    loadMore: (left: number) => `展开更多（剩 ${left} 条）`,
+    colViews: '展',
+    colExpand: '展文',
+    colProfile: '主页',
+    colP2F: '转粉',
+    colUrl: '链',
+    colBookmark: '藏',
+    colShare: '享',
   },
   en: {
     title: 'Content funnel',
-    empty: 'Open X Content analytics (90D) to load 15 metrics',
+    empty: 'Open X Content analytics (90D) to sync 15 metrics',
     emptyHint:
-      'Passively reads up to 1,000 posts with follows, profile visits, detail expands and URL clicks on device.',
+      'Passively captures up to 1,000 posts on device when you open X Content analytics. Never polls in background or uploads.',
     openContent: 'Open X Content analytics (90D)',
+    refresh: 'Open X Content page to refresh',
+    exportCsv: 'Export 15-metric CSV',
+    copyMd: 'Copy MD report',
+    copiedMd: 'Copied Markdown report',
+    exportedCsv: (n: number) => `Exported ${n} posts to CSV`,
+    updated: (ago: string, n: number) => `${ago} ago · ${n}`,
+    ranges: { '7': '7D', '14': '14D', '30': '30D', '90': '90D', all: 'All' },
+    kinds: { all: 'All', original: 'Posts', article: 'Articles', reply: 'Replies' },
+    sorts: {
+      follows: 'Follows',
+      followsPer1k: 'Follows/1K',
+      impressions: 'Views',
+      profileVisitRate: 'Profile %',
+      profileToFollowRate: 'Visit→Follow',
+      urlClicks: 'URL clicks',
+      bookmarks: 'Bookmarks',
+      shares: 'Shares',
+      recent: 'Latest',
+    },
+    kpiFollows: 'Follows',
+    kpiFollowsHint:
+      'Direct follows attributed to posts in range; sub-value is follows per 1K views.',
+    kpiExpand: 'Expand',
+    kpiExpandHint: 'DetailExpands / Impressions: hook strength to open the full post.',
+    kpiProfile: 'Profile',
+    kpiProfileHint: 'ProfileVisits / Impressions: curiosity about who you are.',
+    kpiP2F: 'Visit→Follow',
+    kpiP2FHint: 'Follows / ProfileVisits: how well your profile converts visitors.',
+    replyWater: (pct: string) => `Replies: ${pct} of views`,
+    replyWaterHint: 'Under X Original Content Rewards, reply impressions earn $0.',
+    urlClicksTag: (n: number, pct: string) => `Links ${formatCount(n, 'en')} (${pct})`,
+    shortVsArticle: (shortViews: string, artViews: string) =>
+      `Short avg ${shortViews} · Article avg ${artViews}`,
+    kindTag: { original: 'Post', article: 'Article', reply: 'Reply' },
+    noMatch: 'No posts match this filter',
+    loadMore: (left: number) => `Show more (${left} left)`,
+    colViews: 'Views',
+    colExpand: 'Exp',
+    colProfile: 'Prof',
+    colP2F: 'Conv',
+    colUrl: 'URL',
+    colBookmark: 'Save',
+    colShare: 'Share',
   },
 } as const;
 
@@ -36,37 +149,392 @@ async function openXUrl(url: string): Promise<void> {
   }
 }
 
-export default function StudioContentView({ language, onOpenSettings }: StudioContentViewProps) {
+function fmtPct(rate: number | null, digits = 1): string {
+  if (rate === null || !Number.isFinite(rate)) return '—';
+  return `${(rate * 100).toFixed(digits)}%`;
+}
+
+function shortDate(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function sortValue(item: StudioContentItem, sort: ContentSort): number {
+  const m = item.metrics;
+  const f = computeContentFunnel(m);
+  switch (sort) {
+    case 'follows':
+      return m.follows;
+    case 'followsPer1k':
+      return m.impressions >= 200 ? (f.followsPer1k ?? -1) : -1;
+    case 'impressions':
+      return m.impressions;
+    case 'profileVisitRate':
+      return m.impressions >= 200 ? (f.profileVisitRate ?? -1) : -1;
+    case 'profileToFollowRate':
+      return m.profileVisits >= 10 ? (f.profileToFollowRate ?? -1) : -1;
+    case 'urlClicks':
+      return m.urlClicks;
+    case 'bookmarks':
+      return m.bookmarks;
+    case 'shares':
+      return m.shares;
+    case 'recent':
+      return item.createdAt;
+  }
+}
+
+function postHref(handle: string, postId: string): string {
+  const h = handle && handle !== STUDIO_DEFAULT_BUCKET ? handle : 'i';
+  return `https://x.com/${h}/status/${postId}`;
+}
+
+interface StudioContentViewProps {
+  language: UiLanguage;
+  notify: (message: string | null) => void;
+  onOpenSettings: () => void;
+}
+
+export default function StudioContentView({
+  language,
+  notify,
+  onOpenSettings,
+}: StudioContentViewProps) {
   const c = COPY[language];
   const t = UI_COPY[language];
+  const [data, setData] = useState<StudioAccountData | null | undefined>(undefined);
+  const [range, setRange] = useState<ContentRange>('90');
+  const [kind, setKind] = useState<ContentKindFilter>('all');
+  const [sort, setSort] = useState<ContentSort>('follows');
+  const [shown, setShown] = useState(PAGE_SIZE);
+
+  useEffect(() => {
+    let active = true;
+    void getStudioData().then((d) => {
+      if (active) setData(d);
+    });
+    const unsub = subscribeStudioData((d) => {
+      if (active) setData(d);
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
+
+  const rangedItems = useMemo(() => {
+    const all = data?.contentItems ?? [];
+    if (range === 'all') return all;
+    const cutoff = Date.now() - Number(range) * DAY_MS;
+    return all.filter((item) => item.createdAt >= cutoff);
+  }, [data, range]);
+
+  const summary = useMemo(() => summarizeContentMetrics(rangedItems), [rangedItems]);
+
+  const filteredSorted = useMemo(() => {
+    const subset = rangedItems.filter((item) => {
+      if (kind === 'original') return !item.isReply && !item.isArticle;
+      if (kind === 'article') return !item.isReply && item.isArticle;
+      if (kind === 'reply') return item.isReply;
+      return true;
+    });
+    return subset.toSorted(
+      (a, b) =>
+        sortValue(b, sort) - sortValue(a, sort) || b.metrics.impressions - a.metrics.impressions,
+    );
+  }, [rangedItems, kind, sort]);
+
+  if (data === undefined) {
+    return (
+      <div className="view studio-view">
+        <SkeletonList />
+      </div>
+    );
+  }
+
+  const hasContent = Boolean(data && data.contentItems.length > 0);
+  const handle = data?.handle ?? STUDIO_DEFAULT_BUCKET;
+
+  function handleExportCsv(): void {
+    if (filteredSorted.length === 0) return;
+    const csv = studioContentToCsv(filteredSorted, handle);
+    const stamp = new Date().toISOString().slice(0, 10);
+    const name = handle !== STUDIO_DEFAULT_BUCKET ? handle : 'x-creator';
+    downloadTextFile(`feedsieve-studio-${name}-${stamp}.csv`, csv, 'text/csv;charset=utf-8');
+    notify(c.exportedCsv(filteredSorted.length));
+  }
+
+  async function handleCopyMarkdown(): Promise<void> {
+    if (filteredSorted.length === 0) return;
+    const md = studioContentToMarkdown(filteredSorted, handle, { label: c.ranges[range] });
+    try {
+      await navigator.clipboard.writeText(md);
+      notify(c.copiedMd);
+    } catch {
+      downloadTextFile(`feedsieve-studio-${Date.now()}.md`, md, 'text/markdown;charset=utf-8');
+      notify(c.copiedMd);
+    }
+  }
 
   return (
     <div className="view studio-view">
       <div className="view-bar">
         <span className="view-title">{c.title}</span>
+        {data?.contentUpdatedAt ? (
+          <span className="view-meta">
+            {c.updated(formatAgo(data.contentUpdatedAt, language), data.contentItems.length)}
+          </span>
+        ) : null}
         <div className="view-tools">
+          {hasContent ? (
+            <>
+              <IconButton icon="download" label={c.exportCsv} onClick={handleExportCsv} />
+              <IconButton icon="copy" label={c.copyMd} onClick={() => void handleCopyMarkdown()} />
+              <IconButton
+                icon="refresh"
+                label={c.refresh}
+                onClick={() => void openXUrl(CONTENT_URL)}
+              />
+            </>
+          ) : null}
           <IconButton icon="settings" label={t.studioSettings} onClick={onOpenSettings} />
         </div>
       </div>
-      <EmptyState
-        hint={c.emptyHint}
-        extra={
-          <button
-            type="button"
-            className="primary-btn"
-            onClick={() =>
-              void openXUrl(
-                'https://x.com/i/account_analytics/content?type=all&sort=impressions&dir=desc&days=90',
-              )
-            }
-          >
-            <span>{c.openContent}</span>
-            <AppIcon name="external" size={14} />
-          </button>
-        }
-      >
-        {c.empty}
-      </EmptyState>
+
+      {!hasContent ? (
+        <EmptyState
+          hint={c.emptyHint}
+          extra={
+            <button
+              type="button"
+              className="primary-btn"
+              onClick={() => void openXUrl(CONTENT_URL)}
+            >
+              <span>{c.openContent}</span>
+              <AppIcon name="external" size={14} />
+            </button>
+          }
+        >
+          {c.empty}
+        </EmptyState>
+      ) : (
+        <>
+          <div className="studio-filter-row">
+            <div className="segmented studio-segmented" role="group">
+              {(['7', '14', '30', '90', 'all'] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className={range === r ? 'is-selected' : undefined}
+                  aria-pressed={range === r}
+                  onClick={() => {
+                    setRange(r);
+                    setShown(PAGE_SIZE);
+                  }}
+                >
+                  {c.ranges[r]}
+                </button>
+              ))}
+            </div>
+            <select
+              className="studio-select"
+              aria-label="sort"
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value as ContentSort);
+                setShown(PAGE_SIZE);
+              }}
+            >
+              {(Object.keys(c.sorts) as ContentSort[]).map((key) => (
+                <option key={key} value={key}>
+                  {c.sorts[key]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="studio-kpi-grid">
+            <div className="studio-kpi">
+              <div className="studio-kpi-label">
+                <span>{c.kpiFollows}</span>
+                <HelpIcon text={c.kpiFollowsHint} />
+              </div>
+              <div className="studio-kpi-val">+{formatCount(summary.totalFollows, language)}</div>
+              <div className="studio-kpi-sub">
+                {summary.funnel.followsPer1k !== null
+                  ? `${summary.funnel.followsPer1k.toFixed(2)}/1K`
+                  : '—'}
+              </div>
+            </div>
+            <div className="studio-kpi">
+              <div className="studio-kpi-label">
+                <span>{c.kpiExpand}</span>
+                <HelpIcon text={c.kpiExpandHint} />
+              </div>
+              <div className="studio-kpi-val">{fmtPct(summary.funnel.detailExpandRate)}</div>
+              <div className="studio-kpi-sub">
+                {formatCount(summary.totalDetailExpands, language)}
+              </div>
+            </div>
+            <div className="studio-kpi">
+              <div className="studio-kpi-label">
+                <span>{c.kpiProfile}</span>
+                <HelpIcon text={c.kpiProfileHint} />
+              </div>
+              <div className="studio-kpi-val">{fmtPct(summary.funnel.profileVisitRate, 2)}</div>
+              <div className="studio-kpi-sub">
+                {formatCount(summary.totalProfileVisits, language)}
+              </div>
+            </div>
+            <div className="studio-kpi">
+              <div className="studio-kpi-label">
+                <span>{c.kpiP2F}</span>
+                <HelpIcon text={c.kpiP2FHint} />
+              </div>
+              <div className="studio-kpi-val">{fmtPct(summary.funnel.profileToFollowRate)}</div>
+              <div className="studio-kpi-sub">
+                {c.urlClicksTag(summary.totalUrlClicks, fmtPct(summary.funnel.urlClickRate, 2))}
+              </div>
+            </div>
+          </div>
+
+          <div className="studio-diag-strip">
+            {summary.replyImpressionShare !== null && summary.replyImpressionShare > 0 ? (
+              <span
+                className={`studio-pill${summary.replyImpressionShare >= 0.2 ? ' is-warn' : ''}`}
+              >
+                <span>{c.replyWater(fmtPct(summary.replyImpressionShare, 0))}</span>
+                <HelpIcon text={c.replyWaterHint} />
+              </span>
+            ) : null}
+            {summary.shortPostAvgViews !== null && summary.articleAvgViews !== null ? (
+              <span className="studio-pill">
+                {c.shortVsArticle(
+                  formatCount(summary.shortPostAvgViews, language),
+                  formatCount(summary.articleAvgViews, language),
+                )}
+              </span>
+            ) : null}
+          </div>
+
+          <div className="studio-kind-chips" role="group">
+            {(['all', 'original', 'article', 'reply'] as const).map((k) => {
+              const count =
+                k === 'all'
+                  ? summary.totalPosts
+                  : k === 'original'
+                    ? summary.originalCount - summary.articleCount
+                    : k === 'article'
+                      ? summary.articleCount
+                      : summary.replyCount;
+              if (k === 'article' && count === 0) return null;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  className={`studio-chip${kind === k ? ' is-active' : ''}`}
+                  aria-pressed={kind === k}
+                  onClick={() => {
+                    setKind(k);
+                    setShown(PAGE_SIZE);
+                  }}
+                >
+                  <span>{c.kinds[k]}</span>
+                  <span className="studio-chip-count">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {filteredSorted.length === 0 ? (
+            <EmptyState>{c.noMatch}</EmptyState>
+          ) : (
+            <div className="studio-post-list">
+              {filteredSorted.slice(0, shown).map((item) => {
+                const m = item.metrics;
+                const f = computeContentFunnel(m);
+                const itemKind = item.isReply ? 'reply' : item.isArticle ? 'article' : 'original';
+                const highlight = (() => {
+                  switch (sort) {
+                    case 'follows':
+                      return `+${formatCount(m.follows, language)}`;
+                    case 'followsPer1k':
+                      return f.followsPer1k !== null ? `${f.followsPer1k.toFixed(2)}/1K` : '—';
+                    case 'impressions':
+                      return formatCount(m.impressions, language);
+                    case 'profileVisitRate':
+                      return fmtPct(f.profileVisitRate, 2);
+                    case 'profileToFollowRate':
+                      return fmtPct(f.profileToFollowRate, 1);
+                    case 'urlClicks':
+                      return `${formatCount(m.urlClicks, language)} ${c.colUrl}`;
+                    case 'bookmarks':
+                      return `${formatCount(m.bookmarks, language)} ${c.colBookmark}`;
+                    case 'shares':
+                      return `${formatCount(m.shares, language)} ${c.colShare}`;
+                    case 'recent':
+                      return shortDate(item.createdAt);
+                  }
+                })();
+
+                return (
+                  <article key={item.postId} className="studio-post-card">
+                    <div className="studio-post-head">
+                      <span className={`studio-kind-badge is-${itemKind}`}>
+                        {c.kindTag[itemKind]}
+                      </span>
+                      <span className="studio-post-date">{shortDate(item.createdAt)}</span>
+                      <span className="studio-post-highlight">{highlight}</span>
+                    </div>
+                    <a
+                      className="studio-post-text"
+                      href={postHref(handle, item.postId)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {item.text || '—'}
+                    </a>
+                    <div className="studio-post-metrics">
+                      <span>
+                        {c.colViews} {formatCount(m.impressions, language)}
+                      </span>
+                      <span>
+                        {c.colExpand} {fmtPct(f.detailExpandRate, 1)}
+                      </span>
+                      <span>
+                        {c.colProfile} {fmtPct(f.profileVisitRate, 2)}
+                      </span>
+                      <span>
+                        {c.colP2F} {fmtPct(f.profileToFollowRate, 0)}
+                      </span>
+                      <span>
+                        {c.colBookmark} {formatCount(m.bookmarks, language)}
+                      </span>
+                      <span>
+                        {c.colShare} {formatCount(m.shares, language)}
+                      </span>
+                      {m.urlClicks > 0 ? (
+                        <span>
+                          {c.colUrl} {formatCount(m.urlClicks, language)}
+                        </span>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
+              {filteredSorted.length > shown ? (
+                <button
+                  type="button"
+                  className="secondary-btn studio-load-more"
+                  onClick={() => setShown((prev) => prev + PAGE_SIZE)}
+                >
+                  {c.loadMore(filteredSorted.length - shown)}
+                </button>
+              ) : null}
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

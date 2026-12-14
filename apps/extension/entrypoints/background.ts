@@ -321,6 +321,25 @@ export default defineBackground(() => {
         openTab: (url) => browser.tabs.create({ url }),
       });
     }
+    if (msg?.type === 'feedsieve:open-studio-panel') {
+      const requested = (message as { view?: unknown }).view;
+      const targetView =
+        requested === 'studioContent' || requested === 'write' ? requested : 'studioOverview';
+      if (targetView === 'write' ? !modules.write : !modules.studio) {
+        return { opened: false, via: null };
+      }
+      void browser.storage.session
+        .set({ [PANEL_VIEW_REQUEST_KEY]: { view: targetView, at: Date.now() } })
+        .catch(() => undefined);
+      return openProfilePanel({
+        sidePanel: getChromeSidePanel(),
+        windowId: sender.tab?.windowId,
+        popupUrl: browser.runtime.getURL(`/popup.html?view=${targetView}&panel=1`),
+        openWindow: (url) =>
+          browser.windows.create({ url, type: 'popup', width: 420, height: 680 }),
+        openTab: (url) => browser.tabs.create({ url }),
+      });
+    }
     if (msg?.type === 'feedsieve:open-tab') {
       // 内容脚本请求新开标签（例如 AI 味检测去回复页，不跳走当前页）。
       // 只允许 x.com 的回复页，避免变成任意 URL 跳板。

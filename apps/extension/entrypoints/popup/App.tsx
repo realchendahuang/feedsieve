@@ -860,6 +860,7 @@ export default function App() {
           {viewReady && effectiveView === 'studioContent' && !effectiveModuleSettingsOpen ? (
             <StudioContentView
               language={language}
+              notify={notify}
               onOpenSettings={() => openModuleSettings('studio')}
             />
           ) : null}

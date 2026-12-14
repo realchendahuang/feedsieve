@@ -109,6 +109,14 @@ import {
   subscribeSearchSidebarChannelsEnabled,
 } from '../src/lib/settings/search-assist';
 import { createStudioIngest } from '../src/lib/studio/studio-ingest';
+import { createStudioPageEnhance } from '../src/lib/studio/studio-page-enhance';
+import {
+  DEFAULT_STUDIO_SETTINGS,
+  getStudioData,
+  getStudioSettings,
+  subscribeStudioSettings,
+  type StudioSettings,
+} from '../src/lib/studio/studio-store';
 
 /**
  * Phase 1 content script：黄框标注（带理由）。一键拉黑 = 当前页面全部黄框账号。
@@ -606,6 +614,26 @@ export default defineContentScript({
     browser.storage.onChanged.addListener(onInteractionStorageChange);
     let unsubAccountNotes: (() => void) | null = null;
     let unsubCrmSettings: (() => void) | null = null;
+    let studioSettings: StudioSettings = DEFAULT_STUDIO_SETTINGS;
+    const studioPageEnhance = createStudioPageEnhance({
+      getLanguage: () => state.uiLanguage,
+      isEnabled: () => modules.studio && studioSettings.pageEnhancements,
+      getData: () => getStudioData(state.selfHandle),
+      openStudioPanel: (view) => {
+        void send({ type: 'feedsieve:open-studio-panel', view }).catch(() => undefined);
+      },
+    });
+    const unsubStudioSettings = subscribeStudioSettings((next) => {
+      studioSettings = next;
+      studioPageEnhance.tick();
+    });
+    const studioIngest = createStudioIngest({
+      getSelfHandle: () => state.selfHandle,
+      isEnabled: () => modules.studio,
+      onUpdated: (updated) => {
+        studioPageEnhance.tick(updated);
+      },
+    });
     ctx.onInvalidated(() => {
       contentInvalidated = true;
       ticker.stop();
@@ -624,6 +652,8 @@ export default defineContentScript({
       searchAssist.stop();
       aiCheck.stop();
       unsubShareSettings();
+      unsubStudioSettings();
+      studioPageEnhance.stop();
       pushLinkCleanConfig(true);
       shareMenu.dispose();
       composeSchedule.stop();
@@ -756,6 +786,14 @@ export default defineContentScript({
           profileFill.stop();
         }
       }
+      if (previous.studio !== next.studio) {
+        if (next.studio) {
+          studioIngest.onNavigate();
+          studioPageEnhance.tick();
+        } else {
+          studioPageEnhance.stop();
+        }
+      }
       if (previous.write !== next.write) {
         if (next.write) {
           composeSchedule.start();
@@ -802,9 +840,9 @@ export default defineContentScript({
       state.keywordCatalog = catalog;
       void sync.refreshKeywordHeuristics().then(sync.resetPageDecorations);
     });
-    const studioIngest = createStudioIngest({
-      getSelfHandle: () => state.selfHandle,
-      isEnabled: () => modules.studio,
+    void getStudioSettings().then((next) => {
+      studioSettings = next;
+      studioPageEnhance.tick();
     });
     studioIngest.listen(ctx.signal);
     xhrIngest.listenXhrBridge(ctx.signal);
@@ -860,11 +898,13 @@ export default defineContentScript({
     ctx.addEventListener(window, 'popstate', () => {
       resetPageLedger();
       studioIngest.onNavigate();
+      studioPageEnhance.tick();
       controller.fullRescan();
     });
     ctx.addEventListener(window, 'hashchange', () => {
       resetPageLedger();
       studioIngest.onNavigate();
+      studioPageEnhance.tick();
       controller.fullRescan();
     });
 
