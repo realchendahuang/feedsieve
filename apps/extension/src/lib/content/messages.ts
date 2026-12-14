@@ -10,6 +10,11 @@ import { readCapabilities } from '@feedsieve/x-adapter';
 import { syncLocalLabels } from '../community/contribute';
 import type { FollowingSync } from '../community/following-sync';
 import { isManualReportReason } from '../community/manual-reasons';
+import {
+  COMPOSE_ATTACH_IMAGE_MESSAGE,
+  dataUrlToBlob,
+  fillMainComposerImage,
+} from '../compose/compose-image';
 import { scrollToPost } from '../insight/locate';
 import { sanitizeQueueItem } from '../queue/block-queue-store';
 import type { QueueSupervisor } from '../queue/queue-supervisor';
@@ -162,6 +167,18 @@ export function registerContentMessageHandlers(deps: {
     }
     if (type === 'feedsieve:block-queue-cancel') {
       return queueSupervisor.cancel();
+    }
+    if (type === COMPOSE_ATTACH_IMAGE_MESSAGE) {
+      const payload = message as { dataUrl?: unknown; filename?: unknown };
+      if (typeof payload.dataUrl !== 'string') {
+        return Promise.resolve({ ok: false, reason: 'no_composer' });
+      }
+      const blob = dataUrlToBlob(payload.dataUrl);
+      if (!blob) return Promise.resolve({ ok: false, reason: 'no_composer' });
+      return fillMainComposerImage({
+        blob,
+        ...(typeof payload.filename === 'string' ? { filename: payload.filename } : {}),
+      });
     }
     return undefined;
   });

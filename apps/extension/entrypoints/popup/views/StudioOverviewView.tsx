@@ -1,25 +1,43 @@
 import {
+  buildYearHeatmap,
   calibratePersonalRpm,
   computeEligibilityProgress,
   summarizeContentMetrics,
   summarizeVideoFunnel,
+  type ProfilePost,
 } from '@feedsieve/metrics';
 import { useEffect, useMemo, useState } from 'react';
+import { getSelfHandle } from '../../../src/lib/community/following-allowlist';
+import { COMPOSE_ATTACH_IMAGE_MESSAGE } from '../../../src/lib/compose/compose-image';
 import { formatCount } from '../../../src/lib/insight/format';
+import type { CatalogEntry } from '../../../src/lib/insight/profile-catalog';
 import { UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
+import { canvasToBlob } from '../../../src/lib/share/canvas-kit';
 import { STUDIO_SYNC_STEPS } from '../../../src/lib/studio/studio-guide-ui';
 import {
+  copyOrDownloadCanvas,
+  downloadCanvasPng,
+  drawStudioReportPoster,
+  drawYearHeatmapPoster,
+  type StudioCardRatio,
+  type StudioCardTheme,
+} from '../../../src/lib/studio/studio-share-card';
+import {
   getStudioData,
+  getStudioGuideState,
   setStudioGuideState,
   STUDIO_DEFAULT_BUCKET,
   subscribeStudioData,
   type StudioAccountData,
 } from '../../../src/lib/studio/studio-store';
+import { asCatalogEntry } from './profile-model';
 import { AppIcon, formatAgo, HelpIcon, IconButton, SkeletonList } from './shared';
+import YearHeatmapCard from './YearHeatmapCard';
 
 const OVERVIEW_URL = 'https://x.com/i/account_analytics/overview';
 const AUDIENCE_URL = 'https://x.com/i/account_analytics/audience';
 const VIDEO_URL = 'https://x.com/i/account_analytics/video';
+const COMPOSE_URL = 'https://x.com/compose/post';
 
 const COPY = {
   zh: {
@@ -68,6 +86,21 @@ const COPY = {
     formulaRow: (date: string, amt: string, win: string, views: string, rpm: string) =>
       `${date} 实发 $${amt} ÷ ${win} 蓝V展 ${views} = $${rpm}/1K`,
     formulaReplyNote: (pct: string) => `提示：近期回复占总曝光 ${pct}（回复不计原创奖励）。`,
+    sharePoster: '生成战报图',
+    shareLayoutReport: '周期战报',
+    shareLayoutHeatmap: '365 天足迹',
+    themePaper: '宣纸白',
+    themeCarbon: '碳黑',
+    themeGold: '鎏金黑',
+    includeDollars: '显示收益金额（默认隐藏）',
+    copyImage: '复制图片',
+    downloadPng: '下载 PNG',
+    attachComposer: '填入 X 发帖框',
+    imageCopied: '战报图已复制到剪贴板',
+    imageDownloaded: '战报图已下载为 PNG',
+    composerAttached: '已填入 X 发帖框，检查后由你点击发布',
+    composerFallback: '图片已复制，已打开发帖框，直接粘贴即可',
+    shareFailed: '生成图片失败',
   },
   en: {
     title: 'Overview',
@@ -117,6 +150,21 @@ const COPY = {
     formulaRow: (date: string, amt: string, win: string, views: string, rpm: string) =>
       `${date} $${amt} / ${win} (${views}) = $${rpm}/1K`,
     formulaReplyNote: (pct: string) => `Note: replies are ${pct} of views ($0 payout).`,
+    sharePoster: 'Share card',
+    shareLayoutReport: 'Report',
+    shareLayoutHeatmap: '365D map',
+    themePaper: 'Paper',
+    themeCarbon: 'Carbon',
+    themeGold: 'Obsidian Gold',
+    includeDollars: 'Show dollar amounts (hidden by default)',
+    copyImage: 'Copy image',
+    downloadPng: 'Download PNG',
+    attachComposer: 'Insert into X composer',
+    imageCopied: 'Card copied to clipboard',
+    imageDownloaded: 'Card downloaded as PNG',
+    composerAttached: 'Attached to X composer — review and post yourself',
+    composerFallback: 'Copied image and opened composer — paste to attach',
+    shareFailed: 'Could not render image',
   },
 } as const;
 
@@ -135,13 +183,21 @@ async function openXUrl(url: string): Promise<void> {
 
 interface StudioOverviewViewProps {
   language: UiLanguage;
+  notify?: (message: string | null) => void;
+  sendToXPage?: (message: {
+    type: string;
+    dataUrl?: string;
+    filename?: string;
+  }) => Promise<unknown>;
   onOpenSettings: () => void;
-  /** M6 可注入：热力图与战报卡附加区域 */
+  /** 可选附加区域 */
   extraSection?: React.ReactNode;
 }
 
 export default function StudioOverviewView({
   language,
+  notify,
+  sendToXPage,
   onOpenSettings,
   extraSection,
 }: StudioOverviewViewProps) {
@@ -149,12 +205,28 @@ export default function StudioOverviewView({
   const t = UI_COPY[language];
   const [data, setData] = useState<StudioAccountData | null | undefined>(undefined);
   const [daysWindow, setDaysWindow] = useState<14 | 90>(14);
+  const [selfCatalog, setSelfCatalog] = useState<CatalogEntry | null>(null);
+  const [guideIdentity, setGuideIdentity] = useState<{
+    avatarUrl?: string;
+    displayName?: string;
+  }>({});
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareLayout, setShareLayout] = useState<'report' | 'heatmap'>('report');
+  const [shareTheme, setShareTheme] = useState<StudioCardTheme>('paper');
+  const [shareRatio, setShareRatio] = useState<StudioCardRatio>('16:9');
+  const [includeDollars, setIncludeDollars] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
     void getStudioData().then((d) => {
       if (active) setData(d);
     });
+    void getStudioGuideState()
+      .then((g) => {
+        if (active) setGuideIdentity({ avatarUrl: g.avatarUrl, displayName: g.displayName });
+      })
+      .catch(() => undefined);
     const unsub = subscribeStudioData((d) => {
       if (active) setData(d);
     });
@@ -163,6 +235,47 @@ export default function StudioOverviewView({
       unsub();
     };
   }, []);
+
+  // 只读读取本机自己的主页帖子库，在内存中合并 90 天工作室原创帖生成 365 天足迹（绝不回写主页库、不触发众包）
+  useEffect(() => {
+    let active = true;
+    const resolveSelf = async () => {
+      const studioHandle =
+        data?.handle && data.handle !== STUDIO_DEFAULT_BUCKET ? data.handle : null;
+      const handle = studioHandle ?? (await getSelfHandle().catch(() => null));
+      if (!handle || !browser.runtime?.sendMessage) return;
+      const raw = await browser.runtime
+        .sendMessage({ type: 'feedsieve:profile-get', handle })
+        .catch(() => null);
+      if (active) setSelfCatalog(asCatalogEntry(raw, handle));
+    };
+    void resolveSelf();
+    return () => {
+      active = false;
+    };
+  }, [data?.handle]);
+
+  const mergedYearPosts = useMemo<ProfilePost[]>(() => {
+    const byId = new Map<string, ProfilePost>();
+    if (selfCatalog) {
+      for (const post of Object.values(selfCatalog.posts)) {
+        if (post.kind === 'reply') continue;
+        byId.set(post.postId, post);
+      }
+    }
+    for (const item of data?.contentItems ?? []) {
+      if (item.isReply) continue;
+      const existing = byId.get(item.postId);
+      const views = Math.max(existing?.views ?? 0, item.metrics.impressions);
+      byId.set(item.postId, {
+        postId: item.postId,
+        createdAt: existing?.createdAt ?? item.createdAt,
+        views,
+        kind: existing?.kind ?? 'original',
+      });
+    }
+    return [...byId.values()];
+  }, [selfCatalog, data?.contentItems]);
 
   const windowStats = useMemo(() => {
     const rows = (data?.daily ?? []).slice(-daysWindow);
@@ -297,7 +410,125 @@ export default function StudioOverviewView({
       : null;
 
   const displayHandle =
-    data?.handle && data.handle !== STUDIO_DEFAULT_BUCKET ? `@${data.handle}` : null;
+    data?.handle && data.handle !== STUDIO_DEFAULT_BUCKET
+      ? `@${data.handle}`
+      : selfCatalog?.account.handle
+        ? `@${selfCatalog.account.handle}`
+        : null;
+  const rawHandle =
+    data?.handle && data.handle !== STUDIO_DEFAULT_BUCKET
+      ? data.handle
+      : (selfCatalog?.account.handle ?? 'creator');
+  const displayName = selfCatalog?.account.displayName ?? guideIdentity.displayName;
+  const avatarUrl = selfCatalog?.account.avatarUrl ?? guideIdentity.avatarUrl;
+
+  async function renderSelectedPoster(): Promise<{ canvas: HTMLCanvasElement; filename: string }> {
+    const stamp = new Date().toISOString().slice(0, 10);
+    if (shareLayout === 'heatmap') {
+      const heatmap = buildYearHeatmap(mergedYearPosts);
+      const canvas = await drawYearHeatmapPoster({
+        handle: rawHandle,
+        displayName,
+        avatarUrl,
+        heatmap,
+        theme: shareTheme,
+        ratio: shareRatio,
+        lang: language,
+      });
+      return {
+        canvas,
+        filename: `feedsieve-heatmap-${rawHandle}-${shareRatio.replace(':', 'x')}-${stamp}.png`,
+      };
+    }
+
+    const topPosts = (data?.contentItems ?? [])
+      .filter((item) => !item.isReply)
+      .toSorted(
+        (a, b) =>
+          b.metrics.follows - a.metrics.follows || b.metrics.impressions - a.metrics.impressions,
+      )
+      .slice(0, 3)
+      .map((item) => ({
+        text: item.articleTitle ?? item.text,
+        impressions: item.metrics.impressions,
+        follows: item.metrics.follows,
+        bookmarks: item.metrics.bookmarks,
+        isArticle: item.isArticle,
+      }));
+    const canvas = await drawStudioReportPoster({
+      handle: rawHandle,
+      displayName,
+      avatarUrl,
+      daysWindow,
+      impressions: windowStats.impressions,
+      verifiedShare: windowStats.verifiedShare,
+      netFollows: windowStats.netFollows,
+      totalFollowers: data?.followers.total,
+      contentFollows: contentSummary?.totalFollows ?? 0,
+      replyImpressionShare: contentSummary?.replyImpressionShare ?? null,
+      activeFollowers,
+      topPosts,
+      includeDollars,
+      rpmRange:
+        calibration?.calibrated && calibration.rpmLow !== null && calibration.rpmHigh !== null
+          ? { low: calibration.rpmLow, high: calibration.rpmHigh }
+          : null,
+      cycleEstimateUsd:
+        calibration?.estimatedLowUsd !== null &&
+        calibration?.estimatedLowUsd !== undefined &&
+        calibration.estimatedHighUsd !== null
+          ? { low: calibration.estimatedLowUsd, high: calibration.estimatedHighUsd }
+          : null,
+      totalEarnedUsd: data?.rewards?.totalEarnedUsd ?? null,
+      theme: shareTheme,
+      ratio: shareRatio,
+      lang: language,
+    });
+    return {
+      canvas,
+      filename: `feedsieve-report-${rawHandle}-${daysWindow}d-${shareRatio.replace(':', 'x')}-${stamp}.png`,
+    };
+  }
+
+  async function handleShareAction(mode: 'copy' | 'download' | 'composer'): Promise<void> {
+    if (shareBusy) return;
+    setShareBusy(true);
+    try {
+      const { canvas, filename } = await renderSelectedPoster();
+      if (mode === 'download') {
+        const blob = await canvasToBlob(canvas);
+        downloadCanvasPng(blob, filename);
+        notify?.(c.imageDownloaded);
+        return;
+      }
+      if (mode === 'copy') {
+        const outcome = await copyOrDownloadCanvas(canvas, filename);
+        notify?.(outcome === 'copied' ? c.imageCopied : c.imageDownloaded);
+        return;
+      }
+      // 填入 X 发帖框：仅把图附进 X 编辑器，绝不替用户点击发布
+      const dataUrl = canvas.toDataURL('image/png');
+      const res = (await sendToXPage?.({
+        type: COMPOSE_ATTACH_IMAGE_MESSAGE,
+        dataUrl,
+        filename,
+      }).catch(() => null)) as { ok?: boolean } | null;
+      if (res?.ok) {
+        notify?.(c.composerAttached);
+        return;
+      }
+      await copyOrDownloadCanvas(canvas, filename);
+      await openXUrl(COMPOSE_URL);
+      notify?.(c.composerFallback);
+    } catch {
+      notify?.(c.shareFailed);
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  const hasDollarData =
+    Boolean(calibration?.calibrated) || data?.rewards?.totalEarnedUsd !== undefined;
 
   return (
     <div className="view studio-view">
@@ -311,6 +542,13 @@ export default function StudioOverviewView({
           </span>
         ) : null}
         <div className="view-tools">
+          {hasOverview || mergedYearPosts.length > 0 ? (
+            <IconButton
+              icon="image"
+              label={c.sharePoster}
+              onClick={() => setShareOpen((prev) => !prev)}
+            />
+          ) : null}
           {hasOverview ? (
             <IconButton
               icon="refresh"
@@ -321,6 +559,102 @@ export default function StudioOverviewView({
           <IconButton icon="settings" label={t.studioSettings} onClick={onOpenSettings} />
         </div>
       </div>
+
+      {shareOpen ? (
+        <section className="studio-card studio-share-panel" aria-label={c.sharePoster}>
+          <div className="studio-share-row">
+            <div className="segmented studio-segmented" role="group">
+              <button
+                type="button"
+                className={shareLayout === 'report' ? 'is-selected' : undefined}
+                aria-pressed={shareLayout === 'report'}
+                onClick={() => setShareLayout('report')}
+              >
+                {c.shareLayoutReport}
+              </button>
+              <button
+                type="button"
+                className={shareLayout === 'heatmap' ? 'is-selected' : undefined}
+                aria-pressed={shareLayout === 'heatmap'}
+                onClick={() => setShareLayout('heatmap')}
+              >
+                {c.shareLayoutHeatmap}
+              </button>
+            </div>
+            <div className="segmented studio-segmented" role="group">
+              {(['16:9', '4:5'] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className={shareRatio === r ? 'is-selected' : undefined}
+                  aria-pressed={shareRatio === r}
+                  onClick={() => setShareRatio(r)}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="studio-share-themes" role="group">
+            {(
+              [
+                ['paper', c.themePaper],
+                ['carbon', c.themeCarbon],
+                ['obsidian-gold', c.themeGold],
+              ] as const
+            ).map(([themeId, label]) => (
+              <button
+                key={themeId}
+                type="button"
+                className={`studio-chip${shareTheme === themeId ? ' is-active' : ''}`}
+                aria-pressed={shareTheme === themeId}
+                onClick={() => setShareTheme(themeId)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {shareLayout === 'report' && hasDollarData ? (
+            <label className="studio-share-opt">
+              <input
+                type="checkbox"
+                checked={includeDollars}
+                onChange={(e) => setIncludeDollars(e.target.checked)}
+              />
+              <span>{c.includeDollars}</span>
+            </label>
+          ) : null}
+
+          <div className="studio-share-actions">
+            <button
+              type="button"
+              className="primary-btn"
+              disabled={shareBusy}
+              onClick={() => void handleShareAction('copy')}
+            >
+              {c.copyImage}
+            </button>
+            <button
+              type="button"
+              className="studio-chip"
+              disabled={shareBusy}
+              onClick={() => void handleShareAction('download')}
+            >
+              {c.downloadPng}
+            </button>
+            <button
+              type="button"
+              className="studio-chip"
+              disabled={shareBusy}
+              onClick={() => void handleShareAction('composer')}
+            >
+              {c.attachComposer}
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       {!allThreeSynced ? (
         <section className="studio-card">
@@ -601,6 +935,18 @@ export default function StudioOverviewView({
             </div>
           </section>
         </>
+      ) : null}
+
+      {mergedYearPosts.length > 0 ? (
+        <YearHeatmapCard
+          posts={mergedYearPosts}
+          handle={rawHandle}
+          displayName={displayName}
+          avatarUrl={avatarUrl}
+          language={language}
+          notify={notify}
+          theme={shareTheme}
+        />
       ) : null}
 
       {extraSection ?? null}

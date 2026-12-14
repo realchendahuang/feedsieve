@@ -4789,6 +4789,47 @@ input:not([type]):focus-visible,
   gap: 3px;
 }
 
+.studio-share-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.studio-share-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.studio-share-themes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.studio-share-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.studio-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.studio-share-actions .primary-btn,
+.studio-share-actions .studio-chip {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
 /* ---------- Tone UI 无障碍与物理降级守卫 ---------- */
 @media (prefers-reduced-transparency: reduce) {
   .help-tooltip,

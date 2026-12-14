@@ -66,6 +66,7 @@ import {
 import { AllNotesDirectory, ProfileCrmBar } from './ProfileCrmSection';
 import { AppIcon, EmptyState, HelpIcon, IconButton, SkeletonList, Toggle, useTip } from './shared';
 import { useListPosition } from './use-list-position';
+import YearHeatmapCard from './YearHeatmapCard';
 
 const PAGE_SIZE = 20;
 const UPDATE_DEBOUNCE_MS = 500;
@@ -996,6 +997,16 @@ export default function ProfileView({
       {crmBar}
       <BaselineLine analysis={analysis} entry={entry} now={now} language={language} />
       {profileLinePrompt}
+      <YearHeatmapCard
+        posts={posts}
+        baseline={analysis.baseline}
+        handle={entry.account.handle}
+        displayName={entry.account.displayName}
+        avatarUrl={entry.account.avatarUrl}
+        language={language}
+        notify={notify}
+        now={now}
+      />
 
       <Patterns
         analysis={analysis}

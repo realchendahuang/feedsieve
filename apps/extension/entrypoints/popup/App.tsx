@@ -854,6 +854,8 @@ export default function App() {
           {viewReady && effectiveView === 'studioOverview' && !effectiveModuleSettingsOpen ? (
             <StudioOverviewView
               language={language}
+              notify={notify}
+              sendToXPage={sendToXPage}
               onOpenSettings={() => openModuleSettings('studio')}
             />
           ) : null}

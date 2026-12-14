@@ -11,7 +11,7 @@ import StudioOverviewView from './StudioOverviewView';
 
 let mountedRoot: { unmount: () => void } | null = null;
 
-function buildStore(withPayouts: boolean) {
+function buildStore(withPayouts: boolean, contentItems: unknown[] = []) {
   const start = Date.parse('2026-11-01T00:00:00Z');
   const daily = Array.from({ length: 44 }, (_, i) => ({
     date: new Date(start + i * DAY_MS).toISOString().slice(0, 10),
@@ -44,7 +44,7 @@ function buildStore(withPayouts: boolean) {
     rewardsUpdatedAt: withPayouts ? now - 60_000 : undefined,
     followers: { total: 10_000, verified: 3_000, realtimeActive: 6_500 },
     daily,
-    contentItems: [],
+    contentItems,
     videoDaily: [],
     videoList: [],
     ...(withPayouts
@@ -121,5 +121,63 @@ describe('StudioOverviewView', () => {
 
     expect(el.textContent).toContain('原创内容奖励达标冲刺');
     expect(el.textContent).not.toContain('本期预估 $');
+  });
+
+  it('opens share card drawer with dollar checkbox unchecked by default and renders 365-day heatmap', async () => {
+    const now = Date.UTC(2026, 11, 14, 12, 0, 0);
+    buildStore(true, [
+      {
+        postId: '2026121401',
+        createdAt: now - DAY_MS,
+        text: '一条原创热帖',
+        isReply: false,
+        isArticle: false,
+        media: 'none',
+        hasUrl: false,
+        metrics: {
+          impressions: 18_000,
+          likes: 300,
+          engagements: 500,
+          bookmarks: 120,
+          shares: 20,
+          follows: 35,
+          replies: 10,
+          retweets: 15,
+          profileVisits: 90,
+          detailExpands: 250,
+          urlClicks: 0,
+          hashtagClicks: 0,
+          permalinkClicks: 0,
+          mediaViews: 0,
+          videoViews: 0,
+        },
+      },
+    ]);
+
+    const el = document.createElement('div');
+    document.body.append(el);
+    const root = ReactDOM.createRoot(el);
+    mountedRoot = root;
+
+    await act(async () => {
+      root.render(
+        React.createElement(StudioOverviewView, { language: 'zh', onOpenSettings: vi.fn() }),
+      );
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(el.textContent).toContain('365 天创作足迹');
+    const shareBtn = el.querySelector<HTMLButtonElement>('button[aria-label="生成战报图"]');
+    expect(shareBtn).not.toBeNull();
+    await act(async () => {
+      shareBtn?.click();
+    });
+    const checkbox = el.querySelector<HTMLInputElement>('.studio-share-opt input[type="checkbox"]');
+    expect(checkbox).not.toBeNull();
+    expect(checkbox?.checked).toBe(false);
+    expect(el.textContent).toContain('宣纸白');
+    expect(el.textContent).toContain('碳黑');
+    expect(el.textContent).toContain('鎏金黑');
+    expect(el.textContent).toContain('填入 X 发帖框');
   });
 });
