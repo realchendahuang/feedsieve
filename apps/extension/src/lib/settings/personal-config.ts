@@ -117,6 +117,8 @@ const SEARCH_PREF_KEYS: ReadonlyArray<keyof SearchAssistPrefs> = [
 export interface PersonalConfigInsightPreferences {
   badges: boolean;
   profileLine: boolean;
+  /** 可选扩展字段：向下兼容既有 v2 备份文件。 */
+  timelineViews?: boolean;
 }
 
 export interface PersonalConfigSearchAssist {
@@ -365,9 +367,11 @@ function parseInsight(raw: unknown): PersonalConfigInsightPreferences | null {
   if (!isRecord(raw) || typeof raw.badges !== 'boolean' || typeof raw.profileLine !== 'boolean') {
     return null;
   }
+  if (raw.timelineViews !== undefined && typeof raw.timelineViews !== 'boolean') return null;
   return {
     badges: raw.badges,
     profileLine: raw.profileLine,
+    ...(raw.timelineViews !== undefined ? { timelineViews: raw.timelineViews } : {}),
   };
 }
 
@@ -563,6 +567,9 @@ export function createPersonalConfigDocument(
           insight: {
             badges: context.insight.badges,
             profileLine: context.insight.profileLine,
+            ...(context.insight.timelineViews !== undefined
+              ? { timelineViews: context.insight.timelineViews }
+              : {}),
           },
         }
       : {}),
@@ -822,10 +829,18 @@ export function preparePersonalConfigImport(
     if (changedCount > 0) sectionChanges.push({ section: 'searchAssist', changedCount });
   }
   if (document.insight) {
-    const currentInsight = context.insight ?? { badges: true, profileLine: false };
+    const currentInsight = context.insight ?? {
+      badges: true,
+      profileLine: false,
+      timelineViews: true,
+    };
     const changedCount =
       (currentInsight.badges !== document.insight.badges ? 1 : 0) +
-      (currentInsight.profileLine !== document.insight.profileLine ? 1 : 0);
+      (currentInsight.profileLine !== document.insight.profileLine ? 1 : 0) +
+      (document.insight.timelineViews !== undefined &&
+      (currentInsight.timelineViews ?? true) !== document.insight.timelineViews
+        ? 1
+        : 0);
     if (changedCount > 0) sectionChanges.push({ section: 'insight', changedCount });
   }
   if (document.crmSettings) {

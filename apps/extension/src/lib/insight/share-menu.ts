@@ -34,10 +34,10 @@ const MENU_WAIT_MS = 1_500;
 const MAX_REPLIES = 100;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /**
- * 我们自己注入的动作栏格子：AI 检测和手动拉黑都带 data-fs-action，热帖胶囊是 .fs-velocity。
- * 这些按钮没有 X 的 data-testid，不排除的话会被当成分享按钮。
+ * 我们自己注入的动作栏格子：AI 检测和手动拉黑都带 data-fs-action，热帖胶囊是 .fs-velocity，
+ * 恢复的曝光量是 .fs-views。这些按钮没有 X 的 data-testid，不排除的话会被当成分享按钮。
  */
-const OWN_ACTION_SELECTOR = `[${ACTION_SLOT_ATTR}], [data-fs-manual-action], .fs-velocity, .fs-insight-trigger`;
+const OWN_ACTION_SELECTOR = `[${ACTION_SLOT_ATTR}], [data-fs-manual-action], [data-fs-views], .fs-views, .fs-velocity, .fs-insight-trigger`;
 const TWITTER_EPOCH = 1288834974657n;
 
 function snowflakeTimeOf(postId: string | undefined): number | undefined {
@@ -59,6 +59,8 @@ const THREAD_ICON =
   'M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v9h1.5v2l2.5-2h10V6H5zm2 2h10v1.5H7V8zm0 3h7v1.5H7V11z';
 
 const SHARE_ARIA_LABEL_RE = /^(?:share(?:\s+post)?|分享(?:帖子)?|共有|partager|compartir)$/i;
+/** 2026-12 X 开启 responsive_web_grok_replaces_view_count_enabled 后，动作栏出现无 data-testid 的 Grok 按钮。 */
+const NON_SHARE_ACTION_LABEL_RE = /grok|解释这个帖子|explain this post/i;
 
 /** 动作栏里没有 data-testid 的按钮就是分享按钮（见 KNOWN_ACTION_TEST_IDS）。 */
 export function isShareButton(button: Element): boolean {
@@ -66,15 +68,19 @@ export function isShareButton(button: Element): boolean {
   const group =
     button.closest(tweetSelectors.actionGroup) ?? (article ? findTweetActionGroup(article) : null);
   if (!group || !group.contains(button)) return false;
-  // 我们自己注入的按钮同样没有 X 的 data-testid：不先排除，点「AI 检查」「拉黑」
+  // 我们自己注入的按钮同样没有 X 的 data-testid：不先排除，点「AI 检查」「拉黑」「曝光量」
   // 也会去等分享菜单，把自定义项塞进随后出现的任意 Dropdown。
   if (button.closest(OWN_ACTION_SELECTOR)) return false;
+  if (button.matches('a[href*="/analytics"]') || button.closest('a[href*="/analytics"]')) {
+    return false;
+  }
+  const label = button.getAttribute('aria-label')?.trim() ?? '';
+  if (label && NON_SHARE_ACTION_LABEL_RE.test(label)) return false;
   const engagement = button.closest(tweetSelectors.engagementAction);
   if (engagement) return engagement.getAttribute('data-engagement-action') === 'share';
   // 新版 analytics / generic 等没有 share 标记，但若 XDS 去掉了 data-engagement-action="share"，
   // 允许带 xds-menu-trigger + 明确分享 aria-label 的按钮作为安全兜底。
   if (group.querySelector(tweetSelectors.engagementAction)) {
-    const label = button.getAttribute('aria-label')?.trim() ?? '';
     return button.matches('[data-slot="xds-menu-trigger"]') && SHARE_ARIA_LABEL_RE.test(label);
   }
   const testId = button.getAttribute('data-testid');

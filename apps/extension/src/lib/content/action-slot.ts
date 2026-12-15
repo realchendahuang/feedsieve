@@ -78,8 +78,16 @@ function singleButtonTemplate(candidate: Element): Element | null {
   return null;
 }
 
+function isOwnActionChild(node: Element): boolean {
+  return (
+    node.hasAttribute(ACTION_SLOT_ATTR) ||
+    node.hasAttribute('data-fs-views') ||
+    node.classList.contains('fs-views')
+  );
+}
+
 function nativeTemplate(group: Element): Element | null {
-  const children = [...group.children].filter((c) => !c.hasAttribute(ACTION_SLOT_ATTR));
+  const children = [...group.children].filter((c) => !isOwnActionChild(c));
   for (const child of children.toReversed()) {
     // 不复制带数字的（回复 / 转发 / 点赞 / 浏览），复制分享 / 收藏这类单颗纯图标按钮；
     // 新版 X 把书签与分享包在同一个右侧 flex 容器里，需下钻取单颗按钮，不能整组复制出两颗按钮。
@@ -156,7 +164,7 @@ export function alignActionSlot(root: HTMLElement): void {
   const group = root.parentElement;
   if (!group) return;
   const natives = [...group.children].filter(
-    (c) => !c.hasAttribute(ACTION_SLOT_ATTR) && c.getBoundingClientRect().width > 0,
+    (c) => !isOwnActionChild(c) && c.getBoundingClientRect().width > 0,
   );
   const [a, b] = natives.slice(-2);
   const prev = root.previousElementSibling;

@@ -193,6 +193,9 @@ export const UI_COPY = {
     falsePositiveList: '白名单',
     insightBadgesHint:
       '帖子右上角显示流速或数据图标，点击可原地展开单帖实时数据浮层（含 6 项精确计数、引用/转发直达、比率与权重结构）；作者名旁显示量级图标和粉丝数。只用页面已加载数据，不上传。',
+    timelineViews: '时间线曝光量',
+    timelineViewsHint:
+      '当 X 隐藏时间线浏览量时，在底部动作栏原位补回曝光数；按破圈与升温分级高亮，悬停看精确曝光与速览，点击原地展开单帖实时洞察。静心模式开启时自动隐藏。',
     profileLine: '主页人气行',
     profileLineHint:
       '在 X 主页资料卡下显示一行人气数据：量级、粉丝、关注比、中位浏览、爆款率和已收条数；点这一行打开主页洞察。',
@@ -489,7 +492,7 @@ export const UI_COPY = {
     cleanPromoteButton: '隐藏「推广」按钮',
     cleanPromoteButtonHint: '隐藏帖子右上角给作者本人看的「推广」按钮。',
     cleanGrok: '隐藏 Grok',
-    cleanGrokHint: '隐藏左侧导航和帖子上的 Grok 入口。',
+    cleanGrokHint: '隐藏左侧导航、右下角入口和帖子上（含底部动作栏）的 Grok 按钮。',
     cleanPremiumReplies: '淡化纯回复位蓝标',
     cleanPremiumRepliesHint:
       '评论区里蓝标作者、正文很短的回复降低不透明度，减少「只为回复位买蓝 V」的干扰。',
@@ -770,6 +773,9 @@ export const UI_COPY = {
     falsePositiveList: 'Allowlist',
     insightBadgesHint:
       'Shows current velocity (views per hour; green is steady, red is heating up) at the top right of posts, plus a tier icon with follower count next to names. Hover for the tier, reach and details. Uses only data already loaded on the page; nothing is uploaded.',
+    timelineViews: 'Timeline views',
+    timelineViewsHint:
+      'Restores view counts in the post action bar whenever X hides them; highlights breakout and heating posts, shows exact views & velocity on hover, and opens full post insights on click. Automatically hidden in Calm mode.',
     profileLine: 'Profile popularity line',
     profileLineHint:
       'Shows a popularity line under the profile card on X: tier, followers, follow ratio, median views, outlier rate and posts collected. Click the line to open profile insight.',
@@ -1069,7 +1075,8 @@ export const UI_COPY = {
     cleanPromoteButton: 'Hide the Promote button',
     cleanPromoteButtonHint: 'Hides the Promote button X shows on your own posts.',
     cleanGrok: 'Hide Grok',
-    cleanGrokHint: 'Hides Grok entries in the left navigation and on posts.',
+    cleanGrokHint:
+      'Hides Grok entries in the left navigation, floating drawer, and on posts (including the action bar).',
     cleanPremiumReplies: 'Dim thin verified replies',
     cleanPremiumRepliesHint:
       'Reduces opacity of short replies by verified accounts, so “bought a blue check for the reply slot” accounts stand out less.',

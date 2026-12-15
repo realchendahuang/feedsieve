@@ -1313,6 +1313,47 @@ describe('clean-ui 选择器', () => {
       ]) {
         expect(document.getElementById(id)!.getAttribute('data-fs-clean')).toBe('metric');
       }
+      expect(css).toContain('html[data-fs-clean-metrics] .fs-views');
+    } finally {
+      clean.stop();
+    }
+  });
+
+  it('隐藏 Grok 同步覆盖 2026-12 底部动作栏 Grok 槽位（不留空洞、不误伤同组书签/分享）与右下角 GrokDrawer', async () => {
+    vi.useFakeTimers();
+    stubBrowser({ hideGrok: true });
+    document.body.innerHTML = `
+      <div id="grok-drawer" data-testid="GrokDrawer"><button aria-label="Grok"></button></div>
+      <div id="dm-drawer" data-testid="DMDrawer"><button aria-label="消息"></button></div>
+      <article data-testid="tweet">
+        <div data-testid="User-Name"><a href="/alice">@alice</a></div>
+        <div data-testid="tweetText">聊聊 Grok 的体验</div>
+        <div role="group">
+          <div id="slot-reply"><button data-testid="reply">1</button></div>
+          <div id="slot-like"><button data-testid="like">3</button></div>
+          <div id="slot-grok"><button id="bar-grok" aria-label="Grok 操作"></button></div>
+          <div id="slot-shared">
+            <button id="shared-grok" aria-label="Grok actions"></button>
+            <button id="shared-bookmark" data-testid="bookmark"></button>
+            <button id="shared-share" aria-label="分享帖子"></button>
+          </div>
+        </div>
+      </article>`;
+
+    const clean = createCleanUi();
+    clean.start();
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      // 独生 Grok 槽位隐藏整个槽位容器，避免留白洞
+      expect(document.getElementById('slot-grok')!.getAttribute('data-fs-clean')).toBe('grok');
+      // 共享容器内只隐藏 Grok 按钮本身，不连坐书签和分享
+      expect(document.getElementById('slot-shared')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('shared-grok')!.getAttribute('data-fs-clean')).toBe('grok');
+      expect(document.getElementById('shared-bookmark')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('shared-share')!.hasAttribute('data-fs-clean')).toBe(false);
+      // 右下角 GrokDrawer 隐藏，聊天抽屉 DMDrawer 不碰
+      expect(document.getElementById('grok-drawer')!.getAttribute('data-fs-clean')).toBe('grok');
+      expect(document.getElementById('dm-drawer')!.hasAttribute('data-fs-clean')).toBe(false);
     } finally {
       clean.stop();
     }

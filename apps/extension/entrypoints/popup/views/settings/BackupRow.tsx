@@ -13,8 +13,10 @@ import { replaceKeywordRuleSettings } from '../../../../src/lib/detection/keywor
 import {
   getInsightBadgesEnabled,
   getProfileLineEnabled,
+  getTimelineViewsEnabled,
   setInsightBadgesEnabled,
   setProfileLineEnabled,
+  setTimelineViewsEnabled,
 } from '../../../../src/lib/insight/insight-settings';
 import { getShareSettings, setShareSettings } from '../../../../src/lib/insight/share-settings';
 import { setUiLanguage, UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
@@ -128,6 +130,7 @@ export default function BackupRow({
       saSidebarChannels,
       savedChannels,
       badges,
+      timelineViews,
       profileLine,
       crmSettings,
       aiDisplay,
@@ -142,6 +145,7 @@ export default function BackupRow({
       getSearchSidebarChannelsEnabled(),
       getSavedSearchChannels(),
       getInsightBadgesEnabled(),
+      getTimelineViewsEnabled(),
       getProfileLineEnabled(),
       getCrmSettings(),
       getAiSettings(),
@@ -158,7 +162,7 @@ export default function BackupRow({
         sidebarChannels: saSidebarChannels,
         savedChannels,
       },
-      insight: { badges, profileLine },
+      insight: { badges, profileLine, timelineViews },
       crmSettings,
       aiDisplay,
       shareSettings,
@@ -283,6 +287,9 @@ export default function BackupRow({
           ? Promise.all([
               setInsightBadgesEnabled(next.insight.badges),
               setProfileLineEnabled(next.insight.profileLine),
+              next.insight.timelineViews !== undefined
+                ? setTimelineViewsEnabled(next.insight.timelineViews)
+                : Promise.resolve(),
             ])
           : Promise.resolve(),
         next.crmSettings ? replaceCrmSettings(next.crmSettings) : Promise.resolve(),

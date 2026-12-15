@@ -39,6 +39,7 @@ import {
   findTweetAuthorArea,
   findTweetMenuButton,
   profileFromPath,
+  QUOTE_CARD_SELECTOR,
   tweetSelectors,
 } from '@feedsieve/x-adapter';
 import { findAuthorMetaRow } from '../content/author-header';
@@ -51,23 +52,33 @@ import type { AuthorEntry, TweetInsight, TweetStatsStore } from './tweet-stats';
 
 export const VELOCITY_CLASS = 'fs-velocity';
 export const INSIGHT_TRIGGER_CLASS = 'fs-insight-trigger';
+export const VIEWS_CLASS = 'fs-views';
 export const TIER_CLASS = 'fs-tier';
 /** 主页上主人自己的帖子：浏览是他中位数的几倍（`3.4×`）。 */
 export const MULTIPLE_CLASS = 'fs-multiple';
 /** 倍数至少高出中位数这么多才显示：再低就是「正常」，看一眼不做任何决定。 */
 export const MULTIPLE_MIN = 1.5;
 /** MutationObserver 反馈环过滤与清理共用。 */
-export const INSIGHT_DECORATION_SELECTOR = `.${VELOCITY_CLASS}, .${INSIGHT_TRIGGER_CLASS}, .${TIER_CLASS}, .${MULTIPLE_CLASS}`;
+export const INSIGHT_DECORATION_SELECTOR = `.${VELOCITY_CLASS}, .${INSIGHT_TRIGGER_CLASS}, .${VIEWS_CLASS}, .${TIER_CLASS}, .${MULTIPLE_CLASS}`;
 const MULTIPLE_ATTR = 'data-fs-multiple';
 
 const VELOCITY_ATTR = 'data-fs-velocity';
 const INSIGHT_TRIGGER_ATTR = 'data-fs-post-insight';
+const VIEWS_ATTR = 'data-fs-views';
+const VIEWS_TIER_ATTR = 'data-fs-views-tier';
+const VIEWS_LAYOUT_ATTR = 'data-fs-layout';
+const VIEWS_RAW_ATTR = 'data-fs-views-raw';
 const TIER_ATTR = 'data-fs-tier';
 const LEVEL_ATTR = 'data-fs-level';
 const TIER_LEVEL_ATTR = 'data-fs-tier-level';
 const PLACE_ATTR = 'data-fs-place';
 export const SIZE_ATTR = 'data-fs-size';
 const REFRESH_DEBOUNCE_MS = 250;
+const STATUS_PATH_RE = /\/status\/(\d+)/;
+const NATIVE_VIEW_LABEL_RE = /(?:view(?:s)?|analytics|查看|观看|觀看|浏览|瀏覽|表示回数)/i;
+const VIEWS_ICON_SIZE = 18.75;
+
+export type ViewsTier = 'normal' | 'breakout' | 'hot' | 'rocket';
 
 /** article 宽度分档。桌面三栏布局里推文约 598px；X 在窗口变窄后才压缩中栏。 */
 export function sizeBucket(width: number): 'wide' | 'mid' | 'narrow' {
@@ -98,6 +109,18 @@ function displayLevelOf(insight: TweetInsight): VelocityLevel {
     breakout: insight.breakoutDetail?.value ?? insight.breakout,
     engagementRate: insight.engagementRate,
   });
+}
+
+/** 底部时间线曝光量的视觉分级：平稳用原生柔灰，破圈用暖琥珀，升温/爆款用暖红。 */
+export function viewsTierOf(insight: TweetInsight): ViewsTier {
+  if (shouldShowVelocity(insight.velocity)) {
+    const level = displayLevelOf(insight);
+    if (level === 'rocket') return 'rocket';
+    if (level === 'hot') return 'hot';
+  }
+  const breakout = insight.breakoutDetail?.value ?? insight.breakout;
+  if (shouldShowBreakout(breakout)) return 'breakout';
+  return 'normal';
 }
 
 function formatDurationShort(ms: number, language: UiLanguage): string {
@@ -254,6 +277,53 @@ export function velocityHover(
   };
 }
 
+/** 底部动作栏曝光量的悬停快报：精准千分位曝光 + 流速/互动/破圈速览 + 单帖洞察引导。 */
+export function viewsHover(
+  insight: TweetInsight,
+  language: UiLanguage,
+  options: VelocityHoverOptions = {},
+): HoverContent | null {
+  if (insight.views === undefined) return null;
+  const t = INSIGHT_COPY[language];
+  const exact = Math.round(insight.views).toLocaleString(localeOf(language));
+  const tier = viewsTierOf(insight);
+  const tag =
+    tier === 'rocket' || tier === 'hot'
+      ? t.velocityTitle[tier]
+      : insight.coldStart
+        ? t.viewsColdTag
+        : tier === 'breakout'
+          ? t.viewsBreakoutTag
+          : null;
+  const base = velocityHover(insight, language, options);
+  // 标题已经是精准曝光数，去掉重复的 views 行；老帖预计 24h 与当前值相同时也不重复列
+  const rows = base.rows.filter(([label]) => {
+    if (label === t.views) return false;
+    if (
+      label === t.projected &&
+      insight.projected !== null &&
+      Math.round(insight.projected) <= Math.round(insight.views!)
+    ) {
+      return false;
+    }
+    return true;
+  });
+  const detail = insight.velocityDetail;
+  const measured =
+    detail?.source === 'measured' && detail.gapMs !== null && detail.deltaViews !== null
+      ? t.velocityFootMeasured(
+          Math.max(1, Math.round(detail.gapMs / 60_000)),
+          formatCount(detail.deltaViews, language),
+        )
+      : null;
+  return {
+    title: tag ? `${t.viewsExactTitle(exact)} · ${tag}` : t.viewsExactTitle(exact),
+    rows,
+    notes: base.notes ?? [],
+    footer: measured ? `${measured} · ${t.viewsClickHint}` : t.viewsClickHint,
+  };
+}
+
 /** 倍数的写法：`3.4×`、`12×`；估算的前面加 `~`；不到 0.1 写 `<0.1×`。不出现汉字（见文件头约定）。 */
 export function formatMultiple(value: number, estimated: boolean): string {
   if (value < 0.1) return '<0.1×';
@@ -333,6 +403,7 @@ function visibleSlotChildren(node: Element): Element[] {
     if (
       child.classList.contains(VELOCITY_CLASS) ||
       child.classList.contains(INSIGHT_TRIGGER_CLASS) ||
+      child.classList.contains(VIEWS_CLASS) ||
       child.classList.contains(MULTIPLE_CLASS)
     ) {
       return false;
@@ -401,14 +472,64 @@ function renderPill(element: HTMLElement, content: { icon: IconName; rate: strin
   setText(rate, content.rate);
 }
 
+function isInsideQuote(node: Element, article: Element): boolean {
+  for (let cur: Element | null = node; cur && cur !== article; cur = cur.parentElement) {
+    if (cur.tagName === 'ARTICLE') return true;
+    if (cur.matches(QUOTE_CARD_SELECTOR) && cur.querySelector(tweetSelectors.statusLink)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function directSlotInGroup(node: Element, group: Element): Element {
+  let cur: Element = node;
+  while (cur.parentElement && cur.parentElement !== group) cur = cur.parentElement;
+  return cur;
+}
+
+/**
+ * X 原生是否已经展示了这条推文的曝光量（动作栏内、或详情页主帖时间行内）。
+ * 存在原生曝光时绝不重复注入 .fs-views。
+ */
+function hasNativeViews(article: Element, actionGroup: Element, postId: string): boolean {
+  if (STATUS_PATH_RE.exec(location.pathname)?.[1] === postId) return true;
+  for (const link of article.querySelectorAll('a[href*="/analytics"]')) {
+    if (!isInsideQuote(link, article)) return true;
+  }
+  for (const generic of actionGroup.querySelectorAll('[data-engagement-action="generic"]')) {
+    if (generic.querySelector('use[href*="analytics"]')) return true;
+    const btn = generic.querySelector('button[aria-label], a[aria-label]');
+    const label = btn?.getAttribute('aria-label') ?? '';
+    if (label && NATIVE_VIEW_LABEL_RE.test(label)) return true;
+  }
+  return false;
+}
+
+/** 曝光量落点：紧跟动作栏 like/unlike 槽位之后（即 X 原来的第 4 格）；找不到时放在自家动作按钮之前。 */
+function viewsAnchorInGroup(actionGroup: Element): Node | null {
+  const like = actionGroup.querySelector(tweetSelectors.actionAnchor);
+  if (like) {
+    const slot = directSlotInGroup(like, actionGroup);
+    if (slot.parentElement === actionGroup) return slot.nextSibling;
+  }
+  const ownAction = actionGroup.querySelector(':scope > [data-fs-action]');
+  return ownAction ?? null;
+}
+
 function resolvePostInsightTrigger(
   target: EventTarget | null,
 ): { postId: string; anchor: HTMLElement } | null {
   if (!(target instanceof Element)) return null;
-  const anchor = target.closest<HTMLElement>(`.${VELOCITY_CLASS}, .${INSIGHT_TRIGGER_CLASS}`);
+  const anchor = target.closest<HTMLElement>(
+    `.${VELOCITY_CLASS}, .${INSIGHT_TRIGGER_CLASS}, .${VIEWS_CLASS}`,
+  );
   if (!anchor) return null;
   const postId =
-    anchor.getAttribute(VELOCITY_ATTR) ?? anchor.getAttribute(INSIGHT_TRIGGER_ATTR) ?? '';
+    anchor.getAttribute(VELOCITY_ATTR) ??
+    anchor.getAttribute(INSIGHT_TRIGGER_ATTR) ??
+    anchor.getAttribute(VIEWS_ATTR) ??
+    '';
   return postId ? { postId, anchor } : null;
 }
 
@@ -416,11 +537,13 @@ export function createInsightDecorations(deps: {
   store: TweetStatsStore;
   getLanguage: () => UiLanguage;
   now?: () => number;
+  /** 当前登录账号 handle（用于悬停快报切换创作者诊断视角）。 */
+  getSelfHandle?: () => string | undefined;
   /** 每条被装饰的推文都交给已读追踪（停留够久算看过）。 */
   onArticle?: (article: Element) => void;
   /** 当前所在主页的主人和他的基线（主页洞察）；不在主页、样本不够时返回 null。 */
   profileBaseline?: () => { handle: string; baseline: ProfileBaseline; sample: number } | null;
-  /** 点击推文右上角流速胶囊或数据图标时打开实时单帖洞察浮层。 */
+  /** 点击推文右上角流速胶囊、数据图标或底部曝光量时打开实时单帖洞察浮层。 */
   onOpenPostInsight?: (request: { postId: string; anchor: HTMLElement }) => void;
   /** 全页装饰刷新后通知已打开的单帖洞察浮层实时重绘。 */
   onRefreshed?: () => void;
@@ -428,6 +551,7 @@ export function createInsightDecorations(deps: {
   const { store, getLanguage } = deps;
   const now = deps.now ?? (() => Date.now());
   let enabled = true;
+  let viewsEnabled = true;
   let refreshTimer: number | undefined;
 
   function statMultiple(stat: TweetInsight | null | undefined, baseline: ProfileBaseline) {
@@ -444,6 +568,27 @@ export function createInsightDecorations(deps: {
   // 量级与主页倍数继续使用悬停卡片展示博主概览与中位基线。
   const hovercard = createHovercard({
     resolve(target) {
+      const viewsBadge = target.closest<HTMLElement>(`.${VIEWS_CLASS}`);
+      if (viewsBadge) {
+        const postId = viewsBadge.getAttribute(VIEWS_ATTR) ?? '';
+        const stat = postId ? store.insight(postId, now()) : null;
+        if (!stat || stat.views === undefined) return null;
+        const profile = deps.profileBaseline?.();
+        const multiple =
+          profile && profile.handle === stat.handle.toLowerCase()
+            ? statMultiple(stat, profile.baseline)
+            : null;
+        const selfHandle = deps.getSelfHandle?.()?.toLowerCase();
+        const content = viewsHover(stat, getLanguage(), {
+          multiple,
+          isSelf: Boolean(selfHandle && stat.handle.toLowerCase() === selfHandle),
+        });
+        if (!content) return null;
+        return {
+          anchor: viewsBadge.querySelector<HTMLElement>('.fs-views-btn') ?? viewsBadge,
+          content,
+        };
+      }
       const badge = target.closest<HTMLElement>(`.${MULTIPLE_CLASS}`);
       if (badge) {
         const profile = deps.profileBaseline?.();
@@ -642,10 +787,89 @@ export function createInsightDecorations(deps: {
     setText(element.querySelector('.fs-tier-count')!, compact(author.followers));
   }
 
-  /** 扫描路径与刷新路径共用：按当前 postId / handle 重算两个装饰。 */
+  /**
+   * 动作栏原位恢复并增强曝光量：
+   * 2026-12 X 开启 responsive_web_grok_replaces_view_count_enabled 后隐藏了时间线曝光量，
+   * 当动作栏缺失原生曝光、且 GraphQL 已有 views 时，在「喜欢」右侧补回原位曝光数（悬停看快报，点击看洞察）。
+   */
+  function decorateViews(article: Element, postId: string | undefined) {
+    const existing = article.querySelector<HTMLElement>(`[${VIEWS_ATTR}]`);
+    const insight = viewsEnabled && postId ? store.insight(postId, now()) : null;
+    const actionGroup =
+      insight && insight.views !== undefined ? findTweetActionGroup(article) : null;
+    if (
+      !insight ||
+      insight.views === undefined ||
+      !postId ||
+      !actionGroup ||
+      hasNativeViews(article, actionGroup, postId)
+    ) {
+      existing?.remove();
+      return;
+    }
+
+    const before = viewsAnchorInGroup(actionGroup);
+    let slot = existing;
+    const alreadyInPlace =
+      slot !== null &&
+      slot.parentElement === actionGroup &&
+      (slot === before || slot.nextSibling === before);
+    if (!slot || !alreadyInPlace) {
+      slot?.remove();
+      slot = document.createElement('div');
+      slot.className = VIEWS_CLASS;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'fs-views-btn';
+      const ico = document.createElement('span');
+      ico.className = 'fs-views-ico';
+      ico.setAttribute('aria-hidden', 'true');
+      const viewsIcon = createIcon('views', VIEWS_ICON_SIZE);
+      // 与 X 动作栏其它图标及 action-slot 保持同粗细，避免 2.25 显得偏粗
+      viewsIcon.setAttribute('stroke-width', '1.8');
+      ico.appendChild(viewsIcon);
+      const count = document.createElement('span');
+      count.className = 'fs-views-count';
+      button.append(ico, count);
+      slot.appendChild(button);
+      actionGroup.insertBefore(slot, before);
+    }
+
+    const prevPostId = slot.getAttribute(VIEWS_ATTR);
+    const prevRaw = Number(slot.getAttribute(VIEWS_RAW_ATTR) ?? 'NaN');
+    const nextRaw = Math.round(insight.views);
+    const tier = viewsTierOf(insight);
+    const layout = actionGroup.querySelector(tweetSelectors.engagementAction) ? 'xweb' : 'rweb';
+    const language = getLanguage();
+    const exact = nextRaw.toLocaleString(localeOf(language));
+
+    setAttr(slot, VIEWS_ATTR, postId);
+    setAttr(slot, VIEWS_TIER_ATTR, tier);
+    setAttr(slot, VIEWS_LAYOUT_ATTR, layout);
+    setAttr(slot, VIEWS_RAW_ATTR, String(nextRaw));
+
+    const button = slot.querySelector<HTMLButtonElement>('.fs-views-btn');
+    if (button) setAttr(button, 'aria-label', INSIGHT_COPY[language].viewsAria(exact));
+
+    const countEl = slot.querySelector<HTMLElement>('.fs-views-count');
+    if (countEl) {
+      const nextText = compact(nextRaw);
+      const changed = countEl.textContent !== nextText;
+      if (changed) countEl.textContent = nextText;
+      // 同一条帖子实测曝光上涨时轻柔微闪一次，不触发整棵树重排
+      if (prevPostId === postId && Number.isFinite(prevRaw) && nextRaw > prevRaw) {
+        countEl.classList.remove('fs-views-bump');
+        void countEl.offsetWidth;
+        countEl.classList.add('fs-views-bump');
+      }
+    }
+  }
+
+  /** 扫描路径与刷新路径共用：按当前 postId / handle 重算装饰。 */
   function decorate(article: Element, item: DecorateItem): void {
     const handle = item.author.handle.toLowerCase();
     decorateVelocity(article, item.postId);
+    decorateViews(article, item.postId);
     decorateMultiple(article, item.postId, handle);
     decorateTier(article, handle);
     if (article.querySelector(INSIGHT_DECORATION_SELECTOR)) watchSize(article);
@@ -702,18 +926,32 @@ export function createInsightDecorations(deps: {
     document.addEventListener('keydown', onDocumentKeyDown, true);
   }
 
-  function clearAll(): void {
+  function clearBySelector(selector: string): void {
     hovercard.hide();
-    for (const element of document.querySelectorAll(INSIGHT_DECORATION_SELECTOR)) {
+    for (const element of document.querySelectorAll(selector)) {
       element.remove();
     }
+  }
+
+  function clearAll(): void {
+    clearBySelector(INSIGHT_DECORATION_SELECTOR);
   }
 
   function setEnabled(next: boolean): void {
     if (enabled === next) return;
     enabled = next;
     if (enabled) refreshAll();
-    else clearAll();
+    else
+      clearBySelector(
+        `.${VELOCITY_CLASS}, .${INSIGHT_TRIGGER_CLASS}, .${TIER_CLASS}, .${MULTIPLE_CLASS}`,
+      );
+  }
+
+  function setViewsEnabled(next: boolean): void {
+    if (viewsEnabled === next) return;
+    viewsEnabled = next;
+    if (viewsEnabled) refreshAll();
+    else clearBySelector(`.${VIEWS_CLASS}`);
   }
 
   function dispose(): void {
@@ -735,6 +973,7 @@ export function createInsightDecorations(deps: {
     scheduleRefresh,
     clearAll,
     setEnabled,
+    setViewsEnabled,
     dispose,
     listenHover,
   };

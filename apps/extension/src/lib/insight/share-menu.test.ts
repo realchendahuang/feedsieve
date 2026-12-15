@@ -111,6 +111,27 @@ describe('isShareButton', () => {
     expect(isShareButton(document.getElementById('xds-share')!)).toBe(true);
     expect(isShareButton(document.getElementById('xds-other')!)).toBe(false);
   });
+
+  it('不把 2026-12 动作栏里的 Grok 按钮、analytics 链接或自家 .fs-views 误判为分享按钮', () => {
+    const article = renderTweet('alice', '1');
+    const group = article.querySelector('[role="group"]')!;
+    group.insertAdjacentHTML(
+      'beforeend',
+      `
+      <div><button id="grok-zh" aria-label="Grok 操作"></button></div>
+      <div><button id="grok-en" aria-label="Grok actions"></button></div>
+      <div><button id="grok-explain" aria-label="解释这个帖子"></button></div>
+      <div><a id="analytics-link" href="/alice/status/1/analytics">120</a></div>
+      <div class="fs-views" data-fs-views="1"><button id="fs-views-btn" class="fs-views-btn" aria-label="150 次曝光，查看帖子数据"></button></div>
+    `,
+    );
+    expect(isShareButton(document.getElementById('grok-zh')!)).toBe(false);
+    expect(isShareButton(document.getElementById('grok-en')!)).toBe(false);
+    expect(isShareButton(document.getElementById('grok-explain')!)).toBe(false);
+    expect(isShareButton(document.getElementById('analytics-link')!)).toBe(false);
+    expect(isShareButton(document.getElementById('fs-views-btn')!)).toBe(false);
+    expect(isShareButton(article.querySelector('.share')!)).toBe(true);
+  });
 });
 
 describe('createShareMenu', () => {

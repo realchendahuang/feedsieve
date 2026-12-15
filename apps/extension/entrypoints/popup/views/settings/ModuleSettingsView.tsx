@@ -29,10 +29,13 @@ import {
 import {
   getInsightBadgesEnabled,
   getProfileLineEnabled,
+  getTimelineViewsEnabled,
   setInsightBadgesEnabled,
   setProfileLineEnabled,
+  setTimelineViewsEnabled,
   subscribeInsightBadges,
   subscribeProfileLineEnabled,
+  subscribeTimelineViews,
 } from '../../../../src/lib/insight/insight-settings';
 import { UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
 import {
@@ -129,6 +132,7 @@ export default function ModuleSettingsView({
   const [catalog, setCatalog] = useState<KeywordPackCatalog>(BUNDLED_KEYWORD_PACK_CATALOG);
   const [budgetDraft, setBudgetDraft] = useState<string | null>(null);
   const [insightBadges, setInsightBadges] = useState<boolean | null>(null);
+  const [timelineViews, setTimelineViews] = useState<boolean | null>(null);
   const [profileLine, setProfileLine] = useState<boolean | null>(null);
   const [crmSettings, setCrmSettingsState] = useState<CrmSettings | null>(null);
   const notesIndex = useAccountNotesIndex();
@@ -138,6 +142,7 @@ export default function ModuleSettingsView({
 
   useEffect(() => {
     void getInsightBadgesEnabled().then(setInsightBadges);
+    void getTimelineViewsEnabled().then(setTimelineViews);
     void getProfileLineEnabled().then(setProfileLine);
     void getCrmSettings().then(setCrmSettingsState);
     void getUiSettings().then(setUi);
@@ -150,6 +155,7 @@ export default function ModuleSettingsView({
     void getKeywordPackCatalog().then(setCatalog);
     const unsubs = [
       subscribeInsightBadges(setInsightBadges),
+      subscribeTimelineViews(setTimelineViews),
       subscribeProfileLineEnabled(setProfileLine),
       subscribeCrmSettings(setCrmSettingsState),
       subscribeUiSettings(setUi),
@@ -286,6 +292,17 @@ export default function ModuleSettingsView({
               onChange={(enabled) => {
                 setInsightBadges(enabled);
                 void setInsightBadgesEnabled(enabled);
+              }}
+            />
+          </Row>
+          <Row label={t.timelineViews} hint={t.timelineViewsHint}>
+            <Toggle
+              checked={timelineViews ?? true}
+              disabled={timelineViews === null}
+              label={t.timelineViews}
+              onChange={(enabled) => {
+                setTimelineViews(enabled);
+                void setTimelineViewsEnabled(enabled);
               }}
             />
           </Row>

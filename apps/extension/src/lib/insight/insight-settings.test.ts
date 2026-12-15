@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
-// 主页洞察的两个显示开关：流速与量级默认开，主页人气行默认关。
+// 主页洞察的显示开关：流速与量级、时间线曝光量默认开，主页人气行默认关。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getInsightBadgesEnabled,
   getProfileLineEnabled,
+  getTimelineViewsEnabled,
   setProfileLineEnabled,
+  setTimelineViewsEnabled,
   subscribeProfileLineEnabled,
+  subscribeTimelineViews,
 } from './insight-settings';
 
 let stored: Record<string, unknown>;
@@ -29,9 +32,20 @@ beforeEach(() => {
 });
 
 describe('主页洞察开关', () => {
-  it('流速与量级默认开，主页人气行默认关', async () => {
+  it('流速与量级、时间线曝光量默认开，主页人气行默认关', async () => {
     expect(await getInsightBadgesEnabled()).toBe(true);
+    expect(await getTimelineViewsEnabled()).toBe(true);
     expect(await getProfileLineEnabled()).toBe(false);
+  });
+
+  it('开关时间线曝光量会写入并通知内容脚本', async () => {
+    const onChange = vi.fn();
+    const unsubscribe = subscribeTimelineViews(onChange);
+    await setTimelineViewsEnabled(false);
+    expect(stored.timelineViews).toBe(false);
+    listeners.forEach((listener) => listener({ timelineViews: { newValue: false } }, 'local'));
+    expect(onChange).toHaveBeenCalledWith(false);
+    unsubscribe();
   });
 
   it('打开人气行会写入并通知内容脚本', async () => {

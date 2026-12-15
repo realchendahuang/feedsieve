@@ -25,3 +25,18 @@ it('does not copy native X engagement/menu markers or duplicate grouped buttons 
   expect(slot.root.getAttribute('data-fs-action')).toBe('block');
   expect(group.querySelectorAll('[data-engagement-action="share"]')).toHaveLength(1);
 });
+
+it('ignores injected .fs-views slots when cloning a native action button template', () => {
+  document.body.innerHTML = `
+    <div role="group">
+      <div><button data-testid="like"><svg viewBox="0 0 24 24"><path d="M0 0h1"/></svg></button></div>
+      <div class="fs-views" data-fs-views="1">
+        <button type="button" class="fs-views-btn"><span class="fs-views-ico"><svg viewBox="0 0 24 24"><path d="M1 1"/></svg></span><span class="fs-views-count"></span></button>
+      </div>
+    </div>`;
+  const group = document.querySelector('[role="group"]')!;
+  const slot = createActionSlot(group, 'ai', 'Check AI');
+  expect(slot.root.classList.contains('fs-views')).toBe(false);
+  expect(slot.root.hasAttribute('data-fs-views')).toBe(false);
+  expect(slot.button.classList.contains('fs-views-btn')).toBe(false);
+});

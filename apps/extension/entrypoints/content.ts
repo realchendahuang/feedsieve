@@ -51,8 +51,10 @@ import { createInsightDecorations } from '../src/lib/insight/decorations';
 import {
   getInsightBadgesEnabled,
   getProfileLineEnabled,
+  getTimelineViewsEnabled,
   subscribeInsightBadges,
   subscribeProfileLineEnabled,
+  subscribeTimelineViews,
 } from '../src/lib/insight/insight-settings';
 import {
   createHistorySync,
@@ -283,6 +285,7 @@ export default defineContentScript({
     const insight = createInsightDecorations({
       store: insightStore,
       getLanguage: () => state.uiLanguage,
+      getSelfHandle: () => state.selfHandle ?? undefined,
       onArticle: (article) => {
         if (modules.hot) readTracker.watch(article);
       },
@@ -750,19 +753,28 @@ export default defineContentScript({
       authorNotes.refreshAll();
       controller.fullRescan();
     });
-    // 「流速与量级」开关只管推文上的标签和倍数；热帖模块关闭时整体不生效
+    // 「流速与量级」「时间线曝光量」各自独立控制；热帖模块关闭时整体不生效
     let badgesEnabled = true;
+    let timelineViewsEnabled = true;
     const applyInsightEnabled = (): void => {
-      const active = badgesEnabled && modules.hot;
-      insight.setEnabled(active);
-      if (!active) lazyPostInsight.close();
+      const badgesActive = badgesEnabled && modules.hot;
+      const viewsActive = timelineViewsEnabled && modules.hot;
+      insight.setEnabled(badgesActive);
+      insight.setViewsEnabled(viewsActive);
+      if (!badgesActive && !viewsActive) lazyPostInsight.close();
     };
     const setBadgesEnabled = (enabled: boolean): void => {
       badgesEnabled = enabled;
       applyInsightEnabled();
     };
+    const setTimelineViewsEnabled = (enabled: boolean): void => {
+      timelineViewsEnabled = enabled;
+      applyInsightEnabled();
+    };
     void getInsightBadgesEnabled().then(setBadgesEnabled);
     subscribeInsightBadges(setBadgesEnabled);
+    void getTimelineViewsEnabled().then(setTimelineViewsEnabled);
+    subscribeTimelineViews(setTimelineViewsEnabled);
     // 「主页人气行」：资料卡下那一行，默认关闭
     const setProfileLineEnabled = (enabled: boolean): void => {
       profileLineEnabled = enabled;

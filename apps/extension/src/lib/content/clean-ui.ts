@@ -12,6 +12,7 @@
 import {
   extractHandleFromPath,
   extractTweetIdentity,
+  findTweetActionGroup,
   findTweetAuthorArea,
   findTweetOwnTextElements,
   menuSelectors,
@@ -204,6 +205,7 @@ const CLEAN_UI_CSS = `
   /* 联动隐藏福滤娃自家流量/粉丝数字装饰（保留水军黄框 .fs-badge、AI 味 .fs-ai-mark 与 [data-fs-action]） */
   html[data-fs-clean-metrics] .fs-velocity,
   html[data-fs-clean-metrics] .fs-insight-trigger,
+  html[data-fs-clean-metrics] .fs-views,
   html[data-fs-clean-metrics] .fs-multiple,
   html[data-fs-clean-metrics] .fs-tier,
   html[data-fs-clean-metrics] .fs-profile-line,
@@ -775,21 +777,33 @@ export function createCleanUi() {
         if (button.closest('article, [role="menu"]')) continue;
         mark(button, 'grok');
       }
-      // 帖子头部的 Grok 操作按钮：旧版挂 aria-label="Grok 操作"，新版挂 aria-label="解释这个帖子"。
-      // 正文、引用卡片、底部动作栏和菜单里的同名字样不碰。
+      // 右下角独立 Grok 悬浮抽屉入口（不动聊天/私信抽屉）
+      for (const drawer of document.querySelectorAll('[data-testid="GrokDrawer"]')) {
+        mark(drawer, 'grok');
+      }
+      // 帖子头部及底部动作栏的 Grok 操作按钮（2026-12 X 将时间线曝光量槽位换成了 Grok 按钮）：
+      // 旧版挂 aria-label="Grok 操作"/"Grok actions"，新版挂 aria-label="解释这个帖子"。
+      // 正文、引用卡片和下拉菜单里的同名字样不碰；动作栏内优先藏独生槽位，避免留下空白洞。
       for (const article of document.querySelectorAll(tweetSelectors.article)) {
+        const actionGroup = findTweetActionGroup(article);
         for (const button of article.querySelectorAll('button[aria-label]')) {
           const label = button.getAttribute('aria-label') ?? '';
-          if (!label.includes('Grok') && !GROK_POST_LABELS.has(label)) continue;
+          if (!/grok/i.test(label) && !GROK_POST_LABELS.has(label)) continue;
           if (isQuoted(button, article)) continue;
           if (
             button.closest(
-              `${tweetSelectors.text}, [data-testid="card.wrapper"], ${tweetSelectors.actionGroup}, [role="menu"], ${menuSelectors.dropdown}`,
+              `${tweetSelectors.text}, [data-testid="card.wrapper"], [role="menu"], ${menuSelectors.dropdown}`,
             )
           ) {
             continue;
           }
-          mark(button, 'grok');
+          if (actionGroup && actionGroup.contains(button)) {
+            const slot = directSlotInGroup(button, actionGroup);
+            const interactiveCount = slot.querySelectorAll('button, a, [role="button"]').length;
+            mark(interactiveCount === 1 ? slot : button, 'grok');
+          } else {
+            mark(button, 'grok');
+          }
         }
       }
     }

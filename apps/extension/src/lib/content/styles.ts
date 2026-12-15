@@ -397,6 +397,140 @@ export function ensureStyles(): void {
     }
     /* 底部动作栏兜底位置：不要胶囊外边距 */
     .fs-velocity[data-fs-place='bar'] { margin: 0 0 0 4px; }
+    /* 时间线原位恢复曝光量：100% 贴合 X 动作栏尺寸与基线，按破圈/升温分级高亮 */
+    .fs-views {
+      --fs-views-ink: #536471;
+      --fs-views-icon-ink: currentColor;
+      --fs-views-hover-fg: #1d9bf0;
+      --fs-views-hover-bg: rgba(29, 155, 240, 0.1);
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-start;
+      min-width: 0;
+    }
+    html[${THEME_ATTRIBUTE}='dark'] .fs-views {
+      --fs-views-ink: #71767b;
+      --fs-views-hover-bg: rgba(29, 155, 240, 0.14);
+    }
+    .fs-views[data-fs-layout='rweb'] {
+      display: flex;
+      flex: 1 1 0%;
+    }
+    .fs-views[data-fs-layout='xweb'] {
+      flex: 0 0 auto;
+    }
+    .fs-views-btn {
+      display: inline-flex;
+      align-items: center;
+      min-height: 20px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--fs-views-ink);
+      font-family: var(--fs-tone-sans);
+      font-size: 13px;
+      font-weight: 400;
+      line-height: 16px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+      transition: color 150ms var(--fs-tone-ease);
+    }
+    .fs-views-ico {
+      position: relative;
+      display: inline-grid;
+      place-items: center;
+      flex: none;
+      width: 18.75px;
+      height: 18.75px;
+      color: var(--fs-views-icon-ink);
+      transition: color 150ms var(--fs-tone-ease);
+    }
+    .fs-views-ico svg {
+      display: block;
+      position: relative;
+      width: 18.75px;
+      height: 18.75px;
+    }
+    .fs-views-ico::before {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 34.75px;
+      height: 34.75px;
+      margin: -17.375px 0 0 -17.375px;
+      border-radius: 9999px;
+      background: transparent;
+      transition: background-color 150ms var(--fs-tone-ease);
+    }
+    .fs-views-count {
+      position: relative;
+      padding-left: 5px;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.01em;
+    }
+    .fs-views-btn:hover {
+      color: var(--fs-views-hover-fg);
+    }
+    .fs-views-btn:hover .fs-views-ico {
+      color: var(--fs-views-hover-fg);
+    }
+    .fs-views-btn:hover .fs-views-ico::before {
+      background: var(--fs-views-hover-bg);
+    }
+    .fs-views-btn:focus-visible {
+      outline: none;
+    }
+    .fs-views-btn:focus-visible .fs-views-ico::before {
+      box-shadow: var(--fs-tone-focus);
+    }
+    .fs-views[data-fs-views-tier='breakout'] {
+      --fs-views-icon-ink: var(--fs-tone-warning-ink);
+      --fs-views-hover-fg: var(--fs-tone-warning-ink);
+      --fs-views-hover-bg: color-mix(in srgb, var(--fs-tone-warning) 16%, transparent);
+    }
+    .fs-views[data-fs-views-tier='breakout'] .fs-views-count {
+      font-weight: 500;
+    }
+    .fs-views[data-fs-views-tier='hot'] {
+      --fs-views-icon-ink: var(--fs-tone-danger-ink);
+      --fs-views-hover-fg: var(--fs-tone-danger-ink);
+      --fs-views-hover-bg: color-mix(in srgb, var(--fs-tone-danger) 12%, transparent);
+    }
+    .fs-views[data-fs-views-tier='hot'] .fs-views-count {
+      font-weight: 500;
+    }
+    .fs-views[data-fs-views-tier='rocket'] {
+      --fs-views-icon-ink: var(--fs-tone-danger-ink);
+      --fs-views-hover-fg: var(--fs-tone-danger-ink);
+      --fs-views-hover-bg: color-mix(in srgb, var(--fs-tone-danger) 12%, transparent);
+    }
+    .fs-views[data-fs-views-tier='rocket'] .fs-views-btn {
+      color: var(--fs-tone-danger-ink);
+    }
+    .fs-views[data-fs-views-tier='rocket'] .fs-views-count {
+      font-weight: 600;
+    }
+    .fs-views[data-fs-views-tier='rocket'] .fs-views-ico::after {
+      content: '';
+      position: absolute;
+      right: -2.5px;
+      top: -1.5px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--fs-tone-danger);
+      box-shadow: 0 0 0 1.5px var(--fs-tone-bg);
+    }
+    .fs-views-count.fs-views-bump {
+      animation: fs-views-bump 420ms var(--fs-tone-ease);
+    }
+    @keyframes fs-views-bump {
+      0% { opacity: 0.45; transform: translateY(2px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
     /* 主页倍数：暖灰数字；≥3× Tone 琥珀胶囊（爆款） */
     .fs-multiple {
       align-self: center;
@@ -1000,10 +1134,14 @@ export function ensureStyles(): void {
       .fs-adv-grid-3 { grid-template-columns: 1fr; }
       .fs-adv-field-wide { grid-column: auto; }
     }
-    /* 窄推文（< 470px）：右上角只给正在火的帖子留位置 */
+    /* 窄推文（< 470px）：右上角只给正在火的帖子留位置，底部曝光量收紧字号 */
     article[data-fs-size='narrow'] .fs-velocity[data-fs-place='top'][data-fs-level='none'] { display: none; }
     article[data-fs-size='narrow'] .fs-velocity[data-fs-place='top'] { padding: 0 7px; margin-right: 4px; gap: 0; }
     article[data-fs-size='narrow'] .fs-velocity[data-fs-place='top'] svg { display: none; }
+    article[data-fs-size='narrow'] .fs-views-btn { font-size: 12px; }
+    article[data-fs-size='narrow'] .fs-views-ico,
+    article[data-fs-size='narrow'] .fs-views-ico svg { width: 17px; height: 17px; }
+    article[data-fs-size='narrow'] .fs-views-count { padding-left: 3px; }
     /* 热帖定位：从弹窗点击后短暂高亮所在格子 */
     [data-fs-flash] {
       animation: fs-flash 1.6s ease-out;
@@ -1730,6 +1868,7 @@ export function ensureStyles(): void {
     }
     @media (prefers-reduced-motion: reduce) {
       .fs-velocity[data-fs-level='rocket'] svg,
+      .fs-views-count.fs-views-bump,
       [data-fs-flash] {
         animation: none;
       }

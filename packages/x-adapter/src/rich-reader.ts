@@ -637,9 +637,14 @@ export function parseDomMetrics(article: Element): RichTweetMetrics {
 
   const labels = [
     group.getAttribute('aria-label') ?? '',
-    ...[...group.querySelectorAll('[aria-label]')].map(
-      (node) => (node.getAttribute('aria-label') ?? '').split(/[。.]/)[0] ?? '',
-    ),
+    ...[...group.querySelectorAll('[aria-label]')]
+      .filter(
+        (node) =>
+          !node.closest(
+            '[data-fs-views], [data-fs-action], .fs-views, .fs-velocity, .fs-insight-trigger',
+          ),
+      )
+      .map((node) => (node.getAttribute('aria-label') ?? '').split(/[。.]/)[0] ?? ''),
   ];
 
   const patterns: Array<[keyof RichTweetMetrics, RegExp]> = [

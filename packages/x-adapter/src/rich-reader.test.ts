@@ -316,4 +316,21 @@ describe('extractRichTweet', () => {
       text: '被引用帖内容',
     });
   });
+
+  it('parseDomMetrics 跳过扩展自家注入的 [data-fs-views] 等节点以免污染 DOM 指标兜底', () => {
+    document.body.innerHTML = `
+      <article data-testid="tweet">
+        <div role="group" aria-label="2 回复、10 喜欢">
+          <button data-testid="reply" aria-label="2 回复。回复"></button>
+          <button data-testid="like" aria-label="10 喜欢次数。喜欢"></button>
+          <div class="fs-views" data-fs-views="1">
+            <button class="fs-views-btn" aria-label="99,999 views. View post insights"></button>
+          </div>
+        </div>
+      </article>`;
+    expect(parseDomMetrics(document.querySelector('article')!)).toEqual({
+      replies: 2,
+      likes: 10,
+    });
+  });
 });

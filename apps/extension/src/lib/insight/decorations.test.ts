@@ -607,4 +607,149 @@ describe('reply page layout guards', () => {
     expect(article.querySelector('.x-middot-group > .fs-tier')?.textContent).toBe('32K');
     decorations.dispose();
   });
+
+  it('restores timeline view counts right after like when X hides analytics, and never duplicates native views', () => {
+    const { store, decorations } = setup();
+    store.recordAuthor({ handle: 'alice', followers: 10_000 });
+    store.recordTweet(
+      { postId: '101', handle: 'alice', createdAt: NOW - 4 * HOUR, views: 15_031, likes: 120 },
+      NOW,
+    );
+
+    const article = document.createElement('article');
+    article.setAttribute('data-testid', 'tweet');
+    article.innerHTML = `
+      <div data-testid="User-Name"><a href="/alice">@alice</a><a href="/alice/status/101">4h</a></div>
+      <div role="group">
+        <div class="slot-reply"><button data-testid="reply">1</button></div>
+        <div class="slot-like"><button data-testid="like">120</button></div>
+        <div class="slot-grok"><button aria-label="Grok 操作"></button></div>
+        <div class="slot-right"><button data-testid="bookmark"></button></div>
+      </div>`;
+    document.body.appendChild(article);
+
+    decorations.decorate(article, { postId: '101', author: { handle: 'alice' } });
+    const views = article.querySelector<HTMLElement>('.fs-views');
+    expect(views).not.toBeNull();
+    expect(views?.getAttribute('data-fs-views')).toBe('101');
+    expect(views?.getAttribute('data-fs-layout')).toBe('rweb');
+    expect(views?.querySelector('.fs-views-count')?.textContent).toBe('15K');
+    // 紧跟 like 槽位之后，位于 Grok 之前
+    expect(views?.previousElementSibling?.className).toBe('slot-like');
+    expect(views?.nextElementSibling?.className).toBe('slot-grok');
+    // 重复装饰不产生副本
+    decorations.decorate(article, { postId: '101', author: { handle: 'alice' } });
+    expect(article.querySelectorAll('.fs-views')).toHaveLength(1);
+
+    // 同一帖子曝光量上涨时触发微刷新动画
+    store.recordTweet(
+      { postId: '101', handle: 'alice', createdAt: NOW - 4 * HOUR, views: 15_500, likes: 125 },
+      NOW + 60_000,
+    );
+    decorations.decorate(article, { postId: '101', author: { handle: 'alice' } });
+    expect(views?.querySelector('.fs-views-count')?.textContent).toBe('15.5K');
+    expect(views?.querySelector('.fs-views-count')?.classList.contains('fs-views-bump')).toBe(true);
+
+    // 已有原生 /analytics 的推文不重复注入
+    document.body.innerHTML = REDESIGN_TWEET_HTML;
+    const redesignArticle = document.querySelector('article')!;
+    store.recordTweet(
+      { postId: '1800000000000000001', handle: 'sample_user', createdAt: NOW - HOUR, views: 440 },
+      NOW,
+    );
+    decorations.decorate(redesignArticle, extractFeedItem(redesignArticle)!);
+    expect(redesignArticle.querySelector('.fs-views')).toBeNull();
+
+    // 详情页主帖不重复注入，但下方回复列表照常注入
+    history.replaceState(null, '', '/alice/status/101');
+    const focal = tweetArticle('alice', '101');
+    const reply = tweetArticle('bob', '102');
+    store.recordTweet({ postId: '102', handle: 'bob', createdAt: NOW - HOUR, views: 256 }, NOW);
+    decorations.decorate(focal, { postId: '101', author: { handle: 'alice' } });
+    decorations.decorate(reply, { postId: '102', author: { handle: 'bob' } });
+    expect(focal.querySelector('.fs-views')).toBeNull();
+    expect(reply.querySelector('.fs-views .fs-views-count')?.textContent).toBe('256');
+    decorations.dispose();
+  });
+
+  it('classifies timeline views tier (normal / breakout / hot / rocket) and builds rich viewsHover', async () => {
+    const { viewsHover, viewsTierOf } = await import('./decorations');
+    const { store, decorations } = setup();
+    store.recordAuthor({ handle: 'quiet', followers: 50_000 });
+    store.recordAuthor({ handle: 'small', followers: 1_000 });
+    store.recordAuthor({ handle: 'viral', followers: 5_000 });
+
+    // 普通帖：低流速未破圈
+    store.recordTweet(
+      { postId: '201', handle: 'quiet', createdAt: NOW - 10 * HOUR, views: 300 },
+      NOW,
+    );
+    // 破圈黑马：48h 老帖无流速胶囊，但浏览达粉丝 6 倍
+    store.recordTweet(
+      { postId: '202', handle: 'small', createdAt: NOW - 50 * HOUR, views: 6_000, likes: 80 },
+      NOW,
+    );
+    // 飙升爆帖
+    store.recordTweet(
+      { postId: '203', handle: 'viral', createdAt: NOW - HOUR, views: 80_000, likes: 1200 },
+      NOW,
+    );
+
+    const a1 = tweetArticle('quiet', '201');
+    const a2 = tweetArticle('small', '202');
+    const a3 = tweetArticle('viral', '203');
+    decorations.decorate(a1, { postId: '201', author: { handle: 'quiet' } });
+    decorations.decorate(a2, { postId: '202', author: { handle: 'small' } });
+    decorations.decorate(a3, { postId: '203', author: { handle: 'viral' } });
+
+    expect(a1.querySelector('.fs-views')?.getAttribute('data-fs-views-tier')).toBe('normal');
+    expect(a2.querySelector('.fs-views')?.getAttribute('data-fs-views-tier')).toBe('breakout');
+    expect(a3.querySelector('.fs-views')?.getAttribute('data-fs-views-tier')).toBe('rocket');
+
+    const stat2 = store.insight('202', NOW)!;
+    expect(viewsTierOf(stat2)).toBe('breakout');
+    const hoverZh = viewsHover(stat2, 'zh')!;
+    expect(hoverZh.title).toContain('6,000 次曝光');
+    expect(hoverZh.title).toContain('破圈');
+    expect(hoverZh.rows.some(([label]) => label === '浏览')).toBe(false);
+    expect(hoverZh.footer).toContain('点击查看完整单帖洞察');
+
+    const hoverEn = viewsHover(stat2, 'en')!;
+    expect(hoverEn.title).toContain('6,000 views');
+    expect(hoverEn.footer).toContain('Click for full post insights');
+    decorations.dispose();
+  });
+
+  it('opens post insight popover on .fs-views click and supports independent setViewsEnabled toggle', () => {
+    const store = createTweetStatsStore();
+    const opened: string[] = [];
+    const decorations = createInsightDecorations({
+      store,
+      getLanguage: () => 'zh',
+      now: () => NOW,
+      onOpenPostInsight: (req) => opened.push(req.postId),
+    });
+    decorations.listenHover();
+    store.recordAuthor({ handle: 'alice', followers: 5_000 });
+    store.recordTweet({ postId: '301', handle: 'alice', createdAt: NOW - HOUR, views: 5_000 }, NOW);
+    const article = tweetArticle('alice', '301');
+    decorations.decorate(article, { postId: '301', author: { handle: 'alice' } });
+
+    article.querySelector<HTMLButtonElement>('.fs-views-btn')!.click();
+    expect(opened).toEqual(['301']);
+
+    // 关闭时间线曝光量，不影响右上角流速和量级
+    decorations.setViewsEnabled(false);
+    expect(article.querySelector('.fs-views')).toBeNull();
+    expect(article.querySelector('.fs-velocity')).not.toBeNull();
+    expect(article.querySelector('.fs-tier')).not.toBeNull();
+
+    // 恢复时间线曝光量，再单独关掉流速与量级，不影响底部曝光量
+    decorations.setViewsEnabled(true);
+    expect(article.querySelector('.fs-views')).not.toBeNull();
+    decorations.setEnabled(false);
+    expect(article.querySelector('.fs-velocity')).toBeNull();
+    expect(article.querySelector('.fs-views')).not.toBeNull();
+    decorations.dispose();
+  });
 });
