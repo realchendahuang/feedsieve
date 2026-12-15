@@ -1,27 +1,56 @@
 /**
- * 弹窗设置页的页面 id。
- *
- * 分成三组：
- * - 调校：模块开关 / 数据与隐私 / 关于
- * - 模块齿轮页：每个模块自己的设置（在模块 tab 内打开）
- * - 过滤子页：界面净化、过滤规则、名单
+ * 弹窗 / 侧边栏设置页的严格两层状态模型（仿 iOS 设置页：一级目录 → 二级详情）。
+ * 彻底消除 3–4 层返回栈：任何设置项最多点一次进入二级详情，左上角「< 设置」一键回一级目录。
  */
-import type { ModuleSettingsPage } from '../../../../src/lib/settings/modules';
+import type { UI_COPY, UiLanguage } from '../../../../src/lib/platform/i18n';
 
-export type GlobalPage = 'global' | 'data' | 'about';
-
-export type FilterSubpage =
-  | 'filterRules'
-  | 'cleanUi'
+export type SettingsSection =
+  | 'general'
+  | 'hot'
+  | 'profile'
+  | 'studio'
+  | 'write'
+  | 'filter'
+  | 'ai'
   | 'keywords'
-  | 'blocked'
-  | 'allowlist'
-  | 'following';
+  | 'lists'
+  | 'data'
+  | 'about';
 
-export type ProfileSubpage = 'accountNotes';
+export type SettingsListTab = 'blocked' | 'allowlist' | 'following';
 
-export type SettingsPage = GlobalPage | ModuleSettingsPage | FilterSubpage | ProfileSubpage;
+export interface SettingsRoute {
+  /** null 表示一级菜单目录；非空表示对应的二级详情页。 */
+  section: SettingsSection | null;
+  listTab: SettingsListTab;
+}
 
-export function isGlobalPage(page: SettingsPage): page is GlobalPage {
-  return page === 'global' || page === 'data' || page === 'about';
+export function settingsSectionTitle(
+  t: (typeof UI_COPY)[UiLanguage],
+  section: SettingsSection,
+): string {
+  switch (section) {
+    case 'general':
+      return t.general;
+    case 'hot':
+      return t.hot;
+    case 'profile':
+      return t.settingsNavProfile;
+    case 'studio':
+      return t.studioNav;
+    case 'write':
+      return t.settingsNavWrite;
+    case 'filter':
+      return t.settingsNavFilter;
+    case 'ai':
+      return t.settingsNavAi;
+    case 'keywords':
+      return t.keywords;
+    case 'lists':
+      return t.settingsNavLists;
+    case 'data':
+      return t.groupData;
+    case 'about':
+      return t.about;
+  }
 }

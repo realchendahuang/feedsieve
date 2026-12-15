@@ -1040,7 +1040,11 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
             ) : null}
           </button>
           {filterOpen ? (
-            <div className="hot-filter-popover tone-glass-floating" role="dialog" aria-label={t.hotFilter}>
+            <div
+              className="hot-filter-popover tone-glass-floating"
+              role="dialog"
+              aria-label={t.hotFilter}
+            >
               <ToggleChip
                 pressed={langFilter === 'zh'}
                 onToggle={() => changeLangFilter(langFilter === 'zh' ? 'all' : 'zh')}

@@ -254,6 +254,12 @@ ol {
   white-space: nowrap;
 }
 
+.masthead-settings-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .masthead-back {
   display: inline-flex;
   align-items: center;
@@ -4963,6 +4969,247 @@ input:not([type]):focus-visible,
 .studio-share-actions .studio-chip {
   flex: 1 1 auto;
   justify-content: center;
+}
+
+/* ---------- 设置：iOS Inset Grouped 两层分组列表（对标 ToneListGroup / ToneListCell） ---------- */
+.popup-content.is-settings-canvas {
+  background: var(--tone-bg-recessed);
+}
+
+.dark .popup-content.is-settings-canvas,
+[data-tone-mode='dark'] .popup-content.is-settings-canvas {
+  background: var(--tone-bg);
+}
+
+.settings-ios-root {
+  padding-top: 12px;
+}
+
+.settings-ios-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-ios-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-ios-group-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 12px;
+}
+
+.settings-ios-group-title {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.settings-ios-card {
+  overflow: hidden;
+  border: 1px solid var(--tone-border);
+  border-radius: var(--tone-radius-lg);
+  corner-shape: var(--tone-corner-shape);
+  background: var(--tone-bg-card);
+  box-shadow: var(--tone-shadow-card);
+  padding: 2px 14px;
+}
+
+.dark .settings-ios-card,
+[data-tone-mode='dark'] .settings-ios-card {
+  box-shadow: var(--tone-specular-top), var(--tone-shadow-card);
+}
+
+.settings-ios-card:has(> .settings-ios-list) {
+  padding: 0;
+}
+
+.settings-ios-card.is-padded {
+  padding: 12px 14px;
+}
+
+.settings-ios-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-ios-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--tone-ink);
+  font-size: var(--fs-base);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--tone-dur-micro) var(--tone-ease-out);
+}
+
+.settings-ios-cell + .settings-ios-cell::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 48px;
+  right: 0;
+  height: 1px;
+  background: var(--tone-border-subtle);
+  pointer-events: none;
+}
+
+.settings-ios-cell:hover {
+  background: var(--tone-bg-hover);
+}
+
+.settings-ios-cell:active {
+  background: var(--tone-bg-active);
+}
+
+.settings-ios-cell-leading {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--tone-radius-sm);
+  corner-shape: var(--tone-corner-shape);
+  background: var(--tone-bg-recessed);
+  color: var(--tone-ink-secondary);
+  transition: color var(--tone-dur-micro) var(--tone-ease-out);
+}
+
+.dark .settings-ios-cell-leading,
+[data-tone-mode='dark'] .settings-ios-cell-leading {
+  background: var(--tone-bg-elevated);
+}
+
+.settings-ios-cell:hover .settings-ios-cell-leading {
+  color: var(--tone-ink);
+}
+
+.settings-ios-cell-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-ios-cell.is-dimmed .settings-ios-cell-label,
+.settings-ios-cell.is-dimmed .settings-ios-cell-leading {
+  color: var(--tone-ink-muted);
+}
+
+.settings-ios-cell-value {
+  flex: 0 1 auto;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tone-ink-muted);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+.settings-ios-cell-chevron {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--tone-ink-faint);
+  transition:
+    transform var(--tone-dur-micro) var(--tone-ease-out),
+    color var(--tone-dur-micro) var(--tone-ease-out);
+}
+
+.settings-ios-cell:hover .settings-ios-cell-chevron {
+  transform: translateX(2px);
+  color: var(--tone-ink-secondary);
+}
+
+/* 二级详情卡片内部：去重底边线、零双层边框、适配 300–420px */
+.settings-ios-card .group {
+  margin-bottom: 0;
+}
+
+.settings-ios-card .group + .group {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--tone-border-subtle);
+}
+
+.settings-ios-card .row {
+  min-height: 44px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--tone-border-subtle);
+}
+
+.settings-ios-card .row:last-child,
+.settings-ios-card .group > .row:last-child {
+  border-bottom: 0;
+}
+
+.settings-ios-card .group-head {
+  margin: 0 0 6px;
+}
+
+.settings-ios-card .disclosure {
+  justify-content: flex-start;
+}
+
+.settings-ios-card input.number-input {
+  width: 76px;
+  height: 28px;
+  text-align: right;
+}
+
+.settings-ios-card .cadence-window {
+  padding: 10px;
+  border-bottom: 0;
+  border-radius: var(--tone-radius-md);
+  corner-shape: var(--tone-corner-shape);
+  background: var(--tone-bg-subtle);
+}
+
+.settings-ios-card .cadence-window + .cadence-window {
+  margin-top: 8px;
+}
+
+.settings-ios-card .backup-preview,
+.settings-ios-card .crm-notes-search,
+.settings-ios-card .kw-pack {
+  background: var(--tone-bg-subtle);
+  border-color: transparent;
+}
+
+.settings-lists-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.settings-tab-count {
+  margin-left: 2px;
+  color: var(--tone-ink-muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.subnav-pill.is-active .settings-tab-count {
+  color: var(--tone-ink);
 }
 
 /* ---------- Tone UI 无障碍与物理降级守卫 ---------- */
