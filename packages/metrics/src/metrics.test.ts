@@ -525,8 +525,8 @@ describe('formatCountZh', () => {
 });
 
 describe('viralScore', () => {
-  it('combines projected 24h views, weighted engagement and breakout', () => {
-    // 24h 后实际 10 万浏览（log 刻度 2/3 → 30 分）+ 加权互动率 2.5%（半分 17.5）+ 破圈 ×5（半分 10）
+  it('combines projected 24h views, weighted engagement and log breakout', () => {
+    // 24h 后实际 10 万浏览（log 刻度 1K→500K ≈ 33.3 分）+ 凹曲线加权互动率（≈ 21.4 分）+ 对数破圈 ×5（≈ 14.9 分）
     expect(
       viralScore({
         ageHours: 30,
@@ -537,7 +537,45 @@ describe('viralScore', () => {
         quotes: 0,
         followers: 20_000,
       }),
-    ).toBe(58);
+    ).toBe(70);
+  });
+
+  it('rewards bookmark-rich breakout posts while keeping routine big-account posts modest', () => {
+    const withBookmarks = viralScore({
+      ageHours: 6.2,
+      views: 22_636,
+      likes: 287,
+      retweets: 25,
+      replies: 31,
+      quotes: 4,
+      bookmarks: 327,
+      followers: 22_000,
+    })!;
+    const withoutBookmarks = viralScore({
+      ageHours: 6.2,
+      views: 22_636,
+      likes: 287,
+      retweets: 25,
+      replies: 31,
+      quotes: 4,
+      bookmarks: 0,
+      followers: 22_000,
+    })!;
+    expect(withBookmarks).toBe(70);
+    expect(withBookmarks - withoutBookmarks).toBeGreaterThanOrEqual(12);
+
+    // 50 万粉大号日常水帖（未破圈、低互动）：不应虚高进爆款档
+    const bigRoutine = viralScore({
+      ageHours: 6,
+      views: 25_000,
+      likes: 150,
+      retweets: 10,
+      replies: 8,
+      quotes: 1,
+      bookmarks: 15,
+      followers: 500_000,
+    })!;
+    expect(bigRoutine).toBeLessThan(40);
   });
 
   it('caps at 100, needs views, and ignores breakout without followers', () => {

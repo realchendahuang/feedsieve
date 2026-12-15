@@ -440,4 +440,59 @@ describe('createPostInsightPopover', () => {
     popover.dispose();
     expect(document.querySelector('.fs-pi-tip')).toBeNull();
   });
+
+  it('aligns inner hero heat colors with outer hot velocity and keeps viral score consistent', () => {
+    const store = createTweetStatsStore();
+    store.recordAuthor({ handle: 'creator', followers: 22_000 });
+    store.recordTweet(
+      {
+        postId: '1800000000000000606',
+        handle: 'creator',
+        createdAt: NOW - 6.2 * HOUR,
+        views: 22_636,
+        likes: 287,
+        retweets: 25,
+        quotes: 4,
+        replies: 31,
+        bookmarks: 327,
+      },
+      NOW,
+    );
+    const insight = store.insight('1800000000000000606', NOW)!;
+    const popover = createPostInsightPopover({
+      getLanguage: () => 'zh',
+      getSnapshot: () => ({
+        insight,
+        author: store.author('creator'),
+        multiple: { value: 7.9, estimated: true, medianViews: 6_000, sample: 30 },
+        isSelf: true,
+      }),
+      getAuthor: (h) => store.author(h),
+    });
+
+    popover.open({ postId: '1800000000000000606' });
+    const panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
+    expect(panel.querySelector('.fs-pi-live-dot')).toBeNull();
+    expect(
+      panel.querySelector('[data-fs-section="overview-hero"]')?.getAttribute('data-fs-heat'),
+    ).toBe('hot');
+    expect(panel.querySelector('[data-fs-chart="viral-ring"]')?.getAttribute('data-fs-heat')).toBe(
+      'hot',
+    );
+    expect(panel.querySelector('.fs-pi-ring-val')?.textContent).toBe(String(insight.viral));
+    expect(Number(panel.querySelector('.fs-pi-ring-val')?.textContent)).toBe(70);
+    expect(panel.querySelector('.fs-pi-ring-fg')?.getAttribute('stroke')).toBe(
+      'var(--fs-pi-ring-hot)',
+    );
+    expect(panel.querySelector('.fs-pi-hero-verdict')?.classList.contains('is-accent')).toBe(true);
+    expect(panel.querySelector('.fs-pi-fact.is-hot')).not.toBeNull();
+    expect(panel.querySelector('.fs-pi-meter-fill.is-accent')).not.toBeNull();
+    expect(panel.querySelector('.fs-pi-meter-val.is-accent')).not.toBeNull();
+
+    // 切入算分 Tab：总分同样与热度分一致并带热色强调
+    panel.querySelector<HTMLButtonElement>('[data-fs-tab="algorithm"]')!.click();
+    expect(panel.querySelector('.fs-pi-score-total.is-hot')?.textContent).toContain('70');
+
+    popover.dispose();
+  });
 });

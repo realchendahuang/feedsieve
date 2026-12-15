@@ -645,8 +645,8 @@ export function ensureStyles(): void {
     }
     .fs-multiple[data-fs-level='outlier'] {
       padding: 0 8px;
-      background: var(--fs-tone-warning-soft);
-      color: var(--fs-tone-warning-ink);
+      background: var(--fs-tone-blaze-soft);
+      color: var(--fs-tone-blaze-ink);
     }
     .fs-multiple[data-fs-place='bar'] { margin: 0 0 0 4px; }
     /* 主页资料卡下的洞察行 */

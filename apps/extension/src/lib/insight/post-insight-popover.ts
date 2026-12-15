@@ -14,8 +14,11 @@ import {
   engagementWeightBreakdown,
   postRatios,
   resolveConfig,
+  shouldShowVelocity,
+  velocityDisplayLevel,
   viralScoreDetail,
   type AccountTier,
+  type VelocityLevel,
   type ViralScoreBreakdown,
   type WeightBreakdown,
   type WeightBreakdownKind,
@@ -77,6 +80,10 @@ const POST_INSIGHT_CSS = `
     --fs-pi-danger: #ce2d32;
     --fs-pi-danger-ink: #bf2328;
     --fs-pi-danger-soft: #fdf1f2;
+    --fs-pi-on-danger: #ffffff;
+    --fs-pi-ring-hot: #e54d2e;
+    --fs-pi-ring-rocket: #ce2d32;
+    --fs-pi-meter-hot: linear-gradient(90deg, #e54d2e, #ce2d32);
     --fs-pi-success: #29a383;
     --fs-pi-success-ink: #156f57;
     --fs-pi-warning: #e54d2e;
@@ -227,6 +234,10 @@ const POST_INSIGHT_CSS = `
     --fs-pi-danger: #c6292e;
     --fs-pi-danger-ink: #ff9592;
     --fs-pi-danger-soft: rgba(207, 46, 51, 0.16);
+    --fs-pi-on-danger: #ffffff;
+    --fs-pi-ring-hot: #f26042;
+    --fs-pi-ring-rocket: #ff6369;
+    --fs-pi-meter-hot: linear-gradient(90deg, #f26042, #ff6369);
     --fs-pi-success: #29a383;
     --fs-pi-success-ink: #1fd8a4;
     --fs-pi-warning: #e54d2e;
@@ -267,7 +278,7 @@ const POST_INSIGHT_CSS = `
     color-scheme: dark;
   }
 
-  /* 顶栏：单行紧凑（标题 + 呼吸实时点 + 身份 | 状态短签 + 关闭） */
+  /* 顶栏：单行紧凑（标题 + 身份 | 状态短签 + 关闭） */
   .fs-pi-head {
     display: flex;
     align-items: center;
@@ -294,15 +305,6 @@ const POST_INSIGHT_CSS = `
     letter-spacing: -0.015em;
     color: var(--fs-pi-ink);
     white-space: nowrap;
-  }
-  .fs-pi-live-dot {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--fs-pi-success-ink);
-    flex: none;
-    cursor: help;
   }
   .fs-pi-meta {
     min-width: 0;
@@ -790,6 +792,22 @@ const POST_INSIGHT_CSS = `
   .fs-pi-fact.is-good strong { color: var(--fs-pi-success-ink); }
   .fs-pi-fact.is-warn strong { color: var(--fs-pi-warning-ink); }
   .fs-pi-fact.is-accent strong { color: var(--fs-pi-danger-ink); }
+  .fs-pi-fact.is-hot {
+    padding: 2px 7px 2px 5px;
+    border-radius: 999px;
+    background: var(--fs-pi-danger-soft);
+    color: var(--fs-pi-danger-ink);
+  }
+  .fs-pi-fact.is-hot svg,
+  .fs-pi-fact.is-hot strong { color: var(--fs-pi-danger-ink); }
+  .fs-pi-fact.is-rocket {
+    padding: 2px 7px 2px 5px;
+    border-radius: 999px;
+    background: var(--fs-pi-danger);
+    color: var(--fs-pi-on-danger);
+  }
+  .fs-pi-fact.is-rocket svg,
+  .fs-pi-fact.is-rocket strong { color: var(--fs-pi-on-danger); }
 
   /* 互动 Tab 顶部极简总览行（替代冗余的双卡进度条） */
   .fs-pi-rate-strip {
@@ -864,7 +882,7 @@ const POST_INSIGHT_CSS = `
   }
   .fs-pi-meter-fill.is-good { background: var(--fs-pi-success); }
   .fs-pi-meter-fill.is-warn { background: var(--fs-pi-warning); }
-  .fs-pi-meter-fill.is-accent { background: var(--fs-pi-chart-warm); }
+  .fs-pi-meter-fill.is-accent { background: var(--fs-pi-meter-hot); }
   .fs-pi-meter-fill.is-info { background: var(--fs-pi-info); }
   .fs-pi-meter-fill.is-ai { background: var(--fs-pi-ai); }
   .fs-pi-meter-tick {
@@ -1036,6 +1054,7 @@ const POST_INSIGHT_CSS = `
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
+  .fs-pi-score-total.is-hot { color: var(--fs-pi-danger-ink); }
   .fs-pi-score-total small {
     margin-left: 2px;
     color: var(--fs-pi-ink-muted);
@@ -1365,7 +1384,6 @@ const POST_INSIGHT_CSS = `
   @media (prefers-reduced-motion: reduce) {
     .${POST_INSIGHT_POPOVER_CLASS},
     .${POST_INSIGHT_EXIT_CLASS},
-    .fs-pi-live-dot,
     .fs-pi-body,
     .fs-pi-body.is-anim *,
     .fs-pi-tip {
@@ -1413,6 +1431,7 @@ type PiIconName =
   | 'alert'
   | 'trendDown'
   | 'zap'
+  | 'flame'
   | 'copy'
   | 'check'
   | 'shield'
@@ -1469,6 +1488,9 @@ const PI_ICON_PATHS: Record<PiIconName, readonly string[]> = {
   ],
   trendDown: ['m22 17-8.5-8.5-5 5L2 7', 'M16 17h6v-6'],
   zap: ['M13 2 3 14h9l-1 8 10-12h-9l1-8Z'],
+  flame: [
+    'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z',
+  ],
   copy: [
     'M9 9h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z',
     'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1',
@@ -1529,7 +1551,6 @@ const COPY = {
   zh: {
     title: '帖子数据',
     selfTitle: '我的帖子',
-    liveTip: '实时刷新中，页面有新数据会自动更新',
     close: '关闭',
     tabOverview: '概览',
     tabAlgorithm: '算分',
@@ -1595,10 +1616,10 @@ const COPY = {
     viralTip: '0–100 综合分，把预计浏览（45 分）、互动质量（35 分）和出圈程度（20 分）加在一起。',
     viralViews: '24h 浏览',
     viralViewsShort: '浏览',
-    viralViewsTip: '按现在速度预计 24 小时的总浏览（满分 45 分）',
+    viralViewsTip: '按现在速度预计 24 小时的总浏览，50 万满分（满分 45 分）',
     viralEngagement: '互动质量',
     viralEngagementShort: '互动',
-    viralEngagementTip: '按权重折算后的互动表现（满分 35 分）',
+    viralEngagementTip: '综合回复、引用、转发、点赞与收藏的互动质量（满分 35 分）',
     viralBreakout: '出圈程度',
     viralBreakoutShort: '出圈',
     viralBreakoutTip: '浏览超出博主自身粉丝量的破圈能力（满分 20 分）',
@@ -1662,7 +1683,6 @@ const COPY = {
   en: {
     title: 'Post stats',
     selfTitle: 'My post',
-    liveTip: 'Live · auto-updates from loaded page data',
     close: 'Close',
     tabOverview: 'Overview',
     tabAlgorithm: 'Score',
@@ -1729,10 +1749,10 @@ const COPY = {
       '0–100 score combining projected 24h views (45), weighted engagement (35), and breakout reach (20).',
     viralViews: '24h views',
     viralViewsShort: 'Views',
-    viralViewsTip: 'Projected 24h views (max 45)',
+    viralViewsTip: 'Projected 24h views, full marks at 500K (max 45)',
     viralEngagement: 'Engagement',
     viralEngagementShort: 'Engage',
-    viralEngagementTip: 'Weighted engagement quality (max 35)',
+    viralEngagementTip: 'Weighted replies, quotes, reposts, likes & saves (max 35)',
     viralBreakout: 'Breakout',
     viralBreakoutShort: 'Reach',
     viralBreakoutTip: 'Views beyond follower count (max 20)',
@@ -1826,8 +1846,47 @@ function computeViralBreakdown(snapshot: PostInsightSnapshot): ViralScoreBreakdo
     ...(insight.retweets !== undefined ? { retweets: insight.retweets } : {}),
     ...(insight.replies !== undefined ? { replies: insight.replies } : {}),
     ...(insight.quotes !== undefined ? { quotes: insight.quotes } : {}),
+    ...(insight.bookmarks !== undefined ? { bookmarks: insight.bookmarks } : {}),
     ...(insight.followers !== undefined ? { followers: insight.followers } : {}),
   });
+}
+
+type HeroHeatLevel = 'steady' | 'good' | 'hot' | 'rocket';
+
+/** 与外部时间线流速胶囊同源的热度分档，保证「外热内热」无割裂。 */
+function resolveOuterVelocityLevel(snapshot: PostInsightSnapshot): VelocityLevel {
+  const { insight } = snapshot;
+  if (!shouldShowVelocity(insight.velocity)) return 'none';
+  return velocityDisplayLevel({
+    velocityPerHour: insight.velocity,
+    ...(insight.followers !== undefined ? { followers: insight.followers } : {}),
+    breakout: insight.breakoutDetail?.value ?? insight.breakout,
+    engagementRate: insight.engagementRate,
+  });
+}
+
+function resolveHeroHeat(
+  outerVelocityLevel: VelocityLevel,
+  viralDetail: ViralScoreBreakdown | null,
+  multiple: PostInsightSnapshot['multiple'],
+): HeroHeatLevel {
+  if (outerVelocityLevel === 'rocket' || (viralDetail !== null && viralDetail.total >= 85)) {
+    return 'rocket';
+  }
+  if (
+    outerVelocityLevel === 'hot' ||
+    (viralDetail !== null && viralDetail.total >= 65) ||
+    (multiple !== null && multiple !== undefined && multiple.value >= 5)
+  ) {
+    return 'hot';
+  }
+  if (
+    (viralDetail !== null && viralDetail.total >= 40) ||
+    (multiple !== null && multiple !== undefined && multiple.value >= 2.5)
+  ) {
+    return 'good';
+  }
+  return 'steady';
 }
 
 function formatExact(value: number | undefined): string {
@@ -2170,11 +2229,12 @@ function buildMeter(options: {
   return wrap;
 }
 
-/** 纯 SVG 环形仪表盘（热度分 0–100，支持弧线顺滑绘制动画） */
-function buildViralRingGauge(score: number): HTMLElement {
+/** 纯 SVG 环形仪表盘（热度分 0–100，支持弧线顺滑绘制动画与内外统一热度色阶） */
+function buildViralRingGauge(score: number, heat: HeroHeatLevel): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = 'fs-pi-ring-wrap';
   wrap.setAttribute('data-fs-chart', 'viral-ring');
+  wrap.setAttribute('data-fs-heat', heat);
 
   const size = 98;
   const stroke = 8;
@@ -2206,11 +2266,13 @@ function buildViralRingGauge(score: number): HTMLElement {
     fgCircle.setAttribute('r', radius.toFixed(2));
     fgCircle.setAttribute('fill', 'none');
     const colorVar =
-      score >= 70
-        ? 'var(--fs-pi-chart-warm)'
-        : score >= 40
-          ? 'var(--fs-pi-success)'
-          : 'var(--fs-pi-ink)';
+      heat === 'rocket'
+        ? 'var(--fs-pi-ring-rocket)'
+        : heat === 'hot'
+          ? 'var(--fs-pi-ring-hot)'
+          : heat === 'good'
+            ? 'var(--fs-pi-success)'
+            : 'var(--fs-pi-ink)';
     fgCircle.setAttribute('stroke', colorVar);
     fgCircle.setAttribute('stroke-width', String(stroke));
     fgCircle.setAttribute('stroke-linecap', 'round');
@@ -2433,25 +2495,32 @@ function buildDiagnostics(
 }
 
 function resolveHeroVerdict(ctx: TabRenderContext): { text: string; tone?: 'good' | 'accent' } {
-  const { snapshot, c, ratios, viralDetail } = ctx;
+  const { snapshot, c, ratios, heroHeat } = ctx;
   const { insight, multiple } = snapshot;
   const maxHours = resolveConfig().velocityMaxAgeHours;
+  const isHot = heroHeat === 'hot' || heroHeat === 'rocket';
   if (multiple && multiple.value >= 1.5) {
     const multStr = `${multiple.estimated ? '~' : ''}${formatMultipleText(multiple.value)}`;
+    const tone =
+      multiple.value >= 5 || (multiple.value >= 3 && isHot)
+        ? ('accent' as const)
+        : multiple.value >= 3
+          ? ('good' as const)
+          : undefined;
     return {
       text: c.verdictMultiple(multStr),
-      ...(multiple.value >= 3 ? { tone: 'good' as const } : {}),
+      ...(tone ? { tone } : {}),
     };
   }
-  if (viralDetail && viralDetail.total >= 70) return { text: c.verdictHot, tone: 'accent' };
   if (insight.ageHours !== undefined && insight.ageHours > maxHours) {
     return { text: c.verdictExpired };
   }
+  if (isHot) return { text: c.verdictHot, tone: 'accent' };
   if (insight.coldStart) return { text: c.verdictCold };
   if (ratios.replyToLike !== null && ratios.replyToLike >= 1 && (insight.replies ?? 0) >= 20) {
     return { text: c.verdictDebate };
   }
-  if (viralDetail && viralDetail.total >= 40) return { text: c.verdictGood, tone: 'good' };
+  if (heroHeat === 'good') return { text: c.verdictGood, tone: 'good' };
   return { text: c.verdictSteady };
 }
 
@@ -2462,6 +2531,8 @@ interface TabRenderContext {
   ratios: ReturnType<typeof postRatios>;
   breakdown: WeightBreakdown | null;
   viralDetail: ViralScoreBreakdown | null;
+  outerVelocityLevel: VelocityLevel;
+  heroHeat: HeroHeatLevel;
   audit: DetailReplyAudit | null;
   onDetail: boolean;
   onSelectTab: (tab: PostInsightTab) => void;
@@ -2470,7 +2541,17 @@ interface TabRenderContext {
 
 /** Tab 1: 概览 — 只聚焦用户最关心的 2 件事：一眼结论主舞台 + 6 项核心计数 */
 function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
-  const { snapshot, language, c, breakdown, viralDetail, onDetail, onSelectTab } = ctx;
+  const {
+    snapshot,
+    language,
+    c,
+    breakdown,
+    viralDetail,
+    outerVelocityLevel,
+    heroHeat,
+    onDetail,
+    onSelectTab,
+  } = ctx;
   const { insight, multiple, isSelf } = snapshot;
   const nodes: HTMLElement[] = [];
 
@@ -2478,6 +2559,7 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
   const hero = document.createElement('div');
   hero.className = 'fs-pi-hero';
   hero.setAttribute('data-fs-section', 'overview-hero');
+  hero.setAttribute('data-fs-heat', heroHeat);
 
   if (viralDetail) {
     const ringBtn = document.createElement('button');
@@ -2485,7 +2567,7 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
     ringBtn.className = 'fs-pi-ring-btn';
     ringBtn.setAttribute('data-fs-tip', `${c.viral} ${viralDetail.total}/100 · ${c.viralTip}`);
     ringBtn.setAttribute('aria-label', `${c.viral} ${viralDetail.total}/100`);
-    ringBtn.appendChild(buildViralRingGauge(viralDetail.total));
+    ringBtn.appendChild(buildViralRingGauge(viralDetail.total, heroHeat));
     ringBtn.addEventListener('click', () => onSelectTab('algorithm'));
     hero.appendChild(ringBtn);
   } else if (breakdown) {
@@ -2530,13 +2612,18 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
 
   if (insight.velocity !== null) {
     const trend = insight.velocityDetail?.trend;
+    const isVelRocket = outerVelocityLevel === 'rocket';
+    const isVelHot = outerVelocityLevel === 'hot';
     const fact = document.createElement('span');
-    fact.className =
-      trend === 'accelerating'
-        ? 'fs-pi-fact is-good'
-        : trend === 'cooling'
-          ? 'fs-pi-fact is-warn'
-          : 'fs-pi-fact';
+    fact.className = isVelRocket
+      ? 'fs-pi-fact is-rocket'
+      : isVelHot
+        ? 'fs-pi-fact is-hot'
+        : trend === 'accelerating'
+          ? 'fs-pi-fact is-good'
+          : trend === 'cooling'
+            ? 'fs-pi-fact is-warn'
+            : 'fs-pi-fact';
     fact.setAttribute(
       'data-fs-tip',
       trend && trend !== 'steady' ? `${c.velocityTip} · ${c.trend[trend]}` : c.velocityTip,
@@ -2544,7 +2631,7 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
     const strong = document.createElement('strong');
     const trendMark = trend === 'accelerating' ? ' ↑' : trend === 'cooling' ? ' ↓' : '';
     strong.textContent = `${formatVelocity(insight.velocity)}${trendMark}`;
-    fact.append(makeIcon('zap', 13), strong);
+    fact.append(makeIcon(isVelRocket || isVelHot ? 'flame' : 'zap', 13), strong);
     facts.appendChild(fact);
   }
 
@@ -2597,8 +2684,15 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
         ? formatCount(Math.round(multiple.medianViews), language)
         : '—';
     const fillPct = Math.max(6, Math.min(100, (multiple.value / 5) * 100));
-    const tone: MeterTone =
-      multiple.value >= 3 ? 'good' : multiple.value >= 1.5 ? 'info' : 'default';
+    const isHotMultiple =
+      multiple.value >= 5 || (multiple.value >= 3 && (heroHeat === 'hot' || heroHeat === 'rocket'));
+    const tone: MeterTone = isHotMultiple
+      ? 'accent'
+      : multiple.value >= 3
+        ? 'good'
+        : multiple.value >= 1.5
+          ? 'info'
+          : 'default';
     main.appendChild(
       buildMeter({
         icon: 'barChart',
@@ -2606,7 +2700,11 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
         valueText: multStr,
         fillPct,
         tone,
-        ...(multiple.value >= 3 ? { valTone: 'good' as const } : {}),
+        ...(isHotMultiple
+          ? { valTone: 'accent' as const }
+          : multiple.value >= 3
+            ? { valTone: 'good' as const }
+            : {}),
         ticks: [20, 60],
         tip: c.multipleTip(medStr, multiple.sample),
         delayMs: 110,
@@ -2618,7 +2716,7 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
     const elapsedPct = clampPct((insight.ageHours / maxHours) * 100);
     const ageLabel = formatAge(insight.ageHours, language) ?? `${insight.ageHours.toFixed(1)}h`;
     const leftText = formatHoursShort(Math.max(0, maxHours - insight.ageHours), language);
-    const tone: MeterTone = expired ? 'accent' : elapsedPct >= 80 ? 'warn' : 'good';
+    const tone: MeterTone = expired ? 'accent' : elapsedPct >= 80 ? 'warn' : 'default';
     main.appendChild(
       buildMeter({
         icon: 'clock',
@@ -2707,7 +2805,7 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
 
 /** Tab 2: 算分 — X 推流分环形图（双向联动高亮）+ 热度分三段容量图 */
 function buildAlgorithmTab(ctx: TabRenderContext): HTMLElement[] {
-  const { c, breakdown, viralDetail } = ctx;
+  const { c, breakdown, viralDetail, heroHeat } = ctx;
   const nodes: HTMLElement[] = [];
 
   if (breakdown) {
@@ -2794,7 +2892,10 @@ function buildAlgorithmTab(ctx: TabRenderContext): HTMLElement[] {
     sLeft.setAttribute('data-fs-tip', c.viralTip);
     sLeft.append(makeIcon('gauge', 13), document.createTextNode(c.viral), makeHelpMark(c.viralTip));
     const sTotal = document.createElement('span');
-    sTotal.className = 'fs-pi-score-total';
+    sTotal.className =
+      heroHeat === 'hot' || heroHeat === 'rocket'
+        ? 'fs-pi-score-total is-hot'
+        : 'fs-pi-score-total';
     const sDenom = document.createElement('small');
     sDenom.textContent = '/ 100';
     sTotal.append(document.createTextNode(String(viralDetail.total)), sDenom);
@@ -3262,7 +3363,6 @@ function measureAndMoveIndicator(
 interface PopoverShell {
   panel: HTMLElement;
   titleEl: HTMLElement;
-  liveDotEl: HTMLElement;
   metaEl: HTMLElement;
   notesWrapEl: HTMLElement;
   tabListEl: HTMLElement;
@@ -3490,6 +3590,8 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     const ratios = postRatios(insight);
     const breakdown = engagementWeightBreakdown(insight);
     const viralDetail = computeViralBreakdown(snapshot);
+    const outerVelocityLevel = resolveOuterVelocityLevel(snapshot);
+    const heroHeat = resolveHeroHeat(outerVelocityLevel, viralDetail, snapshot.multiple);
     const audit = collectDetailReplyAudit(insight.postId, deps.getAuthor);
     const onDetail = isOnPostDetailPage(insight.postId);
 
@@ -3497,8 +3599,6 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
 
     // 1. 更新持久顶栏
     currentShell.titleEl.textContent = isSelf ? c.selfTitle : c.title;
-    currentShell.liveDotEl.setAttribute('data-fs-tip', c.liveTip);
-    currentShell.liveDotEl.setAttribute('aria-label', c.liveTip);
 
     const metaParts: string[] = [`@${insight.handle}`];
     if (author?.followers !== undefined) {
@@ -3546,6 +3646,8 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       ratios,
       breakdown,
       viralDetail,
+      outerVelocityLevel,
+      heroHeat,
       audit,
       onDetail,
       onSelectTab: (tab) => switchTab(tab),
@@ -3664,9 +3766,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     titleRow.className = 'fs-pi-title-row';
     const titleEl = document.createElement('span');
     titleEl.className = 'fs-pi-title';
-    const liveDotEl = document.createElement('span');
-    liveDotEl.className = 'fs-pi-live-dot';
-    titleRow.append(titleEl, liveDotEl);
+    titleRow.append(titleEl);
 
     const metaEl = document.createElement('div');
     metaEl.className = 'fs-pi-meta';
@@ -3759,7 +3859,6 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     return {
       panel,
       titleEl,
-      liveDotEl,
       metaEl,
       notesWrapEl,
       tabListEl,

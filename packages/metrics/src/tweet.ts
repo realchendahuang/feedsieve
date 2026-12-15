@@ -417,10 +417,13 @@ export function heatScore(input: HeatInput, overrides?: Partial<MetricsConfig>):
 export interface ViralScoreInput extends EngagementInput {
   ageHours: number | null;
   followers?: number;
+  bookmarks?: number;
 }
 
 /** 爆帖指数里「预计 24h 浏览」从这个量开始得分（log 刻度，1 千 → 0，满分值 → 满分）。 */
 const VIRAL_VIEWS_FLOOR = 1_000;
+/** 加权互动率的凹曲线指数：贴合真实 OON 曝光稀释特性，不压扁 1.5%–3.5% 中段优质爆帖，也不抬高极低互动水帖。 */
+const VIRAL_ENGAGEMENT_GAMMA = 0.72;
 
 export interface ViralScoreBreakdown {
   /** 总分 0–100（整数）。 */
@@ -438,9 +441,9 @@ export interface ViralScoreBreakdown {
 
 /**
  * 爆帖指数 0–100 逐项拆解，三项对应 X 推荐的三个关键事实：
- * 1. 预计 24h 浏览（45 分）：X 全站热门帖子就按这个数排序；log 刻度，1 千 0 分，100 万满分。
- * 2. 加权互动率（35 分）：按 X 排序模型的动作权重加权，并做小样本收缩（防止几十浏览就满分）。
- * 3. 破圈系数（20 分）：统一用预计 24h 浏览算破圈倍数并乘以样本置信度，避免新帖前两小时被低估或小样本噪点放大。
+ * 1. 预计 24h 浏览（45 分）：X 全站热门帖子就按这个数排序；log 刻度，1 千 0 分，50 万满分。
+ * 2. 互动质量（35 分）：按 X 排序权重加权并计入收藏权重（干货/回访信号），做小样本平滑后按凹曲线映射，避免高曝光破圈帖因互动率自然稀释被压分。
+ * 3. 破圈系数（20 分）：统一用预计 24h 浏览算破圈倍数，按对数刻度 log10(1 + r) 并乘以样本置信度，让 1×/3×/5× 破圈梯度更贴合体感。
  * 没有浏览量时返回 null；粉丝数未知时第 3 项按 0。
  */
 export function viralScoreDetail(
@@ -458,10 +461,19 @@ export function viralScoreDetail(
     (Math.log10(Math.max(projected, 1)) - Math.log10(VIRAL_VIEWS_FLOOR)) /
       (Math.log10(caps.projectedViews) - Math.log10(VIRAL_VIEWS_FLOOR)),
   );
-  const smoothedRate = weightedEngagement(input, config) / (input.views + prior);
-  const engagementPart = clamp01(smoothedRate / caps.weightedEngagement);
+  const viralWeighted =
+    weightedEngagement(input, config) +
+    Math.max(0, config.viralBookmarkWeight) * countOrZero(input.bookmarks);
+  const smoothedRate = viralWeighted / (input.views + prior);
+  const engagementPart = Math.pow(
+    clamp01(smoothedRate / caps.weightedEngagement),
+    VIRAL_ENGAGEMENT_GAMMA,
+  );
   const breakout = breakoutRatio(projected, input.followers, config);
-  const breakoutPart = breakout === null ? 0 : clamp01(breakout / caps.breakout) * confidence;
+  const breakoutPart =
+    breakout === null
+      ? 0
+      : clamp01(Math.log10(1 + Math.max(0, breakout)) / Math.log10(1 + caps.breakout)) * confidence;
 
   const viewsScore = viewsPart * weights.projectedViews;
   const engagementScore = engagementPart * weights.weightedEngagement;
