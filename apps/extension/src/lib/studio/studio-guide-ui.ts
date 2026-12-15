@@ -81,10 +81,7 @@ const COPY = {
 } as const;
 
 function ensureGuideStyles(): void {
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = `
+  const css = `
     .fs-guide-dock,
     .fs-guide-dock *,
     .fs-guide-backdrop,
@@ -181,33 +178,40 @@ function ensureGuideStyles(): void {
       color: var(--fs-tone-success-ink, #156f57);
       font-weight: 600;
     }
-    .fs-guide-dock .fs-guide-next {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 100%;
-      height: 36px;
-      margin: 0;
-      padding: 0 18px;
-      border: 0;
-      border-radius: 999px;
+    div.fs-guide-dock button.fs-guide-next {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      width: 100% !important;
+      height: 36px !important;
+      margin: 0 !important;
+      padding: 0 18px !important;
+      border: 0 !important;
+      border-radius: 999px !important;
       corner-shape: round;
+      appearance: none;
+      -webkit-appearance: none;
       background: var(--fs-tone-primary, #09090b);
       color: var(--fs-tone-on-primary, #ffffff);
       font: inherit;
       font-size: 12px;
       font-weight: 600;
       line-height: 1;
-      text-align: center;
-      text-indent: 0;
+      text-align: center !important;
+      text-indent: 0 !important;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       cursor: pointer;
       transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
-    .fs-guide-dock .fs-guide-next:hover { background: var(--fs-tone-primary-hover, #27272a); }
-    .fs-guide-dock .fs-guide-next:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
+    div.fs-guide-dock button.fs-guide-next:hover { background: var(--fs-tone-primary-hover, #27272a); }
+    div.fs-guide-dock button.fs-guide-next:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
+    div.fs-guide-dock button.fs-guide-next > span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .fs-guide-backdrop {
       --fs-guide-z-modal: var(--fs-tone-z-modal, 2147483050);
       position: fixed;
@@ -341,32 +345,34 @@ function ensureGuideStyles(): void {
       border: 1px solid var(--fs-tone-border, #ededf0);
       color: var(--fs-tone-ink, #09090b);
     }
-    .fs-guide-modal .fs-guide-cta {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 100%;
+    div.fs-guide-modal button.fs-guide-cta {
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      width: 100% !important;
       max-width: 260px;
-      height: 40px;
-      margin: 0;
-      padding: 0 20px;
-      border: 0;
-      border-radius: 999px;
+      height: 40px !important;
+      margin: 0 !important;
+      padding: 0 20px !important;
+      border: 0 !important;
+      border-radius: 999px !important;
       corner-shape: round;
+      appearance: none;
+      -webkit-appearance: none;
       background: var(--fs-tone-primary, #09090b);
       color: var(--fs-tone-on-primary, #ffffff);
       font: inherit;
       font-size: 14px;
       font-weight: 600;
       line-height: 1;
-      text-align: center;
-      text-indent: 0;
+      text-align: center !important;
+      text-indent: 0 !important;
       white-space: nowrap;
       cursor: pointer;
       transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
-    .fs-guide-modal .fs-guide-cta:hover { background: var(--fs-tone-primary-hover, #27272a); }
-    .fs-guide-modal .fs-guide-cta:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
+    div.fs-guide-modal button.fs-guide-cta:hover { background: var(--fs-tone-primary-hover, #27272a); }
+    div.fs-guide-modal button.fs-guide-cta:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-guide-skip {
       border: 0;
       border-radius: 8px;
@@ -392,6 +398,14 @@ function ensureGuideStyles(): void {
       }
     }
   `;
+  const existing = document.getElementById(STYLE_ID);
+  if (existing) {
+    if (existing.textContent !== css) existing.textContent = css;
+    return;
+  }
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = css;
   document.head.append(style);
 }
 
@@ -480,7 +494,9 @@ export function createStudioGuideUi(deps: {
         const nextBtn = document.createElement('button');
         nextBtn.type = 'button';
         nextBtn.className = 'fs-guide-next';
-        nextBtn.textContent = c.nextStep(lang === 'zh' ? nextStep.zh : nextStep.en);
+        const nextLabel = document.createElement('span');
+        nextLabel.textContent = c.nextStep(lang === 'zh' ? nextStep.zh : nextStep.en);
+        nextBtn.append(nextLabel);
         nextBtn.addEventListener('click', () => {
           window.location.href = nextStep.url;
         });
