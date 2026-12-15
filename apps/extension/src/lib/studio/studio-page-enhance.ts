@@ -119,7 +119,12 @@ function ensureStudioEnhanceStyles(): void {
       gap: 6px;
     }
     .fs-studio-bar-btn {
-      padding: 4px 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 5px 11px;
       border-radius: 999px;
       border: 1px solid var(--fs-tone-border, #e6e6e1);
       background: var(--fs-tone-surface, #ffffff);
@@ -127,6 +132,9 @@ function ensureStudioEnhanceStyles(): void {
       font: inherit;
       font-size: 12px;
       font-weight: 500;
+      line-height: 1.2;
+      text-align: center;
+      white-space: nowrap;
       cursor: pointer;
       transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)), border-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
