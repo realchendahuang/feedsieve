@@ -10,7 +10,6 @@
  */
 import {
   accountTier,
-  engagementDiagnosis,
   engagementWeightBreakdown,
   postRatios,
   resolveConfig,
@@ -278,55 +277,22 @@ const POST_INSIGHT_CSS = `
     color-scheme: dark;
   }
 
-  /* 顶栏：单行紧凑（标题 + 身份 | 状态短签 + 关闭） */
+  /* 顶栏与 Tab 导航合一：左 Tone 零轨道液滴玻璃 Tabs，右关闭按钮 */
   .fs-pi-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 11px 14px 8px;
-  }
-  .fs-pi-title-wrap {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-  .fs-pi-title-row {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    flex: none;
-  }
-  .fs-pi-title {
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: -0.015em;
-    color: var(--fs-pi-ink);
-    white-space: nowrap;
-  }
-  .fs-pi-meta {
-    min-width: 0;
-    color: var(--fs-pi-ink-muted);
-    font-size: 12px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .fs-pi-head-right {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    flex: none;
+    padding: 9px 12px 9px 14px;
+    border-bottom: 1px solid var(--fs-pi-border-subtle);
   }
   .fs-pi-close {
     flex: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     padding: 0;
     border: 0;
     border-radius: 8px;
@@ -340,55 +306,14 @@ const POST_INSIGHT_CSS = `
   .fs-pi-close:active { transform: scale(0.92); }
   .fs-pi-close:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
 
-  /* 诊断状态短签 */
-  .fs-pi-notes {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .fs-pi-note {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: 24px;
-    padding: 0 9px;
-    border: 1px solid var(--fs-pi-border);
-    border-radius: 9999px;
-    background: var(--fs-pi-surface);
-    color: var(--fs-pi-ink-secondary);
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 1;
-    white-space: nowrap;
-    cursor: help;
-    transition:
-      background-color 150ms var(--fs-pi-ease),
-      border-color 150ms var(--fs-pi-ease),
-      color 150ms var(--fs-pi-ease),
-      transform 150ms var(--fs-pi-ease);
-  }
-  .fs-pi-note svg { flex: none; color: var(--fs-pi-ink-muted); }
-  .fs-pi-note:hover {
-    border-color: var(--fs-pi-border-strong);
-    background: var(--fs-pi-surface);
-    color: var(--fs-pi-ink);
-    transform: translateY(-0.5px);
-  }
-  .fs-pi-note.is-good svg { color: var(--fs-pi-success-ink); }
-  .fs-pi-note.is-warn svg { color: var(--fs-pi-warning-ink); }
-  .fs-pi-note.is-accent svg { color: var(--fs-pi-danger-ink); }
-
   /* Tone UI v12 官方签名零轨道液滴玻璃 Tabs（对标 ToneTabs + .tone-glass-pill-active） */
-  .fs-pi-tabs-wrap {
-    padding: 2px 14px 10px;
-    border-bottom: 1px solid var(--fs-pi-border-subtle);
-  }
   .fs-pi-tabs {
     position: relative;
     isolation: isolate;
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    min-width: 0;
     max-width: 100%;
     padding: 2px 0;
     border-radius: 9999px;
@@ -1311,6 +1236,11 @@ const POST_INSIGHT_CSS = `
     white-space: nowrap;
     color: var(--fs-pi-ink-muted);
     font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .fs-pi-foot-handle {
+    color: var(--fs-pi-ink-secondary);
+    font-weight: 500;
   }
   .fs-pi-foot-actions {
     flex: none;
@@ -1356,7 +1286,8 @@ const POST_INSIGHT_CSS = `
   .fs-pi-btn-primary:hover { background: var(--fs-pi-primary-hover); border-color: transparent; }
 
   @media (max-width: 480px) {
-    .fs-pi-head { flex-wrap: wrap; }
+    .fs-pi-tabs { overflow-x: auto; scrollbar-width: none; }
+    .fs-pi-tabs::-webkit-scrollbar { display: none; }
     .fs-pi-hero { flex-direction: column; align-items: stretch; gap: 12px; }
     .fs-pi-ring-btn { align-self: center; }
     .fs-pi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -1425,11 +1356,7 @@ type PiIconName =
   | 'layoutGrid'
   | 'gauge'
   | 'clock'
-  | 'sprout'
   | 'target'
-  | 'lightbulb'
-  | 'alert'
-  | 'trendDown'
   | 'zap'
   | 'flame'
   | 'copy'
@@ -1465,28 +1392,11 @@ const PI_ICON_PATHS: Record<PiIconName, readonly string[]> = {
   layoutGrid: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M14 14h7v7h-7z', 'M3 14h7v7H3z'],
   gauge: ['m12 14 4-4', 'M3.34 19a10 10 0 1 1 17.32 0'],
   clock: ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z', 'M12 6v6l4 2'],
-  sprout: [
-    'M7 20h10',
-    'M10 20c5.5-2.5.8-6.4 3-10',
-    'M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8Z',
-    'M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2Z',
-  ],
   target: [
     'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z',
     'M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z',
     'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z',
   ],
-  lightbulb: [
-    'M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5',
-    'M9 18h6',
-    'M10 22h4',
-  ],
-  alert: [
-    'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z',
-    'M12 9v4',
-    'M12 17h.01',
-  ],
-  trendDown: ['m22 17-8.5-8.5-5 5L2 7', 'M16 17h6v-6'],
   zap: ['M13 2 3 14h9l-1 8 10-12h-9l1-8Z'],
   flame: [
     'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z',
@@ -1634,26 +1544,6 @@ const COPY = {
     weightKinds: { reply: '回复', quote: '引用', retweet: '转发', like: '点赞' },
     noScoreData: '暂时还没有公开互动加分',
     noRatioData: '暂时还没有互动比率数据',
-    ageExpiredShort: '已过 48h',
-    ageExpiredTip: '发帖已超过 48 小时，X 推荐流基本不再主推',
-    coldStartShort: (views: number) => `刚发试水 ${views}/200`,
-    coldStartTip: (views: number, remaining: string) =>
-      `刚发不久的试水阶段：已有 ${views}/200 浏览，还剩 ${remaining}`,
-    diagStrongDiscussionShort: '都在讨论',
-    diagStrongDiscussionTip: '回复和引用多（5 倍加分），最容易被推荐放大',
-    diagBookmarkRichShort: '大家爱收藏',
-    diagBookmarkRichTip: '收藏特别高，属于高干货 / 实用内容',
-    diagLikesHeavyShort: '只赞不评',
-    diagLikesHeavyTip: '大多顺手点了个赞，转发和讨论不多',
-    diagLowEngagementShort: '看多互动少',
-    diagLowEngagementTip: '看的人不少但互动偏低，很多人划过去了',
-    diagCoolingShort: '热度降了',
-    diagCoolingTip: '最近这段时间涨得明显慢下来了',
-    diagDebateShort: '有争议',
-    diagDebateTip: '回复比点赞还多，评论区讨论激烈或有争议',
-    replyOppShort: (_hours: string, replies: number) => `好回帖 · ${replies}评`,
-    replyOppTip: (hours: string, replies: number) =>
-      `流量还在涨且目前只有 ${replies} 条回复，未来 ${hours} 内去回复更容易被看到`,
     repliesTitle: '评论区',
     repliesSummary: (loaded: number, spam: number, ai: number) =>
       `已看 ${loaded} 条 · 水军 ${spam} · AI ${ai}`,
@@ -1666,16 +1556,13 @@ const COPY = {
     copyDataTip: '复制完整数据摘要',
     copied: '已复制',
     copyFailed: '失败',
-    footMeasured: (min: number, delta: string) => `近 ${min} 分钟 +${delta} 浏览`,
+    footMeasured: (min: number, delta: string) => `近 ${min}m +${delta}`,
     footMeasuredTip: (min: number, delta: string) => `最近 ${min} 分钟实测涨了 ${delta} 次浏览`,
-    footLive: '实时更新',
     footLiveTip: '随页面数据自动刷新，不发额外请求',
     ageJustNow: '刚刚',
     ageMins: (m: number) => `${m}分钟前`,
     ageHours: (h: string) => `${h}h`,
     ageDays: (d: number) => `${d}天前`,
-    durationMin: (m: number) => `${m} 分钟`,
-    durationHour: (h: number, m: number) => (m > 0 ? `${h} 小时 ${m} 分` : `${h} 小时`),
     hoursShort: (h: string) => `${h}h`,
     minsShort: (m: number) => `${m}分钟`,
     followersShort: (n: string) => `${n} 粉`,
@@ -1767,26 +1654,6 @@ const COPY = {
     weightKinds: { reply: 'Replies', quote: 'Quotes', retweet: 'Reposts', like: 'Likes' },
     noScoreData: 'No public engagement score yet',
     noRatioData: 'No ratio metrics available yet',
-    ageExpiredShort: 'Over 48h',
-    ageExpiredTip: 'Over 48h old: past X For You boost window',
-    coldStartShort: (views: number) => `Early ${views}/200`,
-    coldStartTip: (views: number, remaining: string) =>
-      `Early test phase: ${views}/200 views · ${remaining} left`,
-    diagStrongDiscussionShort: 'Active talk',
-    diagStrongDiscussionTip: 'Strong replies & quotes (5× weight) — high boost potential',
-    diagBookmarkRichShort: 'High saves',
-    diagBookmarkRichTip: 'High bookmark rate — strong reference value',
-    diagLikesHeavyShort: 'Likes only',
-    diagLikesHeavyTip: 'Mostly likes — low discussion and reshare depth',
-    diagLowEngagementShort: 'Low engage',
-    diagLowEngagementTip: 'High views with low engagement — mostly passive scroll',
-    diagCoolingShort: 'Cooling',
-    diagCoolingTip: 'Recent growth pace has slowed down',
-    diagDebateShort: 'Debated',
-    diagDebateTip: 'More replies than likes — elevated debate / ratio',
-    replyOppShort: (_hours: string, replies: number) => `Good reply · ${replies}`,
-    replyOppTip: (hours: string, replies: number) =>
-      `Still growing with only ${replies} replies · ~${hours} left for high visibility`,
     repliesTitle: 'Replies',
     repliesSummary: (loaded: number, spam: number, ai: number) =>
       `${loaded} seen · ${spam} spam · ${ai} AI`,
@@ -1799,16 +1666,13 @@ const COPY = {
     copyDataTip: 'Copy full Markdown summary',
     copied: 'Copied',
     copyFailed: 'Failed',
-    footMeasured: (min: number, delta: string) => `+${delta} views in ${min}m`,
+    footMeasured: (min: number, delta: string) => `+${delta} / ${min}m`,
     footMeasuredTip: (min: number, delta: string) => `Measured +${delta} views over ${min}m`,
-    footLive: 'Live',
     footLiveTip: 'Updates live from loaded page data · zero extra requests',
     ageJustNow: 'now',
     ageMins: (m: number) => `${m}m`,
     ageHours: (h: string) => `${h}h`,
     ageDays: (d: number) => `${d}d`,
-    durationMin: (m: number) => `${m}m`,
-    durationHour: (h: number, m: number) => (m > 0 ? `${h}h ${m}m` : `${h}h`),
     hoursShort: (h: string) => `${h}h`,
     minsShort: (m: number) => `${m}m`,
     followersShort: (n: string) => `${n} followers`,
@@ -1921,14 +1785,6 @@ function formatHoursShort(hours: number, language: UiLanguage): string {
   if (hours < 1) return c.minsShort(Math.max(1, Math.round(hours * 60)));
   const shown = hours >= 10 ? String(Math.round(hours)) : hours.toFixed(1).replace(/\.0$/, '');
   return c.hoursShort(shown);
-}
-
-function formatDurationMs(ms: number, language: UiLanguage): string {
-  const c = COPY[language];
-  const totalMin = Math.max(1, Math.round(ms / 60_000));
-  const hours = Math.floor(totalMin / 60);
-  const mins = totalMin % 60;
-  return hours <= 0 ? c.durationMin(mins) : c.durationHour(hours, mins);
 }
 
 function safeStatusPath(
@@ -2379,119 +2235,6 @@ function buildScoreDonutChart(
 
   wrap.append(svg, center);
   return wrap;
-}
-
-interface DiagnosticChip {
-  icon: PiIconName;
-  label: string;
-  tip: string;
-  tone?: 'good' | 'warn' | 'accent';
-}
-
-function buildDiagnostics(
-  snapshot: PostInsightSnapshot,
-  ratios: ReturnType<typeof postRatios>,
-  language: UiLanguage,
-): DiagnosticChip[] {
-  const { insight, isSelf } = snapshot;
-  const c = COPY[language];
-  const chips: DiagnosticChip[] = [];
-
-  // 优先级最高：超 48h 推荐期 / 有争议 / 冷启动试水
-  if (insight.ageHours !== undefined && insight.ageHours > resolveConfig().velocityMaxAgeHours) {
-    chips.push({
-      icon: 'clock',
-      label: c.ageExpiredShort,
-      tip: c.ageExpiredTip,
-      tone: 'accent',
-    });
-  }
-
-  if (ratios.replyToLike !== null && ratios.replyToLike >= 1 && (insight.replies ?? 0) >= 20) {
-    chips.push({
-      icon: 'zap',
-      label: c.diagDebateShort,
-      tip: c.diagDebateTip,
-      tone: 'warn',
-    });
-  }
-
-  if (insight.coldStart && insight.views !== undefined && insight.coldStartRemainingMs !== null) {
-    const remaining = formatDurationMs(insight.coldStartRemainingMs, language);
-    chips.push({
-      icon: 'sprout',
-      label: c.coldStartShort(insight.views),
-      tip: c.coldStartTip(insight.views, remaining),
-      tone: 'good',
-    });
-  }
-
-  const diag = engagementDiagnosis({
-    ...(insight.views !== undefined ? { views: insight.views } : {}),
-    ...(insight.likes !== undefined ? { likes: insight.likes } : {}),
-    ...(insight.replies !== undefined ? { replies: insight.replies } : {}),
-    ...(insight.retweets !== undefined ? { retweets: insight.retweets } : {}),
-    ...(insight.quotes !== undefined ? { quotes: insight.quotes } : {}),
-    ...(insight.bookmarks !== undefined ? { bookmarks: insight.bookmarks } : {}),
-    forCreator: isSelf,
-  });
-  if (isSelf) {
-    if (diag === 'strong_discussion') {
-      chips.push({
-        icon: 'target',
-        label: c.diagStrongDiscussionShort,
-        tip: c.diagStrongDiscussionTip,
-        tone: 'good',
-      });
-    } else if (diag === 'bookmark_rich') {
-      chips.push({
-        icon: 'bookmark',
-        label: c.diagBookmarkRichShort,
-        tip: c.diagBookmarkRichTip,
-        tone: 'good',
-      });
-    } else if (diag === 'likes_heavy') {
-      chips.push({
-        icon: 'lightbulb',
-        label: c.diagLikesHeavyShort,
-        tip: c.diagLikesHeavyTip,
-      });
-    } else if (diag === 'low_engagement') {
-      chips.push({
-        icon: 'alert',
-        label: c.diagLowEngagementShort,
-        tip: c.diagLowEngagementTip,
-        tone: 'warn',
-      });
-    }
-  } else {
-    const opp = insight.opportunity;
-    if (opp && opp.hoursLeft >= 4 && opp.remainingViews >= 3_000 && opp.score >= 80) {
-      const h = formatHoursShort(opp.hoursLeft, language);
-      chips.push({
-        icon: 'message',
-        label: c.replyOppShort(h, opp.competition),
-        tip: c.replyOppTip(h, opp.competition),
-        tone: 'good',
-      });
-    } else if (insight.velocityDetail?.trend === 'cooling') {
-      chips.push({
-        icon: 'trendDown',
-        label: c.diagCoolingShort,
-        tip: c.diagCoolingTip,
-        tone: 'warn',
-      });
-    } else if (diag === 'low_engagement') {
-      chips.push({
-        icon: 'alert',
-        label: c.diagLowEngagementShort,
-        tip: c.diagLowEngagementTip,
-        tone: 'warn',
-      });
-    }
-  }
-
-  return chips.slice(0, 1);
 }
 
 function resolveHeroVerdict(ctx: TabRenderContext): { text: string; tone?: 'good' | 'accent' } {
@@ -3362,9 +3105,6 @@ function measureAndMoveIndicator(
 
 interface PopoverShell {
   panel: HTMLElement;
-  titleEl: HTMLElement;
-  metaEl: HTMLElement;
-  notesWrapEl: HTMLElement;
   tabListEl: HTMLElement;
   tabIndicatorEl: HTMLElement;
   stageEl: HTMLElement;
@@ -3597,29 +3337,8 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
 
     if (activeTab === 'replies' && !audit) activeTab = 'overview';
 
-    // 1. 更新持久顶栏
-    currentShell.titleEl.textContent = isSelf ? c.selfTitle : c.title;
-
-    const metaParts: string[] = [`@${insight.handle}`];
-    if (author?.followers !== undefined) {
-      metaParts.push(c.followersShort(formatCount(author.followers, language)));
-    }
-    const ageText = formatAge(insight.ageHours, language);
-    if (ageText) metaParts.push(ageText);
-    currentShell.metaEl.textContent = metaParts.join(' · ');
-
-    const diagnostics = buildDiagnostics(snapshot, ratios, language);
-    currentShell.notesWrapEl.replaceChildren();
-    for (const chip of diagnostics) {
-      const item = document.createElement('span');
-      item.className = chip.tone ? `fs-pi-note is-${chip.tone}` : 'fs-pi-note';
-      item.setAttribute('data-fs-tip', chip.tip);
-      item.setAttribute('aria-label', chip.tip);
-      item.append(makeIcon(chip.icon, 12), document.createTextNode(chip.label));
-      currentShell.notesWrapEl.appendChild(item);
-    }
-
-    // 2. 更新持久 Tab 栏与滑块位置
+    // 1. 更新无障碍名称与顶部单行 Tab 导航
+    currentShell.panel.setAttribute('aria-label', isSelf ? c.selfTitle : c.title);
     syncTabs(currentShell, c, audit, mode === 'open');
 
     // 3. 更新内容舞台（切换 Tab 时平滑过渡高度 + 方向滑入；实时刷新静默原地更新）
@@ -3689,17 +3408,33 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       stage.replaceChildren(body);
     }
 
-    // 4. 更新持久底栏文案与按钮状态
+    // 3. 更新持久底栏：左为作者身份与实测增量，右为复制按钮
+    const handleEl = document.createElement('span');
+    handleEl.className = 'fs-pi-foot-handle';
+    handleEl.textContent = `@${insight.handle}`;
+
+    const tailParts: string[] = [];
+    if (author?.followers !== undefined) {
+      tailParts.push(c.followersShort(formatCount(author.followers, language)));
+    }
+    const ageText = formatAge(insight.ageHours, language);
+    if (ageText) tailParts.push(ageText);
+
     const vDetail = insight.velocityDetail;
-    if (vDetail?.source === 'measured' && vDetail.gapMs !== null && vDetail.deltaViews !== null) {
-      const mins = Math.max(1, Math.round(vDetail.gapMs / 60_000));
-      const delta = formatCount(vDetail.deltaViews, language);
-      currentShell.footNoteEl.textContent = c.footMeasured(mins, delta);
+    const hasMeasured =
+      vDetail?.source === 'measured' && vDetail.gapMs !== null && vDetail.deltaViews !== null;
+    if (hasMeasured) {
+      const mins = Math.max(1, Math.round(vDetail.gapMs! / 60_000));
+      const delta = formatCount(vDetail.deltaViews!, language);
+      tailParts.push(c.footMeasured(mins, delta));
       currentShell.footNoteEl.setAttribute('data-fs-tip', c.footMeasuredTip(mins, delta));
     } else {
-      currentShell.footNoteEl.textContent = c.footLive;
       currentShell.footNoteEl.setAttribute('data-fs-tip', c.footLiveTip);
     }
+    currentShell.footNoteEl.replaceChildren(
+      handleEl,
+      ...(tailParts.length > 0 ? [document.createTextNode(` · ${tailParts.join(' · ')}`)] : []),
+    );
     renderCopyButtonLabel(currentShell.copyBtnEl, copyFeedback, language);
   }
 
@@ -3756,26 +3491,18 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     panel.addEventListener('focusout', hideTip);
     panel.addEventListener('mouseleave', hideTip);
 
-    // 1. 持久顶栏
+    // 1. 单行顶栏：左零轨道液滴玻璃 Tab 导航，右关闭按钮
     const head = document.createElement('div');
     head.className = 'fs-pi-head';
 
-    const titleWrap = document.createElement('div');
-    titleWrap.className = 'fs-pi-title-wrap';
-    const titleRow = document.createElement('div');
-    titleRow.className = 'fs-pi-title-row';
-    const titleEl = document.createElement('span');
-    titleEl.className = 'fs-pi-title';
-    titleRow.append(titleEl);
-
-    const metaEl = document.createElement('div');
-    metaEl.className = 'fs-pi-meta';
-    titleWrap.append(titleRow, metaEl);
-
-    const headRight = document.createElement('div');
-    headRight.className = 'fs-pi-head-right';
-    const notesWrapEl = document.createElement('div');
-    notesWrapEl.className = 'fs-pi-notes';
+    const tabListEl = document.createElement('div');
+    tabListEl.className = 'fs-pi-tabs';
+    tabListEl.setAttribute('role', 'tablist');
+    tabListEl.setAttribute('aria-label', c.tabListLabel);
+    const tabIndicatorEl = document.createElement('span');
+    tabIndicatorEl.className = 'fs-pi-tab-indicator';
+    tabIndicatorEl.setAttribute('aria-hidden', 'true');
+    tabListEl.appendChild(tabIndicatorEl);
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
@@ -3788,30 +3515,15 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       event.stopPropagation();
       close();
     });
-    headRight.append(notesWrapEl, closeBtn);
-    head.append(titleWrap, headRight);
+    head.append(tabListEl, closeBtn);
     panel.appendChild(head);
 
-    // 2. 持久分段 Tab 导航条 + 滑动指示器
-    const tabsWrap = document.createElement('div');
-    tabsWrap.className = 'fs-pi-tabs-wrap';
-    const tabListEl = document.createElement('div');
-    tabListEl.className = 'fs-pi-tabs';
-    tabListEl.setAttribute('role', 'tablist');
-    tabListEl.setAttribute('aria-label', c.tabListLabel);
-    const tabIndicatorEl = document.createElement('span');
-    tabIndicatorEl.className = 'fs-pi-tab-indicator';
-    tabIndicatorEl.setAttribute('aria-hidden', 'true');
-    tabListEl.appendChild(tabIndicatorEl);
-    tabsWrap.appendChild(tabListEl);
-    panel.appendChild(tabsWrap);
-
-    // 3. 持久内容舞台
+    // 2. 持久内容舞台
     const stageEl = document.createElement('div');
     stageEl.className = 'fs-pi-stage';
     panel.appendChild(stageEl);
 
-    // 4. 持久底栏（极简：左实测增速，右仅保留主复制按钮，避免与上方 6 格跳转重复）
+    // 3. 持久底栏：左作者身份与实测增量，右主复制按钮
     const foot = document.createElement('div');
     foot.className = 'fs-pi-foot';
     const footNoteEl = document.createElement('span');
@@ -3858,9 +3570,6 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
 
     return {
       panel,
-      titleEl,
-      metaEl,
-      notesWrapEl,
       tabListEl,
       tabIndicatorEl,
       stageEl,

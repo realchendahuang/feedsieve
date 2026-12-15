@@ -279,16 +279,17 @@ describe('createPostInsightPopover', () => {
 
     popover.open({ postId: '1800000000000000202' });
     const panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
-    expect(panel.querySelector('.fs-pi-title')?.textContent).toBe('我的帖子');
+    expect(panel.getAttribute('aria-label')).toBe('我的帖子');
+    expect(panel.querySelector('.fs-pi-note')).toBeNull();
+    expect(panel.querySelector('.fs-pi-foot-note')?.textContent).toContain('@me · 5000 粉 · 2h');
     expect(
       panel.querySelector<HTMLAnchorElement>('[data-fs-metric="likes"]')?.getAttribute('href'),
     ).toBe('/me/status/1800000000000000202/likes');
-    // 回复数 60 > 点赞数 40：显示直白短标签，完整解释收进 hover 提示
-    expect(panel.textContent).toContain('有争议');
-    const debateChip = [...panel.querySelectorAll<HTMLElement>('.fs-pi-note')].find((n) =>
-      n.textContent?.includes('有争议'),
-    )!;
-    expect(debateChip.getAttribute('data-fs-tip')).toContain('有争议');
+    // 回复数 60 > 点赞数 40：顶栏不再塞冗余诊断胶囊，在「互动」Tab 的回复/赞基准尺标出警示
+    panel.querySelector<HTMLButtonElement>('[data-fs-tab="engagement"]')!.click();
+    expect(
+      panel.querySelector('[data-fs-ratio="reply-like"] .fs-pi-meter-val.is-warn')?.textContent,
+    ).toBe('150%');
 
     const copyBtn = panel.querySelector<HTMLButtonElement>('.fs-pi-btn-primary')!;
     copyBtn.click();
@@ -432,10 +433,11 @@ describe('createPostInsightPopover', () => {
     });
     popover.open({ postId: '1800000000000000505' });
     const panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
-    expect(panel.textContent).toContain('已过 48h');
-    const chip = panel.querySelector<HTMLElement>('.fs-pi-note')!;
-    expect(chip.getAttribute('data-fs-tip')).toContain('48 小时');
-    chip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    expect(panel.querySelector('.fs-pi-note')).toBeNull();
+    expect(panel.querySelector('.fs-pi-hero-verdict')?.textContent).toBe('已过 48h 推荐期');
+    const windowMeter = panel.querySelector<HTMLElement>('.fs-pi-meter')!;
+    expect(windowMeter.getAttribute('data-fs-tip')).toContain('48 小时');
+    windowMeter.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
     expect(document.querySelector('.fs-pi-tip')?.textContent).toContain('48 小时');
     popover.dispose();
     expect(document.querySelector('.fs-pi-tip')).toBeNull();
