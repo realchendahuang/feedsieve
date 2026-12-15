@@ -326,7 +326,8 @@ export const UI_COPY = {
     insightBadges: '流速与量级',
     keywords: '关键词',
     primaryNavigation: '主要导航',
-    secondaryNavigation: '屏蔽分类',
+    secondaryNavigation: '子视图',
+    hotFilter: '筛选',
     language: '语言',
     languageSetting: '界面语言',
     aboutLinks: '语言与关于',
@@ -467,6 +468,8 @@ export const UI_COPY = {
     goBack: '返回',
     groupModules: '功能',
     moduleSwitches: '模块开关',
+    moduleSettingsGroup: '模块设置',
+    currentPageSettings: (title: string) => `当前页 · ${title}`,
     moduleSwitchesHint:
       '关掉后对应 tab 消失，页面上的功能和注入一起停用；本地数据保留，重新打开即恢复。',
     moduleHotHint: '页面上的流速/量级标注、单帖实时数据浮层、热帖采集和已读记录。',
@@ -906,7 +909,8 @@ export const UI_COPY = {
     insightBadges: 'Velocity & tier',
     keywords: 'Keywords',
     primaryNavigation: 'Primary navigation',
-    secondaryNavigation: 'Denoise sections',
+    secondaryNavigation: 'Section views',
+    hotFilter: 'Filter',
     language: 'Language',
     languageSetting: 'Interface language',
     aboutLinks: 'Language & about',
@@ -1047,6 +1051,8 @@ export const UI_COPY = {
     goBack: 'Back',
     groupModules: 'Features',
     moduleSwitches: 'Modules',
+    moduleSettingsGroup: 'Module settings',
+    currentPageSettings: (title: string) => `This page · ${title}`,
     moduleSwitchesHint:
       'Turning a module off hides its tab and stops its page features and injection. Local data is kept and comes back when you turn it on again.',
     moduleHotHint:

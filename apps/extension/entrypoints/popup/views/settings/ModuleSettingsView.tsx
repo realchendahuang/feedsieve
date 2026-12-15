@@ -71,6 +71,25 @@ import type { SettingsPage } from './pages';
 import { NavRow, Row } from './shared';
 import type { SubpageSendToXPage } from './types';
 
+export interface ModuleSettingsSectionProps {
+  page:
+    | 'hotSettings'
+    | 'profileSettings'
+    | 'studioSettings'
+    | 'writeSettings'
+    | 'aiSettings'
+    | 'filterSettings';
+  language: UiLanguage;
+  notify: (message: string | null) => void;
+  community: CommunitySettings;
+  onUpdateCommunity: (patch: { enabled?: boolean; strength?: MarkStrength }) => Promise<unknown>;
+  modules: ModuleSettings | null;
+  onUpdateModule: (patch: Partial<ModuleSettings>) => void;
+  onNavigate: (page: SettingsPage) => void;
+  /** 作为设置首页「当前页」置顶卡片渲染时传入标题与高亮样式，避免嵌套卡片。 */
+  contextTitle?: string;
+}
+
 interface ModuleSettingsViewProps {
   module: ModuleDef;
   page: SettingsPage;
@@ -81,8 +100,10 @@ interface ModuleSettingsViewProps {
   modules: ModuleSettings | null;
   onUpdateModule: (patch: Partial<ModuleSettings>) => void;
   onNavigate: (page: SettingsPage) => void;
-  /** 返回模块原页面（关闭齿轮页） */
-  onClose: () => void;
+  /** 返回上一层设置页，或退回业务视图。 */
+  onBack: () => void;
+  /** 由上层设置栈提供的返回标签；缺省时按子页语义推导。 */
+  backLabelOverride?: string;
   sendToXPage: SubpageSendToXPage;
   refreshPageMarked: () => Promise<void>;
   pauseDestructive: boolean;
@@ -110,6 +131,272 @@ async function openTab(url: string): Promise<void> {
   }
 }
 
+export function ModuleSettingsSection({
+  page,
+  language,
+  notify,
+  community,
+  onUpdateCommunity,
+  modules,
+  onUpdateModule,
+  onNavigate,
+  contextTitle,
+}: ModuleSettingsSectionProps) {
+  const t = UI_COPY[language];
+  const [insightBadges, setInsightBadges] = useState<boolean | null>(null);
+  const [timelineViews, setTimelineViews] = useState<boolean | null>(null);
+  const [profileLine, setProfileLine] = useState<boolean | null>(null);
+  const [crmSettings, setCrmSettingsState] = useState<CrmSettings | null>(null);
+  const notesIndex = useAccountNotesIndex();
+  const [studioSettings, setStudioSettingsState] = useState<StudioSettings | null>(null);
+  const [schedule, setSchedule] = useState<ScheduleSettings | null>(null);
+
+  useEffect(() => {
+    void getInsightBadgesEnabled().then(setInsightBadges);
+    void getTimelineViewsEnabled().then(setTimelineViews);
+    void getProfileLineEnabled().then(setProfileLine);
+    void getCrmSettings().then(setCrmSettingsState);
+    void getStudioSettings().then(setStudioSettingsState);
+    void getScheduleSettings().then(setSchedule);
+    const unsubs = [
+      subscribeInsightBadges(setInsightBadges),
+      subscribeTimelineViews(setTimelineViews),
+      subscribeProfileLineEnabled(setProfileLine),
+      subscribeCrmSettings(setCrmSettingsState),
+      subscribeStudioSettings(setStudioSettingsState),
+      subscribeScheduleSettings(setSchedule),
+    ];
+    return () => {
+      for (const unsubscribe of unsubs) unsubscribe();
+    };
+  }, []);
+
+  async function updateComposeAssist(enabled: boolean): Promise<void> {
+    setSchedule((prev) =>
+      prev ? { ...prev, composeHelper: enabled, articleHelper: enabled } : prev,
+    );
+    await setScheduleSettings({ composeHelper: enabled, articleHelper: enabled });
+  }
+
+  const groupClass = contextTitle ? 'group settings-context-group' : 'group';
+  const groupHeading = contextTitle ? <h3 className="group-title">{contextTitle}</h3> : null;
+
+  if (page === 'hotSettings') {
+    return (
+      <section className={groupClass}>
+        {groupHeading}
+        <Row label={t.insightBadges} hint={t.insightBadgesHint}>
+          <Toggle
+            checked={insightBadges ?? true}
+            disabled={insightBadges === null}
+            label={t.insightBadges}
+            onChange={(enabled) => {
+              setInsightBadges(enabled);
+              void setInsightBadgesEnabled(enabled);
+            }}
+          />
+        </Row>
+        <Row label={t.timelineViews} hint={t.timelineViewsHint}>
+          <Toggle
+            checked={timelineViews ?? true}
+            disabled={timelineViews === null}
+            label={t.timelineViews}
+            onChange={(enabled) => {
+              setTimelineViews(enabled);
+              void setTimelineViewsEnabled(enabled);
+            }}
+          />
+        </Row>
+      </section>
+    );
+  }
+
+  if (page === 'profileSettings') {
+    return (
+      <section className={groupClass}>
+        {groupHeading}
+        <Row label={t.profileLine} hint={t.profileLineHint}>
+          <Toggle
+            checked={profileLine ?? false}
+            disabled={profileLine === null}
+            label={t.profileLine}
+            onChange={(enabled) => {
+              setProfileLine(enabled);
+              void setProfileLineEnabled(enabled);
+            }}
+          />
+        </Row>
+        <Row label={t.crmProfileBar} hint={t.crmProfileBarHint}>
+          <Toggle
+            checked={crmSettings?.profileCrmBar ?? true}
+            disabled={crmSettings === null}
+            label={t.crmProfileBar}
+            onChange={(profileCrmBar) => {
+              setCrmSettingsState((prev) => (prev ? { ...prev, profileCrmBar } : prev));
+              void setCrmSettings({ profileCrmBar });
+            }}
+          />
+        </Row>
+        <Row label={t.crmTimelineChips} hint={t.crmTimelineChipsHint}>
+          <Toggle
+            checked={crmSettings?.timelineNoteChips ?? true}
+            disabled={crmSettings === null}
+            label={t.crmTimelineChips}
+            onChange={(timelineNoteChips) => {
+              setCrmSettingsState((prev) => (prev ? { ...prev, timelineNoteChips } : prev));
+              void setCrmSettings({ timelineNoteChips });
+            }}
+          />
+        </Row>
+        <Row label={t.crmDisplayMode} hint={t.crmDisplayModeHint}>
+          <div className="segmented" role="group" aria-label={t.crmDisplayMode}>
+            {(['alias_first', 'tag_first'] as const satisfies readonly NoteDisplayMode[]).map(
+              (mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  disabled={crmSettings === null || !crmSettings.timelineNoteChips}
+                  className={`tone-focus${crmSettings?.noteDisplayMode === mode ? ' is-selected' : ''}`}
+                  aria-pressed={crmSettings?.noteDisplayMode === mode}
+                  onClick={() => {
+                    setCrmSettingsState((prev) =>
+                      prev ? { ...prev, noteDisplayMode: mode } : prev,
+                    );
+                    void setCrmSettings({ noteDisplayMode: mode });
+                  }}
+                >
+                  {t.crmDisplayModes[mode]}
+                </button>
+              ),
+            )}
+          </div>
+        </Row>
+        <NavRow
+          label={t.crmAllNotes}
+          meta={t.crmNotesCount(notesIndex.list.length)}
+          onOpen={() => onNavigate('accountNotes')}
+        />
+      </section>
+    );
+  }
+
+  if (page === 'studioSettings') {
+    return (
+      <section className={groupClass}>
+        {groupHeading}
+        <Row label={t.studioPageEnhance} hint={t.studioPageEnhanceHint}>
+          <Toggle
+            checked={studioSettings?.pageEnhancements ?? true}
+            disabled={studioSettings === null}
+            label={t.studioPageEnhance}
+            onChange={(pageEnhancements) => {
+              setStudioSettingsState((prev) => (prev ? { ...prev, pageEnhancements } : prev));
+              void setStudioSettings({ pageEnhancements });
+            }}
+          />
+        </Row>
+        <Row label={t.studioSidebarCard} hint={t.studioSidebarCardHint}>
+          <Toggle
+            checked={studioSettings?.homeSidebarCard ?? false}
+            disabled={studioSettings === null}
+            label={t.studioSidebarCard}
+            onChange={(homeSidebarCard) => {
+              setStudioSettingsState((prev) => (prev ? { ...prev, homeSidebarCard } : prev));
+              void setStudioSettings({ homeSidebarCard });
+            }}
+          />
+        </Row>
+        <Row label={t.studioClear} hint={t.studioClearHint}>
+          <button
+            type="button"
+            className="text-button tone-btn tone-focus"
+            onClick={() => {
+              void clearCreatorStudioData().then(() => notify(t.studioCleared));
+            }}
+          >
+            {t.studioClearAction}
+          </button>
+        </Row>
+      </section>
+    );
+  }
+
+  if (page === 'writeSettings') {
+    return (
+      <>
+        <section className={groupClass}>
+          {groupHeading}
+          <Row label={t.moduleCompose} hint={t.moduleComposeHint}>
+            <Toggle
+              checked={schedule ? schedule.composeHelper || schedule.articleHelper : true}
+              disabled={schedule === null}
+              label={t.moduleCompose}
+              onChange={(enabled) => void updateComposeAssist(enabled)}
+            />
+          </Row>
+          <Row label={t.composeHelper} hint={t.composeHelperHint}>
+            <Toggle
+              checked={schedule?.composeHelper ?? true}
+              disabled={schedule === null}
+              label={t.composeHelper}
+              onChange={(composeHelper) =>
+                void setScheduleSettings({ composeHelper }).then(setSchedule)
+              }
+            />
+          </Row>
+          <Row label={t.articleHelper} hint={t.articleHelperHint}>
+            <Toggle
+              checked={schedule?.articleHelper ?? true}
+              disabled={schedule === null}
+              label={t.articleHelper}
+              onChange={(articleHelper) =>
+                void setScheduleSettings({ articleHelper }).then(setSchedule)
+              }
+            />
+          </Row>
+        </section>
+        {schedule ? (
+          <CadencePage language={language} schedule={schedule} notify={notify} />
+        ) : null}
+      </>
+    );
+  }
+
+  if (page === 'aiSettings') {
+    return (
+      <>
+        <section className={groupClass}>
+          {groupHeading}
+          <Row label={t.moduleAi} hint={t.moduleAiHint}>
+            <Toggle
+              checked={modules?.aiCheck ?? true}
+              disabled={modules === null}
+              label={t.moduleAi}
+              onChange={(enabled) => onUpdateModule({ aiCheck: enabled })}
+            />
+          </Row>
+        </section>
+        <AiDisplaySettings language={language} />
+      </>
+    );
+  }
+
+  return (
+    <section className={groupClass}>
+      {groupHeading}
+      <Row label={t.autoMark} hint={t.autoMarkHint}>
+        <Toggle
+          checked={community.enabled}
+          label={t.autoMark}
+          onChange={(enabled) => void onUpdateCommunity({ enabled })}
+        />
+      </Row>
+      <NavRow label={t.moduleClean} onOpen={() => onNavigate('cleanUi')} />
+      <NavRow label={t.filterRules} onOpen={() => onNavigate('filterRules')} />
+    </section>
+  );
+}
+
 export default function ModuleSettingsView({
   module,
   page,
@@ -120,7 +407,8 @@ export default function ModuleSettingsView({
   modules,
   onUpdateModule,
   onNavigate,
-  onClose,
+  onBack,
+  backLabelOverride,
   sendToXPage,
   refreshPageMarked,
   pauseDestructive,
@@ -131,36 +419,17 @@ export default function ModuleSettingsView({
   const [keywordRules, setKeywordRules] = useState<KeywordRuleSettings | null>(null);
   const [catalog, setCatalog] = useState<KeywordPackCatalog>(BUNDLED_KEYWORD_PACK_CATALOG);
   const [budgetDraft, setBudgetDraft] = useState<string | null>(null);
-  const [insightBadges, setInsightBadges] = useState<boolean | null>(null);
-  const [timelineViews, setTimelineViews] = useState<boolean | null>(null);
-  const [profileLine, setProfileLine] = useState<boolean | null>(null);
-  const [crmSettings, setCrmSettingsState] = useState<CrmSettings | null>(null);
-  const notesIndex = useAccountNotesIndex();
   const [ui, setUi] = useState<UiSettings | null>(null);
-  const [studioSettings, setStudioSettingsState] = useState<StudioSettings | null>(null);
-  const [schedule, setSchedule] = useState<ScheduleSettings | null>(null);
 
   useEffect(() => {
-    void getInsightBadgesEnabled().then(setInsightBadges);
-    void getTimelineViewsEnabled().then(setTimelineViews);
-    void getProfileLineEnabled().then(setProfileLine);
-    void getCrmSettings().then(setCrmSettingsState);
     void getUiSettings().then(setUi);
-    void getStudioSettings().then(setStudioSettingsState);
-    void getScheduleSettings().then(setSchedule);
     void getSafetyBudgetOverride().then((value) =>
       setBudgetDraft(String(value ?? SAFETY_PRESETS[DEFAULT_PRESET].dailyLimit)),
     );
     void getKeywordRuleSettings().then(setKeywordRules);
     void getKeywordPackCatalog().then(setCatalog);
     const unsubs = [
-      subscribeInsightBadges(setInsightBadges),
-      subscribeTimelineViews(setTimelineViews),
-      subscribeProfileLineEnabled(setProfileLine),
-      subscribeCrmSettings(setCrmSettingsState),
       subscribeUiSettings(setUi),
-      subscribeStudioSettings(setStudioSettingsState),
-      subscribeScheduleSettings(setSchedule),
       subscribeKeywordRules(setKeywordRules),
       subscribeKeywordPackCatalog(setCatalog),
     ];
@@ -172,13 +441,6 @@ export default function ModuleSettingsView({
   async function updateUi(key: keyof UiSettings, enabled: boolean): Promise<void> {
     setUi((prev) => (prev ? { ...prev, [key]: enabled } : prev));
     await setUiSettings({ [key]: enabled });
-  }
-
-  async function updateComposeAssist(enabled: boolean): Promise<void> {
-    setSchedule((prev) =>
-      prev ? { ...prev, composeHelper: enabled, articleHelper: enabled } : prev,
-    );
-    await setScheduleSettings({ composeHelper: enabled, articleHelper: enabled });
   }
 
   async function commitBudget(): Promise<void> {
@@ -248,24 +510,22 @@ export default function ModuleSettingsView({
     }
   })();
 
-  const backLabel = (() => {
-    if (page === module.settingsPage) return t[module.labelKey];
-    if (page === 'accountNotes') return t.profileSettings;
-    if (FILTER_SUBPAGES.has(page)) return t.filterRules;
-    return t.filterSettings;
-  })();
+  const backLabel =
+    backLabelOverride ??
+    (() => {
+      if (page === module.settingsPage) return t[module.labelKey];
+      if (page === 'accountNotes') return t.profileSettings;
+      if (FILTER_SUBPAGES.has(page)) return t.filterRules;
+      return t.filterSettings;
+    })();
 
-  const onBack = (): void => {
-    if (page === module.settingsPage) {
-      onClose();
-      return;
-    }
-    if (page === 'accountNotes') {
-      onNavigate('profileSettings');
-      return;
-    }
-    onNavigate(FILTER_SUBPAGES.has(page) ? 'filterRules' : 'filterSettings');
-  };
+  const isRootModulePage =
+    page === 'hotSettings' ||
+    page === 'profileSettings' ||
+    page === 'studioSettings' ||
+    page === 'writeSettings' ||
+    page === 'aiSettings' ||
+    page === 'filterSettings';
 
   const keywordMeta = keywordRules
     ? t.keywordSummary(
@@ -282,207 +542,21 @@ export default function ModuleSettingsView({
     <div className="view settings-view">
       <SubpageHeader language={language} title={title} backLabel={backLabel} onBack={onBack} />
 
-      {page === 'hotSettings' ? (
-        <section className="group">
-          <Row label={t.insightBadges} hint={t.insightBadgesHint}>
-            <Toggle
-              checked={insightBadges ?? true}
-              disabled={insightBadges === null}
-              label={t.insightBadges}
-              onChange={(enabled) => {
-                setInsightBadges(enabled);
-                void setInsightBadgesEnabled(enabled);
-              }}
-            />
-          </Row>
-          <Row label={t.timelineViews} hint={t.timelineViewsHint}>
-            <Toggle
-              checked={timelineViews ?? true}
-              disabled={timelineViews === null}
-              label={t.timelineViews}
-              onChange={(enabled) => {
-                setTimelineViews(enabled);
-                void setTimelineViewsEnabled(enabled);
-              }}
-            />
-          </Row>
-        </section>
-      ) : null}
-
-      {page === 'profileSettings' ? (
-        <section className="group">
-          <Row label={t.profileLine} hint={t.profileLineHint}>
-            <Toggle
-              checked={profileLine ?? false}
-              disabled={profileLine === null}
-              label={t.profileLine}
-              onChange={(enabled) => {
-                setProfileLine(enabled);
-                void setProfileLineEnabled(enabled);
-              }}
-            />
-          </Row>
-          <Row label={t.crmProfileBar} hint={t.crmProfileBarHint}>
-            <Toggle
-              checked={crmSettings?.profileCrmBar ?? true}
-              disabled={crmSettings === null}
-              label={t.crmProfileBar}
-              onChange={(profileCrmBar) => {
-                setCrmSettingsState((prev) => (prev ? { ...prev, profileCrmBar } : prev));
-                void setCrmSettings({ profileCrmBar });
-              }}
-            />
-          </Row>
-          <Row label={t.crmTimelineChips} hint={t.crmTimelineChipsHint}>
-            <Toggle
-              checked={crmSettings?.timelineNoteChips ?? true}
-              disabled={crmSettings === null}
-              label={t.crmTimelineChips}
-              onChange={(timelineNoteChips) => {
-                setCrmSettingsState((prev) => (prev ? { ...prev, timelineNoteChips } : prev));
-                void setCrmSettings({ timelineNoteChips });
-              }}
-            />
-          </Row>
-          <Row label={t.crmDisplayMode} hint={t.crmDisplayModeHint}>
-            <div className="segmented" role="group" aria-label={t.crmDisplayMode}>
-              {(['alias_first', 'tag_first'] as const satisfies readonly NoteDisplayMode[]).map(
-                (mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    disabled={crmSettings === null || !crmSettings.timelineNoteChips}
-                    className={`tone-focus${crmSettings?.noteDisplayMode === mode ? ' is-selected' : ''}`}
-                    aria-pressed={crmSettings?.noteDisplayMode === mode}
-                    onClick={() => {
-                      setCrmSettingsState((prev) =>
-                        prev ? { ...prev, noteDisplayMode: mode } : prev,
-                      );
-                      void setCrmSettings({ noteDisplayMode: mode });
-                    }}
-                  >
-                    {t.crmDisplayModes[mode]}
-                  </button>
-                ),
-              )}
-            </div>
-          </Row>
-          <NavRow
-            label={t.crmAllNotes}
-            meta={t.crmNotesCount(notesIndex.list.length)}
-            onOpen={() => onNavigate('accountNotes')}
-          />
-        </section>
+      {isRootModulePage ? (
+        <ModuleSettingsSection
+          page={page}
+          language={language}
+          notify={notify}
+          community={community}
+          onUpdateCommunity={onUpdateCommunity}
+          modules={modules}
+          onUpdateModule={onUpdateModule}
+          onNavigate={onNavigate}
+        />
       ) : null}
 
       {page === 'accountNotes' ? (
         <AllNotesDirectory language={language} notify={notify} openTab={openTab} />
-      ) : null}
-
-      {page === 'studioSettings' ? (
-        <section className="group">
-          <Row label={t.studioPageEnhance} hint={t.studioPageEnhanceHint}>
-            <Toggle
-              checked={studioSettings?.pageEnhancements ?? true}
-              disabled={studioSettings === null}
-              label={t.studioPageEnhance}
-              onChange={(pageEnhancements) => {
-                setStudioSettingsState((prev) => (prev ? { ...prev, pageEnhancements } : prev));
-                void setStudioSettings({ pageEnhancements });
-              }}
-            />
-          </Row>
-          <Row label={t.studioSidebarCard} hint={t.studioSidebarCardHint}>
-            <Toggle
-              checked={studioSettings?.homeSidebarCard ?? false}
-              disabled={studioSettings === null}
-              label={t.studioSidebarCard}
-              onChange={(homeSidebarCard) => {
-                setStudioSettingsState((prev) => (prev ? { ...prev, homeSidebarCard } : prev));
-                void setStudioSettings({ homeSidebarCard });
-              }}
-            />
-          </Row>
-          <Row label={t.studioClear} hint={t.studioClearHint}>
-            <button
-              type="button"
-              className="text-button tone-btn tone-focus"
-              onClick={() => {
-                void clearCreatorStudioData().then(() => notify(t.studioCleared));
-              }}
-            >
-              {t.studioClearAction}
-            </button>
-          </Row>
-        </section>
-      ) : null}
-
-      {page === 'writeSettings' ? (
-        <>
-          <section className="group">
-            <Row label={t.moduleCompose} hint={t.moduleComposeHint}>
-              <Toggle
-                checked={schedule ? schedule.composeHelper || schedule.articleHelper : true}
-                disabled={schedule === null}
-                label={t.moduleCompose}
-                onChange={(enabled) => void updateComposeAssist(enabled)}
-              />
-            </Row>
-            <Row label={t.composeHelper} hint={t.composeHelperHint}>
-              <Toggle
-                checked={schedule?.composeHelper ?? true}
-                disabled={schedule === null}
-                label={t.composeHelper}
-                onChange={(composeHelper) =>
-                  void setScheduleSettings({ composeHelper }).then(setSchedule)
-                }
-              />
-            </Row>
-            <Row label={t.articleHelper} hint={t.articleHelperHint}>
-              <Toggle
-                checked={schedule?.articleHelper ?? true}
-                disabled={schedule === null}
-                label={t.articleHelper}
-                onChange={(articleHelper) =>
-                  void setScheduleSettings({ articleHelper }).then(setSchedule)
-                }
-              />
-            </Row>
-          </section>
-          {schedule ? (
-            <CadencePage language={language} schedule={schedule} notify={notify} />
-          ) : null}
-        </>
-      ) : null}
-
-      {page === 'aiSettings' ? (
-        <>
-          <section className="group">
-            <Row label={t.moduleAi} hint={t.moduleAiHint}>
-              <Toggle
-                checked={modules?.aiCheck ?? true}
-                disabled={modules === null}
-                label={t.moduleAi}
-                onChange={(enabled) => onUpdateModule({ aiCheck: enabled })}
-              />
-            </Row>
-          </section>
-          <AiDisplaySettings language={language} />
-        </>
-      ) : null}
-
-      {page === 'filterSettings' ? (
-        <section className="group">
-          <Row label={t.autoMark} hint={t.autoMarkHint}>
-            <Toggle
-              checked={community.enabled}
-              label={t.autoMark}
-              onChange={(enabled) => void onUpdateCommunity({ enabled })}
-            />
-          </Row>
-          <NavRow label={t.moduleClean} onOpen={() => onNavigate('cleanUi')} />
-          <NavRow label={t.filterRules} onOpen={() => onNavigate('filterRules')} />
-        </section>
       ) : null}
 
       {page === 'filterRules' ? (

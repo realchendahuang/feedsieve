@@ -37,7 +37,7 @@ import {
   upcomingTimes,
   type ScheduledCache,
 } from '../../../src/lib/compose/schedule-store';
-import { UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
+import type { UiLanguage } from '../../../src/lib/platform/i18n';
 import {
   getStudioData,
   subscribeStudioData,
@@ -240,12 +240,12 @@ export function WriteView({
   language,
   notify,
   sendToXPage,
-  onOpenSettings,
+  onAdjustCadence,
 }: {
   language: UiLanguage;
   notify: (message: string | null) => void;
   sendToXPage: (message: { type: string }) => Promise<unknown>;
-  onOpenSettings: () => void;
+  onAdjustCadence?: () => void;
 }) {
   const c = COPY[language];
   const [settings, setSettings] = useState<ScheduleSettings>(DEFAULT_SCHEDULE_SETTINGS);
@@ -481,15 +481,6 @@ export function WriteView({
             {cache.syncedAt ? c.synced(formatAgo(cache.syncedAt, language)) : c.neverSynced}
           </TipText>
           <IconButton icon="refresh" label={c.sync} onClick={() => void sync()} />
-          <button
-            type="button"
-            className="icon-button tone-focus tone-pressable"
-            aria-label={UI_COPY[language].writeSettings}
-            title={UI_COPY[language].writeSettings}
-            onClick={onOpenSettings}
-          >
-            <AppIcon name="settings" size={15} />
-          </button>
         </div>
 
         <div className="write-hero">
@@ -703,13 +694,15 @@ export function WriteView({
                       {c.setup}
                     </button>
                   ) : null}
-                  <button
-                    type="button"
-                    className="secondary-button tone-btn tone-focus"
-                    onClick={onOpenSettings}
-                  >
-                    {c.adjust}
-                  </button>
+                  {onAdjustCadence ? (
+                    <button
+                      type="button"
+                      className="secondary-button tone-btn tone-focus"
+                      onClick={onAdjustCadence}
+                    >
+                      {c.adjust}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="secondary-button tone-btn tone-focus"

@@ -44,7 +44,7 @@ import {
   type ModuleId,
 } from '../../src/lib/settings/modules';
 import HotView from './views/HotView';
-import type { GlobalPage, SettingsPage } from './views/settings/pages';
+import type { SettingsPage } from './views/settings/pages';
 import { isGlobalPage } from './views/settings/pages';
 // 其余视图按需加载：打开弹窗只要热帖这一屏，没理由先把所有界面全部解析一遍。
 // 首屏多出的那次 chunk 读取在扩展本地几乎察觉不到，省下的是每次打开都要付的解析时间。
@@ -67,13 +67,16 @@ import {
   asPageMarkedList,
   getChromeSidePanel,
   SkeletonList,
+  type AppIconName,
   type PageMarkedItem,
 } from './views/shared';
 import ToastHost from './views/ToastHost';
 
 /**
- * 顶栏 3 格场景分组：发现（热帖/博主）· 创作（概览/内容/排期）· 屏蔽（黑名单/AI 号/静音词），
- * 设置收进顶栏最右侧齿轮图标。分组是否出现由组内模块开关决定，顺序由 MODULE_GROUPS 注册表决定。
+ * 方案 A 导航架构：
+ * - 底部浮岛 Dock（ToneFloatingDock）：3 格主场景发现 / 创作 / 屏蔽；
+ * - 顶部单层栏：左侧当前场景二级液态胶囊（热帖/博主 · 概览/内容/排期 · 黑名单/AI 号/静音词），
+ *   右侧唯一设置齿轮（点击进统一设置页，并置顶当前页专属设置，彻底消除双齿轮）。
  */
 type PopupView =
   | 'hot'
@@ -83,10 +86,18 @@ type PopupView =
   | 'write'
   | 'filter'
   | 'ai'
-  | 'mute'
-  | 'global';
-/** 顶栏激活态：三个场景分组之一，或右上角设置齿轮。 */
-type TopTabId = ModuleGroupId | 'global';
+  | 'mute';
+
+function groupIcon(groupId: ModuleGroupId): AppIconName {
+  switch (groupId) {
+    case 'discover':
+      return 'compass';
+    case 'creator':
+      return 'pen';
+    case 'noise':
+      return 'shield';
+  }
+}
 
 function moduleOfView(view: PopupView): ModuleId | null {
   switch (view) {
@@ -100,12 +111,39 @@ function moduleOfView(view: PopupView): ModuleId | null {
     case 'studioContent':
       return 'studio';
     case 'mute':
-    case 'global':
       return null;
   }
 }
 
-function groupOfView(view: PopupView): ModuleGroupId | null {
+function moduleOfSettingsPage(page: SettingsPage): ModuleId | null {
+  switch (page) {
+    case 'hotSettings':
+      return 'hot';
+    case 'profileSettings':
+    case 'accountNotes':
+      return 'profile';
+    case 'studioSettings':
+      return 'studio';
+    case 'writeSettings':
+      return 'write';
+    case 'aiSettings':
+      return 'ai';
+    case 'filterSettings':
+    case 'filterRules':
+    case 'cleanUi':
+    case 'keywords':
+    case 'blocked':
+    case 'allowlist':
+    case 'following':
+      return 'filter';
+    case 'global':
+    case 'data':
+    case 'about':
+      return null;
+  }
+}
+
+function groupOfView(view: PopupView): ModuleGroupId {
   switch (view) {
     case 'hot':
     case 'profile':
@@ -118,8 +156,6 @@ function groupOfView(view: PopupView): ModuleGroupId | null {
     case 'ai':
     case 'mute':
       return 'noise';
-    case 'global':
-      return null;
   }
 }
 
@@ -151,18 +187,16 @@ function subViewsForGroup(groupId: ModuleGroupId, settings: ModuleSettings | nul
   }
 }
 
-/** 当前视图所属模块被关掉后的落点：优先留在本组，其余跳到其它可用组，最后退到设置。 */
+/** 当前视图所属模块被关掉后的落点：优先留在本组，其余跳到其它可用组，最后退到常驻静音词。 */
 function fallbackViewFor(view: PopupView, settings: ModuleSettings | null): PopupView {
   const group = groupOfView(view);
-  if (group) {
-    const sibling = subViewsForGroup(group, settings)[0];
-    if (sibling) return sibling;
-  }
+  const sibling = subViewsForGroup(group, settings)[0];
+  if (sibling) return sibling;
   for (const candidate of MODULE_GROUPS) {
     const first = subViewsForGroup(candidate.id, settings)[0];
     if (first && first !== 'mute') return first;
   }
-  return 'global';
+  return 'mute';
 }
 
 function isStudioContentUrl(url: string | undefined): boolean {
@@ -208,47 +242,46 @@ const PAGE_MARKED_MESSAGE = { type: 'feedsieve:page-marked-list' } as const;
 
 interface InitialRoute {
   view: PopupView;
-  page: SettingsPage;
-  moduleSettingsOpen: ModuleId | null;
+  settingsStack: SettingsPage[];
 }
 
-/** 旧链接参数兼容：`?view=lists&list=blocked`、`?view=keywords`、`?view=studio` 等。 */
+/** 旧链接参数兼容：`?view=lists&list=blocked`、`?view=keywords`、`?view=studio`、`?view=settings` 等。 */
 function initialRoute(): InitialRoute {
   const params = new URLSearchParams(globalThis.location?.search ?? '');
   const list = params.get('list');
   switch (params.get('view')) {
     case 'clean':
     case 'filter':
-      return { view: 'filter', page: 'global', moduleSettingsOpen: null };
+      return { view: 'filter', settingsStack: [] };
     case 'profile':
-      return { view: 'profile', page: 'global', moduleSettingsOpen: null };
+      return { view: 'profile', settingsStack: [] };
     case 'studio':
     case 'studioOverview':
-      return { view: 'studioOverview', page: 'global', moduleSettingsOpen: null };
+      return { view: 'studioOverview', settingsStack: [] };
     case 'studioContent':
-      return { view: 'studioContent', page: 'global', moduleSettingsOpen: null };
+      return { view: 'studioContent', settingsStack: [] };
     case 'ai':
-      return { view: 'ai', page: 'global', moduleSettingsOpen: null };
+      return { view: 'ai', settingsStack: [] };
     case 'write':
-      return { view: 'write', page: 'global', moduleSettingsOpen: null };
+      return { view: 'write', settingsStack: [] };
     case 'weekly':
-      return { view: 'hot', page: 'global', moduleSettingsOpen: null };
+      return { view: 'hot', settingsStack: [] };
     case 'mute':
-      return { view: 'mute', page: 'global', moduleSettingsOpen: null };
+      return { view: 'mute', settingsStack: [] };
     case 'lists':
     case 'overview':
       if (list === 'blocked' || list === 'allowlist' || list === 'following') {
-        return { view: 'filter', page: list, moduleSettingsOpen: 'filter' };
+        return { view: 'filter', settingsStack: ['filterSettings', 'filterRules', list] };
       }
-      return { view: 'filter', page: 'global', moduleSettingsOpen: null };
+      return { view: 'filter', settingsStack: [] };
     case 'keywords':
     case 'detection':
-      return { view: 'filter', page: 'keywords', moduleSettingsOpen: 'filter' };
+      return { view: 'filter', settingsStack: ['filterSettings', 'filterRules', 'keywords'] };
     case 'settings':
-      return { view: 'global', page: 'global', moduleSettingsOpen: null };
+      return { view: 'hot', settingsStack: ['global'] };
     default:
       // 旧链接里已下线的页面（insight / hot / hunting 等）都落到热帖
-      return { view: 'hot', page: 'global', moduleSettingsOpen: null };
+      return { view: 'hot', settingsStack: [] };
   }
 }
 
@@ -306,14 +339,10 @@ export default function App() {
 
   /** 切视图；落在任意分组里时顺手记住该组最近的二级 tab。 */
   const showView = useCallback((next: PopupView): void => {
-    const group = groupOfView(next);
-    if (group) lastGroupView.current[group] = next;
+    lastGroupView.current[groupOfView(next)] = next;
     setView(next);
   }, []);
-  const [settingsPage, setSettingsPage] = useState<SettingsPage>(route.page);
-  const [moduleSettingsOpen, setModuleSettingsOpen] = useState<ModuleId | null>(
-    route.moduleSettingsOpen,
-  );
+  const [settingsStack, setSettingsStack] = useState<SettingsPage[]>(route.settingsStack);
   const [modules, setModules] = useState<ModuleSettings | null>(null);
 
   const [pageMarked, setPageMarked] = useState<PageMarkedItem[] | null>(null);
@@ -387,17 +416,12 @@ export default function App() {
         else next = fallbackViewFor('hot', modules);
       }
       showView(next);
-      const nextModule = moduleOfView(next);
-      if (next === 'global') {
-        setSettingsPage(isGlobalPage(route.page) ? route.page : 'global');
-        setModuleSettingsOpen(null);
-      } else if (
-        nextModule &&
-        route.moduleSettingsOpen === nextModule &&
-        enabledIds.has(nextModule)
-      ) {
-        setModuleSettingsOpen(nextModule);
-        setSettingsPage(route.page);
+      if (route.settingsStack.length > 0) {
+        const top = route.settingsStack[route.settingsStack.length - 1];
+        const targetModule = top ? moduleOfSettingsPage(top) : null;
+        if (targetModule && !enabledIds.has(targetModule)) {
+          setSettingsStack(['global']);
+        }
       }
       setViewReady(true);
     };
@@ -430,7 +454,7 @@ export default function App() {
       const target = parsePanelViewRequest(readPanelViewRequest(value, Date.now()));
       if (target) {
         showView(target);
-        setModuleSettingsOpen(null);
+        setSettingsStack([]);
       }
     };
     void session
@@ -667,34 +691,44 @@ export default function App() {
       setModules((prev) => (prev ? { ...prev, ...patch } : prev));
       const next = await setModuleSettings(patch);
       setModules(next);
-      // 当前正在看的模块被关掉：立即挪到同组或其它可用视图，不留在已不存在的视图上
+      // 当前来源视图所属模块被关掉：自动挪到同组或其它可用视图，设置首页保持不动
       if (!isViewEnabled(view, next)) {
         showView(fallbackViewFor(view, next));
-        setSettingsPage('global');
-        setModuleSettingsOpen(null);
-        return;
       }
-      if (moduleSettingsOpen && !moduleById(moduleSettingsOpen).enabled(next)) {
-        setModuleSettingsOpen(null);
-        setSettingsPage('global');
-      }
+      setSettingsStack((prev) => {
+        if (prev.length === 0) return prev;
+        const top = prev[prev.length - 1];
+        const mod = top ? moduleOfSettingsPage(top) : null;
+        if (mod && !moduleById(mod).enabled(next)) {
+          return ['global'];
+        }
+        return prev;
+      });
     },
-    [view, moduleSettingsOpen, showView],
+    [view, showView],
   );
 
-  // 顶栏 3 格分组：仅展示组内仍有可用子项的分组；设置收进最右侧齿轮图标。
-  const tabs: Array<{ id: ModuleGroupId; label: string; title: string }> = [];
+  // 底部浮岛 Dock：仅展示组内仍有可用子项的场景分组。
+  const groups: Array<{ id: ModuleGroupId; label: string; title: string }> = [];
   for (const group of MODULE_GROUPS) {
     if (group.alwaysVisible || subViewsForGroup(group.id, modules).length > 0) {
-      tabs.push({ id: group.id, label: t[group.labelKey], title: t[group.titleKey] });
+      groups.push({ id: group.id, label: t[group.labelKey], title: t[group.titleKey] });
     }
   }
 
-  // 外部窗口关掉模块时也要立刻生效：不依赖 effect 里的 setState，直接派生当前可渲染的视图
+  // 外部窗口关掉模块时也要立刻生效：直接派生当前可渲染的业务视图
   const effectiveView: PopupView =
     modules && !isViewEnabled(view, modules) ? fallbackViewFor(view, modules) : view;
   const activeGroup = groupOfView(effectiveView);
-  const activeTab: TopTabId = activeGroup ?? 'global';
+
+  const settingsOpen = settingsStack.length > 0;
+  const rawSettingsPage: SettingsPage = settingsStack[settingsStack.length - 1] ?? 'global';
+  const settingsPageModuleId = moduleOfSettingsPage(rawSettingsPage);
+  const currentSettingsPage: SettingsPage =
+    settingsPageModuleId && modules && !moduleById(settingsPageModuleId).enabled(modules)
+      ? 'global'
+      : rawSettingsPage;
+  const settingsModuleId = moduleOfSettingsPage(currentSettingsPage);
 
   const subTabLabel = (subView: PopupView): string => {
     switch (subView) {
@@ -714,177 +748,225 @@ export default function App() {
         return t.aiNav;
       case 'mute':
         return t.muteNav;
-      case 'global':
-        return t.globalNav;
     }
   };
 
-  const activeSubTabs: Array<{ id: PopupView; label: string }> = activeGroup
-    ? subViewsForGroup(activeGroup, modules).map((id) => ({ id, label: subTabLabel(id) }))
-    : [];
-
-  const effectiveViewModule = moduleOfView(effectiveView);
-  const effectiveModuleSettingsOpen =
-    moduleSettingsOpen &&
-    modules &&
-    effectiveViewModule === moduleSettingsOpen &&
-    moduleById(moduleSettingsOpen).enabled(modules)
-      ? moduleSettingsOpen
-      : null;
-
-  function selectTopTab(section: TopTabId): void {
-    if (section === 'global') {
-      showView('global');
-      setModuleSettingsOpen(null);
-      setSettingsPage('global');
-      return;
+  const settingsPageLabel = (page: SettingsPage): string => {
+    switch (page) {
+      case 'global':
+        return t.globalNav;
+      case 'data':
+        return t.groupData;
+      case 'about':
+        return t.about;
+      case 'hotSettings':
+        return t.hotSettings;
+      case 'profileSettings':
+        return t.profileSettings;
+      case 'accountNotes':
+        return t.crmAllNotes;
+      case 'studioSettings':
+        return t.studioSettings;
+      case 'writeSettings':
+        return t.writeSettings;
+      case 'aiSettings':
+        return t.aiSettings;
+      case 'filterSettings':
+        return t.filterSettings;
+      case 'filterRules':
+        return t.filterRules;
+      case 'cleanUi':
+        return t.moduleClean;
+      case 'keywords':
+        return t.keywords;
+      case 'blocked':
+        return t.manageBlocked;
+      case 'allowlist':
+        return t.falsePositiveList;
+      case 'following':
+        return t.followingTab;
     }
-    const candidates = subViewsForGroup(section, modules);
-    const remembered = lastGroupView.current[section];
+  };
+
+  const activeSubTabs: Array<{ id: PopupView; label: string }> = subViewsForGroup(
+    activeGroup,
+    modules,
+  ).map((id) => ({ id, label: subTabLabel(id) }));
+
+  const effectiveViewModuleId = moduleOfView(effectiveView);
+  const contextModule = effectiveViewModuleId ? moduleById(effectiveViewModuleId) : null;
+
+  function selectGroup(groupId: ModuleGroupId): void {
+    const candidates = subViewsForGroup(groupId, modules);
+    const remembered = lastGroupView.current[groupId];
     const target = candidates.includes(remembered) ? remembered : candidates[0];
     if (!target) return;
     showView(target);
-    setModuleSettingsOpen(null);
-    setSettingsPage('global');
+    setSettingsStack([]);
   }
 
   function selectSubView(next: PopupView): void {
     showView(next);
-    setModuleSettingsOpen(null);
-    setSettingsPage('global');
+    setSettingsStack([]);
   }
 
-  function openModuleSettings(module: ModuleId): void {
-    setModuleSettingsOpen(module);
-    setSettingsPage(moduleById(module).settingsPage);
+  function toggleSettings(): void {
+    setSettingsStack((prev) => (prev.length > 0 ? [] : ['global']));
   }
+
+  function pushSettingsPage(next: SettingsPage): void {
+    setSettingsStack((prev) => {
+      const base = prev.length > 0 ? prev : (['global'] as SettingsPage[]);
+      if (base[base.length - 1] === next) return base;
+      return [...base, next];
+    });
+  }
+
+  function popSettingsPage(): void {
+    setSettingsStack((prev) => prev.slice(0, -1));
+  }
+
+  const prevSettingsPage =
+    settingsStack.length >= 2 ? settingsStack[settingsStack.length - 2] : undefined;
+  const subpageBackLabel = prevSettingsPage
+    ? settingsPageLabel(prevSettingsPage)
+    : subTabLabel(effectiveView);
+  const showDock = groups.length >= 2;
 
   return (
     <main className="popup">
-      <header className="masthead">
-        {/* 顶栏 3 格场景导航 + 右上角工具图标（侧边栏 / 全局设置齿轮） */}
-        <nav className="section-nav" aria-label={t.primaryNavigation}>
-          {tabs.map((tab) => (
+      <header className="masthead tone-glass-bar">
+        {settingsOpen ? (
+          <div className="masthead-bar">
             <button
-              key={tab.id}
               type="button"
-              className={`tone-focus${activeTab === tab.id ? ' is-active' : ''}`}
-              aria-current={activeTab === tab.id ? 'page' : undefined}
-              title={tab.title}
-              onClick={() => selectTopTab(tab.id)}
+              className="masthead-back tone-focus tone-pressable"
+              aria-label={`${t.goBack} · ${subTabLabel(effectiveView)}`}
+              onClick={() => setSettingsStack([])}
             >
-              <span>{tab.label}</span>
-              {tab.id === 'noise' && activeTab !== 'noise' && pageCount ? (
-                <span className="nav-badge tone-tabular">{Math.min(pageCount, 99)}</span>
-              ) : null}
+              <AppIcon name="chevron" size={14} className="back-chevron" />
+              <span>{subTabLabel(effectiveView)}</span>
             </button>
-          ))}
-          <div className="masthead-tools">
-            {canOpenSidePanel && !isSidePanel ? (
-              // 侧边栏模式不提供切回弹窗的按钮：关闭面板会连带杀掉刚打开的 action popup
-              <button
-                type="button"
-                className="icon-button masthead-tool tone-focus tone-pressable"
-                title={t.openSidePanel}
-                aria-label={t.openSidePanel}
-                onClick={() => void handleOpenSidePanel()}
-              >
-                <AppIcon name="sidepanel" size={16} />
-              </button>
+            {currentSettingsPage === 'global' ? (
+              <span className="masthead-title">{t.globalNav}</span>
             ) : null}
-            <button
-              type="button"
-              className={`icon-button masthead-tool nav-settings tone-focus tone-pressable${activeTab === 'global' ? ' is-active' : ''}`}
-              title={t.globalTabTitle}
-              aria-label={t.settings}
-              aria-current={activeTab === 'global' ? 'page' : undefined}
-              onClick={() => selectTopTab('global')}
-            >
-              <AppIcon name="settings" size={16} />
-            </button>
-          </div>
-        </nav>
-        {/* 当前分组有 ≥2 个可用子项时渲染二级导航；仅剩 1 项时不占多余行高 */}
-        {activeGroup && activeSubTabs.length >= 2 ? (
-          <nav className="section-subnav" aria-label={t.secondaryNavigation}>
-            {activeSubTabs.map((tab) => (
+            <div className="masthead-tools">
+              {canOpenSidePanel && !isSidePanel ? (
+                <button
+                  type="button"
+                  className="icon-button masthead-tool tone-focus tone-pressable"
+                  title={t.openSidePanel}
+                  aria-label={t.openSidePanel}
+                  onClick={() => void handleOpenSidePanel()}
+                >
+                  <AppIcon name="sidepanel" size={16} />
+                </button>
+              ) : null}
               <button
-                key={tab.id}
                 type="button"
-                className={`tone-focus${effectiveView === tab.id ? ' is-active' : ''}`}
-                aria-current={effectiveView === tab.id ? 'page' : undefined}
-                /* 徽章里的数字不进可读名称：读屏念「黑名单，本页 5 条」而不是「黑名单5」 */
-                aria-label={
-                  tab.id === 'filter' && pageCount
-                    ? `${tab.label}，本页 ${Math.min(pageCount, 99)} 条`
-                    : undefined
-                }
-                onClick={() => selectSubView(tab.id)}
+                className="icon-button masthead-tool nav-settings is-active tone-focus tone-pressable"
+                title={t.globalTabTitle}
+                aria-label={t.settings}
+                aria-current="page"
+                onClick={toggleSettings}
               >
-                <span>{tab.label}</span>
-                {tab.id === 'filter' && pageCount ? (
-                  <span className="nav-badge tone-tabular" aria-hidden="true">
-                    {Math.min(pageCount, 99)}
-                  </span>
-                ) : null}
+                <AppIcon name="settings" size={16} />
               </button>
-            ))}
-          </nav>
-        ) : null}
+            </div>
+          </div>
+        ) : (
+          <div className="masthead-bar">
+            {activeSubTabs.length >= 2 ? (
+              <nav className="section-subnav tone-no-scrollbar" aria-label={t.secondaryNavigation}>
+                {activeSubTabs.map((tab) => {
+                  const isActive = effectiveView === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      className={`subnav-pill tone-focus tone-pressable${isActive ? ' is-active' : ''}`}
+                      aria-current={isActive ? 'page' : undefined}
+                      /* 徽章里的数字不进可读名称：读屏念「黑名单，本页 5 条」而不是「黑名单5」 */
+                      aria-label={
+                        tab.id === 'filter' && pageCount
+                          ? `${tab.label}，本页 ${Math.min(pageCount, 99)} 条`
+                          : undefined
+                      }
+                      onClick={() => selectSubView(tab.id)}
+                    >
+                      <span>{tab.label}</span>
+                      {tab.id === 'filter' && pageCount ? (
+                        <span className="nav-badge tone-tabular" aria-hidden="true">
+                          {Math.min(pageCount, 99)}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </nav>
+            ) : (
+              <span className="masthead-title">{subTabLabel(effectiveView)}</span>
+            )}
+            <div className="masthead-tools">
+              {canOpenSidePanel && !isSidePanel ? (
+                // 侧边栏模式不提供切回弹窗的按钮：关闭面板会连带杀掉刚打开的 action popup
+                <button
+                  type="button"
+                  className="icon-button masthead-tool tone-focus tone-pressable"
+                  title={t.openSidePanel}
+                  aria-label={t.openSidePanel}
+                  onClick={() => void handleOpenSidePanel()}
+                >
+                  <AppIcon name="sidepanel" size={16} />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="icon-button masthead-tool nav-settings tone-focus tone-pressable"
+                title={t.globalTabTitle}
+                aria-label={t.settings}
+                onClick={toggleSettings}
+              >
+                <AppIcon name="settings" size={16} />
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
-      <div className="popup-content tone-scrollbar">
+      <div className={`popup-content tone-scrollbar${showDock ? ' has-dock' : ''}`}>
         {/* 懒加载的视图读回来之前先占住位置，切换栏目时不闪空白 */}
         <Suspense fallback={<SkeletonList />}>
-          {viewReady && effectiveView === 'hot' && !effectiveModuleSettingsOpen ? (
-            <HotView
-              language={language}
-              sendToXPage={sendToXPage}
-              onOpenSettings={() => openModuleSettings('hot')}
-            />
+          {viewReady && !settingsOpen && effectiveView === 'hot' ? (
+            <HotView language={language} sendToXPage={sendToXPage} />
           ) : null}
-          {viewReady && effectiveView === 'profile' && !effectiveModuleSettingsOpen ? (
-            <ProfileView
-              language={language}
-              notify={notify}
-              sendToXPage={sendToXPage}
-              onOpenSettings={() => openModuleSettings('profile')}
-            />
+          {viewReady && !settingsOpen && effectiveView === 'profile' ? (
+            <ProfileView language={language} notify={notify} sendToXPage={sendToXPage} />
           ) : null}
-          {viewReady && effectiveView === 'studioOverview' && !effectiveModuleSettingsOpen ? (
-            <StudioOverviewView
-              language={language}
-              notify={notify}
-              sendToXPage={sendToXPage}
-              onOpenSettings={() => openModuleSettings('studio')}
-            />
+          {viewReady && !settingsOpen && effectiveView === 'studioOverview' ? (
+            <StudioOverviewView language={language} notify={notify} sendToXPage={sendToXPage} />
           ) : null}
-          {viewReady && effectiveView === 'studioContent' && !effectiveModuleSettingsOpen ? (
-            <StudioContentView
-              language={language}
-              notify={notify}
-              onOpenSettings={() => openModuleSettings('studio')}
-            />
+          {viewReady && !settingsOpen && effectiveView === 'studioContent' ? (
+            <StudioContentView language={language} notify={notify} />
           ) : null}
-          {viewReady && effectiveView === 'write' && !effectiveModuleSettingsOpen ? (
+          {viewReady && !settingsOpen && effectiveView === 'write' ? (
             <WriteView
               language={language}
               notify={notify}
               sendToXPage={sendToXPage}
-              onOpenSettings={() => openModuleSettings('write')}
+              onAdjustCadence={() => setSettingsStack(['global'])}
             />
           ) : null}
-          {viewReady && effectiveView === 'ai' && !effectiveModuleSettingsOpen ? (
+          {viewReady && !settingsOpen && effectiveView === 'ai' ? (
             <AiView
               language={language}
               notify={notify}
               sendToXPage={sendToXPage}
-              onOpenSettings={() => openModuleSettings('ai')}
               aiEligible={aiEligible}
               aiListCount={aiEntries.length}
             />
           ) : null}
-          {viewReady && effectiveView === 'filter' && !effectiveModuleSettingsOpen ? (
+          {viewReady && !settingsOpen && effectiveView === 'filter' ? (
             <CleanView
               language={language}
               notify={notify}
@@ -896,26 +978,24 @@ export default function App() {
               killSwitchReason={killSwitch?.reason}
               communityEligible={communityEligible}
               communityLoading={communityEntriesLoading}
-              onOpenSettings={() => openModuleSettings('filter')}
             />
           ) : null}
-          {viewReady && effectiveView === 'mute' ? (
+          {viewReady && !settingsOpen && effectiveView === 'mute' ? (
             <MuteView language={language} notify={notify} sendToXPage={sendToXPage} />
           ) : null}
-          {viewReady &&
-          effectiveModuleSettingsOpen &&
-          effectiveViewModule === effectiveModuleSettingsOpen ? (
+          {viewReady && settingsOpen && settingsModuleId ? (
             <ModuleSettingsView
-              module={moduleById(effectiveModuleSettingsOpen)}
-              page={settingsPage}
+              module={moduleById(settingsModuleId)}
+              page={currentSettingsPage}
               language={language}
               notify={notify}
               community={community}
               onUpdateCommunity={updateCommunity}
               modules={modules}
               onUpdateModule={(patch) => void updateModules(patch)}
-              onNavigate={setSettingsPage}
-              onClose={() => setModuleSettingsOpen(null)}
+              onNavigate={pushSettingsPage}
+              onBack={popSettingsPage}
+              backLabelOverride={subpageBackLabel}
               sendToXPage={sendToXPage}
               refreshPageMarked={refreshPageMarked}
               pauseDestructive={pauseDestructive}
@@ -927,12 +1007,14 @@ export default function App() {
               recommendList={recommendList}
             />
           ) : null}
-          {viewReady && effectiveView === 'global' ? (
+          {viewReady && settingsOpen && isGlobalPage(currentSettingsPage) ? (
             <GlobalView
               language={language}
               notify={notify}
-              page={isGlobalPage(settingsPage) ? settingsPage : 'global'}
-              onNavigate={(page: GlobalPage) => setSettingsPage(page)}
+              page={currentSettingsPage}
+              onNavigate={pushSettingsPage}
+              onBack={popSettingsPage}
+              contextModule={contextModule}
               community={community}
               onUpdateCommunity={updateCommunity}
               onLanguageChange={setLanguage}
@@ -943,6 +1025,34 @@ export default function App() {
           ) : null}
         </Suspense>
       </div>
+
+      {showDock ? (
+        <div className="floating-dock-wrap">
+          <nav className="floating-dock tone-glass-floating" aria-label={t.primaryNavigation}>
+            {groups.map((group) => {
+              const isActive = !settingsOpen && activeGroup === group.id;
+              return (
+                <button
+                  key={group.id}
+                  type="button"
+                  className={`dock-item tone-focus tone-pressable${isActive ? ' is-active' : ''}`}
+                  aria-current={isActive ? 'page' : undefined}
+                  title={group.title}
+                  onClick={() => selectGroup(group.id)}
+                >
+                  <AppIcon name={groupIcon(group.id)} size={15} />
+                  <span>{group.label}</span>
+                  {group.id === 'noise' && !isActive && pageCount ? (
+                    <span className="nav-badge tone-tabular" aria-hidden="true">
+                      {Math.min(pageCount, 99)}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      ) : null}
 
       <ToastHost />
     </main>

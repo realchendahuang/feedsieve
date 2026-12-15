@@ -74,7 +74,6 @@ async function renderHotView(send: (message: { type: string }) => Promise<unknow
         React.createElement(HotView, {
           language: 'zh' as const,
           sendToXPage,
-          onOpenSettings: vi.fn(),
         }),
         React.createElement(ToastHost),
       ),
@@ -358,7 +357,8 @@ describe('reading flow', () => {
     await chooseSort(root, 'recent');
     expect(root.querySelectorAll('a.post')).toHaveLength(2);
     expect(root.querySelector('a.post.is-visited')).toBeNull();
-    // 这个排序下「隐藏已读」不起作用，开关也不显示
+    // 这个排序下「隐藏已读」不起作用，气泡里也不显示该开关
+    await act(async () => root.querySelector<HTMLButtonElement>('.filter-trigger')!.click());
     expect(
       [...root.querySelectorAll('.chip')].some((b) => b.textContent?.startsWith('隐藏已读')),
     ).toBe(false);
@@ -372,6 +372,7 @@ describe('reading flow', () => {
     );
     const root = await renderHotView(send);
     expect(root.querySelectorAll('a.post')).toHaveLength(1);
+    await act(async () => root.querySelector<HTMLButtonElement>('.filter-trigger')!.click());
     const chip = [...root.querySelectorAll<HTMLButtonElement>('.chip')].find((b) =>
       b.textContent?.startsWith('隐藏已读'),
     )!;
@@ -397,6 +398,7 @@ describe('reading flow', () => {
     const root = await renderHotView(send);
     const handles = () => [...root.querySelectorAll('.post-handle')].map((n) => n.textContent);
     expect(handles()).toEqual(['@user_301', '@user_303', '@user_304']);
+    await act(async () => root.querySelector<HTMLButtonElement>('.filter-trigger')!.click());
     const chip = [...root.querySelectorAll<HTMLButtonElement>('.chip')].find(
       (b) => b.textContent === '仅中文',
     )!;
@@ -773,7 +775,8 @@ describe('smoother reading', () => {
     // 撤销不看作者
     await act(async () => toastButtons()[0]!.click());
     expect(handles(root)).toEqual(['@noisy', '@user_423']);
-    // 「已隐藏」开关：把隐藏的帖子显示回来，逐条恢复
+    // 「已隐藏」开关（收纳在筛选气泡中）：把隐藏的帖子显示回来，逐条恢复
+    await act(async () => root.querySelector<HTMLButtonElement>('.filter-trigger')!.click());
     const chip = [...root.querySelectorAll<HTMLButtonElement>('.chip')].find((b) =>
       b.textContent?.startsWith('已隐藏'),
     )!;
@@ -893,7 +896,6 @@ describe('smoother reading', () => {
         React.createElement(HotView, {
           language: 'zh' as const,
           sendToXPage: async () => null,
-          onOpenSettings: vi.fn(),
         }),
       );
     });
@@ -922,7 +924,6 @@ describe('smoother reading', () => {
           React.createElement(HotView, {
             language: 'zh' as const,
             sendToXPage: async () => null,
-            onOpenSettings: vi.fn(),
           }),
         );
       });

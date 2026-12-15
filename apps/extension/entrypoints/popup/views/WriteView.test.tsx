@@ -6,7 +6,7 @@ import { OPEN_SCHEDULED_MESSAGE } from '../../../src/lib/compose/compose-schedul
 import { WriteView } from './WriteView';
 
 let sendToXPage: ReturnType<typeof vi.fn>;
-let onOpenSettings: () => void;
+let onAdjustCadence: () => void;
 let sessionStored: Record<string, unknown>;
 const mounted: Array<{ unmount: () => void }> = [];
 
@@ -37,7 +37,7 @@ beforeEach(() => {
   document.body.replaceChildren();
   sessionStored = {};
   sendToXPage = vi.fn().mockResolvedValue({ ok: true });
-  onOpenSettings = vi.fn();
+  onAdjustCadence = vi.fn();
   vi.stubGlobal('browser', {
     storage: {
       session: {
@@ -74,7 +74,7 @@ async function renderWriteView(): Promise<HTMLElement> {
         language: 'zh' as const,
         notify: vi.fn(),
         sendToXPage: sendToXPage as unknown as (message: { type: string }) => Promise<unknown>,
-        onOpenSettings,
+        onAdjustCadence,
       }),
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -164,12 +164,22 @@ describe('发帖页只读排期台', () => {
     expect(sendToXPage).toHaveBeenCalledWith({ type: OPEN_SCHEDULED_MESSAGE });
   });
 
-  it('齿轮打开排期模块设置', async () => {
+  it('视图内不再渲染重复设置齿轮，空态保留调整节奏按钮', async () => {
+    (browser.storage.local.get as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      async (key: string) => {
+        if (key === 'scheduleSetupV1') return { scheduleSetupV1: true };
+        if (key === 'composeScheduleV1') return { composeScheduleV1: { windows: [] } };
+        return {};
+      },
+    );
     const rootEl = await renderWriteView();
-    const button = rootEl.querySelector<HTMLButtonElement>('[aria-label="排期设置"]');
-    if (!button) throw new Error('settings button not found');
-    await act(async () => button.click());
-    expect(onOpenSettings).toHaveBeenCalled();
+    expect(rootEl.querySelector('[aria-label="排期设置"]')).toBeNull();
+    const adjustBtn = [...rootEl.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent === '调整节奏',
+    );
+    if (!adjustBtn) throw new Error('adjust cadence button not found');
+    await act(async () => adjustBtn.click());
+    expect(onAdjustCadence).toHaveBeenCalled();
   });
 
   it('可以翻到下一周', async () => {
@@ -272,7 +282,7 @@ describe('发帖页滚动位置', () => {
             language: 'zh' as const,
             notify: vi.fn(),
             sendToXPage: sendToXPage as unknown as (message: { type: string }) => Promise<unknown>,
-            onOpenSettings,
+            onAdjustCadence,
           }),
         );
       });

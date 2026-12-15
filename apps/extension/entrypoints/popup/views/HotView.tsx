@@ -99,7 +99,6 @@ function sortGlobal(list: GlobalHotList, sort: HotSort): HotPostItem[] {
 interface HotViewProps {
   language: UiLanguage;
   sendToXPage: (message: { type: string; sort?: HotSort; postId?: string }) => Promise<unknown>;
-  onOpenSettings: () => void;
 }
 
 /** 本页概况：一行三个数。 */
@@ -380,12 +379,14 @@ function showToast(text: string, actions?: ToastAction[]): void {
   });
 }
 
-export default function HotView({ language, sendToXPage, onOpenSettings }: HotViewProps) {
+export default function HotView({ language, sendToXPage }: HotViewProps) {
   const t = UI_COPY[language];
   const [sort, setSort] = useState<HotSort>('heat');
   const [scope, setScope] = useState<HotScope>('mine');
   const [langFilter, setLangFilter] = useState<LangFilter>(language === 'zh' ? 'zh' : 'all');
   const [hideRead, setHideRead] = useState(true);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterWrapRef = useRef<HTMLDivElement | null>(null);
   // 偏好、隐藏名单、上次的列表都读完才出第一批：排序不会先按热度闪一下再跳
   const [prefsReady, setPrefsReady] = useState(false);
   // 已显示的条数：滚到列表底部时自动多显示一页
@@ -945,11 +946,34 @@ export default function HotView({ language, sendToXPage, onOpenSettings }: HotVi
             ? t.hotRisingHint
             : t.hotPostsHint;
 
+  useEffect(() => {
+    if (!filterOpen) return;
+    const onPointerDown = (event: MouseEvent | globalThis.MouseEvent) => {
+      if (filterWrapRef.current && !filterWrapRef.current.contains(event.target as Node)) {
+        setFilterOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setFilterOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [filterOpen]);
+
   function refreshGlobal(): void {
     if (refreshing) return;
     setRefreshing(true);
     setGlobalReload((n) => n + 1);
   }
+
+  const activeFilterCount =
+    (langFilter === 'zh' ? 1 : 0) +
+    (activeSort !== 'recent' && hideRead ? 1 : 0) +
+    (showHidden && hiddenByUser.length > 0 ? 1 : 0);
 
   return (
     <div
@@ -998,38 +1022,53 @@ export default function HotView({ language, sendToXPage, onOpenSettings }: HotVi
           ))}
         </select>
         <HelpIcon text={helpText} />
-        <button
-          type="button"
-          className="icon-button toolbar-end tone-focus tone-pressable"
-          aria-label={t.hotSettings}
-          title={t.hotSettings}
-          onClick={onOpenSettings}
-        >
-          <AppIcon name="settings" size={15} />
-        </button>
+        <div className="hot-filter-wrap toolbar-end" ref={filterWrapRef}>
+          <button
+            type="button"
+            className={`filter-trigger tone-focus tone-pressable${activeFilterCount > 0 ? ' is-active' : ''}`}
+            aria-expanded={filterOpen}
+            aria-haspopup="dialog"
+            aria-label={t.hotFilter}
+            onClick={() => setFilterOpen((open) => !open)}
+          >
+            <AppIcon name="sliders" size={14} />
+            <span className="filter-trigger-label">{t.hotFilter}</span>
+            {activeFilterCount > 0 ? (
+              <span className="filter-count tone-tabular" aria-hidden="true">
+                {activeFilterCount}
+              </span>
+            ) : null}
+          </button>
+          {filterOpen ? (
+            <div className="hot-filter-popover tone-glass-floating" role="dialog" aria-label={t.hotFilter}>
+              <ToggleChip
+                pressed={langFilter === 'zh'}
+                onToggle={() => changeLangFilter(langFilter === 'zh' ? 'all' : 'zh')}
+              >
+                {t.langZhOnly}
+              </ToggleChip>
+              {activeSort === 'recent' ? null : (
+                <ToggleChip pressed={hideRead} onToggle={() => changeHideRead(!hideRead)}>
+                  {t.hideRead}
+                  {hideRead && hiddenCount > 0 ? (
+                    <span className="chip-count">{hiddenCount}</span>
+                  ) : null}
+                </ToggleChip>
+              )}
+              {hiddenByUser.length > 0 ? (
+                // 和「隐藏已读」同一个用法：按下时把「不看」的帖子显示回来，可以逐条恢复
+                <ToggleChip pressed={showHidden} onToggle={() => setShowHidden(!showHidden)}>
+                  {t.hotHiddenChip}
+                  <span className="chip-count">{hiddenByUser.length}</span>
+                </ToggleChip>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       </div>
 
-      <div className="filter-row">
-        <ToggleChip
-          pressed={langFilter === 'zh'}
-          onToggle={() => changeLangFilter(langFilter === 'zh' ? 'all' : 'zh')}
-        >
-          {t.langZhOnly}
-        </ToggleChip>
-        {activeSort === 'recent' ? null : (
-          <ToggleChip pressed={hideRead} onToggle={() => changeHideRead(!hideRead)}>
-            {t.hideRead}
-            {hideRead && hiddenCount > 0 ? <span className="chip-count">{hiddenCount}</span> : null}
-          </ToggleChip>
-        )}
-        {hiddenByUser.length > 0 ? (
-          // 和「隐藏已读」同一个用法：按下时把「不看」的帖子显示回来，可以逐条恢复
-          <ToggleChip pressed={showHidden} onToggle={() => setShowHidden(!showHidden)}>
-            {t.hotHiddenChip}
-            <span className="chip-count">{hiddenByUser.length}</span>
-          </ToggleChip>
-        ) : null}
-        {isGlobal && global ? (
+      {isGlobal && global ? (
+        <div className="hot-meta-row">
           <span className={`list-meta${globalStale ? ' is-stale' : ''}`}>
             <span title={globalStale ? t.globalStale : undefined}>
               {now - global.generatedAt < 60_000
@@ -1047,8 +1086,8 @@ export default function HotView({ language, sendToXPage, onOpenSettings }: HotVi
               <AppIcon name="refresh" size={13} />
             </button>
           </span>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       {hasBrief ? <BriefLine brief={brief} language={language} /> : null}
 

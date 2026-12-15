@@ -11,7 +11,7 @@ import { getSelfHandle } from '../../../src/lib/community/following-allowlist';
 import { COMPOSE_ATTACH_IMAGE_MESSAGE } from '../../../src/lib/compose/compose-image';
 import { formatCount } from '../../../src/lib/insight/format';
 import type { CatalogEntry } from '../../../src/lib/insight/profile-catalog';
-import { UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
+import type { UiLanguage } from '../../../src/lib/platform/i18n';
 import { canvasToBlob } from '../../../src/lib/share/canvas-kit';
 import { STUDIO_SYNC_STEPS } from '../../../src/lib/studio/studio-guide-ui';
 import {
@@ -189,7 +189,6 @@ interface StudioOverviewViewProps {
     dataUrl?: string;
     filename?: string;
   }) => Promise<unknown>;
-  onOpenSettings: () => void;
   /** 可选附加区域 */
   extraSection?: React.ReactNode;
 }
@@ -198,11 +197,9 @@ export default function StudioOverviewView({
   language,
   notify,
   sendToXPage,
-  onOpenSettings,
   extraSection,
 }: StudioOverviewViewProps) {
   const c = COPY[language];
-  const t = UI_COPY[language];
   const [data, setData] = useState<StudioAccountData | null | undefined>(undefined);
   const [daysWindow, setDaysWindow] = useState<14 | 90>(14);
   const [selfCatalog, setSelfCatalog] = useState<CatalogEntry | null>(null);
@@ -556,7 +553,6 @@ export default function StudioOverviewView({
               onClick={() => void openXUrl(OVERVIEW_URL)}
             />
           ) : null}
-          <IconButton icon="settings" label={t.studioSettings} onClick={onOpenSettings} />
         </div>
       </div>
 

@@ -2,7 +2,7 @@ import { computeContentFunnel, DAY_MS, summarizeContentMetrics } from '@feedsiev
 import type { StudioContentItem } from '@feedsieve/x-adapter';
 import { useEffect, useMemo, useState } from 'react';
 import { formatCount } from '../../../src/lib/insight/format';
-import { UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
+import type { UiLanguage } from '../../../src/lib/platform/i18n';
 import {
   downloadTextFile,
   studioContentToCsv,
@@ -192,16 +192,10 @@ function postHref(handle: string, postId: string): string {
 interface StudioContentViewProps {
   language: UiLanguage;
   notify: (message: string | null) => void;
-  onOpenSettings: () => void;
 }
 
-export default function StudioContentView({
-  language,
-  notify,
-  onOpenSettings,
-}: StudioContentViewProps) {
+export default function StudioContentView({ language, notify }: StudioContentViewProps) {
   const c = COPY[language];
-  const t = UI_COPY[language];
   const [data, setData] = useState<StudioAccountData | null | undefined>(undefined);
   const [range, setRange] = useState<ContentRange>('90');
   const [kind, setKind] = useState<ContentKindFilter>('all');
@@ -297,7 +291,6 @@ export default function StudioContentView({
               />
             </>
           ) : null}
-          <IconButton icon="settings" label={t.studioSettings} onClick={onOpenSettings} />
         </div>
       </div>
 

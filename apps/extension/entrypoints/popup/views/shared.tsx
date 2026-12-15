@@ -47,7 +47,10 @@ export type AppIconName =
   | 'down'
   | 'chevrons-down'
   | 'message'
-  | 'tag';
+  | 'tag'
+  | 'compass'
+  | 'pen'
+  | 'sliders';
 
 export function AppIcon({
   name,
@@ -213,6 +216,29 @@ export function AppIcon({
       <>
         <path d="M12 14V4M8.5 7.5 12 4l3.5 3.5" />
         <path d="M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12" />
+      </>
+    ),
+    // lucide: compass / pen-line / sliders-horizontal（ISC License）
+    compass: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+      </>
+    ),
+    pen: (
+      <>
+        <path d="M12 20h9" />
+        <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+      </>
+    ),
+    sliders: (
+      <>
+        <line x1="4" y1="6" x2="20" y2="6" />
+        <line x1="4" y1="12" x2="20" y2="12" />
+        <line x1="4" y1="18" x2="20" y2="18" />
+        <circle cx="9" cy="6" r="2" fill="currentColor" />
+        <circle cx="15" cy="12" r="2" fill="currentColor" />
+        <circle cx="11" cy="18" r="2" fill="currentColor" />
       </>
     ),
   };

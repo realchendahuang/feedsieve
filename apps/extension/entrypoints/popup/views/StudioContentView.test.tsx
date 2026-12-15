@@ -108,7 +108,6 @@ describe('StudioContentView', () => {
         React.createElement(StudioContentView, {
           language: 'zh',
           notify,
-          onOpenSettings: vi.fn(),
         }),
       );
       await new Promise((r) => setTimeout(r, 20));

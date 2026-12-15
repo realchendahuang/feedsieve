@@ -284,7 +284,6 @@ export function AiView({
   language,
   notify,
   sendToXPage,
-  onOpenSettings,
   aiEligible,
   aiListCount,
 }: {
@@ -296,7 +295,6 @@ export function AiView({
     force?: boolean;
     items?: Array<{ handle: string; xUserId?: string; category: string }>;
   }) => Promise<unknown>;
-  onOpenSettings: () => void;
   /** 社区伪人名单里已进公共名单（listed=1）、且不在白名单 / 关注 / 已拉黑里的账号（App 计算） */
   aiEligible: Array<{ handle: string; score: number | null }>;
   /** 社区伪人名单总条目数（行内「已收录 N 个」） */
@@ -530,15 +528,6 @@ export function AiView({
             onClick={() => void checkSelf()}
           >
             {c.checkSelf}
-          </button>
-          <button
-            type="button"
-            className="icon-button tone-focus tone-pressable"
-            aria-label={UI_COPY[language].aiSettings}
-            title={UI_COPY[language].aiSettings}
-            onClick={onOpenSettings}
-          >
-            <AppIcon name="settings" size={15} />
           </button>
         </div>
         {!handle ? (

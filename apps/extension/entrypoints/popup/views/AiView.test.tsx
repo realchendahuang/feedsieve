@@ -82,7 +82,6 @@ async function render(
         language="zh"
         notify={options.notify ?? (() => undefined)}
         sendToXPage={sendToXPage}
-        onOpenSettings={vi.fn()}
         aiEligible={options.aiEligible ?? []}
         aiListCount={options.aiListCount ?? 1}
       />,

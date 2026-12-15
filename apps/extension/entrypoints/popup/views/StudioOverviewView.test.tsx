@@ -94,9 +94,7 @@ describe('StudioOverviewView', () => {
     mountedRoot = root;
 
     await act(async () => {
-      root.render(
-        React.createElement(StudioOverviewView, { language: 'zh', onOpenSettings: vi.fn() }),
-      );
+      root.render(React.createElement(StudioOverviewView, { language: 'zh' }));
       await new Promise((r) => setTimeout(r, 20));
     });
 
@@ -113,9 +111,7 @@ describe('StudioOverviewView', () => {
     mountedRoot = root;
 
     await act(async () => {
-      root.render(
-        React.createElement(StudioOverviewView, { language: 'zh', onOpenSettings: vi.fn() }),
-      );
+      root.render(React.createElement(StudioOverviewView, { language: 'zh' }));
       await new Promise((r) => setTimeout(r, 20));
     });
 
@@ -160,9 +156,7 @@ describe('StudioOverviewView', () => {
     mountedRoot = root;
 
     await act(async () => {
-      root.render(
-        React.createElement(StudioOverviewView, { language: 'zh', onOpenSettings: vi.fn() }),
-      );
+      root.render(React.createElement(StudioOverviewView, { language: 'zh' }));
       await new Promise((r) => setTimeout(r, 20));
     });
 

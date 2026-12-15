@@ -88,7 +88,6 @@ interface ProfileViewProps {
   language: UiLanguage;
   notify: (message: string | null) => void;
   sendToXPage: (message: { type: string; postId?: string; handle?: string }) => Promise<unknown>;
-  onOpenSettings: () => void;
 }
 
 /** 内容脚本对补全消息的响应（profile-fill.ts 的 ProfileFillResult）。 */
@@ -455,12 +454,7 @@ async function openTab(url: string): Promise<void> {
   }
 }
 
-export default function ProfileView({
-  language,
-  notify,
-  sendToXPage,
-  onOpenSettings,
-}: ProfileViewProps) {
+export default function ProfileView({ language, notify, sendToXPage }: ProfileViewProps) {
   const t = UI_COPY[language];
   const handle = useActiveHandle();
   // undefined = 加载中；null = 还没有帖子库
@@ -848,17 +842,6 @@ export default function ProfileView({
   if (!handle) {
     return (
       <div className="view profile-view" ref={rootRef}>
-        <div className="view-toolbar">
-          <button
-            type="button"
-            className="icon-button toolbar-end tone-focus tone-pressable"
-            aria-label={t.profileSettings}
-            title={t.profileSettings}
-            onClick={onOpenSettings}
-          >
-            <AppIcon name="settings" size={15} />
-          </button>
-        </div>
         <EmptyState hint={t.profileNotOnProfileHint}>{t.profileNotOnProfile}</EmptyState>
         {profileLinePrompt}
         <AllNotesDirectory language={language} notify={notify} openTab={openTab} hideWhenEmpty />
@@ -920,7 +903,6 @@ export default function ProfileView({
           onClick={exportCsv}
         />
       ) : null}
-      <IconButton icon="settings" label={t.profileSettings} onClick={onOpenSettings} />
     </>
   );
 

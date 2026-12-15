@@ -36,14 +36,18 @@ import { SkeletonList, SubpageHeader, Toggle } from '../shared';
 import AccountNotesBackupRow from './AccountNotesBackupRow';
 import ArticleBackups from './ArticleBackups';
 import BackupRow from './BackupRow';
-import type { GlobalPage } from './pages';
+import { ModuleSettingsSection } from './ModuleSettingsView';
+import type { GlobalPage, SettingsPage } from './pages';
 import { ClearProfilesButton, extensionVersion, NavRow, Row } from './shared';
 
 interface GlobalViewProps {
   language: UiLanguage;
   notify: (message: string | null) => void;
   page: GlobalPage;
-  onNavigate: (page: GlobalPage) => void;
+  onNavigate: (page: SettingsPage) => void;
+  onBack: () => void;
+  /** 来源业务页对应的模块：在统一设置首页顶部置顶直达，避免界面出现两颗设置齿轮。 */
+  contextModule: ModuleDef | null;
   community: CommunitySettings | null;
   onUpdateCommunity: (patch: {
     enabled?: boolean;
@@ -81,6 +85,8 @@ export default function GlobalView({
   notify,
   page,
   onNavigate,
+  onBack,
+  contextModule,
   community,
   onUpdateCommunity,
   onLanguageChange,
@@ -218,7 +224,7 @@ export default function GlobalView({
           language={language}
           title={page === 'data' ? t.groupData : t.about}
           backLabel={t.globalNav}
-          onBack={() => onNavigate('global')}
+          onBack={onBack}
         />
 
         {page === 'data' ? (
@@ -327,8 +333,29 @@ export default function GlobalView({
     );
   }
 
+  const activeContextModule =
+    contextModule && (!modules || contextModule.enabled(modules)) ? contextModule : null;
+  const otherEnabledModules = MODULES.filter(
+    (module) =>
+      module.id !== activeContextModule?.id && (!modules || module.enabled(modules)),
+  );
+
   return (
     <div className="view settings-view">
+      {activeContextModule ? (
+        <ModuleSettingsSection
+          page={activeContextModule.settingsPage}
+          language={language}
+          notify={notify}
+          community={community}
+          onUpdateCommunity={onUpdateCommunity}
+          modules={modules}
+          onUpdateModule={onUpdateModule}
+          onNavigate={onNavigate}
+          contextTitle={t.currentPageSettings(t[activeContextModule.settingsKey])}
+        />
+      ) : null}
+
       <section className="group">
         <h3 className="group-title">{t.moduleSwitches}</h3>
         {MODULES.map((module) => {
@@ -345,6 +372,19 @@ export default function GlobalView({
           );
         })}
       </section>
+
+      {otherEnabledModules.length > 0 ? (
+        <section className="group">
+          <h3 className="group-title">{t.moduleSettingsGroup}</h3>
+          {otherEnabledModules.map((module) => (
+            <NavRow
+              key={module.id}
+              label={t[module.settingsKey]}
+              onOpen={() => onNavigate(module.settingsPage)}
+            />
+          ))}
+        </section>
+      ) : null}
 
       <section className="group">
         <h3 className="group-title">{t.general}</h3>
