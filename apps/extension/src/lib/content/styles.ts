@@ -568,12 +568,12 @@ export function ensureStyles(): void {
     .fs-views[data-fs-views-tier='notable'] .fs-views-count {
       font-weight: 500;
     }
-    /* L2 5万+ 热曝（≥50K 或 ≥10× 超级破圈）：Tone Warning 暖琥珀金 */
+    /* L2 5万+ 热曝（≥50K 或 ≥10× 超级破圈）：Tone Terracotta 赤陶色（清透无框，零土棕黄） */
     .fs-views[data-fs-views-tier='high'] {
-      --fs-views-ink: var(--fs-tone-warning-ink);
-      --fs-views-icon-ink: var(--fs-tone-warning-ink);
-      --fs-views-hover-fg: var(--fs-tone-warning-ink);
-      --fs-views-hover-bg: color-mix(in srgb, var(--fs-tone-warning) 15%, transparent);
+      --fs-views-ink: var(--fs-tone-blaze-ink);
+      --fs-views-icon-ink: var(--fs-tone-blaze-ink);
+      --fs-views-hover-fg: var(--fs-tone-blaze-ink);
+      --fs-views-hover-bg: color-mix(in srgb, var(--fs-tone-blaze) 12%, transparent);
     }
     .fs-views[data-fs-views-tier='high'] .fs-views-count {
       font-weight: 600;

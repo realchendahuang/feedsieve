@@ -195,7 +195,7 @@ export const UI_COPY = {
       '帖子右上角显示流速或数据图标，点击可原地展开单帖实时数据浮层（含 6 项精确计数、引用/转发直达、比率与权重结构）；作者名旁显示量级图标和粉丝数。只用页面已加载数据，不上传。',
     timelineViews: '时间线曝光量',
     timelineViewsHint:
-      '当 X 隐藏时间线浏览量时，在底部动作栏原位补回曝光数；按体量（1万蓝 / 5万琥珀 / 50万赤陶）与破圈自动着色，悬停看速览，点击展开单帖洞察。静心模式开启时自动隐藏。',
+      '当 X 隐藏时间线浏览量时，在底部动作栏原位补回曝光数；按体量（1万蓝 / 5万赤陶 / 50万赤陶胶囊）与破圈自动着色，悬停看速览，点击展开单帖洞察。静心模式开启时自动隐藏。',
     profileLine: '主页人气行',
     profileLineHint:
       '在 X 主页资料卡下显示一行人气数据：量级、粉丝、关注比、中位浏览、爆款率和已收条数；点这一行打开主页洞察。',
@@ -775,7 +775,7 @@ export const UI_COPY = {
       'Shows current velocity (views per hour; green is steady, red is heating up) at the top right of posts, plus a tier icon with follower count next to names. Hover for the tier, reach and details. Uses only data already loaded on the page; nothing is uploaded.',
     timelineViews: 'Timeline views',
     timelineViewsHint:
-      'Restores view counts in the post action bar when X hides them; color-coded by reach (10K blue / 50K amber / 500K terracotta) and breakout, hover for a brief, click for post insights. Hidden in Calm mode.',
+      'Restores view counts in the post action bar when X hides them; color-coded by reach (10K blue / 50K terracotta / 500K pill) and breakout, hover for a brief, click for post insights. Hidden in Calm mode.',
     profileLine: 'Profile popularity line',
     profileLineHint:
       'Shows a popularity line under the profile card on X: tier, followers, follow ratio, median views, outlier rate and posts collected. Click the line to open profile insight.',
