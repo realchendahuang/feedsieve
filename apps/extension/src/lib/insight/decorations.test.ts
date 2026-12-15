@@ -672,51 +672,75 @@ describe('reply page layout guards', () => {
     decorations.dispose();
   });
 
-  it('classifies timeline views tier (normal / breakout / hot / rocket) and builds rich viewsHover', async () => {
+  it('classifies timeline views tier by reach scale (normal / notable / high / mega) and breakout boost, and builds viewsHover', async () => {
     const { viewsHover, viewsTierOf } = await import('./decorations');
     const { store, decorations } = setup();
     store.recordAuthor({ handle: 'quiet', followers: 50_000 });
     store.recordAuthor({ handle: 'small', followers: 1_000 });
-    store.recordAuthor({ handle: 'viral', followers: 5_000 });
+    store.recordAuthor({ handle: 'super_small', followers: 1_500 });
+    store.recordAuthor({ handle: 'mid', followers: 80_000 });
+    store.recordAuthor({ handle: 'viral', followers: 150_000 });
 
-    // 普通帖：低流速未破圈
+    // normal: <10K 且未破圈
     store.recordTweet(
-      { postId: '201', handle: 'quiet', createdAt: NOW - 10 * HOUR, views: 300 },
+      { postId: '201', handle: 'quiet', createdAt: NOW - 10 * HOUR, views: 3_200 },
       NOW,
     );
-    // 破圈黑马：48h 老帖无流速胶囊，但浏览达粉丝 6 倍
+    // notable: 小号破圈 ≥3× 且 ≥3K（即便不足 10K 也提档至 notable）
     store.recordTweet(
       { postId: '202', handle: 'small', createdAt: NOW - 50 * HOUR, views: 6_000, likes: 80 },
       NOW,
     );
-    // 飙升爆帖
+    // high: 超级破圈 ≥10× 且 ≥20K（即便不足 50K 也提档至 high）
     store.recordTweet(
-      { postId: '203', handle: 'viral', createdAt: NOW - HOUR, views: 80_000, likes: 1200 },
+      {
+        postId: '203',
+        handle: 'super_small',
+        createdAt: NOW - 30 * HOUR,
+        views: 25_000,
+        likes: 300,
+      },
+      NOW,
+    );
+    // high: ≥50K 常规热曝
+    store.recordTweet(
+      { postId: '204', handle: 'mid', createdAt: NOW - 60 * HOUR, views: 68_000, likes: 520 },
+      NOW,
+    );
+    // mega: ≥500K 现象级爆曝
+    store.recordTweet(
+      { postId: '205', handle: 'viral', createdAt: NOW - 60 * HOUR, views: 680_000, likes: 8_200 },
       NOW,
     );
 
-    const a1 = tweetArticle('quiet', '201');
-    const a2 = tweetArticle('small', '202');
-    const a3 = tweetArticle('viral', '203');
-    decorations.decorate(a1, { postId: '201', author: { handle: 'quiet' } });
-    decorations.decorate(a2, { postId: '202', author: { handle: 'small' } });
-    decorations.decorate(a3, { postId: '203', author: { handle: 'viral' } });
+    const articles = [
+      ['quiet', '201', 'normal'],
+      ['small', '202', 'notable'],
+      ['super_small', '203', 'high'],
+      ['mid', '204', 'high'],
+      ['viral', '205', 'mega'],
+    ] as const;
+    for (const [handle, postId, expectedTier] of articles) {
+      const article = tweetArticle(handle, postId);
+      decorations.decorate(article, { postId, author: { handle } });
+      expect(article.querySelector('.fs-views')?.getAttribute('data-fs-views-tier')).toBe(
+        expectedTier,
+      );
+    }
 
-    expect(a1.querySelector('.fs-views')?.getAttribute('data-fs-views-tier')).toBe('normal');
-    expect(a2.querySelector('.fs-views')?.getAttribute('data-fs-views-tier')).toBe('breakout');
-    expect(a3.querySelector('.fs-views')?.getAttribute('data-fs-views-tier')).toBe('rocket');
-
-    const stat2 = store.insight('202', NOW)!;
-    expect(viewsTierOf(stat2)).toBe('breakout');
-    const hoverZh = viewsHover(stat2, 'zh')!;
+    const statSmall = store.insight('202', NOW)!;
+    expect(viewsTierOf(statSmall)).toBe('notable');
+    const hoverZh = viewsHover(statSmall, 'zh')!;
     expect(hoverZh.title).toContain('6,000 次曝光');
     expect(hoverZh.title).toContain('破圈');
     expect(hoverZh.rows.some(([label]) => label === '浏览')).toBe(false);
     expect(hoverZh.footer).toContain('点击查看完整单帖洞察');
 
-    const hoverEn = viewsHover(stat2, 'en')!;
-    expect(hoverEn.title).toContain('6,000 views');
-    expect(hoverEn.footer).toContain('Click for full post insights');
+    const statMega = store.insight('205', NOW)!;
+    expect(viewsTierOf(statMega)).toBe('mega');
+    expect(viewsHover(statMega, 'zh')!.title).toContain('现象级曝光');
+    expect(viewsHover(statMega, 'en')!.title).toContain('Mega reach');
+    expect(viewsHover(statMega, 'en')!.footer).toContain('Click for full post insights');
     decorations.dispose();
   });
 

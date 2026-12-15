@@ -138,6 +138,11 @@ export function ensureStyles(): void {
       --fs-tone-danger-ink: #bf2328;
       --fs-tone-danger-soft: #fdf1f2;
       --fs-tone-danger-border: #f4d1d2;
+      --fs-tone-ink-on-danger: #ffffff;
+      --fs-tone-blaze: #cc3a1d;
+      --fs-tone-blaze-ink: #b92c11;
+      --fs-tone-blaze-soft: rgba(204, 58, 29, 0.1);
+      --fs-tone-blaze-border: #f9c6bc;
       --fs-tone-info: #2563a8;
       --fs-tone-info-ink: #1d5796;
       --fs-tone-info-soft: #f2f6fb;
@@ -177,7 +182,12 @@ export function ensureStyles(): void {
       --fs-tone-z-toast: 2147483070;
       --fs-tone-z-tooltip: 2147483080;
       --fs-tone-corner: superellipse(1.75);
+      --fs-tone-dur-press-in: 90ms;
+      --fs-tone-dur-micro: 110ms;
+      --fs-tone-dur-control: 160ms;
+      --fs-tone-dur-press-out: 200ms;
       --fs-tone-ease: cubic-bezier(0.23, 1, 0.32, 1);
+      --fs-tone-ease-press: cubic-bezier(0.22, 1.04, 0.36, 1);
       --fs-tone-sans:
         "InterVariable", "Inter Variable", "Inter", "MiSans VF", "MiSans", "HarmonyOS Sans",
         "HarmonyOS Sans SC", "OPPO Sans 4.0", -apple-system, BlinkMacSystemFont, "PingFang SC",
@@ -222,6 +232,11 @@ export function ensureStyles(): void {
       --fs-tone-danger-ink: #ff9592;
       --fs-tone-danger-soft: rgba(207, 46, 51, 0.16);
       --fs-tone-danger-border: rgba(229, 72, 77, 0.34);
+      --fs-tone-ink-on-danger: #ffffff;
+      --fs-tone-blaze: #c43519;
+      --fs-tone-blaze-ink: #ff977d;
+      --fs-tone-blaze-soft: rgba(255, 151, 125, 0.14);
+      --fs-tone-blaze-border: rgba(255, 151, 125, 0.32);
       --fs-tone-info: #0068c0;
       --fs-tone-info-ink: #70b8ff;
       --fs-tone-info-soft: rgba(0, 112, 204, 0.16);
@@ -345,16 +360,33 @@ export function ensureStyles(): void {
       font-size: 13px;
       font-weight: 600;
       line-height: 1;
+      letter-spacing: -0.01em;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
       cursor: pointer;
       user-select: none;
-      transition: background-color 160ms var(--fs-tone-ease), color 160ms var(--fs-tone-ease), filter 120ms var(--fs-tone-ease);
+      transition:
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        box-shadow var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
     }
-    .fs-velocity:hover { filter: brightness(0.92); }
+    .fs-velocity:active {
+      transform: scale(0.98);
+      transition-duration: var(--fs-tone-dur-press-in);
+    }
+    @media (hover: hover) {
+      .fs-velocity:hover {
+        box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 26%, transparent);
+      }
+      .fs-velocity[data-fs-level='rocket']:hover {
+        filter: brightness(0.94);
+        box-shadow: none;
+      }
+    }
     .fs-velocity:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-velocity svg { flex: none; }
-    /* 无流速胶囊的帖子（老帖 / 低流速帖）：右上角极淡柱状图按钮，点击打开实时单帖数据浮层 */
+    /* 无流速胶囊的帖子（老帖 / 低流速帖）：右上角单帖洞察入口；不叠 opacity 避开双重变淡（TONE-012） */
     .fs-insight-trigger {
       align-self: center;
       flex: none;
@@ -368,18 +400,38 @@ export function ensureStyles(): void {
       border: 0;
       border-radius: 999px;
       background: transparent;
-      color: var(--fs-tone-ink-muted);
-      opacity: 0.72;
+      color: var(--fs-tone-ink-faint);
       cursor: pointer;
-      transition: background-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease), opacity 140ms var(--fs-tone-ease);
+      transition:
+        background-color var(--fs-tone-dur-micro) var(--fs-tone-ease),
+        color var(--fs-tone-dur-micro) var(--fs-tone-ease),
+        opacity var(--fs-tone-dur-control) var(--fs-tone-ease);
     }
-    .fs-insight-trigger:hover {
-      background: var(--fs-tone-accent-soft);
-      color: var(--fs-tone-accent-ink);
-      opacity: 1;
+    @media (hover: hover) {
+      .fs-insight-trigger:hover {
+        background: var(--fs-tone-accent-soft);
+        color: var(--fs-tone-accent-ink);
+      }
     }
     .fs-insight-trigger:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-insight-trigger[data-fs-place='bar'] { margin: 0 0 0 4px; }
+    /* 底部已渲染 .fs-views 时，右上角老帖触发器平时隐身、悬停推文或聚焦浮现，消除双柱状图冗余 */
+    article:has(.fs-views) .fs-insight-trigger {
+      opacity: 0;
+      pointer-events: none;
+    }
+    article:has(.fs-views):hover .fs-insight-trigger,
+    article:has(.fs-views):focus-within .fs-insight-trigger,
+    article:has(.fs-views) .fs-insight-trigger:focus-visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    @media (hover: none), (pointer: coarse) {
+      article:has(.fs-views) .fs-insight-trigger {
+        opacity: 1;
+        pointer-events: auto;
+      }
+    }
     .fs-velocity[data-fs-level='hot'] {
       padding: 0 8px 0 6px;
       background: var(--fs-tone-danger-soft);
@@ -388,7 +440,7 @@ export function ensureStyles(): void {
     .fs-velocity[data-fs-level='rocket'] {
       padding: 0 8px 0 6px;
       background: var(--fs-tone-danger);
-      color: #ffffff;
+      color: var(--fs-tone-ink-on-danger);
     }
     .fs-velocity[data-fs-level='rocket'] svg { animation: fs-flicker 1.6s ease-in-out infinite; }
     @keyframes fs-flicker {
@@ -397,20 +449,16 @@ export function ensureStyles(): void {
     }
     /* 底部动作栏兜底位置：不要胶囊外边距 */
     .fs-velocity[data-fs-place='bar'] { margin: 0 0 0 4px; }
-    /* 时间线原位恢复曝光量：100% 贴合 X 动作栏尺寸与基线，按破圈/升温分级高亮 */
+    /* 时间线原位恢复曝光量：Tone UI v12 90/9/1 四档体量色阶，与顶部朱红/翡翠绿流速职责正交、色相错峰 */
     .fs-views {
-      --fs-views-ink: #536471;
-      --fs-views-icon-ink: currentColor;
-      --fs-views-hover-fg: #1d9bf0;
-      --fs-views-hover-bg: rgba(29, 155, 240, 0.1);
+      --fs-views-ink: var(--fs-tone-ink-faint);
+      --fs-views-icon-ink: var(--fs-tone-ink-faint);
+      --fs-views-hover-fg: var(--fs-tone-info-ink);
+      --fs-views-hover-bg: color-mix(in srgb, var(--fs-tone-info) 12%, transparent);
       display: inline-flex;
       align-items: center;
       justify-content: flex-start;
       min-width: 0;
-    }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-views {
-      --fs-views-ink: #71767b;
-      --fs-views-hover-bg: rgba(29, 155, 240, 0.14);
     }
     .fs-views[data-fs-layout='rweb'] {
       display: flex;
@@ -422,9 +470,10 @@ export function ensureStyles(): void {
     .fs-views-btn {
       display: inline-flex;
       align-items: center;
-      min-height: 20px;
+      min-height: 22px;
       padding: 0;
       border: 0;
+      border-radius: 999px;
       background: transparent;
       color: var(--fs-views-ink);
       font-family: var(--fs-tone-sans);
@@ -435,7 +484,15 @@ export function ensureStyles(): void {
       white-space: nowrap;
       cursor: pointer;
       user-select: none;
-      transition: color 150ms var(--fs-tone-ease);
+      transition:
+        color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        border-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
+    }
+    .fs-views-btn:active {
+      transform: scale(0.98);
+      transition-duration: var(--fs-tone-dur-press-in);
     }
     .fs-views-ico {
       position: relative;
@@ -445,7 +502,7 @@ export function ensureStyles(): void {
       width: 18.75px;
       height: 18.75px;
       color: var(--fs-views-icon-ink);
-      transition: color 150ms var(--fs-tone-ease);
+      transition: color var(--fs-tone-dur-control) var(--fs-tone-ease);
     }
     .fs-views-ico svg {
       display: block;
@@ -463,7 +520,7 @@ export function ensureStyles(): void {
       margin: -17.375px 0 0 -17.375px;
       border-radius: 9999px;
       background: transparent;
-      transition: background-color 150ms var(--fs-tone-ease);
+      transition: background-color var(--fs-tone-dur-control) var(--fs-tone-ease);
     }
     .fs-views-count {
       position: relative;
@@ -471,14 +528,29 @@ export function ensureStyles(): void {
       font-variant-numeric: tabular-nums;
       letter-spacing: -0.01em;
     }
-    .fs-views-btn:hover {
-      color: var(--fs-views-hover-fg);
-    }
-    .fs-views-btn:hover .fs-views-ico {
-      color: var(--fs-views-hover-fg);
-    }
-    .fs-views-btn:hover .fs-views-ico::before {
-      background: var(--fs-views-hover-bg);
+    @media (hover: hover) {
+      .fs-views-btn:hover {
+        color: var(--fs-views-hover-fg);
+      }
+      .fs-views-btn:hover .fs-views-ico {
+        color: var(--fs-views-hover-fg);
+      }
+      .fs-views-btn:hover .fs-views-ico::before {
+        background: var(--fs-views-hover-bg);
+      }
+      /* 上下视觉联动：悬停底部曝光时同步轻亮顶部流速，悬停顶部流速时同步响应底部曝光 */
+      article:has(.fs-views-btn:hover) .fs-velocity {
+        box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent);
+      }
+      article:has(.fs-views-btn:hover) .fs-velocity[data-fs-level='rocket'] {
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--fs-tone-danger) 24%, transparent);
+      }
+      article:has(.fs-velocity:hover) .fs-views-btn {
+        color: var(--fs-views-hover-fg);
+      }
+      article:has(.fs-velocity:hover) .fs-views-ico {
+        color: var(--fs-views-hover-fg);
+      }
     }
     .fs-views-btn:focus-visible {
       outline: none;
@@ -486,46 +558,67 @@ export function ensureStyles(): void {
     .fs-views-btn:focus-visible .fs-views-ico::before {
       box-shadow: var(--fs-tone-focus);
     }
-    .fs-views[data-fs-views-tier='breakout'] {
+    /* L1 破万 / 小号破圈（≥10K 或 ≥3× 破圈）：Tone Info 沉稳钴蓝图标 + 中性次要墨色数字 */
+    .fs-views[data-fs-views-tier='notable'] {
+      --fs-views-ink: var(--fs-tone-ink-secondary);
+      --fs-views-icon-ink: var(--fs-tone-info-ink);
+      --fs-views-hover-fg: var(--fs-tone-info-ink);
+      --fs-views-hover-bg: color-mix(in srgb, var(--fs-tone-info) 12%, transparent);
+    }
+    .fs-views[data-fs-views-tier='notable'] .fs-views-count {
+      font-weight: 500;
+    }
+    /* L2 5万+ 热曝（≥50K 或 ≥10× 超级破圈）：Tone Warning 暖琥珀金 */
+    .fs-views[data-fs-views-tier='high'] {
+      --fs-views-ink: var(--fs-tone-warning-ink);
       --fs-views-icon-ink: var(--fs-tone-warning-ink);
       --fs-views-hover-fg: var(--fs-tone-warning-ink);
-      --fs-views-hover-bg: color-mix(in srgb, var(--fs-tone-warning) 16%, transparent);
+      --fs-views-hover-bg: color-mix(in srgb, var(--fs-tone-warning) 15%, transparent);
     }
-    .fs-views[data-fs-views-tier='breakout'] .fs-views-count {
-      font-weight: 500;
-    }
-    .fs-views[data-fs-views-tier='hot'] {
-      --fs-views-icon-ink: var(--fs-tone-danger-ink);
-      --fs-views-hover-fg: var(--fs-tone-danger-ink);
-      --fs-views-hover-bg: color-mix(in srgb, var(--fs-tone-danger) 12%, transparent);
-    }
-    .fs-views[data-fs-views-tier='hot'] .fs-views-count {
-      font-weight: 500;
-    }
-    .fs-views[data-fs-views-tier='rocket'] {
-      --fs-views-icon-ink: var(--fs-tone-danger-ink);
-      --fs-views-hover-fg: var(--fs-tone-danger-ink);
-      --fs-views-hover-bg: color-mix(in srgb, var(--fs-tone-danger) 12%, transparent);
-    }
-    .fs-views[data-fs-views-tier='rocket'] .fs-views-btn {
-      color: var(--fs-tone-danger-ink);
-    }
-    .fs-views[data-fs-views-tier='rocket'] .fs-views-count {
+    .fs-views[data-fs-views-tier='high'] .fs-views-count {
       font-weight: 600;
     }
-    .fs-views[data-fs-views-tier='rocket'] .fs-views-ico::after {
-      content: '';
-      position: absolute;
-      right: -2.5px;
-      top: -1.5px;
-      width: 5px;
-      height: 5px;
-      border-radius: 50%;
-      background: var(--fs-tone-danger);
-      box-shadow: 0 0 0 1.5px var(--fs-tone-bg);
+    /* L3 50万+ 现象爆曝（≥500K）：Tone Terracotta 赤陶淡底微胶囊，几何语言与顶部 999px 胶囊上下呼应 */
+    .fs-views[data-fs-views-tier='mega'] {
+      --fs-views-ink: var(--fs-tone-blaze-ink);
+      --fs-views-icon-ink: var(--fs-tone-blaze-ink);
+      --fs-views-hover-fg: var(--fs-tone-blaze-ink);
+      --fs-views-hover-bg: transparent;
+    }
+    .fs-views[data-fs-views-tier='mega'] .fs-views-btn {
+      height: 22px;
+      margin-left: -6px;
+      padding: 0 8px 0 6px;
+      border: 1px solid var(--fs-tone-blaze-border);
+      background: var(--fs-tone-blaze-soft);
+    }
+    .fs-views[data-fs-views-tier='mega'] .fs-views-ico {
+      width: 15px;
+      height: 15px;
+    }
+    .fs-views[data-fs-views-tier='mega'] .fs-views-ico svg {
+      width: 15px;
+      height: 15px;
+    }
+    .fs-views[data-fs-views-tier='mega'] .fs-views-ico::before {
+      display: none;
+    }
+    .fs-views[data-fs-views-tier='mega'] .fs-views-count {
+      padding-left: 4px;
+      font-weight: 600;
+    }
+    @media (hover: hover) {
+      .fs-views[data-fs-views-tier='mega'] .fs-views-btn:hover,
+      article:has(.fs-velocity:hover) .fs-views[data-fs-views-tier='mega'] .fs-views-btn {
+        background: color-mix(in srgb, var(--fs-tone-blaze) 17%, transparent);
+        border-color: color-mix(in srgb, var(--fs-tone-blaze) 44%, transparent);
+      }
+    }
+    .fs-views[data-fs-views-tier='mega'] .fs-views-btn:focus-visible {
+      box-shadow: var(--fs-tone-focus);
     }
     .fs-views-count.fs-views-bump {
-      animation: fs-views-bump 420ms var(--fs-tone-ease);
+      animation: fs-views-bump 220ms var(--fs-tone-ease);
     }
     @keyframes fs-views-bump {
       0% { opacity: 0.45; transform: translateY(2px); }
@@ -1871,6 +1964,10 @@ export function ensureStyles(): void {
       .fs-views-count.fs-views-bump,
       [data-fs-flash] {
         animation: none;
+      }
+      .fs-velocity:active,
+      .fs-views-btn:active {
+        transform: none;
       }
     }
   `;

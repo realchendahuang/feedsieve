@@ -77,8 +77,15 @@ const REFRESH_DEBOUNCE_MS = 250;
 const STATUS_PATH_RE = /\/status\/(\d+)/;
 const NATIVE_VIEW_LABEL_RE = /(?:view(?:s)?|analytics|查看|观看|觀看|浏览|瀏覽|表示回数)/i;
 const VIEWS_ICON_SIZE = 18.75;
+/** 底部曝光量体量分档（中文推圈敏锐口径）：10K 沉稳蓝 / 50K 暖琥珀 / 500K 赤陶微胶囊，兼顾小号破圈提档。 */
+const VIEWS_NOTABLE_MIN = 10_000;
+const VIEWS_HIGH_MIN = 50_000;
+const VIEWS_MEGA_MIN = 500_000;
+const VIEWS_BREAKOUT_NOTABLE_VIEWS = 3_000;
+const VIEWS_BREAKOUT_HIGH_VIEWS = 20_000;
+const VIEWS_BREAKOUT_HIGH_RATIO = 10;
 
-export type ViewsTier = 'normal' | 'breakout' | 'hot' | 'rocket';
+export type ViewsTier = 'normal' | 'notable' | 'high' | 'mega';
 
 /** article 宽度分档。桌面三栏布局里推文约 598px；X 在窗口变窄后才压缩中栏。 */
 export function sizeBucket(width: number): 'wide' | 'mid' | 'narrow' {
@@ -111,15 +118,31 @@ function displayLevelOf(insight: TweetInsight): VelocityLevel {
   });
 }
 
-/** 底部时间线曝光量的视觉分级：平稳用原生柔灰，破圈用暖琥珀，升温/爆款用暖红。 */
+/**
+ * 底部时间线曝光量的体量色阶（与顶部朱红/翡翠绿流速职责正交、色相错峰）：
+ * - normal:  < 10K 且未破圈（Tone 中性柔灰）
+ * - notable: 10K–49.9K 或小号破圈 ≥3× 且 ≥3K（Tone Info 沉稳钴蓝）
+ * - high:    50K–499.9K 或超级破圈 ≥10× 且 ≥20K（Tone Warning 暖琥珀金）
+ * - mega:    ≥ 500K 现象级爆曝（Tone Terracotta 赤陶微胶囊）
+ */
 export function viewsTierOf(insight: TweetInsight): ViewsTier {
-  if (shouldShowVelocity(insight.velocity)) {
-    const level = displayLevelOf(insight);
-    if (level === 'rocket') return 'rocket';
-    if (level === 'hot') return 'hot';
-  }
+  const views = insight.views ?? 0;
   const breakout = insight.breakoutDetail?.value ?? insight.breakout;
-  if (shouldShowBreakout(breakout)) return 'breakout';
+  if (views >= VIEWS_MEGA_MIN) return 'mega';
+  if (
+    views >= VIEWS_HIGH_MIN ||
+    (breakout !== null &&
+      breakout >= VIEWS_BREAKOUT_HIGH_RATIO &&
+      views >= VIEWS_BREAKOUT_HIGH_VIEWS)
+  ) {
+    return 'high';
+  }
+  if (
+    views >= VIEWS_NOTABLE_MIN ||
+    (shouldShowBreakout(breakout) && views >= VIEWS_BREAKOUT_NOTABLE_VIEWS)
+  ) {
+    return 'notable';
+  }
   return 'normal';
 }
 
@@ -287,14 +310,20 @@ export function viewsHover(
   const t = INSIGHT_COPY[language];
   const exact = Math.round(insight.views).toLocaleString(localeOf(language));
   const tier = viewsTierOf(insight);
+  const velocityLvl = shouldShowVelocity(insight.velocity) ? displayLevelOf(insight) : 'none';
+  const breakout = insight.breakoutDetail?.value ?? insight.breakout;
   const tag =
-    tier === 'rocket' || tier === 'hot'
-      ? t.velocityTitle[tier]
+    velocityLvl === 'rocket' || velocityLvl === 'hot'
+      ? t.velocityTitle[velocityLvl]
       : insight.coldStart
         ? t.viewsColdTag
-        : tier === 'breakout'
-          ? t.viewsBreakoutTag
-          : null;
+        : tier === 'mega'
+          ? t.viewsMegaTag
+          : shouldShowBreakout(breakout)
+            ? t.viewsBreakoutTag
+            : tier === 'high'
+              ? t.viewsHighTag
+              : null;
   const base = velocityHover(insight, language, options);
   // 标题已经是精准曝光数，去掉重复的 views 行；老帖预计 24h 与当前值相同时也不重复列
   const rows = base.rows.filter(([label]) => {
