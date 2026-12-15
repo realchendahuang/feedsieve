@@ -102,12 +102,12 @@ function ensureGuideStyles(): void {
       padding: 12px 14px;
       border-radius: 16px;
       corner-shape: var(--fs-tone-corner, superellipse(1.75));
-      border: 1px solid var(--fs-tone-glass-border, rgba(26, 26, 23, 0.085));
+      border: 1px solid var(--fs-tone-glass-border, rgba(9, 9, 11, 0.09));
       background: var(--fs-tone-glass-bg, rgba(255, 255, 255, 0.94));
       backdrop-filter: blur(18px) saturate(165%);
       -webkit-backdrop-filter: blur(18px) saturate(165%);
-      color: var(--fs-tone-ink, #1a1a17);
-      box-shadow: var(--fs-tone-glass-shadow, 0 20px 48px rgba(26, 26, 23, 0.12), 0 3px 10px rgba(26, 26, 23, 0.05));
+      color: var(--fs-tone-ink, #09090b);
+      box-shadow: var(--fs-tone-glass-shadow, 0 20px 48px rgba(9, 9, 11, 0.11), 0 3px 10px rgba(9, 9, 11, 0.05));
       font-family: var(--fs-tone-sans, "InterVariable", "Inter", "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif);
       font-size: 13px;
       display: flex;
@@ -123,14 +123,15 @@ function ensureGuideStyles(): void {
     }
     .fs-guide-dock-count {
       font-size: 12px;
-      color: var(--fs-tone-ink-muted, #504f4a);
+      color: var(--fs-tone-ink-muted, #52525b);
       font-variant-numeric: tabular-nums;
     }
     .fs-guide-close {
       border: 0;
       border-radius: 999px;
+      corner-shape: round;
       background: transparent;
-      color: var(--fs-tone-ink-muted, #504f4a);
+      color: var(--fs-tone-ink-muted, #52525b);
       cursor: pointer;
       font-size: 16px;
       line-height: 1;
@@ -142,7 +143,7 @@ function ensureGuideStyles(): void {
       justify-content: center;
       transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)), color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
-    .fs-guide-close:hover { background: var(--fs-tone-hover, rgba(26, 26, 23, 0.045)); color: var(--fs-tone-ink, #1a1a17); }
+    .fs-guide-close:hover { background: var(--fs-tone-hover, rgba(9, 9, 11, 0.04)); color: var(--fs-tone-ink, #09090b); }
     .fs-guide-close:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-guide-steps {
       display: flex;
@@ -158,9 +159,9 @@ function ensureGuideStyles(): void {
       padding: 6px 8px;
       border-radius: 8px;
       corner-shape: var(--fs-tone-corner, superellipse(1.75));
-      border: 1px solid var(--fs-tone-border, #e6e6e1);
-      background: var(--fs-tone-recessed, #eeeeea);
-      color: var(--fs-tone-ink-secondary, #383733);
+      border: 1px solid var(--fs-tone-border, #ededf0);
+      background: var(--fs-tone-recessed, #f4f4f5);
+      color: var(--fs-tone-ink-secondary, #36363c);
       font: inherit;
       font-size: 12px;
       line-height: 1.25;
@@ -172,7 +173,7 @@ function ensureGuideStyles(): void {
       text-overflow: ellipsis;
       transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)), border-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
-    .fs-guide-dock .fs-guide-step:hover { background: var(--fs-tone-hover, rgba(26, 26, 23, 0.045)); color: var(--fs-tone-ink, #1a1a17); }
+    .fs-guide-dock .fs-guide-step:hover { background: var(--fs-tone-hover, rgba(9, 9, 11, 0.04)); color: var(--fs-tone-ink, #09090b); }
     .fs-guide-dock .fs-guide-step:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-guide-dock .fs-guide-step.is-done {
       border-color: var(--fs-tone-success-border, #cde8db);
@@ -190,8 +191,9 @@ function ensureGuideStyles(): void {
       padding: 0 18px;
       border: 0;
       border-radius: 999px;
-      background: var(--fs-tone-primary, #1a1a17);
-      color: var(--fs-tone-on-primary, #fdfdfc);
+      corner-shape: round;
+      background: var(--fs-tone-primary, #09090b);
+      color: var(--fs-tone-on-primary, #ffffff);
       font: inherit;
       font-size: 12px;
       font-weight: 600;
@@ -204,14 +206,14 @@ function ensureGuideStyles(): void {
       cursor: pointer;
       transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
-    .fs-guide-dock .fs-guide-next:hover { background: var(--fs-tone-primary-hover, #2e2e2a); }
+    .fs-guide-dock .fs-guide-next:hover { background: var(--fs-tone-primary-hover, #27272a); }
     .fs-guide-dock .fs-guide-next:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-guide-backdrop {
       --fs-guide-z-modal: var(--fs-tone-z-modal, 2147483050);
       position: fixed;
       inset: 0;
       z-index: var(--fs-guide-z-modal);
-      background: var(--fs-tone-backdrop, rgba(17, 17, 16, 0.36));
+      background: var(--fs-tone-backdrop, rgba(9, 9, 11, 0.36));
       backdrop-filter: blur(6px);
       -webkit-backdrop-filter: blur(6px);
       display: flex;
@@ -227,12 +229,12 @@ function ensureGuideStyles(): void {
       padding: 28px 26px 22px;
       border-radius: 20px;
       corner-shape: var(--fs-tone-corner, superellipse(1.75));
-      border: 1px solid var(--fs-tone-glass-border, rgba(26, 26, 23, 0.085));
+      border: 1px solid var(--fs-tone-glass-border, rgba(9, 9, 11, 0.09));
       background: var(--fs-tone-glass-bg, rgba(255, 255, 255, 0.94));
       backdrop-filter: blur(18px) saturate(165%);
       -webkit-backdrop-filter: blur(18px) saturate(165%);
-      color: var(--fs-tone-ink, #1a1a17);
-      box-shadow: var(--fs-tone-glass-shadow, 0 20px 48px rgba(26, 26, 23, 0.12), 0 3px 10px rgba(26, 26, 23, 0.05));
+      color: var(--fs-tone-ink, #09090b);
+      box-shadow: var(--fs-tone-glass-shadow, 0 20px 48px rgba(9, 9, 11, 0.11), 0 3px 10px rgba(9, 9, 11, 0.05));
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -245,8 +247,9 @@ function ensureGuideStyles(): void {
       right: 16px;
       border: 0;
       border-radius: 999px;
+      corner-shape: round;
       background: transparent;
-      color: var(--fs-tone-ink-muted, #504f4a);
+      color: var(--fs-tone-ink-muted, #52525b);
       font-size: 20px;
       cursor: pointer;
       line-height: 1;
@@ -258,7 +261,7 @@ function ensureGuideStyles(): void {
       justify-content: center;
       transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)), color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
-    .fs-guide-modal-close:hover { background: var(--fs-tone-hover, rgba(26, 26, 23, 0.045)); color: var(--fs-tone-ink, #1a1a17); }
+    .fs-guide-modal-close:hover { background: var(--fs-tone-hover, rgba(9, 9, 11, 0.04)); color: var(--fs-tone-ink, #09090b); }
     .fs-guide-modal-close:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-guide-avatar-ring {
       position: relative;
@@ -266,8 +269,8 @@ function ensureGuideStyles(): void {
       height: 72px;
       padding: 3px;
       border-radius: 999px;
-      border: 1px solid var(--fs-tone-border-strong, #d2d1cb);
-      background: var(--fs-tone-subtle, #f2f2ef);
+      border: 1px solid var(--fs-tone-border-strong, #d4d4d8);
+      background: var(--fs-tone-subtle, #fafafa);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -279,13 +282,13 @@ function ensureGuideStyles(): void {
       border-radius: 999px;
       object-fit: cover;
       border: 2px solid var(--fs-tone-surface, #ffffff);
-      background: var(--fs-tone-recessed, #eeeeea);
+      background: var(--fs-tone-recessed, #f4f4f5);
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 22px;
       font-weight: 600;
-      color: var(--fs-tone-ink, #1a1a17);
+      color: var(--fs-tone-ink, #09090b);
     }
     .fs-guide-title {
       margin: 0;
@@ -296,15 +299,15 @@ function ensureGuideStyles(): void {
     .fs-guide-sub {
       margin: -8px 0 0;
       font-size: 13px;
-      color: var(--fs-tone-ink-muted, #504f4a);
+      color: var(--fs-tone-ink-muted, #52525b);
     }
     .fs-guide-summary-box {
       width: 100%;
       padding: 14px;
       border-radius: 14px;
       corner-shape: var(--fs-tone-corner, superellipse(1.75));
-      background: var(--fs-tone-recessed, #eeeeea);
-      border: 1px solid var(--fs-tone-border-subtle, rgba(26, 26, 23, 0.055));
+      background: var(--fs-tone-recessed, #f4f4f5);
+      border: 1px solid var(--fs-tone-border-subtle, rgba(9, 9, 11, 0.06));
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px 12px;
@@ -335,8 +338,8 @@ function ensureGuideStyles(): void {
     }
     .fs-guide-dot.is-spark {
       background: var(--fs-tone-surface, #ffffff);
-      border: 1px solid var(--fs-tone-border, #e6e6e1);
-      color: var(--fs-tone-ink, #1a1a17);
+      border: 1px solid var(--fs-tone-border, #ededf0);
+      color: var(--fs-tone-ink, #09090b);
     }
     .fs-guide-modal .fs-guide-cta {
       display: inline-flex;
@@ -349,8 +352,9 @@ function ensureGuideStyles(): void {
       padding: 0 20px;
       border: 0;
       border-radius: 999px;
-      background: var(--fs-tone-primary, #1a1a17);
-      color: var(--fs-tone-on-primary, #fdfdfc);
+      corner-shape: round;
+      background: var(--fs-tone-primary, #09090b);
+      color: var(--fs-tone-on-primary, #ffffff);
       font: inherit;
       font-size: 14px;
       font-weight: 600;
@@ -361,19 +365,19 @@ function ensureGuideStyles(): void {
       cursor: pointer;
       transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
-    .fs-guide-modal .fs-guide-cta:hover { background: var(--fs-tone-primary-hover, #2e2e2a); }
+    .fs-guide-modal .fs-guide-cta:hover { background: var(--fs-tone-primary-hover, #27272a); }
     .fs-guide-modal .fs-guide-cta:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-guide-skip {
       border: 0;
       border-radius: 8px;
       background: transparent;
-      color: var(--fs-tone-ink-muted, #504f4a);
+      color: var(--fs-tone-ink-muted, #52525b);
       font: inherit;
       font-size: 12px;
       cursor: pointer;
       padding: 4px 8px;
     }
-    .fs-guide-skip:hover { color: var(--fs-tone-ink, #1a1a17); }
+    .fs-guide-skip:hover { color: var(--fs-tone-ink, #09090b); }
     .fs-guide-skip:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     @media (prefers-reduced-transparency: reduce) {
       .fs-guide-dock,

@@ -82,13 +82,13 @@ function ensureStudioEnhanceStyles(): void {
       padding: 10px 14px;
       border-radius: 14px;
       corner-shape: var(--fs-tone-corner, superellipse(1.75));
-      border: 1px solid var(--fs-tone-border, #e6e6e1);
+      border: 1px solid var(--fs-tone-border, #ededf0);
       background: var(--fs-tone-surface, #ffffff);
-      color: var(--fs-tone-ink, #1a1a17);
+      color: var(--fs-tone-ink, #09090b);
       font-family: var(--fs-tone-sans, "InterVariable", "Inter", "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif);
       font-size: 13px;
       line-height: 1.4;
-      box-shadow: var(--fs-tone-specular-top, none), var(--fs-tone-shadow-card, 0 1px 2px rgba(26, 26, 23, 0.045));
+      box-shadow: var(--fs-tone-specular-top, none), var(--fs-tone-shadow-card, 0 1px 2px rgba(9, 9, 11, 0.04));
     }
     .fs-studio-bar-meta {
       display: flex;
@@ -99,14 +99,15 @@ function ensureStudioEnhanceStyles(): void {
     }
     .fs-studio-bar-brand {
       font-weight: 600;
-      color: var(--fs-tone-ink, #1a1a17);
+      color: var(--fs-tone-ink, #09090b);
       letter-spacing: -0.01em;
     }
     .fs-studio-bar-pill {
       padding: 2px 8px;
       border-radius: 999px;
-      background: var(--fs-tone-recessed, #eeeeea);
-      color: var(--fs-tone-ink-secondary, #383733);
+      corner-shape: round;
+      background: var(--fs-tone-recessed, #f4f4f5);
+      color: var(--fs-tone-ink-secondary, #36363c);
       font-size: 12px;
     }
     .fs-studio-bar-pill.is-warn {
@@ -126,9 +127,10 @@ function ensureStudioEnhanceStyles(): void {
       margin: 0;
       padding: 5px 11px;
       border-radius: 999px;
-      border: 1px solid var(--fs-tone-border, #e6e6e1);
+      corner-shape: round;
+      border: 1px solid var(--fs-tone-border, #ededf0);
       background: var(--fs-tone-surface, #ffffff);
-      color: var(--fs-tone-ink, #1a1a17);
+      color: var(--fs-tone-ink, #09090b);
       font: inherit;
       font-size: 12px;
       font-weight: 500;
@@ -139,22 +141,22 @@ function ensureStudioEnhanceStyles(): void {
       transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)), border-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
     .fs-studio-bar-btn:hover {
-      background: var(--fs-tone-hover, rgba(26, 26, 23, 0.045));
-      border-color: var(--fs-tone-border-strong, #d2d1cb);
+      background: var(--fs-tone-hover, rgba(9, 9, 11, 0.04));
+      border-color: var(--fs-tone-border-strong, #d4d4d8);
     }
     .fs-studio-bar-btn:focus-visible {
       outline: none;
       box-shadow: var(--fs-tone-focus);
     }
     .fs-studio-bar-btn.is-primary {
-      border-color: var(--fs-tone-primary, #1a1a17);
-      background: var(--fs-tone-primary, #1a1a17);
-      color: var(--fs-tone-on-primary, #fdfdfc);
+      border-color: var(--fs-tone-primary, #09090b);
+      background: var(--fs-tone-primary, #09090b);
+      color: var(--fs-tone-on-primary, #ffffff);
       font-weight: 600;
     }
     .fs-studio-bar-btn.is-primary:hover {
-      border-color: var(--fs-tone-primary-hover, #2e2e2a);
-      background: var(--fs-tone-primary-hover, #2e2e2a);
+      border-color: var(--fs-tone-primary-hover, #27272a);
+      background: var(--fs-tone-primary-hover, #27272a);
     }
     .fs-video-title-link {
       display: inline-flex;

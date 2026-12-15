@@ -1,0 +1,264 @@
+/* ==========================================================================
+ * Tone UI · Pure-White Neutral Canvas Override (canvas=neutral, X-aligned)
+ * 面向嵌入或并排于 X (x.com) 的扩展弹窗、侧边栏与预览页：
+ * 在 @feedsieve/shared/tone.css 之后引入，以同层 @layer tone.tokens 覆盖
+ * Radix Sand 暖黄画布为 Tone UI 官方 Neutral 纯白/纯黑中性色阶（浅 #ffffff / 深 #0a0a0a），
+ * 完整保留 Tone UI 90/9/1 纯墨单色层级、Apple G² 几何与三原语纯 CSS 浮层玻璃。
+ * ========================================================================== */
+
+@layer tone.tokens {
+  @media screen {
+    :root {
+      /* 1. 12-Step Pure Neutral Ladder (zero warm-sand yellow cast) */
+      --tone-neutral-0: #ffffff;
+      --tone-neutral-50: #fafafa;
+      --tone-neutral-100: #f4f4f5;
+      --tone-neutral-150: #ededf0;
+      --tone-neutral-200: #e4e4e7;
+      --tone-neutral-300: #d4d4d8;
+      --tone-neutral-400: #a1a1aa;
+      --tone-neutral-500: #71717a;
+      --tone-neutral-600: #52525b;
+      --tone-neutral-700: #3f3f46;
+      --tone-neutral-800: #27272a;
+      --tone-neutral-850: #18181b;
+      --tone-neutral-900: #09090b;
+      --tone-neutral-950: #09090b;
+
+      /* 2. Light Pure White Canvas & Neutral Surfaces (aligned with X Light #ffffff) */
+      --tone-bg: #ffffff;
+      --tone-canvas-base: #ffffff;
+      --tone-bg-stage: #f4f4f5;
+      --tone-bg-recessed: #f4f4f5;
+      --tone-bg-sidebar: #fafafa;
+      --tone-bg-subtle: #fafafa;
+      --tone-bg-surface: #ffffff;
+      --tone-bg-card: #ffffff;
+      --tone-bg-elevated: #ffffff;
+      --tone-bg-popover: #ffffff;
+      --tone-bg-input: #ffffff;
+      --tone-bg-bubble: #f4f4f5;
+      --tone-bg-muted: rgba(9, 9, 11, 0.048);
+      --tone-bg-hover: rgba(9, 9, 11, 0.04);
+      --tone-bg-selected: rgba(9, 9, 11, 0.065);
+      --tone-bg-active: rgba(9, 9, 11, 0.08);
+      --tone-bg-disabled: rgba(9, 9, 11, 0.045);
+      --tone-selection-bg: rgba(9, 9, 11, 0.14);
+
+      /* 3. Light Neutral Controls, Rails & Shadows */
+      --tone-switch-track: #d4d4d8;
+      --tone-switch-thumb-checked: #ffffff;
+      --tone-switch-thumb-checked-shadow:
+        0 1px 3px rgba(9, 9, 11, 0.22), 0 0.5px 1px rgba(9, 9, 11, 0.12),
+        0 0 0 0.5px rgba(9, 9, 11, 0.08), inset 0 0.5px 0 rgba(255, 255, 255, 0.92);
+      --tone-control-track: rgba(9, 9, 11, 0.055);
+      --tone-control-thumb: #ffffff;
+      --tone-control-thumb-border: rgba(9, 9, 11, 0.08);
+      --tone-control-thumb-shadow:
+        0 1px 2.5px rgba(9, 9, 11, 0.09), 0 0.5px 1px rgba(9, 9, 11, 0.05);
+      --tone-rail: rgba(9, 9, 11, 0.075);
+      --tone-rivet: rgba(9, 9, 11, 0.14);
+      --tone-optical-grid-line: rgba(9, 9, 11, 0.085);
+      --tone-scrim: rgba(9, 9, 11, 0.24);
+
+      /* 4. Light Pure Ink Primary & Monochrome Accent */
+      --tone-primary: #09090b;
+      --tone-primary-hover: #27272a;
+      --tone-ink-on-primary: #ffffff;
+      --tone-accent: #09090b;
+      --tone-accent-solid: #09090b;
+      --tone-accent-solid-hover: #27272a;
+      --tone-accent-hover: #27272a;
+      --tone-accent-active: #000000;
+      --tone-ink-on-accent: #ffffff;
+      --tone-accent-soft: #f4f4f5;
+      --tone-accent-border: #d4d4d8;
+      --tone-control-accent: #09090b;
+      --tone-chart-4: #09090b;
+
+      /* 5. Light Neutral Elevation Shadows */
+      --tone-shadow-border: 0 0 0 1px rgba(9, 9, 11, 0.07);
+      --tone-shadow-xs: 0 1px 2px rgba(9, 9, 11, 0.035);
+      --tone-input-trough:
+        inset 0 1px 2px rgba(9, 9, 11, 0.04), 0 1px 1px rgba(9, 9, 11, 0.02);
+      --tone-shadow-card:
+        0 1px 2px rgba(9, 9, 11, 0.04), 0 4px 12px -2px rgba(9, 9, 11, 0.03);
+      --tone-shadow-popover:
+        0 10px 28px -6px rgba(9, 9, 11, 0.11), 0 2px 6px -1px rgba(9, 9, 11, 0.04);
+
+      /* 6. Light Pure Neutral Overlay Glass (zero warm caustic) */
+      --tone-glass-bar-border: var(--tone-border);
+      --tone-glass-bar-shadow: 0 1px 0 rgba(9, 9, 11, 0.04);
+      --tone-glass-substrate-bg: rgba(255, 255, 255, 0.88);
+      --tone-glass-substrate-shadow: 0 2px 10px -4px rgba(9, 9, 11, 0.05);
+      --tone-glass-border: rgba(9, 9, 11, 0.085);
+      --tone-glass-caustic: rgba(255, 255, 255, 0.42);
+      --tone-glass-edge-outer: rgba(9, 9, 11, 0.07);
+      --tone-glass-floating-bg: rgba(255, 255, 255, 0.82);
+      --tone-glass-floating-border: rgba(9, 9, 11, 0.09);
+      --tone-glass-dialog-shadow:
+        0 18px 42px -8px rgba(9, 9, 11, 0.11), 0 3px 10px rgba(9, 9, 11, 0.05);
+      --tone-glass-floating-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.82), inset 0 0 0 1px rgba(255, 255, 255, 0.34),
+        var(--tone-glass-dialog-shadow);
+      --tone-glass-pill-bg: rgba(255, 255, 255, 0.78);
+      --tone-glass-pill-fill: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.94) 0%,
+        rgba(255, 255, 255, 0.24) 48%,
+        rgba(255, 255, 255, 0.06) 76%,
+        rgba(9, 9, 11, 0.042) 100%
+      );
+      --tone-glass-pill-border: rgba(9, 9, 11, 0.1);
+      --tone-glass-pill-shadow:
+        0 4px 12px -3px rgba(9, 9, 11, 0.1), 0 1px 2px rgba(9, 9, 11, 0.06),
+        inset 0 1.5px 1.5px rgba(255, 255, 255, 0.96),
+        inset 0 -1px 1.5px rgba(9, 9, 11, 0.055);
+      --tone-glass-pill-active-bg: rgba(255, 255, 255, 0.42);
+      --tone-glass-pill-active-shadow:
+        0 8px 20px -5px rgba(9, 9, 11, 0.15), 0 2px 5px rgba(9, 9, 11, 0.08),
+        inset 0 1.5px 2px rgba(255, 255, 255, 0.98),
+        inset 0 -1.5px 2px rgba(9, 9, 11, 0.07);
+      --tone-glass-nested-border: rgba(9, 9, 11, 0.085);
+      --tone-glass-nested-recessed-bg: rgba(9, 9, 11, 0.05);
+      --tone-glass-nested-shadow: 0 2px 8px -3px rgba(9, 9, 11, 0.06);
+    }
+
+    :root:not([data-tone-glass-clarity]) {
+      --tone-glass-bar-bg: rgba(255, 255, 255, 0.88);
+    }
+
+    /* Dark Pure Neutral Canvas & Surfaces (aligned with X Dark; full parity for every :root override) */
+    .dark,
+    [data-theme='dark'],
+    [data-tn-mode='dark'],
+    [data-tone-mode='dark'] {
+      --tone-bg: #0a0a0a;
+      --tone-canvas-base: #0a0a0a;
+      --tone-bg-stage: #1e1e20;
+      --tone-bg-recessed: #121214;
+      --tone-bg-sidebar: #111111;
+      --tone-bg-subtle: #121214;
+      --tone-bg-surface: #161618;
+      --tone-bg-card: #161618;
+      --tone-bg-elevated: #1e1e20;
+      --tone-bg-popover: #1b1b1d;
+      --tone-bg-input: #111113;
+      --tone-bg-bubble: #18181b;
+      --tone-bg-muted: rgba(250, 250, 250, 0.08);
+      --tone-bg-hover: rgba(250, 250, 250, 0.065);
+      --tone-bg-selected: rgba(250, 250, 250, 0.13);
+      --tone-bg-active: rgba(250, 250, 250, 0.11);
+      --tone-bg-disabled: rgba(250, 250, 250, 0.055);
+      --tone-selection-bg: rgba(250, 250, 250, 0.2);
+
+      --tone-switch-track: #3f3f46;
+      --tone-switch-thumb-checked: #0a0a0a;
+      --tone-switch-thumb-checked-shadow:
+        0 1px 2.5px rgba(0, 0, 0, 0.28), 0 0.5px 1px rgba(0, 0, 0, 0.16),
+        inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+      --tone-control-track: rgba(250, 250, 250, 0.08);
+      --tone-control-thumb: #27272a;
+      --tone-control-thumb-border: rgba(250, 250, 250, 0.12);
+      --tone-control-thumb-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.42);
+      --tone-rail: rgba(250, 250, 250, 0.08);
+      --tone-rivet: rgba(250, 250, 250, 0.14);
+      --tone-optical-grid-line: rgba(250, 250, 250, 0.08);
+      --tone-scrim: rgba(0, 0, 0, 0.56);
+
+      --tone-primary: #fafafa;
+      --tone-primary-hover: #e4e4e7;
+      --tone-ink-on-primary: #0a0a0a;
+      --tone-accent: #fafafa;
+      --tone-accent-solid: #fafafa;
+      --tone-accent-solid-hover: #e4e4e7;
+      --tone-accent-hover: #e4e4e7;
+      --tone-accent-active: #d4d4d8;
+      --tone-ink-on-accent: #0a0a0a;
+      --tone-accent-soft: rgba(250, 250, 250, 0.1);
+      --tone-accent-border: rgba(250, 250, 250, 0.22);
+      --tone-control-accent: #fafafa;
+      --tone-chart-4: #fafafa;
+
+      --tone-shadow-border: 0 0 0 1px rgba(250, 250, 250, 0.08);
+      --tone-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+      --tone-input-trough: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+      --tone-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.36), 0 6px 16px -4px rgba(0, 0, 0, 0.28);
+      --tone-shadow-popover: 0 16px 38px -10px rgba(0, 0, 0, 0.62);
+
+      --tone-glass-bar-border: var(--tone-border);
+      --tone-glass-bar-shadow: 0 1px 0 rgba(250, 250, 250, 0.05);
+      --tone-glass-substrate-bg: rgba(10, 10, 10, 0.86);
+      --tone-glass-substrate-shadow: 0 6px 20px -8px rgba(0, 0, 0, 0.42);
+      --tone-glass-border: rgba(255, 255, 255, 0.13);
+      --tone-glass-caustic: rgba(255, 255, 255, 0.07);
+      --tone-glass-edge-outer: rgba(250, 250, 250, 0.12);
+      --tone-glass-floating-bg: rgba(22, 22, 24, 0.78);
+      --tone-glass-floating-border: rgba(250, 250, 250, 0.14);
+      --tone-glass-dialog-shadow:
+        0 20px 48px rgba(0, 0, 0, 0.42), 0 4px 12px rgba(0, 0, 0, 0.24);
+      --tone-glass-floating-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+        var(--tone-glass-dialog-shadow);
+      --tone-glass-pill-bg: rgba(42, 42, 46, 0.68);
+      --tone-glass-pill-fill: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.1) 0%,
+        rgba(255, 255, 255, 0.02) 46%,
+        rgba(0, 0, 0, 0.14) 100%
+      );
+      --tone-glass-pill-border: rgba(250, 250, 250, 0.16);
+      --tone-glass-pill-shadow:
+        0 8px 20px -6px rgba(0, 0, 0, 0.56), 0 2px 4px rgba(0, 0, 0, 0.34),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      --tone-glass-pill-active-bg: rgba(255, 255, 255, 0.14);
+      --tone-glass-pill-active-shadow:
+        0 12px 26px -6px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.28),
+        inset 0 -1px 2px rgba(0, 0, 0, 0.38);
+      --tone-glass-nested-border: rgba(255, 255, 255, 0.14);
+      --tone-glass-nested-recessed-bg: rgba(255, 255, 255, 0.075);
+      --tone-glass-nested-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.42);
+    }
+
+    :is(.dark, [data-theme='dark'], [data-tn-mode='dark'], [data-tone-mode='dark']):not(
+        [data-tone-glass-clarity]
+      ) {
+      --tone-glass-bar-bg: rgba(10, 10, 10, 0.84);
+    }
+  }
+
+  @media screen and (prefers-contrast: no-preference), screen and (prefers-contrast: less) {
+    :root {
+      --tone-border: #ededf0;
+      --tone-border-subtle: rgba(9, 9, 11, 0.06);
+      --tone-border-control: #909098;
+      --tone-border-strong: #d4d4d8;
+      --tone-border-hover: #71717a;
+      --tone-ink: #09090b;
+      --tone-ink-secondary: #36363c;
+      --tone-ink-muted: #52525b;
+      --tone-ink-faint: #71717a;
+      --tone-ink-disabled: #a1a1aa;
+      --tone-accent-ink: #09090b;
+      --tone-ring: rgba(9, 9, 11, 0.22);
+    }
+
+    .dark,
+    [data-theme='dark'],
+    [data-tn-mode='dark'],
+    [data-tone-mode='dark'] {
+      --tone-border: #222225;
+      --tone-border-subtle: rgba(250, 250, 250, 0.07);
+      --tone-border-control: #65656d;
+      --tone-border-strong: #404046;
+      --tone-border-hover: #80808a;
+      --tone-ink: #fafafa;
+      --tone-ink-secondary: #d4d4d8;
+      --tone-ink-muted: #b3b3bc;
+      --tone-ink-faint: #909099;
+      --tone-ink-disabled: #65656d;
+      --tone-accent-ink: #fafafa;
+      --tone-ring: rgba(250, 250, 250, 0.28);
+    }
+  }
+}

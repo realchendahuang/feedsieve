@@ -877,14 +877,18 @@ export default function App() {
         ) : (
           <div className="masthead-bar">
             {activeSubTabs.length >= 2 ? (
-              <nav className="section-subnav tone-no-scrollbar" aria-label={t.secondaryNavigation}>
+              <nav
+                className="section-subnav tone-tabs-list tone-no-scrollbar"
+                aria-label={t.secondaryNavigation}
+              >
                 {activeSubTabs.map((tab) => {
                   const isActive = effectiveView === tab.id;
                   return (
                     <button
                       key={tab.id}
                       type="button"
-                      className={`subnav-pill tone-focus tone-pressable${isActive ? ' is-active' : ''}`}
+                      className={`subnav-pill tone-tabs-trigger tone-focus tone-pressable${isActive ? ' is-active' : ''}`}
+                      data-state={isActive ? 'active' : 'inactive'}
                       aria-current={isActive ? 'page' : undefined}
                       /* 徽章里的数字不进可读名称：读屏念「黑名单，本页 5 条」而不是「黑名单5」 */
                       aria-label={
@@ -1028,7 +1032,11 @@ export default function App() {
 
       {showDock ? (
         <div className="floating-dock-wrap">
-          <nav className="floating-dock tone-glass-floating" aria-label={t.primaryNavigation}>
+          <nav
+            className="floating-dock tone-glass-floating"
+            data-tone-glass-radius="pill"
+            aria-label={t.primaryNavigation}
+          >
             {groups.map((group) => {
               const isActive = !settingsOpen && activeGroup === group.id;
               return (
@@ -1036,6 +1044,7 @@ export default function App() {
                   key={group.id}
                   type="button"
                   className={`dock-item tone-focus tone-pressable${isActive ? ' is-active' : ''}`}
+                  data-state={isActive ? 'active' : 'inactive'}
                   aria-current={isActive ? 'page' : undefined}
                   title={group.title}
                   onClick={() => selectGroup(group.id)}

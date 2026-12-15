@@ -42,9 +42,9 @@ function ensureSidebarCardStyles(): void {
       padding: 12px 14px;
       border-radius: 16px;
       corner-shape: var(--fs-tone-corner, superellipse(1.75));
-      border: 1px solid var(--fs-tone-border, #e6e6e1);
+      border: 1px solid var(--fs-tone-border, #ededf0);
       background: var(--fs-tone-surface, #ffffff);
-      color: var(--fs-tone-ink, #1a1a17);
+      color: var(--fs-tone-ink, #09090b);
       box-shadow: var(--fs-tone-specular-top, none);
       font-family: var(--fs-tone-sans, "InterVariable", "Inter", "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif);
       display: flex;
@@ -63,7 +63,7 @@ function ensureSidebarCardStyles(): void {
       border: 0;
       border-radius: 6px;
       background: transparent;
-      color: var(--fs-tone-ink-secondary, #383733);
+      color: var(--fs-tone-ink-secondary, #36363c);
       font: inherit;
       font-size: 12px;
       font-weight: 600;
@@ -73,8 +73,8 @@ function ensureSidebarCardStyles(): void {
       transition: color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)), background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     }
     .fs-studio-sidecard-link:hover {
-      color: var(--fs-tone-ink, #1a1a17);
-      background: var(--fs-tone-hover, rgba(26, 26, 23, 0.045));
+      color: var(--fs-tone-ink, #09090b);
+      background: var(--fs-tone-hover, rgba(9, 9, 11, 0.04));
     }
     .fs-studio-sidecard-link:focus-visible {
       outline: none;
@@ -90,7 +90,7 @@ function ensureSidebarCardStyles(): void {
       align-items: center;
       gap: 10px;
       font-size: 12px;
-      color: var(--fs-tone-ink-muted, #504f4a);
+      color: var(--fs-tone-ink-muted, #52525b);
       font-variant-numeric: tabular-nums;
     }
   `;

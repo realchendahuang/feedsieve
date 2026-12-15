@@ -103,29 +103,29 @@ export function unwatchPageTheme(): void {
 export function ensureStyles(): void {
   const css = `
     html {
-      --fs-tone-bg: #f7f7f5;
+      --fs-tone-bg: #ffffff;
       --fs-tone-surface: #ffffff;
-      --fs-tone-recessed: #eeeeea;
-      --fs-tone-subtle: #f2f2ef;
-      --fs-tone-hover: rgba(26, 26, 23, 0.045);
-      --fs-tone-ink: #1a1a17;
-      --fs-tone-ink-secondary: #383733;
-      --fs-tone-ink-muted: #504f4a;
-      --fs-tone-ink-faint: #63625d;
-      --fs-tone-border: #e6e6e1;
-      --fs-tone-border-subtle: rgba(26, 26, 23, 0.055);
-      --fs-tone-border-strong: #d2d1cb;
-      --fs-tone-border-control: #8f8d86;
-      --fs-tone-border-control-soft: color-mix(in srgb, #8f8d86 48%, #d2d1cb);
-      --fs-tone-border-hover: #6f6d67;
-      --fs-tone-primary: #1a1a17;
-      --fs-tone-primary-hover: #2e2e2a;
-      --fs-tone-on-primary: #fdfdfc;
-      --fs-tone-accent: #1a1a17;
-      --fs-tone-accent-ink: #1a1a17;
-      --fs-tone-accent-soft: #eeeeea;
-      --fs-tone-accent-border: #d4d3cd;
-      --fs-tone-on-accent: #fdfdfc;
+      --fs-tone-recessed: #f4f4f5;
+      --fs-tone-subtle: #fafafa;
+      --fs-tone-hover: rgba(9, 9, 11, 0.04);
+      --fs-tone-ink: #09090b;
+      --fs-tone-ink-secondary: #36363c;
+      --fs-tone-ink-muted: #52525b;
+      --fs-tone-ink-faint: #71717a;
+      --fs-tone-border: #ededf0;
+      --fs-tone-border-subtle: rgba(9, 9, 11, 0.06);
+      --fs-tone-border-strong: #d4d4d8;
+      --fs-tone-border-control: #909098;
+      --fs-tone-border-control-soft: color-mix(in srgb, #909098 48%, #d4d4d8);
+      --fs-tone-border-hover: #71717a;
+      --fs-tone-primary: #09090b;
+      --fs-tone-primary-hover: #27272a;
+      --fs-tone-on-primary: #ffffff;
+      --fs-tone-accent: #09090b;
+      --fs-tone-accent-ink: #09090b;
+      --fs-tone-accent-soft: #f4f4f5;
+      --fs-tone-accent-border: #d4d4d8;
+      --fs-tone-on-accent: #ffffff;
       --fs-tone-success: #1a7e64;
       --fs-tone-success-ink: #156f57;
       --fs-tone-success-soft: #eef8f3;
@@ -153,22 +153,22 @@ export function ensureStyles(): void {
       --fs-tone-ai-border: #dcdef9;
       --fs-tone-specular-top: none;
       --fs-tone-shadow-card:
-        0 1px 2px rgba(26, 26, 23, 0.045),
-        0 4px 12px -2px rgba(26, 26, 23, 0.03);
+        0 1px 2px rgba(9, 9, 11, 0.04),
+        0 4px 12px -2px rgba(9, 9, 11, 0.03);
       --fs-tone-input-trough:
-        inset 0 1px 2px rgba(26, 26, 23, 0.04),
-        0 1px 1px rgba(26, 26, 23, 0.02);
+        inset 0 1px 2px rgba(9, 9, 11, 0.04),
+        0 1px 1px rgba(9, 9, 11, 0.02);
       --fs-tone-glass-bg: rgba(255, 255, 255, 0.94);
-      --fs-tone-glass-border: rgba(26, 26, 23, 0.085);
+      --fs-tone-glass-border: rgba(9, 9, 11, 0.09);
       --fs-tone-glass-shadow:
-        inset 0 1px 0 0 rgba(255, 255, 255, 0.72),
-        0 20px 48px rgba(26, 26, 23, 0.12),
-        0 3px 10px rgba(26, 26, 23, 0.05);
-      --fs-tone-floating-dark-bg: rgba(26, 26, 23, 0.94);
-      --fs-tone-floating-dark-fg: #fdfdfc;
-      --fs-tone-floating-dark-muted: #b3b1a9;
-      --fs-tone-floating-dark-border: rgba(240, 240, 236, 0.14);
-      --fs-tone-backdrop: rgba(17, 17, 16, 0.36);
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.8),
+        0 20px 48px rgba(9, 9, 11, 0.11),
+        0 3px 10px rgba(9, 9, 11, 0.05);
+      --fs-tone-floating-dark-bg: rgba(18, 18, 20, 0.94);
+      --fs-tone-floating-dark-fg: #fafafa;
+      --fs-tone-floating-dark-muted: #b3b3bc;
+      --fs-tone-floating-dark-border: rgba(250, 250, 250, 0.14);
+      --fs-tone-backdrop: rgba(9, 9, 11, 0.36);
       --fs-tone-focus:
         0 0 0 2px var(--fs-tone-bg),
         0 0 0 4px var(--fs-tone-accent),
@@ -197,29 +197,29 @@ export function ensureStyles(): void {
         "PingFang SC", monospace;
     }
     html[${THEME_ATTRIBUTE}='dark'] {
-      --fs-tone-bg: #111110;
-      --fs-tone-surface: #191918;
-      --fs-tone-recessed: #131312;
-      --fs-tone-subtle: #141413;
-      --fs-tone-hover: rgba(240, 240, 236, 0.065);
-      --fs-tone-ink: #f0f0ec;
-      --fs-tone-ink-secondary: #d2d0c9;
-      --fs-tone-ink-muted: #b3b1a9;
-      --fs-tone-ink-faint: #929088;
-      --fs-tone-border: #252522;
-      --fs-tone-border-subtle: rgba(240, 240, 236, 0.06);
-      --fs-tone-border-strong: #43423d;
-      --fs-tone-border-control: #696760;
-      --fs-tone-border-control-soft: color-mix(in srgb, #696760 48%, #43423d);
-      --fs-tone-border-hover: #84827a;
-      --fs-tone-primary: #f0f0ec;
-      --fs-tone-primary-hover: #deded8;
-      --fs-tone-on-primary: #111110;
-      --fs-tone-accent: #eeeeec;
-      --fs-tone-accent-ink: #eeeeec;
-      --fs-tone-accent-soft: rgba(238, 238, 236, 0.1);
-      --fs-tone-accent-border: rgba(238, 238, 236, 0.22);
-      --fs-tone-on-accent: #111110;
+      --fs-tone-bg: #0a0a0a;
+      --fs-tone-surface: #161618;
+      --fs-tone-recessed: #121214;
+      --fs-tone-subtle: #121214;
+      --fs-tone-hover: rgba(250, 250, 250, 0.065);
+      --fs-tone-ink: #fafafa;
+      --fs-tone-ink-secondary: #d4d4d8;
+      --fs-tone-ink-muted: #b3b3bc;
+      --fs-tone-ink-faint: #909099;
+      --fs-tone-border: #222225;
+      --fs-tone-border-subtle: rgba(250, 250, 250, 0.07);
+      --fs-tone-border-strong: #404046;
+      --fs-tone-border-control: #65656d;
+      --fs-tone-border-control-soft: color-mix(in srgb, #65656d 48%, #404046);
+      --fs-tone-border-hover: #80808a;
+      --fs-tone-primary: #fafafa;
+      --fs-tone-primary-hover: #e4e4e7;
+      --fs-tone-on-primary: #0a0a0a;
+      --fs-tone-accent: #fafafa;
+      --fs-tone-accent-ink: #fafafa;
+      --fs-tone-accent-soft: rgba(250, 250, 250, 0.1);
+      --fs-tone-accent-border: rgba(250, 250, 250, 0.22);
+      --fs-tone-on-accent: #0a0a0a;
       --fs-tone-success: #17785e;
       --fs-tone-success-ink: #1fd8a4;
       --fs-tone-success-soft: rgba(27, 127, 101, 0.16);
@@ -250,16 +250,16 @@ export function ensureStyles(): void {
         0 1px 2px rgba(0, 0, 0, 0.36),
         0 6px 16px -4px rgba(0, 0, 0, 0.28);
       --fs-tone-input-trough: inset 0 1px 2px rgba(0, 0, 0, 0.3);
-      --fs-tone-glass-bg: rgba(25, 25, 24, 0.94);
+      --fs-tone-glass-bg: rgba(22, 22, 24, 0.94);
       --fs-tone-glass-border: rgba(255, 255, 255, 0.13);
       --fs-tone-glass-shadow:
         inset 0 1px 0 0 rgba(255, 255, 255, 0.09),
         0 20px 48px -10px rgba(0, 0, 0, 0.68),
         0 0 0 1px rgba(255, 255, 255, 0.08);
-      --fs-tone-floating-dark-bg: rgba(34, 34, 32, 0.96);
-      --fs-tone-floating-dark-fg: #f0f0ec;
-      --fs-tone-floating-dark-muted: #b3b1a9;
-      --fs-tone-floating-dark-border: rgba(240, 240, 236, 0.14);
+      --fs-tone-floating-dark-bg: rgba(24, 24, 27, 0.96);
+      --fs-tone-floating-dark-fg: #fafafa;
+      --fs-tone-floating-dark-muted: #b3b3bc;
+      --fs-tone-floating-dark-border: rgba(250, 250, 250, 0.14);
       --fs-tone-backdrop: rgba(0, 0, 0, 0.58);
       --fs-tone-focus:
         0 0 0 2px var(--fs-tone-bg),

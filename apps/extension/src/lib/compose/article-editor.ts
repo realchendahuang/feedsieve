@@ -155,16 +155,16 @@ function ensureArticleStyles(): void {
       display: flex; align-items: center; justify-content: flex-start; gap: 6px;
       width: 100%; height: auto; padding: 6px 8px; border-radius: 8px; corner-shape: var(--fs-tone-corner, superellipse(1.75)); font: inherit;
     }
-    #${PANEL_ID} .fs-ap-image-row button:hover { background: var(--fs-tone-hover, rgba(26, 26, 23, 0.06)); }
+    #${PANEL_ID} .fs-ap-image-row button:hover { background: var(--fs-tone-hover, rgba(9, 9, 11, 0.05)); }
     #${PANEL_ID}.is-collapsed ol { display: none; }
     #${TOAST_ID} {
       position: fixed; left: 50%; bottom: 24px; z-index: var(--fs-tone-z-toast, 70); transform: translateX(-50%);
-      padding: 8px 16px; border-radius: 999px;
-      border: 1px solid var(--fs-tone-floating-dark-border, rgba(240, 240, 236, 0.14));
-      background: var(--fs-tone-floating-dark-bg, rgba(26, 26, 23, 0.94));
+      padding: 8px 16px; border-radius: 999px; corner-shape: round;
+      border: 1px solid var(--fs-tone-floating-dark-border, rgba(250, 250, 250, 0.14));
+      background: var(--fs-tone-floating-dark-bg, rgba(18, 18, 20, 0.94));
       backdrop-filter: blur(16px) saturate(155%); -webkit-backdrop-filter: blur(16px) saturate(155%);
-      color: var(--fs-tone-floating-dark-fg, #fdfdfc);
-      box-shadow: var(--fs-tone-glass-shadow, 0 18px 44px -8px rgba(26, 26, 23, 0.22));
+      color: var(--fs-tone-floating-dark-fg, #fafafa);
+      box-shadow: var(--fs-tone-glass-shadow, 0 18px 44px -8px rgba(9, 9, 11, 0.22));
       font: 500 13px/1.35 var(--fs-tone-sans, "InterVariable", "Inter", "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif);
       pointer-events: none;
     }
@@ -172,7 +172,7 @@ function ensureArticleStyles(): void {
     @keyframes fs-ap-flash { from { background: var(--fs-tone-warning-soft, #fcf8e3); } to { background: transparent; } }
     @media (prefers-reduced-transparency: reduce) {
       #${PANEL_ID} { background: var(--fs-tone-surface, #ffffff); backdrop-filter: none; -webkit-backdrop-filter: none; }
-      #${TOAST_ID} { background: #191918; backdrop-filter: none; -webkit-backdrop-filter: none; }
+      #${TOAST_ID} { background: #161618; backdrop-filter: none; -webkit-backdrop-filter: none; }
     }
     @media (prefers-reduced-motion: reduce) {
       .fs-ap-flash { animation: none; }
@@ -344,9 +344,9 @@ function themeColors(panel: HTMLElement): void {
   const light = detectArticleTheme() === 'light';
   panel.style.setProperty(
     '--fs-article-bg',
-    light ? 'rgba(255, 255, 255, 0.94)' : 'rgba(25, 25, 24, 0.94)',
+    light ? 'rgba(255, 255, 255, 0.94)' : 'rgba(22, 22, 24, 0.94)',
   );
-  panel.style.setProperty('--fs-article-fg', light ? '#1a1a17' : '#f0f0ec');
+  panel.style.setProperty('--fs-article-fg', light ? '#09090b' : '#fafafa');
 }
 
 export function createArticleHelper(deps: ArticleHelperDeps) {

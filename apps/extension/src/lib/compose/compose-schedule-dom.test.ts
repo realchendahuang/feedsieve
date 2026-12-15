@@ -464,7 +464,7 @@ describe('文章编辑器', () => {
       expect(panel).not.toBeNull();
       // 透明 body + html[data-theme="light"] 必须渲染为浅色面板（不误判为暗色）
       expect(panel.style.getPropertyValue('--fs-article-bg')).toContain('255, 255, 255');
-      expect(panel.style.getPropertyValue('--fs-article-fg')).toBe('#1a1a17');
+      expect(panel.style.getPropertyValue('--fs-article-fg')).toBe('#09090b');
 
       // 字数统计不为 0，大纲含 3 项且点击跳转触发 scrollIntoView 与高亮
       expect(panel.querySelector('.fs-ap-stats')?.textContent).not.toMatch(/^0 字/);

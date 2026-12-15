@@ -108,20 +108,20 @@ const TOAST_CSS = `
   box-sizing: border-box;
 }
 .panel {
-  --bg: rgba(25, 25, 24, 0.94);
-  --bg-solid: #191918;
-  --surface: rgba(240, 240, 236, 0.065);
-  --surface-hover: rgba(240, 240, 236, 0.11);
+  --bg: rgba(22, 22, 24, 0.94);
+  --bg-solid: #161618;
+  --surface: rgba(250, 250, 250, 0.065);
+  --surface-hover: rgba(250, 250, 250, 0.11);
   --border: rgba(255, 255, 255, 0.13);
-  --fg: #f0f0ec;
-  --muted: #b3b1a9;
-  --accent: #f0f0ec;
-  --accent-hover: #deded8;
-  --accent-fg: #111110;
-  --chip-active-bg: rgba(238, 238, 236, 0.14);
-  --chip-active-border: rgba(238, 238, 236, 0.45);
+  --fg: #fafafa;
+  --muted: #b3b3bc;
+  --accent: #fafafa;
+  --accent-hover: #e4e4e7;
+  --accent-fg: #0a0a0a;
+  --chip-active-bg: rgba(250, 250, 250, 0.14);
+  --chip-active-border: rgba(250, 250, 250, 0.45);
   --shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.09), 0 20px 48px -10px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --focus: 0 0 0 2px #111110, 0 0 0 4px #eeeeec, 0 0 0 6px rgba(238, 238, 236, 0.22);
+  --focus: 0 0 0 2px #0a0a0a, 0 0 0 4px #fafafa, 0 0 0 6px rgba(250, 250, 250, 0.22);
   width: 356px;
   max-width: calc(100vw - 24px);
   border-radius: 16px;
@@ -141,18 +141,18 @@ const TOAST_CSS = `
 .panel[data-theme="light"] {
   --bg: rgba(255, 255, 255, 0.94);
   --bg-solid: #ffffff;
-  --surface: #eeeeea;
-  --surface-hover: rgba(26, 26, 23, 0.08);
-  --border: rgba(26, 26, 23, 0.09);
-  --fg: #1a1a17;
-  --muted: #504f4a;
-  --accent: #1a1a17;
-  --accent-hover: #2e2e2a;
-  --accent-fg: #fdfdfc;
-  --chip-active-bg: #eeeeea;
-  --chip-active-border: #1a1a17;
-  --shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.72), 0 20px 48px rgba(26, 26, 23, 0.12), 0 3px 10px rgba(26, 26, 23, 0.05);
-  --focus: 0 0 0 2px #f7f7f5, 0 0 0 4px #1a1a17, 0 0 0 6px rgba(26, 26, 23, 0.18);
+  --surface: #f4f4f5;
+  --surface-hover: rgba(9, 9, 11, 0.075);
+  --border: rgba(9, 9, 11, 0.09);
+  --fg: #09090b;
+  --muted: #52525b;
+  --accent: #09090b;
+  --accent-hover: #27272a;
+  --accent-fg: #ffffff;
+  --chip-active-bg: #f4f4f5;
+  --chip-active-border: #09090b;
+  --shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.8), 0 20px 48px rgba(9, 9, 11, 0.11), 0 3px 10px rgba(9, 9, 11, 0.05);
+  --focus: 0 0 0 2px #ffffff, 0 0 0 4px #09090b, 0 0 0 6px rgba(9, 9, 11, 0.18);
 }
 @keyframes fs-card-in {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }

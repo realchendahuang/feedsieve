@@ -56,26 +56,26 @@ const POST_INSIGHT_CSS = `
       rgba(255, 255, 255, 0.18) 100%
     );
     --fs-pi-surface: #ffffff;
-    --fs-pi-subtle: rgba(26, 26, 23, 0.024);
-    --fs-pi-recessed: rgba(26, 26, 23, 0.032);
-    --fs-pi-hover: rgba(26, 26, 23, 0.05);
-    --fs-pi-ink: #1a1a17;
-    --fs-pi-ink-secondary: #383733;
-    --fs-pi-ink-muted: #504f4a;
-    --fs-pi-ink-faint: #63625d;
-    --fs-pi-border: rgba(26, 26, 23, 0.085);
-    --fs-pi-border-subtle: rgba(26, 26, 23, 0.06);
-    --fs-pi-border-strong: rgba(26, 26, 23, 0.16);
-    --fs-pi-primary: #1a1a17;
-    --fs-pi-primary-hover: #2e2e2a;
-    --fs-pi-on-primary: #fdfdfc;
-    --fs-pi-accent: #1a1a17;
-    --fs-pi-accent-ink: #1a1a17;
-    --fs-pi-accent-soft: rgba(26, 26, 23, 0.055);
-    --fs-pi-accent-border: rgba(26, 26, 23, 0.16);
+    --fs-pi-subtle: rgba(9, 9, 11, 0.024);
+    --fs-pi-recessed: rgba(9, 9, 11, 0.032);
+    --fs-pi-hover: rgba(9, 9, 11, 0.045);
+    --fs-pi-ink: #09090b;
+    --fs-pi-ink-secondary: #36363c;
+    --fs-pi-ink-muted: #52525b;
+    --fs-pi-ink-faint: #71717a;
+    --fs-pi-border: rgba(9, 9, 11, 0.085);
+    --fs-pi-border-subtle: rgba(9, 9, 11, 0.06);
+    --fs-pi-border-strong: rgba(9, 9, 11, 0.16);
+    --fs-pi-primary: #09090b;
+    --fs-pi-primary-hover: #27272a;
+    --fs-pi-on-primary: #ffffff;
+    --fs-pi-accent: #09090b;
+    --fs-pi-accent-ink: #09090b;
+    --fs-pi-accent-soft: rgba(9, 9, 11, 0.055);
+    --fs-pi-accent-border: rgba(9, 9, 11, 0.16);
     --fs-pi-chart-warm: #e54d2e;
     --fs-pi-chart-sky: #0090ff;
-    --fs-pi-chart-slate: #65645f;
+    --fs-pi-chart-slate: #63636d;
     --fs-pi-danger: #ce2d32;
     --fs-pi-danger-ink: #bf2328;
     --fs-pi-danger-soft: #fdf1f2;
@@ -89,34 +89,34 @@ const POST_INSIGHT_CSS = `
     --fs-pi-warning-ink: #b92c11;
     --fs-pi-info: #2563a8;
     --fs-pi-ai: #5b5bd6;
-    --fs-pi-track: rgba(26, 26, 23, 0.075);
-    --fs-pi-tick: rgba(26, 26, 23, 0.28);
+    --fs-pi-track: rgba(9, 9, 11, 0.075);
+    --fs-pi-tick: rgba(9, 9, 11, 0.28);
     --fs-pi-pill-bg: rgba(255, 255, 255, 0.78);
     --fs-pi-pill-fill: linear-gradient(
       180deg,
       rgba(255, 255, 255, 0.94) 0%,
       rgba(255, 255, 255, 0.22) 46%,
       rgba(255, 255, 255, 0.04) 74%,
-      rgba(26, 26, 23, 0.032) 100%
+      rgba(9, 9, 11, 0.036) 100%
     );
-    --fs-pi-pill-border: rgba(26, 26, 23, 0.088);
+    --fs-pi-pill-border: rgba(9, 9, 11, 0.09);
     --fs-pi-pill-shadow:
-      0 5px 16px -4px rgba(26, 26, 23, 0.11),
-      0 1px 2.5px rgba(26, 26, 23, 0.06),
+      0 5px 16px -4px rgba(9, 9, 11, 0.11),
+      0 1px 2.5px rgba(9, 9, 11, 0.06),
       inset 0 1.5px 2px rgba(255, 255, 255, 0.96),
-      inset 0 -1.5px 2px rgba(26, 26, 23, 0.05);
+      inset 0 -1.5px 2px rgba(9, 9, 11, 0.05);
     --fs-pi-glass-specular: rgba(255, 255, 255, 0.94);
     --fs-pi-glass-specular-mid: rgba(255, 255, 255, 0.24);
     --fs-pi-glass-specular-bottom: rgba(255, 255, 255, 0.64);
     --fs-pi-glass-glint: rgba(255, 255, 255, 0.56);
-    --fs-pi-shadow-xs: 0 0 0 1px rgba(26, 26, 23, 0.06), 0 1px 2px rgba(26, 26, 23, 0.032);
+    --fs-pi-shadow-xs: 0 0 0 1px rgba(9, 9, 11, 0.06), 0 1px 2px rgba(9, 9, 11, 0.032);
     --fs-pi-shadow-shell:
       inset 0 1px 0 0 rgba(255, 255, 255, 0.76),
       inset 0 0 0 1px rgba(255, 255, 255, 0.28),
-      0 20px 48px rgba(26, 26, 23, 0.11),
-      0 3px 10px rgba(26, 26, 23, 0.045);
-    --fs-pi-bevel-primary: 0 1px 2px rgba(26, 26, 23, 0.08);
-    --fs-pi-focus: 0 0 0 2px #f7f7f5, 0 0 0 4px #1a1a17, 0 0 0 6px rgba(26, 26, 23, 0.18);
+      0 20px 48px rgba(9, 9, 11, 0.11),
+      0 3px 10px rgba(9, 9, 11, 0.045);
+    --fs-pi-bevel-primary: 0 1px 2px rgba(9, 9, 11, 0.08);
+    --fs-pi-focus: 0 0 0 2px #ffffff, 0 0 0 4px #09090b, 0 0 0 6px rgba(9, 9, 11, 0.18);
     --fs-pi-z-popover: var(--fs-tone-z-popover, 2147483060);
     --fs-pi-ease: cubic-bezier(0.23, 1, 0.32, 1);
     --fs-pi-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -202,7 +202,7 @@ const POST_INSIGHT_CSS = `
 
   html[data-feedsieve-theme='dark'] .${POST_INSIGHT_POPOVER_CLASS},
   html[data-feedsieve-theme='dark'] .${POST_INSIGHT_EXIT_CLASS} {
-    --fs-pi-bg: rgba(21, 21, 20, 0.88);
+    --fs-pi-bg: rgba(20, 20, 22, 0.88);
     --fs-pi-glass-fill: linear-gradient(
       180deg,
       rgba(255, 255, 255, 0.035) 0%,
@@ -212,24 +212,24 @@ const POST_INSIGHT_CSS = `
     --fs-pi-surface: rgba(255, 255, 255, 0.06);
     --fs-pi-subtle: rgba(255, 255, 255, 0.028);
     --fs-pi-recessed: rgba(255, 255, 255, 0.045);
-    --fs-pi-hover: rgba(240, 240, 236, 0.075);
-    --fs-pi-ink: #f0f0ec;
-    --fs-pi-ink-secondary: #d2d0c9;
-    --fs-pi-ink-muted: #b3b1a9;
-    --fs-pi-ink-faint: #929088;
-    --fs-pi-border: rgba(240, 240, 236, 0.14);
-    --fs-pi-border-subtle: rgba(240, 240, 236, 0.08);
-    --fs-pi-border-strong: rgba(240, 240, 236, 0.22);
-    --fs-pi-primary: #f0f0ec;
-    --fs-pi-primary-hover: #deded8;
-    --fs-pi-on-primary: #111110;
-    --fs-pi-accent: #eeeeec;
-    --fs-pi-accent-ink: #eeeeec;
-    --fs-pi-accent-soft: rgba(238, 238, 236, 0.1);
-    --fs-pi-accent-border: rgba(238, 238, 236, 0.22);
+    --fs-pi-hover: rgba(250, 250, 250, 0.075);
+    --fs-pi-ink: #fafafa;
+    --fs-pi-ink-secondary: #d4d4d8;
+    --fs-pi-ink-muted: #b3b3bc;
+    --fs-pi-ink-faint: #909099;
+    --fs-pi-border: rgba(250, 250, 250, 0.14);
+    --fs-pi-border-subtle: rgba(250, 250, 250, 0.08);
+    --fs-pi-border-strong: rgba(250, 250, 250, 0.22);
+    --fs-pi-primary: #fafafa;
+    --fs-pi-primary-hover: #e4e4e7;
+    --fs-pi-on-primary: #0a0a0a;
+    --fs-pi-accent: #fafafa;
+    --fs-pi-accent-ink: #fafafa;
+    --fs-pi-accent-soft: rgba(250, 250, 250, 0.1);
+    --fs-pi-accent-border: rgba(250, 250, 250, 0.22);
     --fs-pi-chart-warm: #e54d2e;
     --fs-pi-chart-sky: #0090ff;
-    --fs-pi-chart-slate: #a8a69e;
+    --fs-pi-chart-slate: #a1a1aa;
     --fs-pi-danger: #c6292e;
     --fs-pi-danger-ink: #ff9592;
     --fs-pi-danger-soft: rgba(207, 46, 51, 0.16);
@@ -243,16 +243,16 @@ const POST_INSIGHT_CSS = `
     --fs-pi-warning-ink: #ff977d;
     --fs-pi-info: #70b8ff;
     --fs-pi-ai: #b1a9ff;
-    --fs-pi-track: rgba(240, 240, 236, 0.1);
-    --fs-pi-tick: rgba(240, 240, 236, 0.34);
-    --fs-pi-pill-bg: rgba(44, 44, 41, 0.72);
+    --fs-pi-track: rgba(250, 250, 250, 0.1);
+    --fs-pi-tick: rgba(250, 250, 250, 0.34);
+    --fs-pi-pill-bg: rgba(42, 42, 46, 0.72);
     --fs-pi-pill-fill: linear-gradient(
       180deg,
       rgba(255, 255, 255, 0.09) 0%,
       rgba(255, 255, 255, 0.018) 46%,
       rgba(0, 0, 0, 0.14) 100%
     );
-    --fs-pi-pill-border: rgba(240, 240, 236, 0.15);
+    --fs-pi-pill-border: rgba(250, 250, 250, 0.15);
     --fs-pi-pill-shadow:
       0 8px 20px -6px rgba(0, 0, 0, 0.56),
       0 2px 4px rgba(0, 0, 0, 0.34),
@@ -264,14 +264,14 @@ const POST_INSIGHT_CSS = `
     --fs-pi-shadow-xs:
       inset 0 1px 0 0 rgba(255, 255, 255, 0.055),
       0 1px 3px rgba(0, 0, 0, 0.4),
-      0 0 0 1px rgba(240, 240, 236, 0.07);
+      0 0 0 1px rgba(250, 250, 250, 0.07);
     --fs-pi-shadow-shell:
       inset 0 1px 0 0 rgba(255, 255, 255, 0.1),
       inset 0 0 0 1px rgba(255, 255, 255, 0.05),
       0 20px 48px rgba(0, 0, 0, 0.46),
       0 4px 12px rgba(0, 0, 0, 0.24);
     --fs-pi-bevel-primary: 0 1px 2px rgba(0, 0, 0, 0.34);
-    --fs-pi-focus: 0 0 0 2px #111110, 0 0 0 4px #eeeeec, 0 0 0 6px rgba(238, 238, 236, 0.22);
+    --fs-pi-focus: 0 0 0 2px #0a0a0a, 0 0 0 4px #fafafa, 0 0 0 6px rgba(250, 250, 250, 0.22);
     -webkit-backdrop-filter: blur(18px) saturate(145%);
     backdrop-filter: blur(18px) saturate(145%);
     color-scheme: dark;
