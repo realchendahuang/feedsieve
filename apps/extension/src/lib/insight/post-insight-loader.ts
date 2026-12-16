@@ -4,9 +4,23 @@
  * 仅在用户点击推文右上角流速胶囊或数据图标时，按需加载 chunks/lazy-post-insight.js，
  * 零首屏包体积增量，不发起任何额外 X 请求。
  */
-import type { ProfileBaseline } from '@feedsieve/metrics';
+import type { AccountTier, ProfileBaseline } from '@feedsieve/metrics';
 import type { UiLanguage } from '../platform/i18n';
 import type { AuthorEntry, TweetInsight } from './tweet-stats';
+
+export interface DetailReplyVip {
+  handle: string;
+  postId?: string;
+  followers: number;
+  tier: AccountTier;
+}
+
+export interface DetailReplyAudit {
+  loadedReplies: number;
+  spamCount: number;
+  aiCount: number;
+  topRepliers: DetailReplyVip[];
+}
 
 export interface PostInsightMultiple {
   value: number;
@@ -34,6 +48,12 @@ export interface PostInsightDeps {
   now?: () => number;
   /** 可选自定义复制实现（测试注入）；默认写剪贴板。 */
   copyText?: (text: string) => Promise<void>;
+  /** 可选自定义数据长图复制实现（测试注入）；默认写入剪贴板 image/png 并在受限时回落下载。 */
+  copyImage?: (blobPromise: Promise<Blob>, filename: string) => Promise<'copied' | 'downloaded'>;
+  /** 可选自定义数据长图下载实现（测试注入）；默认触发 PNG 下载。 */
+  downloadImage?: (blob: Blob, filename: string) => void;
+  /** 可选主题读取（测试注入）；默认跟随 html[data-feedsieve-theme='dark']。 */
+  getTheme?: () => 'light' | 'dark';
   /** 可选：滚动定位到详情页某条回复。 */
   locatePost?: (postId: string) => boolean;
 }
@@ -74,6 +94,9 @@ export function createLazyPostInsight(
             getAuthor: deps.getAuthor,
             ...(deps.now ? { now: deps.now } : {}),
             ...(deps.copyText ? { copyText: deps.copyText } : {}),
+            ...(deps.copyImage ? { copyImage: deps.copyImage } : {}),
+            ...(deps.downloadImage ? { downloadImage: deps.downloadImage } : {}),
+            ...(deps.getTheme ? { getTheme: deps.getTheme } : {}),
             ...(deps.locatePost ? { locatePost: deps.locatePost } : {}),
           });
           return controller;

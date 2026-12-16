@@ -13,10 +13,6 @@ import {
   engagementWeightBreakdown,
   postRatios,
   resolveConfig,
-  shouldShowVelocity,
-  velocityDisplayLevel,
-  viralScoreDetail,
-  type AccountTier,
   type VelocityLevel,
   type ViralScoreBreakdown,
   type WeightBreakdown,
@@ -27,13 +23,38 @@ import { MARK_ATTRIBUTE } from '../content/page-state';
 import type { UiLanguage } from '../platform/i18n';
 import { compact, formatCount, formatMultipleText, formatReach, formatVelocity } from './format';
 import { scrollToPost } from './locate';
+import {
+  buildInsightCardFilename,
+  clampPct,
+  computeViralBreakdown,
+  copyInsightCardImage,
+  detectInsightCardTheme,
+  downloadInsightCardPng,
+  formatAge,
+  formatExact,
+  formatHoursShort,
+  formatPercent,
+  formatScorePts,
+  formatWeightFactor,
+  PI_ICON_PATHS,
+  renderPostInsightCardBlob,
+  resolveHeroHeat,
+  resolveOuterVelocityLevel,
+  safeStatusPath,
+  type HeroHeatLevel,
+  type PiIconName,
+} from './post-insight-card';
 import type {
+  DetailReplyAudit,
+  DetailReplyVip,
   PostInsightController,
   PostInsightDeps,
   PostInsightOpenRequest,
   PostInsightSnapshot,
 } from './post-insight-loader';
 import type { AuthorEntry } from './tweet-stats';
+
+export type { DetailReplyAudit, DetailReplyVip };
 
 export const POST_INSIGHT_POPOVER_CLASS = 'fs-post-insight';
 const POST_INSIGHT_EXIT_CLASS = 'fs-pi-exiting';
@@ -1281,6 +1302,11 @@ const POST_INSIGHT_CSS = `
   .fs-pi-btn:hover { background: var(--fs-pi-hover); border-color: var(--fs-pi-border-strong); transform: translateY(-0.5px); }
   .fs-pi-btn:active { transform: scale(0.96); }
   .fs-pi-btn:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
+  .fs-pi-btn:disabled { opacity: 0.62; cursor: progress; transform: none; }
+  .fs-pi-btn-icon {
+    width: 28px;
+    padding: 0;
+  }
   .fs-pi-btn-primary {
     border-color: transparent;
     background: var(--fs-pi-primary);
@@ -1345,83 +1371,6 @@ function ensurePostInsightStyles(): void {
   document.documentElement.appendChild(style);
 }
 
-type PiIconName =
-  | 'close'
-  | 'eye'
-  | 'heart'
-  | 'repeat'
-  | 'quote'
-  | 'message'
-  | 'bookmark'
-  | 'arrowUpRight'
-  | 'chevronRight'
-  | 'info'
-  | 'barChart'
-  | 'pieChart'
-  | 'layoutGrid'
-  | 'gauge'
-  | 'clock'
-  | 'target'
-  | 'zap'
-  | 'flame'
-  | 'copy'
-  | 'check'
-  | 'shield'
-  | 'activity'
-  | 'trendingUp'
-  | 'users';
-
-const PI_ICON_PATHS: Record<PiIconName, readonly string[]> = {
-  close: ['M18 6 6 18', 'm6 6 12 12'],
-  eye: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'],
-  heart: [
-    'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z',
-  ],
-  repeat: [
-    'm17 2 4 4-4 4',
-    'M3 11v-1a4 4 0 0 1 4-4h14',
-    'm7 22-4-4 4-4',
-    'M21 13v1a4 4 0 0 1-4 4H3',
-  ],
-  quote: [
-    'M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1Z',
-    'M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1Z',
-  ],
-  message: ['M7.9 20A9 9 0 1 0 4 16.1L2 22Z'],
-  bookmark: ['m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z'],
-  arrowUpRight: ['M7 7h10v10', 'M7 17 17 7'],
-  chevronRight: ['m9 18 6-6-6-6'],
-  info: ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z', 'M12 16v-4', 'M12 8h.01'],
-  barChart: ['M3 3v18h18', 'M18 17V9', 'M13 17V5', 'M8 17v-3'],
-  pieChart: ['M21.21 15.89A10 10 0 1 1 8 2.83', 'M22 12A10 10 0 0 0 12 2v10Z'],
-  layoutGrid: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M14 14h7v7h-7z', 'M3 14h7v7H3z'],
-  gauge: ['m12 14 4-4', 'M3.34 19a10 10 0 1 1 17.32 0'],
-  clock: ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z', 'M12 6v6l4 2'],
-  target: [
-    'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z',
-    'M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z',
-    'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z',
-  ],
-  zap: ['M13 2 3 14h9l-1 8 10-12h-9l1-8Z'],
-  flame: [
-    'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z',
-  ],
-  copy: [
-    'M9 9h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z',
-    'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1',
-  ],
-  check: ['M20 6 9 17l-5-5'],
-  shield: ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z'],
-  activity: ['M22 12h-4l-3 9L9 3l-3 9H2'],
-  trendingUp: ['m22 7-8.5 8.5-5-5L2 17', 'M16 7h6v6'],
-  users: [
-    'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2',
-    'M9 7a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
-    'M22 21v-2a4 4 0 0 0-3-3.87',
-    'M16 3.13a4 4 0 0 1 0 7.75',
-  ],
-};
-
 function makeIcon(name: PiIconName, size = 13): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
@@ -1442,25 +1391,10 @@ function makeIcon(name: PiIconName, size = 13): SVGSVGElement {
 }
 
 const POST_ID_RE = /^\d{1,20}$/;
-const HANDLE_RE = /^[a-zA-Z0-9_]{1,15}$/;
 const COPY_RESET_MS = 1_800;
 const EXIT_ANIM_MS = 150;
 const TOP_REPLIERS_LIMIT = 4;
 const VIP_MIN_FOLLOWERS = 1_000;
-
-export interface DetailReplyVip {
-  handle: string;
-  postId?: string;
-  followers: number;
-  tier: AccountTier;
-}
-
-export interface DetailReplyAudit {
-  loadedReplies: number;
-  spamCount: number;
-  aiCount: number;
-  topRepliers: DetailReplyVip[];
-}
 
 const COPY = {
   zh: {
@@ -1557,10 +1491,13 @@ const COPY = {
     repliesAi: 'AI',
     vipTitle: '高粉回复',
     vipHint: '点一下直达',
-    copyData: '复制',
-    copyDataTip: '复制完整数据摘要',
+    copyData: '复制长图',
+    copyDataTip: '复制整合全部 Tab 的数据长图',
+    copyBusy: '生成中…',
     copied: '已复制',
+    saved: '已下载',
     copyFailed: '失败',
+    downloadImageTip: '下载数据长图 PNG',
     footMeasured: (min: number, delta: string) => `近 ${min}m +${delta}`,
     footMeasuredTip: (min: number, delta: string) => `最近 ${min} 分钟实测涨了 ${delta} 次浏览`,
     footLiveTip: '随页面数据自动刷新，不发额外请求',
@@ -1667,10 +1604,13 @@ const COPY = {
     repliesAi: 'AI',
     vipTitle: 'Big accounts',
     vipHint: 'Click to jump',
-    copyData: 'Copy',
-    copyDataTip: 'Copy full Markdown summary',
+    copyData: 'Copy image',
+    copyDataTip: 'Copy full insight OG image',
+    copyBusy: 'Rendering…',
     copied: 'Copied',
+    saved: 'Saved',
     copyFailed: 'Failed',
+    downloadImageTip: 'Save insight PNG',
     footMeasured: (min: number, delta: string) => `+${delta} / ${min}m`,
     footMeasuredTip: (min: number, delta: string) => `Measured +${delta} views over ${min}m`,
     footLiveTip: 'Updates live from loaded page data · zero extra requests',
@@ -1685,121 +1625,6 @@ const COPY = {
 } as const;
 
 type CopyPack = (typeof COPY)[UiLanguage];
-
-function clampPct(value: number): number {
-  if (!Number.isFinite(value)) return 0;
-  return Math.min(100, Math.max(0, value));
-}
-
-function formatScorePts(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return '0';
-  if (value >= 100) return String(Math.round(value));
-  if (value >= 0.1) return value.toFixed(1);
-  return '<0.1';
-}
-
-function formatWeightFactor(weight: number): string {
-  return Number.isInteger(weight) ? String(weight) : String(weight);
-}
-
-function computeViralBreakdown(snapshot: PostInsightSnapshot): ViralScoreBreakdown | null {
-  const { insight } = snapshot;
-  const obsAge =
-    insight.createdAt !== undefined && insight.observedAt !== undefined
-      ? Math.max(0, (insight.observedAt - insight.createdAt) / 3_600_000)
-      : (insight.ageHours ?? null);
-  return viralScoreDetail({
-    ageHours: obsAge,
-    ...(insight.views !== undefined ? { views: insight.views } : {}),
-    ...(insight.likes !== undefined ? { likes: insight.likes } : {}),
-    ...(insight.retweets !== undefined ? { retweets: insight.retweets } : {}),
-    ...(insight.replies !== undefined ? { replies: insight.replies } : {}),
-    ...(insight.quotes !== undefined ? { quotes: insight.quotes } : {}),
-    ...(insight.bookmarks !== undefined ? { bookmarks: insight.bookmarks } : {}),
-    ...(insight.followers !== undefined ? { followers: insight.followers } : {}),
-  });
-}
-
-type HeroHeatLevel = 'steady' | 'good' | 'hot' | 'rocket';
-
-/** 与外部时间线流速胶囊同源的热度分档，保证「外热内热」无割裂。 */
-function resolveOuterVelocityLevel(snapshot: PostInsightSnapshot): VelocityLevel {
-  const { insight } = snapshot;
-  if (!shouldShowVelocity(insight.velocity)) return 'none';
-  return velocityDisplayLevel({
-    velocityPerHour: insight.velocity,
-    ...(insight.followers !== undefined ? { followers: insight.followers } : {}),
-    breakout: insight.breakoutDetail?.value ?? insight.breakout,
-    engagementRate: insight.engagementRate,
-  });
-}
-
-function resolveHeroHeat(
-  outerVelocityLevel: VelocityLevel,
-  viralDetail: ViralScoreBreakdown | null,
-  multiple: PostInsightSnapshot['multiple'],
-): HeroHeatLevel {
-  if (outerVelocityLevel === 'rocket' || (viralDetail !== null && viralDetail.total >= 85)) {
-    return 'rocket';
-  }
-  if (
-    outerVelocityLevel === 'hot' ||
-    (viralDetail !== null && viralDetail.total >= 65) ||
-    (multiple !== null && multiple !== undefined && multiple.value >= 5)
-  ) {
-    return 'hot';
-  }
-  if (
-    (viralDetail !== null && viralDetail.total >= 40) ||
-    (multiple !== null && multiple !== undefined && multiple.value >= 2.5)
-  ) {
-    return 'good';
-  }
-  return 'steady';
-}
-
-function formatExact(value: number | undefined): string {
-  if (value === undefined || !Number.isFinite(value) || value < 0) return '—';
-  return Math.round(value).toLocaleString('en-US');
-}
-
-function formatPercent(rate: number): string {
-  const pct = rate * 100;
-  if (pct > 0 && pct < 0.1) return '<0.1%';
-  if (pct >= 100) return `${Math.round(pct)}%`;
-  if (pct >= 10) return `${pct.toFixed(1).replace(/\.0$/, '')}%`;
-  return `${pct.toFixed(1)}%`;
-}
-
-function formatAge(ageHours: number | undefined, language: UiLanguage): string | null {
-  if (ageHours === undefined || !Number.isFinite(ageHours) || ageHours < 0) return null;
-  const c = COPY[language];
-  const mins = Math.round(ageHours * 60);
-  if (mins < 1) return c.ageJustNow;
-  if (mins < 60) return c.ageMins(mins);
-  if (ageHours < 48) {
-    const shown =
-      ageHours >= 10 ? String(Math.round(ageHours)) : ageHours.toFixed(1).replace(/\.0$/, '');
-    return c.ageHours(shown);
-  }
-  return c.ageDays(Math.floor(ageHours / 24));
-}
-
-function formatHoursShort(hours: number, language: UiLanguage): string {
-  const c = COPY[language];
-  if (hours < 1) return c.minsShort(Math.max(1, Math.round(hours * 60)));
-  const shown = hours >= 10 ? String(Math.round(hours)) : hours.toFixed(1).replace(/\.0$/, '');
-  return c.hoursShort(shown);
-}
-
-function safeStatusPath(
-  handle: string,
-  postId: string,
-  suffix: '' | '/quotes' | '/retweets' | '/likes' = '',
-): string | null {
-  if (!HANDLE_RE.test(handle) || !POST_ID_RE.test(postId)) return null;
-  return `/${handle}/status/${postId}${suffix}`;
-}
 
 export function isOnPostDetailPage(postId: string, pathname = location.pathname): boolean {
   if (!POST_ID_RE.test(postId)) return false;
@@ -3041,24 +2866,38 @@ function buildRepliesTab(ctx: TabRenderContext): HTMLElement[] {
   return nodes;
 }
 
-async function defaultCopyText(text: string): Promise<void> {
-  await navigator.clipboard.writeText(text);
+type CopyFeedbackState = 'idle' | 'busy' | 'copied' | 'saved' | 'failed';
+
+function readDomFallbackSnippet(postId: string): string | undefined {
+  if (!POST_ID_RE.test(postId)) return undefined;
+  for (const article of document.querySelectorAll(tweetSelectors.article)) {
+    if (extractTweetIdentity(article)?.postId === postId) {
+      const text = article.querySelector(tweetSelectors.text)?.textContent?.trim();
+      return text || undefined;
+    }
+  }
+  return undefined;
 }
 
 function renderCopyButtonLabel(
   btn: HTMLButtonElement,
-  state: 'idle' | 'copied' | 'failed',
+  state: CopyFeedbackState,
   language: UiLanguage,
 ): void {
   const copyCopy = COPY[language];
+  btn.disabled = state === 'busy';
   btn.replaceChildren(
-    makeIcon(state === 'copied' ? 'check' : 'copy', 12),
+    makeIcon(state === 'copied' || state === 'saved' ? 'check' : 'image', 12),
     document.createTextNode(
-      state === 'copied'
-        ? copyCopy.copied
-        : state === 'failed'
-          ? copyCopy.copyFailed
-          : copyCopy.copyData,
+      state === 'busy'
+        ? copyCopy.copyBusy
+        : state === 'copied'
+          ? copyCopy.copied
+          : state === 'saved'
+            ? copyCopy.saved
+            : state === 'failed'
+              ? copyCopy.copyFailed
+              : copyCopy.copyData,
     ),
   );
 }
@@ -3114,12 +2953,18 @@ interface PopoverShell {
   tabIndicatorEl: HTMLElement;
   stageEl: HTMLElement;
   footNoteEl: HTMLElement;
+  downloadBtnEl: HTMLButtonElement;
   copyBtnEl: HTMLButtonElement;
   tabKeysSig: string;
 }
 
 export function createPostInsightPopover(deps: PostInsightDeps): PostInsightController {
-  const copyText = deps.copyText ?? defaultCopyText;
+  const downloadImage = deps.downloadImage ?? downloadInsightCardPng;
+  const copyImage =
+    deps.copyImage ??
+    ((blobPromise: Promise<Blob>, filename: string) =>
+      copyInsightCardImage(blobPromise, filename, downloadImage));
+  const getTheme = deps.getTheme ?? detectInsightCardTheme;
   const locatePost = deps.locatePost ?? scrollToPost;
 
   let shell: PopoverShell | null = null;
@@ -3134,7 +2979,8 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
   let onOutsideDown: ((event: MouseEvent) => void) | null = null;
   let onKeyDown: ((event: KeyboardEvent) => void) | null = null;
   let copyTimer: number | undefined;
-  let copyFeedback: 'idle' | 'copied' | 'failed' = 'idle';
+  let copySeq = 0;
+  let copyFeedback: CopyFeedbackState = 'idle';
 
   function hideTip(): void {
     tipTarget = null;
@@ -3188,6 +3034,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
   function closeWithMode(animateOut: boolean): void {
     clearTimers();
     hideTip();
+    copySeq += 1;
     copyFeedback = 'idle';
     if (onOutsideDown) {
       document.removeEventListener('mousedown', onOutsideDown, true);
@@ -3440,6 +3287,10 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       handleEl,
       ...(tailParts.length > 0 ? [document.createTextNode(` · ${tailParts.join(' · ')}`)] : []),
     );
+    currentShell.downloadBtnEl.setAttribute('aria-label', c.downloadImageTip);
+    currentShell.downloadBtnEl.setAttribute('data-fs-tip', c.downloadImageTip);
+    currentShell.downloadBtnEl.disabled = copyFeedback === 'busy';
+    currentShell.copyBtnEl.setAttribute('data-fs-tip', c.copyDataTip);
     renderCopyButtonLabel(currentShell.copyBtnEl, copyFeedback, language);
   }
 
@@ -3528,7 +3379,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     stageEl.className = 'fs-pi-stage';
     panel.appendChild(stageEl);
 
-    // 3. 持久底栏：左作者身份与实测增量，右主复制按钮
+    // 3. 持久底栏：左作者身份与实测增量，右下载/复制全维度数据长图按钮
     const foot = document.createElement('div');
     foot.className = 'fs-pi-foot';
     const footNoteEl = document.createElement('span');
@@ -3537,38 +3388,95 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     const actions = document.createElement('div');
     actions.className = 'fs-pi-foot-actions';
 
+    const setActionState = (next: CopyFeedbackState, autoReset: boolean): void => {
+      copyFeedback = next;
+      if (copyTimer !== undefined) {
+        window.clearTimeout(copyTimer);
+        copyTimer = undefined;
+      }
+      if (copyBtnEl.isConnected) {
+        renderCopyButtonLabel(copyBtnEl, next, deps.getLanguage());
+      }
+      if (downloadBtnEl.isConnected) {
+        downloadBtnEl.disabled = next === 'busy';
+      }
+      if (autoReset) {
+        copyTimer = window.setTimeout(() => {
+          copyFeedback = 'idle';
+          if (copyBtnEl.isConnected) renderCopyButtonLabel(copyBtnEl, 'idle', deps.getLanguage());
+          if (downloadBtnEl.isConnected) downloadBtnEl.disabled = false;
+        }, COPY_RESET_MS);
+      }
+    };
+
+    const prepareCardRender = () => {
+      const postId = activePostId ?? insight.postId;
+      const latest = deps.getSnapshot(postId) ?? snapshot;
+      const latestAudit = collectDetailReplyAudit(latest.insight.postId, deps.getAuthor);
+      const fallbackSnippet = latest.insight.snippet
+        ? undefined
+        : readDomFallbackSnippet(latest.insight.postId);
+      const filename = buildInsightCardFilename(latest.insight.handle, latest.insight.postId);
+      const blobPromise = renderPostInsightCardBlob({
+        snapshot: latest,
+        language: deps.getLanguage(),
+        audit: latestAudit,
+        theme: getTheme(),
+        ...(fallbackSnippet ? { fallbackSnippet } : {}),
+        ...(deps.now ? { now: deps.now() } : {}),
+      });
+      return { blobPromise, filename };
+    };
+
+    const downloadBtnEl = document.createElement('button');
+    downloadBtnEl.type = 'button';
+    downloadBtnEl.className = 'fs-pi-btn fs-pi-btn-icon';
+    downloadBtnEl.setAttribute('data-fs-action', 'download-image');
+    downloadBtnEl.setAttribute('aria-label', c.downloadImageTip);
+    downloadBtnEl.setAttribute('data-fs-tip', c.downloadImageTip);
+    downloadBtnEl.appendChild(makeIcon('download', 13));
+    downloadBtnEl.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (copyFeedback === 'busy') return;
+      const seq = ++copySeq;
+      setActionState('busy', false);
+      const { blobPromise, filename } = prepareCardRender();
+      void blobPromise
+        .then((blob) => {
+          downloadImage(blob, filename);
+          if (seq !== copySeq) return;
+          setActionState('saved', true);
+        })
+        .catch(() => {
+          if (seq !== copySeq) return;
+          setActionState('failed', true);
+        });
+    });
+
     const copyBtnEl = document.createElement('button');
     copyBtnEl.type = 'button';
     copyBtnEl.className = 'fs-pi-btn fs-pi-btn-primary';
+    copyBtnEl.setAttribute('data-fs-action', 'copy-image');
     copyBtnEl.setAttribute('data-fs-tip', c.copyDataTip);
     copyBtnEl.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
-      const postId = activePostId ?? insight.postId;
-      const latest = deps.getSnapshot(postId) ?? snapshot;
-      const latestAudit = collectDetailReplyAudit(latest.insight.postId, deps.getAuthor);
-      const md = formatPostInsightMarkdown(latest, deps.getLanguage(), latestAudit);
-      void copyText(md)
-        .then(() => {
-          copyFeedback = 'copied';
-          renderCopyButtonLabel(copyBtnEl, 'copied', deps.getLanguage());
-          if (copyTimer !== undefined) window.clearTimeout(copyTimer);
-          copyTimer = window.setTimeout(() => {
-            copyFeedback = 'idle';
-            if (copyBtnEl.isConnected) renderCopyButtonLabel(copyBtnEl, 'idle', deps.getLanguage());
-          }, COPY_RESET_MS);
+      if (copyFeedback === 'busy') return;
+      const seq = ++copySeq;
+      setActionState('busy', false);
+      const { blobPromise, filename } = prepareCardRender();
+      void copyImage(blobPromise, filename)
+        .then((outcome) => {
+          if (seq !== copySeq) return;
+          setActionState(outcome === 'downloaded' ? 'saved' : 'copied', true);
         })
         .catch(() => {
-          copyFeedback = 'failed';
-          renderCopyButtonLabel(copyBtnEl, 'failed', deps.getLanguage());
-          if (copyTimer !== undefined) window.clearTimeout(copyTimer);
-          copyTimer = window.setTimeout(() => {
-            copyFeedback = 'idle';
-            if (copyBtnEl.isConnected) renderCopyButtonLabel(copyBtnEl, 'idle', deps.getLanguage());
-          }, COPY_RESET_MS);
+          if (seq !== copySeq) return;
+          setActionState('failed', true);
         });
     });
-    actions.appendChild(copyBtnEl);
+    actions.append(downloadBtnEl, copyBtnEl);
 
     foot.append(footNoteEl, actions);
     panel.appendChild(foot);
@@ -3579,6 +3487,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       tabIndicatorEl,
       stageEl,
       footNoteEl,
+      downloadBtnEl,
       copyBtnEl,
       tabKeysSig: '',
     };

@@ -246,74 +246,145 @@ describe('createPostInsightPopover', () => {
     popover.dispose();
   });
 
-  it('links likes page only for self posts and copies Markdown summary on click', async () => {
-    const store = createTweetStatsStore();
-    store.recordAuthor({ handle: 'me', followers: 5_000 });
-    store.recordTweet(
-      {
-        postId: '1800000000000000202',
-        handle: 'me',
-        snippet: '我自己发的一条帖子',
-        createdAt: NOW - 2 * HOUR,
-        views: 3_000,
-        likes: 40,
-        retweets: 10,
-        quotes: 5,
-        replies: 60,
-        bookmarks: 20,
+  it('links likes page only for self posts and copies/downloads OG insight image on click', async () => {
+    const originalGetContext = HTMLCanvasElement.prototype.getContext;
+    const originalToBlob = HTMLCanvasElement.prototype.toBlob;
+    const drawnTexts: string[] = [];
+    const fakeCtx = {
+      font: '12px sans-serif',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineCap: 'butt',
+      lineJoin: 'miter',
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      globalAlpha: 1,
+      shadowColor: '',
+      shadowBlur: 0,
+      shadowOffsetX: 0,
+      shadowOffsetY: 0,
+      measureText(text: string) {
+        return { width: Array.from(text).length * 8 } as TextMetrics;
       },
-      NOW,
-    );
-    const copied: string[] = [];
-    const popover = createPostInsightPopover({
-      getLanguage: () => 'zh',
-      getSnapshot: (postId) => {
-        const insight = store.insight(postId, NOW);
-        return insight ? { insight, author: store.author('me'), isSelf: true } : null;
+      fillText(text: string) {
+        drawnTexts.push(text);
       },
-      getAuthor: (h) => store.author(h),
-      copyText: async (text) => {
-        copied.push(text);
-      },
-    });
+      fillRect: () => undefined,
+      clearRect: () => undefined,
+      save: () => undefined,
+      restore: () => undefined,
+      scale: () => undefined,
+      translate: () => undefined,
+      clip: () => undefined,
+      arc: () => undefined,
+      arcTo: () => undefined,
+      beginPath: () => undefined,
+      closePath: () => undefined,
+      moveTo: () => undefined,
+      lineTo: () => undefined,
+      fill: () => undefined,
+      stroke: () => undefined,
+      drawImage: () => undefined,
+      createRadialGradient: () => ({ addColorStop: () => undefined }),
+      createLinearGradient: () => ({ addColorStop: () => undefined }),
+    } as unknown as CanvasRenderingContext2D;
+    HTMLCanvasElement.prototype.getContext = (() =>
+      fakeCtx) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.toBlob = function toBlob(cb) {
+      cb(new Blob(['fake-png'], { type: 'image/png' }));
+    };
 
-    popover.open({ postId: '1800000000000000202' });
-    const panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
-    expect(panel.getAttribute('aria-label')).toBe('我的帖子');
-    expect(panel.querySelector('.fs-pi-note')).toBeNull();
-    expect(panel.querySelector('.fs-pi-foot-note')?.textContent).toContain('@me · 5000 粉 · 2h');
-    expect(
-      panel.querySelector<HTMLAnchorElement>('[data-fs-metric="likes"]')?.getAttribute('href'),
-    ).toBe('/me/status/1800000000000000202/likes');
-    // 回复数 60 > 点赞数 40：顶栏不再塞冗余诊断胶囊，在「互动」Tab 的回复/赞基准尺标出警示
-    panel.querySelector<HTMLButtonElement>('[data-fs-tab="engagement"]')!.click();
-    expect(
-      panel.querySelector('[data-fs-ratio="reply-like"] .fs-pi-meter-val.is-warn')?.textContent,
-    ).toBe('150%');
+    try {
+      const store = createTweetStatsStore();
+      store.recordAuthor({ handle: 'me', followers: 5_000 });
+      store.recordTweet(
+        {
+          postId: '1800000000000000202',
+          handle: 'me',
+          snippet: '我自己发的一条帖子',
+          createdAt: NOW - 2 * HOUR,
+          views: 3_000,
+          likes: 40,
+          retweets: 10,
+          quotes: 5,
+          replies: 60,
+          bookmarks: 20,
+        },
+        NOW,
+      );
+      const copied: Array<{ blob: Blob; filename: string }> = [];
+      const downloaded: Array<{ blob: Blob; filename: string }> = [];
+      const popover = createPostInsightPopover({
+        getLanguage: () => 'zh',
+        getSnapshot: (postId) => {
+          const insight = store.insight(postId, NOW);
+          return insight ? { insight, author: store.author('me'), isSelf: true } : null;
+        },
+        getAuthor: (h) => store.author(h),
+        now: () => NOW,
+        copyImage: async (blobPromise, filename) => {
+          const blob = await blobPromise;
+          copied.push({ blob, filename });
+          return 'copied';
+        },
+        downloadImage: (blob, filename) => {
+          downloaded.push({ blob, filename });
+        },
+      });
 
-    const copyBtn = panel.querySelector<HTMLButtonElement>('.fs-pi-btn-primary')!;
-    copyBtn.click();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(copied).toHaveLength(1);
-    expect(copied[0]).toContain('@me');
-    expect(copied[0]).toContain('3,000');
-    expect(copied[0]).toContain('纯转发: 10');
-    expect(copied[0]).toContain('引用: 5');
-    expect(copied[0]).toContain('X 推流分（每千次浏览）');
-    expect(copied[0]).toContain('/45');
-    expect(copyBtn.textContent).toBe('已复制');
+      popover.open({ postId: '1800000000000000202' });
+      const panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
+      expect(panel.getAttribute('aria-label')).toBe('我的帖子');
+      expect(panel.querySelector('.fs-pi-note')).toBeNull();
+      expect(panel.querySelector('.fs-pi-foot-note')?.textContent).toContain('@me · 5000 粉 · 2h');
+      expect(
+        panel.querySelector<HTMLAnchorElement>('[data-fs-metric="likes"]')?.getAttribute('href'),
+      ).toBe('/me/status/1800000000000000202/likes');
+      // 回复数 60 > 点赞数 40：顶栏不再塞冗余诊断胶囊，在「互动」Tab 的回复/赞基准尺标出警示
+      panel.querySelector<HTMLButtonElement>('[data-fs-tab="engagement"]')!.click();
+      expect(
+        panel.querySelector('[data-fs-ratio="reply-like"] .fs-pi-meter-val.is-warn')?.textContent,
+      ).toBe('150%');
 
-    const md = formatPostInsightMarkdown(
-      {
-        insight: store.insight('1800000000000000202', NOW)!,
-        author: store.author('me'),
-        isSelf: true,
-      },
-      'en',
-    );
-    expect(md).toContain('Reposts: 10');
-    expect(md).toContain('Quotes: 5');
-    popover.dispose();
+      const copyBtn = panel.querySelector<HTMLButtonElement>('[data-fs-action="copy-image"]')!;
+      expect(copyBtn.textContent).toBe('复制长图');
+      copyBtn.click();
+      await new Promise((r) => setTimeout(r, 10));
+      expect(copied).toHaveLength(1);
+      expect(copied[0]!.blob.type).toBe('image/png');
+      expect(copied[0]!.filename).toBe('feedsieve-insight-me-1800000000000000202.png');
+      expect(drawnTexts).toContain('@me');
+      expect(drawnTexts).toContain('3,000');
+      expect(drawnTexts).toContain('概览');
+      expect(drawnTexts).toContain('算分');
+      expect(drawnTexts).toContain('互动');
+      expect(copyBtn.textContent).toBe('已复制');
+
+      const downloadBtn = panel.querySelector<HTMLButtonElement>(
+        '[data-fs-action="download-image"]',
+      )!;
+      downloadBtn.click();
+      await new Promise((r) => setTimeout(r, 10));
+      expect(downloaded).toHaveLength(1);
+      expect(downloaded[0]!.filename).toBe('feedsieve-insight-me-1800000000000000202.png');
+      expect(copyBtn.textContent).toBe('已下载');
+
+      const md = formatPostInsightMarkdown(
+        {
+          insight: store.insight('1800000000000000202', NOW)!,
+          author: store.author('me'),
+          isSelf: true,
+        },
+        'en',
+      );
+      expect(md).toContain('Reposts: 10');
+      expect(md).toContain('Quotes: 5');
+      popover.dispose();
+    } finally {
+      HTMLCanvasElement.prototype.getContext = originalGetContext;
+      HTMLCanvasElement.prototype.toBlob = originalToBlob;
+    }
   });
 
   it('audits loaded replies on detail pages and scrolls to VIP replies on chip click', () => {
