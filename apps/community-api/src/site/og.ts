@@ -117,10 +117,10 @@ export function siteOgSvg(stats: SiteOgStats, logo: OgLogo | null): string {
 <g font-family="${FONT}">
 ${frame(logo)}
 <text x="${PAD}" y="290" font-size="72" font-weight="700" fill="${INK}">福滤娃 FeedSieve</text>
-<text x="${PAD}" y="350" font-size="34" fill="${MIST}">清理黄推 · 热帖榜 · 博主主页洞察</text>
+<text x="${PAD}" y="350" font-size="34" fill="${MIST}">信息流净化 · 热帖与博主洞察 · 创作者数据分析</text>
 <text x="${PAD}" y="496" font-size="120" font-weight="700" fill="${GOLD}">${esc(String(stats.blacklistCount))}</text>
 <text x="${PAD}" y="546" font-size="28" fill="${MIST}">条垃圾账号公示 · ${esc(String(stats.whitelistCount))} 位博主入册推荐白名单</text>
-${footer('评论区不骚了，好帖也不漏了')}
+${footer('净化 X 信息流，洞察高价值内容与创作者')}
 </g>
 </svg>`;
 }

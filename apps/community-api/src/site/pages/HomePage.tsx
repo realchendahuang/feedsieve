@@ -39,14 +39,14 @@ export default function HomePage() {
       {/* 1. HERO 头部 */}
       <section className="text-center">
         <h1 className="tone-display-heading text-4xl leading-[1.18] font-semibold text-ink sm:text-6xl">
-          用了福滤娃，
+          净化 X 信息流，
           <br />
-          <span className="text-mist">评论区不骚了，好帖也不漏了。</span>
+          <span className="text-mist">洞察高价值内容与创作者。</span>
         </h1>
 
         <p className="mx-auto mt-5 max-w-2xl text-[length:var(--tone-text-base)] leading-relaxed text-mist sm:text-[length:var(--tone-text-lg)]">
-          开源的中文 X（Twitter）副驾驶：清评论、看热帖、挖博主、排发帖、辨 AI
-          味——本地优先，不拿账号冒险。
+          开源的 X（Twitter）信息流净化与创作分析工具：过滤垃圾与 AI
+          账号、追踪热帖与博主、分析创作数据与排期发布——本地优先，安全克制。
         </p>
 
         {/* 核心行动按钮 */}

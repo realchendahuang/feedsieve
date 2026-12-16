@@ -5,8 +5,8 @@
 <h1 align="center">福滤娃 FeedSieve</h1>
 
 <p align="center">
-  <strong>用了福滤娃，评论区不骚了，好帖也不漏了。</strong><br>
-  开源的中文 X（Twitter）副驾驶：清评论、看热帖、挖博主、排发帖、辨 AI 味——一个装全，本地优先，不拿账号冒险。
+  <strong>净化 X 信息流，洞察高价值内容与创作者。</strong><br>
+  开源的 X（Twitter）信息流净化与创作分析工具：过滤垃圾与 AI 账号、发现热帖与博主、分析创作数据与排期发布——本地优先，安全克制。
 </p>
 
 <p align="center">

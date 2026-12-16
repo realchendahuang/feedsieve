@@ -23,9 +23,9 @@ export default defineConfig({
     return {
       name: 'FeedSieve',
       short_name: 'FeedSieve',
-      // 商店简短描述同这一句（≤132 字），改动时同步 docs/08-商店上架材料.md
+      // 商店简短描述同这一句（≤132 字），改动时同步 docs/AMO-LISTING.md
       description:
-        '评论区不骚了，好帖也不漏了。黄推标出一键原生拉黑；流速与量级、热帖榜、博主爆款分析、定时排期与文章 Markdown，中文 X 副驾驶。',
+        '开源的 X (Twitter) 信息流净化与创作分析工具：识别标注垃圾与 AI 账号、一键原生拉黑；提供热帖榜、博主洞察与排行、创作者数据分析及定时发帖辅助。',
       // 官方主页；AMO 审核与用户识别官方发布时使用
       homepage_url: 'https://feedsieve.win/',
       // unlimitedStorage：主页洞察的本地帖子库（profile-catalog.ts）会超过 storage.local 默认的 10 MB。

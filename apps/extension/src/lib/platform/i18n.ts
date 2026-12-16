@@ -12,7 +12,7 @@ const LANGUAGE_KEY = 'uiLanguage';
 export const UI_COPY = {
   zh: {
     brand: '福滤娃',
-    brandHint: '中文 X 刷推副驾驶：评论区不骚了，好帖也不漏了。开源，MIT 协议。',
+    brandHint: '开源的 X（Twitter）信息流净化与创作分析工具（MIT 协议）。',
     newPosts: (n: number) => `有 ${n} 条新热帖`,
     langZhOnly: '仅中文',
     hideRead: '隐藏已读',
