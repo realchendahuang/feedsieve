@@ -401,9 +401,25 @@ export default function ProfileLeaderboard({
       {loading ? (
         <SkeletonList />
       ) : isGlobal && !autoContribute ? (
-        <EmptyState hint={t.profileNotOnProfileHint}>{t.profileBoardLocalOnly}</EmptyState>
+        <EmptyState hint={t.profileBoardLocalOnlyHint}>{t.profileBoardLocalOnly}</EmptyState>
       ) : isGlobal && globalBoard === null ? (
-        <EmptyState hint={t.profileNotOnProfileHint}>{t.profileBoardUnavailable}</EmptyState>
+        <EmptyState
+          hint={t.profileBoardUnavailableHint}
+          extra={
+            <button
+              type="button"
+              className={`icon-button list-refresh tone-focus tone-pressable${refreshing ? ' is-spinning' : ''}`}
+              aria-label={t.profileBoardRetry}
+              title={t.profileBoardRetry}
+              disabled={refreshing}
+              onClick={refreshGlobal}
+            >
+              <AppIcon name="refresh" size={13} />
+            </button>
+          }
+        >
+          {t.profileBoardUnavailable}
+        </EmptyState>
       ) : filtered.length === 0 ? (
         <EmptyState hint={t.profileNotOnProfileHint}>
           {rawList.length > 0 ? t.allFiltered : t.profileNotOnProfile}

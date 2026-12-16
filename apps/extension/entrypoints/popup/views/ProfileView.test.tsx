@@ -804,6 +804,51 @@ describe('profile-model', () => {
     expect(el.querySelector('.creator-board')).not.toBeNull();
   });
 
+  it('shows a dedicated hint and retry button when the global creator leaderboard is unavailable', async () => {
+    tabUrl = 'https://x.com/home';
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    const { el } = await render();
+    expect(el.textContent).toContain('全站博主榜暂时不可用');
+    const helpBtn = el.querySelector<HTMLButtonElement>('.empty-state .help-icon')!;
+    await act(async () => {
+      helpBtn.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    expect(document.querySelector('.help-tooltip')?.textContent).toContain('我看过的');
+    expect(document.querySelector('.help-tooltip')?.textContent).not.toContain(
+      '只存在本机，不上传',
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          generated_at: NOW,
+          window_days: 90,
+          min_sample: 10,
+          creators: [
+            {
+              handle: 'frank',
+              displayName: 'Frank',
+              followers: 10_000,
+              sample: 12,
+              medianViews: 15_000,
+              medianLikes: 200,
+              outlierRate: 0.1,
+              breakout: 1.5,
+              saveRate: 0.02,
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    const retryBtn = el.querySelector<HTMLButtonElement>('button[aria-label="重试"]')!;
+    await act(async () => {
+      retryBtn.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(el.querySelector('.creator-item .post-name')?.textContent).toBe('Frank');
+  });
+
   it('defaults to local visited creators and makes zero network calls in local-only mode', async () => {
     tabUrl = 'https://x.com/home';
     localStored.communitySettings = { autoContribute: false };

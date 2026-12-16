@@ -66,7 +66,7 @@ export const UI_COPY = {
     globalTabTitle: '模块开关、语言与数据',
     profileNotOnProfile: '打开一个博主的主页',
     profileNotOnProfileHint:
-      '在 x.com 打开任意博主的主页，这里会显示他的爆款、规律和基线。数据来自你浏览时 X 已经加载的帖子，只存在本机，不上传。',
+      '在 x.com 打开任意博主的主页，这里会显示他的爆款、规律和基线。数据来自你浏览时 X 已经加载的公开帖子；开启「仅本地运行」时仅保存在本机，不与社区同步。',
     profileEmpty: '往下滚动主页，帖子会自动收进来',
     profileEmptyHint:
       '只有你点「补全这个博主」时才会向下滚动，也不会额外请求 X：你看到的帖子才会收进来。点「在 X 搜高赞帖」可以一次收进他点赞最高的一批。',
@@ -171,7 +171,12 @@ export const UI_COPY = {
       '你在这台设备上打开过的博主主页（按本地帖子库计算，不上传）。点任意博主可直接回看并导出。',
     profileBoardSearch: '搜昵称或 @handle…',
     profileBoardUnavailable: '全站博主榜暂时不可用',
+    profileBoardUnavailableHint:
+      '暂时连不上服务器或榜单尚未生成，稍后可点重试；也可以先切到「我看过的」查看本机记录。',
+    profileBoardRetry: '重试',
     profileBoardLocalOnly: '已开启「仅本地运行」，不拉取全站榜',
+    profileBoardLocalOnlyHint:
+      '在设置 › 数据与隐私关闭「仅本地运行」后可拉取全站榜；当前可切到「我看过的」离线查看本机记录。',
     profileBoardMetricMedian: (v: string) => `中位 ${v}`,
     profileBoardMetricBreakout: (v: string) => `破圈 ${v}`,
     profileBoardMetricOutlier: (v: string) => `爆款 ${v}`,
@@ -704,7 +709,7 @@ export const UI_COPY = {
     globalTabTitle: 'Modules, language and data',
     profileNotOnProfile: 'Open a creator’s profile',
     profileNotOnProfileHint:
-      'Open any creator’s profile on x.com to see their outliers, patterns and baseline here. Built from posts X already loaded while you browse; stored only on this device, never uploaded.',
+      'Open any creator’s profile on x.com to see their outliers, patterns and baseline here. Built from public posts X already loaded while you browse; with Local-only mode on, it stays only on this device.',
     profileEmpty: 'Scroll the profile and posts will be collected',
     profileEmptyHint:
       'It only scrolls when you hit “Complete this profile”, and makes no extra requests to X: only posts you see are collected. “Search top posts on X” collects their most-liked posts in one go.',
@@ -809,7 +814,12 @@ export const UI_COPY = {
       'Creator profiles you have opened on this device (computed locally, never uploaded). Click any creator to review and export.',
     profileBoardSearch: 'Filter by name or @handle…',
     profileBoardUnavailable: 'Global creator rankings are unavailable right now',
+    profileBoardUnavailableHint:
+      'Could not reach the server or the rankings are not ready yet. Try again later, or switch to Visited for local profiles.',
+    profileBoardRetry: 'Retry',
     profileBoardLocalOnly: 'Local-only mode is on; global rankings are disabled',
+    profileBoardLocalOnlyHint:
+      'Turn off Local-only mode in Settings › Data & privacy to load global rankings, or switch to Visited for local profiles.',
     profileBoardMetricMedian: (v: string) => `Med ${v}`,
     profileBoardMetricBreakout: (v: string) => `Reach ${v}`,
     profileBoardMetricOutlier: (v: string) => `Outliers ${v}`,
