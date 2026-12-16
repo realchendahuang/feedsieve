@@ -166,7 +166,7 @@ export const UI_COPY = {
       recent: '最近看过',
     },
     profileBoardHintGlobal:
-      '基于社区众包近 90 天成熟原帖（≥ 10 条）每 2 小时预计算，自动剔除黑名单、已确认 AI 号与异常互关号。点任意博主可直接在侧边栏查看画像并导出。',
+      '基于社区众包近 30 天成熟原帖（≥ 10 条）每 2 小时预计算，自动剔除黑名单、举报嫌疑、AI 号、异常互关及低互动/擦边账号。点任意博主可直接在侧边栏查看画像并导出。',
     profileBoardHintLocal:
       '你在这台设备上打开过的博主主页（按本地帖子库计算，不上传）。点任意博主可直接回看并导出。',
     profileBoardSearch: '搜昵称或 @handle…',
@@ -809,7 +809,7 @@ export const UI_COPY = {
       recent: 'Recently viewed',
     },
     profileBoardHintGlobal:
-      'Precomputed every 2 hours from community-collected mature original posts over the past 90 days (min 10 posts), excluding blocklisted, confirmed AI, and follow-farm accounts. Click any creator to inspect and export right here.',
+      'Precomputed every 2 hours from community-collected mature original posts over the past 30 days (min 10 posts), excluding blocklisted, reported, AI, follow-farm, and NSFW/low-engagement accounts. Click any creator to inspect and export right here.',
     profileBoardHintLocal:
       'Creator profiles you have opened on this device (computed locally, never uploaded). Click any creator to review and export.',
     profileBoardSearch: 'Filter by name or @handle…',

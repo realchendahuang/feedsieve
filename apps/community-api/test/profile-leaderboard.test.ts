@@ -6,9 +6,12 @@ import {
   accounts,
   aiAccountAudits,
   aiAccountVerdicts,
+  maintainerBlocklist,
+  maintainerWhitelist,
   meta,
   profileAccounts,
   profilePosts,
+  ruleHits,
   trainingSampleUsage,
 } from '../src/db/schema';
 import worker from '../src/index';
@@ -56,7 +59,7 @@ function makePosts(
       kind: options.kind ?? 'original',
       media: 'none',
       ...(options.pinned?.(i) ? { pinned: true } : {}),
-      snippet: `${handle} post ${i}`,
+      snippet: `${handle} 的第 ${i} 条深度产品思考与实战复盘总结笔记`,
       lang: options.lang ?? 'zh',
       views,
       likes: options.likes?.(i) ?? Math.round(views * 0.05),
@@ -101,6 +104,9 @@ beforeEach(async () => {
     db.delete(accounts),
     db.delete(aiAccountVerdicts),
     db.delete(aiAccountAudits),
+    db.delete(maintainerBlocklist),
+    db.delete(maintainerWhitelist),
+    db.delete(ruleHits),
     db.delete(trainingSampleUsage).where(like(trainingSampleUsage.identity, 'profile-%')),
     db.delete(meta).where(like(meta.key, 'profiles:leaderboard%')),
   ]);
@@ -182,17 +188,37 @@ describe('GET /v1/profile-leaderboard', () => {
     });
   });
 
-  it('filters out listed blocklist accounts, confirmed AI accounts, audited AI accounts, and follow farms', async () => {
-    const basePosts = (handle: string, seqBase: number) =>
-      makePosts(handle, 12, { views: () => 25_000, seqBase });
+  it('filters out listed blocklist, reported suspects, rule hits, AI, NSFW, low-engagement accounts, and follow farms while honoring whitelist', async () => {
+    const basePosts = (
+      handle: string,
+      seqBase: number,
+      extra: Parameters<typeof makePosts>[2] = {},
+    ) => makePosts(handle, 12, { views: () => 25_000, seqBase, ...extra });
 
     await seedCreator(
-      { handle: 'good_one', display_name: 'Good', followers: 10_000, following_count: 400 },
+      { handle: 'good_one', display_name: 'Good Tech', followers: 10_000, following_count: 400 },
       basePosts('good_one', 100),
+    );
+    await seedCreator(
+      {
+        handle: 'whitelisted_one',
+        display_name: 'Trusted',
+        followers: 10_000,
+        following_count: 400,
+      },
+      basePosts('whitelisted_one', 150),
     );
     await seedCreator(
       { handle: 'listed_spam', followers: 10_000, following_count: 400 },
       basePosts('listed_spam', 200),
+    );
+    await seedCreator(
+      { handle: 'reported_suspect', followers: 10_000, following_count: 400 },
+      basePosts('reported_suspect', 230),
+    );
+    await seedCreator(
+      { handle: 'rule_hit_spam', followers: 10_000, following_count: 400 },
+      basePosts('rule_hit_spam', 260),
     );
     await seedCreator(
       { handle: 'ai_bot', followers: 10_000, following_count: 400 },
@@ -207,14 +233,70 @@ describe('GET /v1/profile-leaderboard', () => {
       { handle: 'follow_farm', followers: 5_200, following_count: 5_000 },
       basePosts('follow_farm', 500),
     );
+    // 成人/NSFW 擦边号
+    await seedCreator(
+      { handle: 'onlyfans_demo', display_name: '精品视频', followers: 80_000, following_count: 50 },
+      basePosts('onlyfans_demo', 520),
+    );
+    // 复读机推广模板号（8 条高度重复的推广文案）
+    await seedCreator(
+      {
+        handle: 'template_promo',
+        display_name: 'Promo Bot',
+        followers: 20_000,
+        following_count: 100,
+      },
+      basePosts('template_promo', 560).map((p) => ({
+        ...p,
+        snippet: '限时福利来袭，点击下方链接马上解锁全部高清模板资源合集！',
+      })),
+    );
+    // 空流量低点赞搬运水号（25,000 浏览只有 5 赞）
+    await seedCreator(
+      { handle: 'empty_views', display_name: 'Empty', followers: 50_000, following_count: 100 },
+      basePosts('empty_views', 540, { likes: () => 5 }),
+    );
 
     const db = getDb(env);
     const nowSec = Math.floor(NOW / 1000);
-    await db.insert(accounts).values({
-      handle: 'listed_spam',
-      listed: 1,
-      firstReportAt: nowSec,
+    await db.insert(accounts).values([
+      {
+        handle: 'listed_spam',
+        listed: 1,
+        firstReportAt: nowSec,
+        updatedAt: nowSec,
+      },
+      {
+        handle: 'reported_suspect',
+        listed: 0,
+        reportCount: 2,
+        rescueCount: 0,
+        firstReportAt: nowSec,
+        updatedAt: nowSec,
+      },
+      {
+        handle: 'whitelisted_one',
+        listed: 0,
+        reportCount: 1,
+        rescueCount: 0,
+        firstReportAt: nowSec,
+        updatedAt: nowSec,
+      },
+    ]);
+    await db.insert(maintainerWhitelist).values({
+      handle: 'whitelisted_one',
+      note: 'verified creator',
+      active: 1,
+      createdAt: nowSec,
       updatedAt: nowSec,
+    });
+    await db.insert(ruleHits).values({
+      handle: 'rule_hit_spam',
+      ruleId: 'porn-bait-zh',
+      day: '2026-12-16',
+      reporter: 'r1',
+      source: 'heuristic',
+      createdAt: nowSec,
     });
     await db.insert(aiAccountVerdicts).values({
       handle: 'ai_bot',
@@ -234,7 +316,7 @@ describe('GET /v1/profile-leaderboard', () => {
     });
 
     const board = await computeProfileLeaderboard(env, NOW);
-    expect(board.creators.map((c) => c.handle)).toEqual(['good_one']);
+    expect(board.creators.map((c) => c.handle).toSorted()).toEqual(['good_one', 'whitelisted_one']);
   });
 
   it('caches snapshots in meta, honors ETag 304, and refreshes after TTL', async () => {

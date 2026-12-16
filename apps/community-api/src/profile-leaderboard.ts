@@ -1,29 +1,28 @@
-import {
-  accountFlags,
-  OUTLIER_MULTIPLE,
-  PROFILE_MIN_SAMPLE,
-  PROFILE_RECENT_DAYS,
-  PROFILE_RECENT_MAX_POSTS,
-} from '@feedsieve/metrics';
+import { accountFlags, OUTLIER_MULTIPLE, PROFILE_MIN_SAMPLE } from '@feedsieve/metrics';
 /**
  * 众包全站博主排行榜（基于 profile_accounts + profile_posts 预计算）：
  *
- * - 计算口径与主页洞察（@feedsieve/metrics profile.ts）一致：取近 90 天发出满 24 小时的原创/引用、
- *   非置顶、有浏览数帖子，每人最多取最新 100 条算中位浏览、中位点赞、爆款率（≥3×）、破圈力与中位收藏率。
- * - 只读公开聚合指标，不下发正文；强制过滤社区黑名单（accounts.listed = 1）、已确认公开 AI 号、
- *   维护者审计 AI 号，以及互关农场 / 异常关注比账号（accountFlags）。
- * - 零实时全表扫描：利用 profile_posts 主键 post_id（Twitter Snowflake 时间单调递增）范围扫描，
- *   计算结果作为紧凑 JSON 缓存进 meta 表（每 2 小时由 cron 刷新，请求侧带锁兜底防击穿）。
+ * - 取近 30 天发出满 24 小时的原创/引用、非置顶、有浏览数帖子（样本 ≥ 10 条），
+ *   算中位浏览、中位点赞、爆款率（≥3×）、破圈力与中位收藏率。
+ * - 三段式极速查询（1-pass 聚合，避免大表窗口排序与全表风控联查）：
+ *   1. 单趟扫描近 30 天 profile_posts（走 post_id 主键范围索引）+ MODE() / percentile_cont / unnest 算出全部数值指标；
+ *   2. 对 JS 初筛后的 Top 候选池（≤ 600 个 handle）并行按主键精确点查黑名单、未抵消举报、规则命中、AI 号与白名单；
+ *   3. 对通过风控的非白名单候选池按 idx_profile_posts_creator 精确抽样最近 8 条正文，过 @feedsieve/detector、官方词库与推荐榜 NSFW 净化过滤。
  */
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import { getDb } from './db/client';
 import {
   accounts as communityAccounts,
+  adminKeywordPacks,
+  adminKeywordRules,
   aiAccountAudits,
   aiAccountVerdicts,
+  maintainerBlocklist,
+  maintainerWhitelist,
   meta,
   profileAccounts,
   profilePosts,
+  ruleHits,
 } from './db/schema';
 import { compareText } from './lib/sql';
 import { snowflakeCutoffForTime } from './profiles';
@@ -39,22 +38,30 @@ const PINNED_BIT = 1 << 5;
 
 /** 成熟帖子门槛（24 小时），与 @feedsieve/metrics PROFILE_MATURE_HOURS 一致。 */
 const MATURE_AGE_MS = 24 * HOUR_MS;
-/** 统计窗口（90 天），与 PROFILE_RECENT_DAYS 一致。 */
-export const LEADERBOARD_WINDOW_DAYS = PROFILE_RECENT_DAYS;
-/** 活跃窗口（30 天）：活跃达标人数足够时，优先只展示近期仍有发帖的博主。 */
-const ACTIVE_WINDOW_DAYS = 30;
-/** 活跃池超过这么多人时过滤掉 30 天未发帖的休眠博主；冷启动不足时保留整个 90 天窗口。 */
-const ACTIVE_POOL_FLOOR = 20;
+/** 榜单统计窗口：近 30 天活跃原创/引用帖。 */
+export const LEADERBOARD_WINDOW_DAYS = 30;
 /** 参与基线的最低成熟原帖数（与 PROFILE_MIN_SAMPLE 一致，确保点进详情一定算得出基线）。 */
 export const LEADERBOARD_MIN_SAMPLE = PROFILE_MIN_SAMPLE;
 /** 算中位收藏率需要的最低浏览量与最低带收藏样本数。 */
 const SAVE_RATE_MIN_VIEWS = 100;
 const SAVE_RATE_MIN_SAMPLE = 5;
-/** 破圈力计算门槛：粉丝下限与平滑底座（避免百粉小号因基数极小失真）。 */
-const BREAKOUT_MIN_FOLLOWERS = 100;
-const BREAKOUT_FOLLOWER_FLOOR = 500;
+/** 互动健康门槛：筛掉百万浏览却几乎零点赞的空流量/搬运/买量水号。 */
+const MIN_MEDIAN_LIKES = 10;
+const MIN_LIKE_RATE = 0.002;
+/** 破圈力计算门槛：粉丝至少 1000 且以 2000 做底座平滑，防百粉盗号小号蹭波流量屠榜。 */
+const BREAKOUT_MIN_FOLLOWERS = 1_000;
+const BREAKOUT_FOLLOWER_FLOOR = 2_000;
 /** 爆款率 / 收藏率保底入池的中位浏览下限（防极低浏览账号靠低基数占榜）。 */
 const QUALITY_MIN_MEDIAN_VIEWS = 500;
+/** 近期内容审查抽样条数（仅对入围候选人点查）。 */
+const SNIPPET_AUDIT_LIMIT = 8;
+/** 风控与正文复核阶段每维度每语言池预抽候选名额（留足被黑名单/NSFW 剔除后的余量）。 */
+const AUDIT_POOL_QUOTA = 120;
+/** 近期有效文字均值下限（去掉 t.co 短链与空白后，筛掉纯擦边色图/一句撩人水号，留下真正写内容的博主）。 */
+const MIN_AVG_TEXT_LEN_ZH = 20;
+const MIN_AVG_TEXT_LEN_OTHER = 30;
+/** 近期抽样正文去重比率下限：筛掉反复发同一套推广模板（如 AI 图生视频引流）的复读机账号。 */
+const MIN_UNIQUE_SNIPPET_RATIO = 0.65;
 /** 每个排序维度在全站 / 中文池里各保底取前这么多名，再合并去重。 */
 const PER_METRIC_QUOTA = 40;
 /** 最终快照最多保留的博主数。 */
@@ -64,11 +71,25 @@ export const LEADERBOARD_TTL_MS = 2 * HOUR_MS;
 /** 重算锁超时：避免并发请求重复扫表。 */
 const LEADERBOARD_LOCK_MS = 120_000;
 
-export const LEADERBOARD_KEY = 'profiles:leaderboard:v1';
-const LEADERBOARD_LOCK_KEY = 'profiles:leaderboard-lock:v1';
+export const LEADERBOARD_KEY = 'profiles:leaderboard:v4';
+const LEADERBOARD_LOCK_KEY = 'profiles:leaderboard-lock:v4';
 
 /** 中文帖占比达到该阈值即标记主语言为 zh，照顾中英混发的华人博主。 */
 const ZH_SHARE_THRESHOLD = 0.35;
+
+/**
+ * 仅用于公共推荐榜的成人 / NSFW / 擦边引流净化规则（绝不用于拉黑或标黄用户账号）。
+ * 账号 handle / 昵称命中任意一条即剔除；近期抽样帖子正文命中即剔除。
+ */
+const BOARD_NSFW_IDENTITY_RE =
+  /(?:onlyfans|pornhub|xvideos|xnxx|jav(?:hd|bus|db)?|goojav|hentai|nsfw|horny|waifu|nudes?|xxx|18\+|r18|r-?18|ecchi|erotic|boobs|pussy|dick|cock|fuck|milf|slut|fetish|bdsm|cams?girl|escort|gangbang|biantai|\bsex\b|sex(?:y|girl|video)|flndsex|av女|成人|色情|淫妻|双飞|约炮|约啪|福利姬|福利群|精品视频|黑料|吃瓜网|门事件|露出|反差|母狗|骚货|调教|足控|恋足|黑丝|白丝|肉丝|丝袜|萝莉|爆乳|巨乳|大奶|奶妹|奶白|咪咪|嫩模|小婊|嫩鲍|鲍鱼|自慰|潮吹|内射|做爱|性爱|情色|涩图|黄片|片源|看片|私拍|旅拍|门槛|电报群|tg群|进群看|完整版在|同城约|外围|楼凤|嫩妹|御姐|人妻|绿帽|口交|后入|无码|有码|av资源|里番|本子|同人本|肉番|拉丝大赛|女菩萨|🍑|🔞)/iu;
+
+const BOARD_NSFW_POST_RE =
+  /(?:onlyfans\.com|pornhub|xvideos|xnxx|my\.fans|fansly|candfans|fantia|dlsite|porn|nsfw|hentai|horny|nude|xxx|18\+|r18|bdsm|fetish|gangbang|淫妻|双飞|约炮|约啪|福利姬|福利群|精品视频|黑料|门事件|露出|反差婊|母狗|骚货|调教|足控|恋足|自慰|潮吹|内射|做爱|性爱|色情|成人视频|黄片|看片|无码|有码|里番|肉番|嫩鲍|口交|后入|绿帽|楼凤|外围|同城约|门槛群|进群看完整|主页看完整|评论区看完整|私信发原图|点赞私发|置顶有惊喜|免费看完整版|高清完整版|私拍|电报看|飞机群|榨干你|苦茶子|图生视频.{0,30}(?:女神|疯狂|摇摆|自定义)|女神变女友|建议自定义.{0,12}效果更好)/iu;
+
+const BOARD_SEXY_EMOJI_RE = /[💦🍑🍆🍒👅🔞👙💋]/u;
+const BOARD_SEXY_TEASE_RE =
+  /(?:私信|门槛|进群|电报|福利|原图|完整版|约|夹|湿|骚|舔|丝袜|黑丝|白丝|胸|乳|腿|臀|腰|娇喘|老公|主人|哥哥|爸爸)/u;
 
 export interface LeaderboardCreator {
   handle: string;
@@ -81,15 +102,15 @@ export interface LeaderboardCreator {
   joinedAt?: number;
   /** 主语言（zh / en / ja 等） */
   lang?: string;
-  /** 近 90 天参与基线的成熟原帖样本数（最高 100） */
+  /** 近 30 天参与基线的成熟原帖样本数 */
   sample: number;
-  /** 近 90 天成熟原帖中位浏览 */
+  /** 近 30 天成熟原帖中位浏览 */
   medianViews: number;
-  /** 近 90 天成熟原帖中位点赞 */
+  /** 近 30 天成熟原帖中位点赞 */
   medianLikes: number;
   /** 爆款率（0–1，浏览 ≥ 3× 中位数的帖子占比） */
   outlierRate: number;
-  /** 破圈力（中位浏览 ÷ max(粉丝数, 500)），缺粉丝或不足百粉时为 null */
+  /** 破圈力（中位浏览 ÷ max(粉丝数, 2000)），缺粉丝或不足千粉时为 null */
   breakout: number | null;
   /** 中位收藏率（bookmarks ÷ views），样本不足时为 null */
   saveRate: number | null;
@@ -105,6 +126,7 @@ export interface ProfileLeaderboard {
 }
 
 type RawCreatorRow = {
+  creator_id: number;
   handle: string;
   display_name: string | null;
   avatar_url: string | null;
@@ -114,7 +136,6 @@ type RawCreatorRow = {
   tweets: number | null;
   joined_at: number | null;
   sample: number;
-  active_sample: number;
   median_views: number;
   median_likes: number;
   median_save_rate: number | null;
@@ -124,6 +145,11 @@ type RawCreatorRow = {
   zh_count: number;
   outlier_count: number;
   top_lang: string | null;
+};
+
+type CandidateWithMeta = {
+  creatorId: number;
+  item: LeaderboardCreator;
 };
 
 function round(value: number, digits: number): number {
@@ -152,62 +178,89 @@ function parseJson<T>(value: string | undefined): T | null {
   }
 }
 
+function stripUrls(text: string): string {
+  return text.replace(/https?:\/\/\S+/gu, '').trim();
+}
+
+function hasNsfwIdentity(handle: string, displayName: string | null | undefined): boolean {
+  if (BOARD_NSFW_IDENTITY_RE.test(handle)) return true;
+  if (displayName && BOARD_NSFW_IDENTITY_RE.test(displayName)) return true;
+  return false;
+}
+
+function hasNsfwPost(text: string): boolean {
+  if (BOARD_NSFW_POST_RE.test(text)) return true;
+  if (BOARD_SEXY_EMOJI_RE.test(text) && BOARD_SEXY_TEASE_RE.test(text)) return true;
+  return false;
+}
+
+function matchesKeywordPhrase(haystackLower: string, phrases: readonly string[]): boolean {
+  for (const phrase of phrases) {
+    if (phrase.length >= 2 && haystackLower.includes(phrase)) return true;
+  }
+  return false;
+}
+
 /**
  * 从多个维度（中位浏览、破圈力、爆款率、收藏率）在全站池与中文池各取保底名额合并，
  * 避免外文大号挤掉中文博主，或单一指标挤掉干货/黑马博主。
  */
-function selectTopCreators(candidates: LeaderboardCreator[]): LeaderboardCreator[] {
-  const picked = new Map<string, LeaderboardCreator>();
+function pickByQuota<T extends { item: LeaderboardCreator }>(
+  candidates: readonly T[],
+  perMetricQuota: number,
+  limit: number,
+): T[] {
+  const picked = new Map<string, T>();
   const addTop = (
-    pool: LeaderboardCreator[],
+    pool: readonly T[],
     filter: (c: LeaderboardCreator) => boolean,
     score: (c: LeaderboardCreator) => number,
-    quota: number,
   ): void => {
     const ranked = pool
-      .filter(filter)
+      .filter((entry) => filter(entry.item))
       .toSorted(
         (a, b) =>
-          score(b) - score(a) || b.medianViews - a.medianViews || compareText(a.handle, b.handle),
+          score(b.item) - score(a.item) ||
+          b.item.medianViews - a.item.medianViews ||
+          compareText(a.item.handle, b.item.handle),
       )
-      .slice(0, quota);
-    for (const item of ranked) {
-      if (!picked.has(item.handle)) picked.set(item.handle, item);
+      .slice(0, perMetricQuota);
+    for (const entry of ranked) {
+      if (!picked.has(entry.item.handle)) picked.set(entry.item.handle, entry);
     }
   };
 
-  const pools = [candidates, candidates.filter((c) => c.lang === 'zh')];
+  const pools = [candidates, candidates.filter((entry) => entry.item.lang === 'zh')];
   for (const pool of pools) {
     if (pool.length === 0) continue;
     addTop(
       pool,
       () => true,
       (c) => c.medianViews,
-      PER_METRIC_QUOTA,
     );
     addTop(
       pool,
       (c) => c.breakout !== null && c.medianViews >= QUALITY_MIN_MEDIAN_VIEWS,
       (c) => c.breakout!,
-      PER_METRIC_QUOTA,
     );
     addTop(
       pool,
       (c) => c.medianViews >= QUALITY_MIN_MEDIAN_VIEWS && c.outlierRate > 0,
       (c) => c.outlierRate,
-      PER_METRIC_QUOTA,
     );
     addTop(
       pool,
       (c) => c.saveRate !== null && c.medianViews >= QUALITY_MIN_MEDIAN_VIEWS,
       (c) => c.saveRate!,
-      PER_METRIC_QUOTA,
     );
   }
 
   return [...picked.values()]
-    .toSorted((a, b) => b.medianViews - a.medianViews || compareText(a.handle, b.handle))
-    .slice(0, LEADERBOARD_LIMIT);
+    .toSorted(
+      (a, b) =>
+        b.item.medianViews - a.item.medianViews || compareText(a.item.handle, b.item.handle),
+    )
+    .slice(0, limit);
 }
 
 /** 实时执行一次聚合计算（供 cron 与带锁回源调用）。 */
@@ -216,122 +269,91 @@ export async function computeProfileLeaderboard(
   now = Date.now(),
 ): Promise<ProfileLeaderboard> {
   const db = getDb(env);
+  const { detect, DEFAULT_HEURISTICS } = await import('@feedsieve/detector');
   const minPostId = snowflakeCutoffForTime(now - LEADERBOARD_WINDOW_DAYS * DAY_MS);
   const maxPostId = snowflakeCutoffForTime(now - MATURE_AGE_MS);
-  const activeCutoff = snowflakeCutoffForTime(now - ACTIVE_WINDOW_DAYS * DAY_MS);
 
-  const rows = await db.execute<RawCreatorRow>(sql`
-    WITH recent_posts AS (
-      SELECT
-        p.creator_id,
-        p.post_id,
-        p.views,
-        p.likes,
-        p.bookmarks,
-        p.lang,
-        ROW_NUMBER() OVER (PARTITION BY p.creator_id ORDER BY p.post_id DESC) AS rn
-      FROM ${profilePosts} p
-      WHERE p.post_id >= ${minPostId}::bigint
-        AND p.post_id <= ${maxPostId}::bigint
-        AND p.views IS NOT NULL
-        AND p.views > 0
-        AND (p.flags & ${KIND_MASK}::smallint) <> ${KIND_REPLY}::smallint
-        AND (p.flags & ${PINNED_BIT}::smallint) = 0
-    ),
-    capped AS (
-      SELECT creator_id, post_id, views, likes, bookmarks, lang
-      FROM recent_posts
-      WHERE rn <= ${PROFILE_RECENT_MAX_POSTS}::int
-    ),
-    stats AS (
-      SELECT
-        creator_id,
-        COUNT(*)::int AS sample,
-        COUNT(*) FILTER (WHERE post_id >= ${activeCutoff}::bigint)::int AS active_sample,
-        percentile_cont(0.5) WITHIN GROUP (ORDER BY views)::double precision AS median_views,
-        percentile_cont(0.5) WITHIN GROUP (ORDER BY COALESCE(likes, 0))::double precision AS median_likes,
-        percentile_cont(0.5) WITHIN GROUP (
-          ORDER BY bookmarks::double precision / views::double precision
-        ) FILTER (
-          WHERE bookmarks IS NOT NULL AND views >= ${SAVE_RATE_MIN_VIEWS}::bigint
-        )::double precision AS median_save_rate,
-        COUNT(*) FILTER (
-          WHERE bookmarks IS NOT NULL AND views >= ${SAVE_RATE_MIN_VIEWS}::bigint
-        )::int AS save_sample,
-        ((MAX(post_id) >> 22) + ${TWITTER_EPOCH}::bigint)::bigint AS last_post_at,
-        COUNT(*) FILTER (
-          WHERE lang IS NOT NULL
-            AND lang NOT IN ('und', 'zxx', 'qme', 'qam', 'qct', 'qht', 'qst')
-        )::int AS lang_total,
-        COUNT(*) FILTER (WHERE lang LIKE 'zh%')::int AS zh_count
-      FROM capped
-      GROUP BY creator_id
-      HAVING COUNT(*) >= ${LEADERBOARD_MIN_SAMPLE}::int
-        AND percentile_cont(0.5) WITHIN GROUP (ORDER BY views) > 0
-    ),
-    outliers AS (
-      SELECT
-        c.creator_id,
-        COUNT(*) FILTER (
-          WHERE c.views >= s.median_views * ${OUTLIER_MULTIPLE}::double precision
-        )::int AS outlier_count
-      FROM capped c
-      INNER JOIN stats s ON s.creator_id = c.creator_id
-      GROUP BY c.creator_id
-    ),
-    top_langs AS (
-      SELECT DISTINCT ON (creator_id)
-        creator_id,
-        lang
-      FROM (
-        SELECT creator_id, lang, COUNT(*) AS cnt
-        FROM capped
-        WHERE lang IS NOT NULL
-          AND lang NOT IN ('und', 'zxx', 'qme', 'qam', 'qct', 'qht', 'qst')
-        GROUP BY creator_id, lang
-      ) ranked_langs
-      ORDER BY creator_id, cnt DESC, lang ASC
-    )
-    SELECT
-      a.handle,
-      a.display_name,
-      a.avatar_url,
-      a.verified,
-      a.followers,
-      a.following_count,
-      a.tweets,
-      a.joined_at,
-      s.sample,
-      s.active_sample,
-      s.median_views,
-      s.median_likes,
-      s.median_save_rate,
-      s.save_sample,
-      s.last_post_at,
-      s.lang_total,
-      s.zh_count,
-      o.outlier_count,
-      tl.lang AS top_lang
-    FROM stats s
-    INNER JOIN ${profileAccounts} a ON a.id = s.creator_id
-    INNER JOIN outliers o ON o.creator_id = s.creator_id
-    LEFT JOIN top_langs tl ON tl.creator_id = s.creator_id
-    WHERE NOT EXISTS (
-        SELECT 1 FROM ${communityAccounts} ca
-        WHERE ca.handle = a.handle AND ca.listed = 1
+  // 第一段：单趟扫描近 30 天 profile_posts（走主键范围扫描，零窗口函数、零外部风控联查、零读正文）
+  const [rows, activeKeywordRows] = await Promise.all([
+    db.execute<RawCreatorRow>(sql`
+      WITH stats AS (
+        SELECT
+          creator_id,
+          COUNT(*)::int AS sample,
+          percentile_cont(0.5) WITHIN GROUP (ORDER BY views)::double precision AS median_views,
+          percentile_cont(0.5) WITHIN GROUP (ORDER BY COALESCE(likes, 0))::double precision AS median_likes,
+          percentile_cont(0.5) WITHIN GROUP (
+            ORDER BY bookmarks::double precision / views::double precision
+          ) FILTER (
+            WHERE bookmarks IS NOT NULL AND views >= ${SAVE_RATE_MIN_VIEWS}::bigint
+          )::double precision AS median_save_rate,
+          COUNT(*) FILTER (
+            WHERE bookmarks IS NOT NULL AND views >= ${SAVE_RATE_MIN_VIEWS}::bigint
+          )::int AS save_sample,
+          ((MAX(post_id) >> 22) + ${TWITTER_EPOCH}::bigint)::bigint AS last_post_at,
+          COUNT(*) FILTER (
+            WHERE lang IS NOT NULL
+              AND lang NOT IN ('und', 'zxx', 'qme', 'qam', 'qct', 'qht', 'qst')
+          )::int AS lang_total,
+          COUNT(*) FILTER (WHERE lang LIKE 'zh%')::int AS zh_count,
+          MODE() WITHIN GROUP (ORDER BY lang) FILTER (
+            WHERE lang IS NOT NULL
+              AND lang NOT IN ('und', 'zxx', 'qme', 'qam', 'qct', 'qht', 'qst')
+          ) AS top_lang,
+          ARRAY_AGG(views) AS views_arr
+        FROM ${profilePosts}
+        WHERE post_id >= ${minPostId}::bigint
+          AND post_id <= ${maxPostId}::bigint
+          AND views IS NOT NULL
+          AND views > 0
+          AND (flags & ${KIND_MASK}::smallint) <> ${KIND_REPLY}::smallint
+          AND (flags & ${PINNED_BIT}::smallint) = 0
+        GROUP BY creator_id
+        HAVING COUNT(*) >= ${LEADERBOARD_MIN_SAMPLE}::int
+          AND percentile_cont(0.5) WITHIN GROUP (ORDER BY views) > 0
+          AND percentile_cont(0.5) WITHIN GROUP (ORDER BY COALESCE(likes, 0)) >= ${MIN_MEDIAN_LIKES}::double precision
       )
-      AND NOT EXISTS (
-        SELECT 1 FROM ${aiAccountVerdicts} av
-        WHERE av.handle = a.handle AND av.confirmed = 1 AND av.verdict = 'ai'
-      )
-      AND NOT EXISTS (
-        SELECT 1 FROM ${aiAccountAudits} aa
-        WHERE aa.handle = a.handle AND aa.active = 1
-      )
-  `);
+      SELECT
+        a.id AS creator_id,
+        a.handle,
+        a.display_name,
+        a.avatar_url,
+        a.verified,
+        a.followers,
+        a.following_count,
+        a.tweets,
+        a.joined_at,
+        s.sample,
+        s.median_views,
+        s.median_likes,
+        s.median_save_rate,
+        s.save_sample,
+        s.last_post_at,
+        s.lang_total,
+        s.zh_count,
+        s.top_lang,
+        (
+          SELECT COUNT(*)::int
+          FROM unnest(s.views_arr) AS v
+          WHERE v >= s.median_views * ${OUTLIER_MULTIPLE}::double precision
+        ) AS outlier_count
+      FROM stats s
+      INNER JOIN ${profileAccounts} a ON a.id = s.creator_id
+    `),
+    db
+      .select({ phrase: adminKeywordRules.phrase })
+      .from(adminKeywordRules)
+      .innerJoin(adminKeywordPacks, eq(adminKeywordPacks.id, adminKeywordRules.packId))
+      .where(and(eq(adminKeywordRules.active, 1), eq(adminKeywordPacks.active, 1))),
+  ]);
 
-  // 过滤互关农场 / 异常关注比小号，防止垃圾增长号占榜
-  const eligibleRows = rows.filter((row) => {
+  const keywordPhrases = activeKeywordRows
+    .map((r) => r.phrase.trim().toLowerCase())
+    .filter((p) => p.length >= 2);
+
+  // 内存初筛：互关农场、空流量号、handle/昵称 NSFW 与官方词库
+  const preFiltered: CandidateWithMeta[] = [];
+  for (const row of rows) {
     const followers = row.followers ?? undefined;
     const followingCount = row.following_count ?? undefined;
     const joinedAt = row.joined_at ?? undefined;
@@ -341,16 +363,14 @@ export async function computeProfileLeaderboard(
       ...(joinedAt !== undefined ? { createdAt: joinedAt } : {}),
       now,
     });
-    return !flags.mutualFollowFarm && !flags.abnormalFollowRatio;
-  });
+    if (flags.mutualFollowFarm || flags.abnormalFollowRatio) continue;
+    if (row.median_likes / Math.max(row.median_views, 1) < MIN_LIKE_RATE) continue;
+    if (hasNsfwIdentity(row.handle, row.display_name)) continue;
+    const identityText = `${row.handle} ${row.display_name ?? ''}`.toLowerCase();
+    if (matchesKeywordPhrase(identityText, keywordPhrases)) continue;
 
-  const activeRows = eligibleRows.filter((row) => row.active_sample >= 1);
-  const chosenRows = activeRows.length >= ACTIVE_POOL_FLOOR ? activeRows : eligibleRows;
-
-  const candidates: LeaderboardCreator[] = chosenRows.map((row) => {
     const medianViews = Math.round(row.median_views);
     const medianLikes = Math.round(row.median_likes);
-    const followers = row.followers ?? undefined;
     const breakout =
       followers !== undefined && followers >= BREAKOUT_MIN_FOLLOWERS
         ? round(row.median_views / Math.max(followers, BREAKOUT_FOLLOWER_FLOOR), 2)
@@ -380,14 +400,184 @@ export async function computeProfileLeaderboard(
     if (row.tweets !== null) item.tweets = row.tweets;
     if (row.joined_at !== null) item.joinedAt = row.joined_at;
     if (lang) item.lang = lang;
-    return item;
+    preFiltered.push({ creatorId: row.creator_id, item });
+  }
+
+  // 取各维度预入围候选池（最多 ~600 人），仅对这部分候选人精确点查风控表与近期正文
+  const auditPool = pickByQuota(preFiltered, AUDIT_POOL_QUOTA, AUDIT_POOL_QUOTA * 6);
+  if (auditPool.length === 0) {
+    return {
+      generated_at: now,
+      window_days: LEADERBOARD_WINDOW_DAYS,
+      min_sample: LEADERBOARD_MIN_SAMPLE,
+      creators: [],
+    };
+  }
+
+  const candidateHandles = auditPool.map((entry) => entry.item.handle);
+
+  // 第二段：并行按主键精确点查 6 张风控/白名单表（全走索引，毫秒级）
+  const [
+    whitelistedRows,
+    blocklistedRows,
+    communityBadRows,
+    ruleHitRows,
+    aiVerdictRows,
+    aiAuditRows,
+  ] = await Promise.all([
+    db
+      .select({ handle: maintainerWhitelist.handle })
+      .from(maintainerWhitelist)
+      .where(
+        and(
+          inArray(maintainerWhitelist.handle, candidateHandles),
+          eq(maintainerWhitelist.active, 1),
+        ),
+      ),
+    db
+      .select({ handle: maintainerBlocklist.handle })
+      .from(maintainerBlocklist)
+      .where(
+        and(
+          inArray(maintainerBlocklist.handle, candidateHandles),
+          eq(maintainerBlocklist.active, 1),
+        ),
+      ),
+    db
+      .select({ handle: communityAccounts.handle })
+      .from(communityAccounts)
+      .where(
+        and(
+          inArray(communityAccounts.handle, candidateHandles),
+          or(
+            eq(communityAccounts.listed, 1),
+            sql`${communityAccounts.reportCount} > ${communityAccounts.rescueCount}`,
+          ),
+        ),
+      ),
+    db
+      .selectDistinct({ handle: ruleHits.handle })
+      .from(ruleHits)
+      .where(inArray(ruleHits.handle, candidateHandles)),
+    db
+      .select({ handle: aiAccountVerdicts.handle })
+      .from(aiAccountVerdicts)
+      .where(
+        and(
+          inArray(aiAccountVerdicts.handle, candidateHandles),
+          eq(aiAccountVerdicts.confirmed, 1),
+          inArray(aiAccountVerdicts.verdict, ['ai', 'suspect']),
+        ),
+      ),
+    db
+      .select({ handle: aiAccountAudits.handle })
+      .from(aiAccountAudits)
+      .where(and(inArray(aiAccountAudits.handle, candidateHandles), eq(aiAccountAudits.active, 1))),
+  ]);
+
+  const whitelistedSet = new Set(whitelistedRows.map((r) => r.handle));
+  const hardBlockedSet = new Set([
+    ...blocklistedRows.map((r) => r.handle),
+    ...aiVerdictRows.map((r) => r.handle),
+    ...aiAuditRows.map((r) => r.handle),
+  ]);
+  const softBlockedSet = new Set([
+    ...communityBadRows.map((r) => r.handle),
+    ...ruleHitRows.map((r) => r.handle),
+  ]);
+
+  const afterRiskCheck = auditPool.filter((entry) => {
+    const h = entry.item.handle;
+    if (hardBlockedSet.has(h)) return false;
+    if (whitelistedSet.has(h)) return true;
+    return !softBlockedSet.has(h);
+  });
+
+  // 第三段：对通过风控的非白名单候选人抽样最近 8 条正文，过 detector + 官方词库 + NSFW 净化
+  const toAuditIds = afterRiskCheck
+    .filter((entry) => !whitelistedSet.has(entry.item.handle))
+    .map((entry) => entry.creatorId);
+  const snippetsByCreator = new Map<number, string[]>();
+
+  if (toAuditIds.length > 0) {
+    const snippetRows = await db.execute<{ creator_id: number; snippet: string }>(sql`
+      SELECT ids.creator_id, p.snippet
+      FROM unnest(ARRAY[${sql.join(
+        toAuditIds.map((id) => sql`${id}::int`),
+        sql`, `,
+      )}]) AS ids(creator_id)
+      CROSS JOIN LATERAL (
+        SELECT snippet
+        FROM ${profilePosts} p
+        WHERE p.creator_id = ids.creator_id
+          AND p.post_id >= ${minPostId}::bigint
+          AND p.post_id <= ${maxPostId}::bigint
+          AND p.snippet IS NOT NULL
+          AND (p.flags & ${KIND_MASK}::smallint) <> ${KIND_REPLY}::smallint
+          AND (p.flags & ${PINNED_BIT}::smallint) = 0
+        ORDER BY p.post_id DESC
+        LIMIT ${SNIPPET_AUDIT_LIMIT}::int
+      ) p
+    `);
+    for (const row of snippetRows) {
+      const list = snippetsByCreator.get(row.creator_id);
+      if (list) list.push(row.snippet);
+      else snippetsByCreator.set(row.creator_id, [row.snippet]);
+    }
+  }
+
+  const audited = afterRiskCheck.filter((entry) => {
+    if (whitelistedSet.has(entry.item.handle)) return true;
+    const snippets = snippetsByCreator.get(entry.creatorId) ?? [];
+    if (snippets.length === 0) {
+      return (
+        detect(
+          {
+            handle: entry.item.handle,
+            ...(entry.item.displayName ? { displayName: entry.item.displayName } : {}),
+          },
+          { heuristics: DEFAULT_HEURISTICS },
+        ) === null
+      );
+    }
+    let cleanCharSum = 0;
+    const fingerprints = new Set<string>();
+    for (const snippet of snippets) {
+      if (hasNsfwPost(snippet)) return false;
+      if (matchesKeywordPhrase(snippet.toLowerCase(), keywordPhrases)) return false;
+      if (
+        detect(
+          {
+            handle: entry.item.handle,
+            ...(entry.item.displayName ? { displayName: entry.item.displayName } : {}),
+            text: snippet,
+          },
+          { heuristics: DEFAULT_HEURISTICS },
+        ) !== null
+      ) {
+        return false;
+      }
+      const cleaned = stripUrls(snippet);
+      cleanCharSum += cleaned.length;
+      const normKey = cleaned
+        .replace(/[\s\p{P}\p{S}]+/gu, '')
+        .toLowerCase()
+        .slice(0, 18);
+      if (normKey) fingerprints.add(normKey);
+    }
+    // 复读机推广模板号过滤：抽样 ≥4 条时，不同正文前缀占比低于 65% 直接淘汰
+    if (snippets.length >= 4 && fingerprints.size / snippets.length < MIN_UNIQUE_SNIPPET_RATIO) {
+      return false;
+    }
+    const minAvgLen = entry.item.lang === 'zh' ? MIN_AVG_TEXT_LEN_ZH : MIN_AVG_TEXT_LEN_OTHER;
+    return cleanCharSum / snippets.length >= minAvgLen;
   });
 
   return {
     generated_at: now,
     window_days: LEADERBOARD_WINDOW_DAYS,
     min_sample: LEADERBOARD_MIN_SAMPLE,
-    creators: selectTopCreators(candidates),
+    creators: pickByQuota(audited, PER_METRIC_QUOTA, LEADERBOARD_LIMIT).map((entry) => entry.item),
   };
 }
 
