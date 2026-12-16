@@ -49,6 +49,7 @@ const loadAiReview = lazy(() => import('./ai-accounts/review'));
 const loadLabels = lazy(() => import('./labels'));
 const loadApplications = lazy(() => import('./applications'));
 const loadTrainingSamples = lazy(() => import('./training-samples'));
+const loadProfileLeaderboard = lazy(() => import('./profile-leaderboard'));
 
 function staticAssetRequest(request: Request): Request {
   // assets.not_found_handling = single-page-application resolves TanStack routes
@@ -285,6 +286,19 @@ export function createApp() {
       return c.json(result.body, result.status);
     },
   );
+
+  // 全站博主排行榜：从 profile_accounts + profile_posts 预计算，每 2 小时刷新一次；带 ETag，没变化回 304
+  app.get('/v1/profile-leaderboard', async (c) => {
+    const board = await (await loadProfileLeaderboard()).getProfileLeaderboard(c.env);
+    const etag = `"profile-lb-${board.generated_at}"`;
+    c.header('Cache-Control', 'public, max-age=300, s-maxage=1800');
+    c.header('ETag', etag);
+    const match = c.req.header('if-none-match');
+    if (match && match.split(',').some((tag) => tag.trim().replace(/^W\//, '') === etag)) {
+      return c.body(null, 304);
+    }
+    return c.json(board);
+  });
 
   // 增量拉取一个博主的帖子库：同一游标的请求走边缘缓存；
   // 不提供批量下载，一次只给一个博主，未命中缓存时每 IP 每天最多 PROFILE_READ_IP_DAILY_LIMIT 次

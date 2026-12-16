@@ -2,6 +2,7 @@ import { lt, sql } from 'drizzle-orm';
 import { describeDbError, getDb } from './db/client';
 import { trainingSampleUsage } from './db/schema';
 import { cleanupHotData } from './hot';
+import { refreshProfileLeaderboard } from './profile-leaderboard';
 import { cleanupOldProfilePosts, cleanupProfileCounters } from './profiles';
 import { autoMuteNoisyRules, cleanupRuleHits } from './rule-hits';
 /**
@@ -91,6 +92,17 @@ export async function runScheduledCron(env: Cloudflare.Env, cron = FULL_CRON): P
     })
     .catch((error) =>
       console.error(`[community-api] cron profile posts prune failed: ${describeDbError(error)}`),
+    );
+  await refreshProfileLeaderboard(env)
+    .then((board) => {
+      console.info(
+        `[community-api] cron profile leaderboard refreshed: creators=${board.creators.length}`,
+      );
+    })
+    .catch((error) =>
+      console.error(
+        `[community-api] cron profile leaderboard refresh failed: ${describeDbError(error)}`,
+      ),
     );
   await cleanupOldSnapshots(env).catch((error) =>
     console.error(`[community-api] cron snapshot cleanup failed: ${describeDbError(error)}`),
