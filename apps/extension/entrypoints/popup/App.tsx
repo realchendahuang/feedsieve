@@ -62,6 +62,7 @@ import {
   type PageMarkedItem,
 } from './views/shared';
 import ToastHost from './views/ToastHost';
+import { useToneGlassPill } from './views/use-tone-glass-pill';
 
 // 其余视图按需加载：打开弹窗只要热帖这一屏，没理由先把所有界面全部解析一遍。
 const ProfileView = lazy(() => import('./views/ProfileView'));
@@ -700,6 +701,18 @@ export default function App() {
     setSettings(null);
   }
 
+  const subnavPill = useToneGlassPill<PopupView>({
+    activeValue: !settingsOpen && activeSubTabs.length >= 2 ? effectiveView : null,
+    items: activeSubTabs.map((tab) => tab.id),
+    onSelect: selectSubView,
+  });
+
+  const dockPill = useToneGlassPill<ModuleGroupId>({
+    activeValue: !settingsOpen && groups.length >= 2 ? activeGroup : null,
+    items: groups.map((group) => group.id),
+    onSelect: selectGroup,
+  });
+
   /** 点顶栏唯一齿轮：打开一级设置菜单，或关闭设置回到当前业务页。 */
   function toggleSettings(): void {
     setSettings((prev) => (prev ? null : { section: null, listTab: 'blocked' }));
@@ -771,14 +784,23 @@ export default function App() {
           <div className="masthead-bar">
             {activeSubTabs.length >= 2 ? (
               <nav
-                className="section-subnav tone-tabs-list tone-no-scrollbar"
+                ref={subnavPill.setHostRef}
+                className="section-subnav tone-tabs-list"
                 aria-label={t.secondaryNavigation}
+                {...subnavPill.hostProps}
               >
+                <span
+                  ref={subnavPill.pillRef}
+                  className="tone-glass-pill-active tone-pill-indicator"
+                  data-tone-glass-highlight=""
+                  aria-hidden="true"
+                />
                 {activeSubTabs.map((tab) => {
                   const isActive = effectiveView === tab.id;
                   return (
                     <button
                       key={tab.id}
+                      ref={subnavPill.registerItem(tab.id)}
                       type="button"
                       className={`subnav-pill tone-tabs-trigger tone-focus tone-pressable${isActive ? ' is-active' : ''}`}
                       data-state={isActive ? 'active' : 'inactive'}
@@ -788,9 +810,15 @@ export default function App() {
                           ? `${tab.label}，本页 ${Math.min(pageCount, 99)} 条`
                           : undefined
                       }
-                      onClick={() => selectSubView(tab.id)}
+                      onPointerDown={(event) => subnavPill.onItemPointerDown(event, tab.id)}
+                      onClick={() => {
+                        if (subnavPill.shouldSuppressClick()) return;
+                        selectSubView(tab.id);
+                      }}
                     >
-                      <span>{tab.label}</span>
+                      <span className="tone-pill-label" data-label={tab.label}>
+                        {tab.label}
+                      </span>
                       {tab.id === 'filter' && pageCount ? (
                         <span className="nav-badge tone-tabular" aria-hidden="true">
                           {Math.min(pageCount, 99)}
@@ -911,24 +939,39 @@ export default function App() {
       {showDock ? (
         <div className="floating-dock-wrap">
           <nav
+            ref={dockPill.setHostRef}
             className="floating-dock tone-glass-floating"
             data-tone-glass-radius="pill"
             aria-label={t.primaryNavigation}
+            {...dockPill.hostProps}
           >
+            <span
+              ref={dockPill.pillRef}
+              className="tone-glass-pill-active tone-pill-indicator"
+              data-tone-glass-highlight=""
+              aria-hidden="true"
+            />
             {groups.map((group) => {
               const isActive = !settingsOpen && activeGroup === group.id;
               return (
                 <button
                   key={group.id}
+                  ref={dockPill.registerItem(group.id)}
                   type="button"
                   className={`dock-item tone-focus tone-pressable${isActive ? ' is-active' : ''}`}
                   data-state={isActive ? 'active' : 'inactive'}
                   aria-current={isActive ? 'page' : undefined}
                   title={group.title}
-                  onClick={() => selectGroup(group.id)}
+                  onPointerDown={(event) => dockPill.onItemPointerDown(event, group.id)}
+                  onClick={() => {
+                    if (dockPill.shouldSuppressClick()) return;
+                    selectGroup(group.id);
+                  }}
                 >
                   <AppIcon name={groupIcon(group.id)} size={15} />
-                  <span>{group.label}</span>
+                  <span className="tone-pill-label" data-label={group.label}>
+                    {group.label}
+                  </span>
                   {group.id === 'noise' && !isActive && pageCount ? (
                     <span className="nav-badge tone-tabular" aria-hidden="true">
                       {Math.min(pageCount, 99)}

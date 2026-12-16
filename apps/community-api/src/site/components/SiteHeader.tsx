@@ -127,7 +127,7 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
       <header
         data-tone-glass-surface="true"
         style={{ zIndex: 'var(--tone-z-header)' }}
-        className="tone-glass-substrate tone-vt-persist-header sticky top-0 border-b"
+        className="tone-glass-bar tone-vt-persist-header sticky top-0 border-b"
       >
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-[clamp(18px,2.2vw,34px)] sm:gap-4">
           {/* 左侧：品牌 */}

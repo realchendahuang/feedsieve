@@ -91,23 +91,23 @@ const POST_INSIGHT_CSS = `
     --fs-pi-ai: #5b5bd6;
     --fs-pi-track: rgba(9, 9, 11, 0.075);
     --fs-pi-tick: rgba(9, 9, 11, 0.28);
-    --fs-pi-pill-bg: rgba(255, 255, 255, 0.78);
+    --fs-pi-pill-bg: rgba(255, 255, 255, 0.56);
     --fs-pi-pill-fill: linear-gradient(
       180deg,
-      rgba(255, 255, 255, 0.94) 0%,
-      rgba(255, 255, 255, 0.22) 46%,
-      rgba(255, 255, 255, 0.04) 74%,
-      rgba(9, 9, 11, 0.036) 100%
+      rgba(255, 255, 255, 0.82) 0%,
+      rgba(255, 255, 255, 0.18) 46%,
+      rgba(255, 255, 255, 0.06) 76%,
+      rgba(255, 255, 255, 0.34) 100%
     );
-    --fs-pi-pill-border: rgba(9, 9, 11, 0.09);
+    --fs-pi-pill-border: rgba(9, 9, 11, 0.055);
     --fs-pi-pill-shadow:
-      0 5px 16px -4px rgba(9, 9, 11, 0.11),
-      0 1px 2.5px rgba(9, 9, 11, 0.06),
-      inset 0 1.5px 2px rgba(255, 255, 255, 0.96),
-      inset 0 -1.5px 2px rgba(9, 9, 11, 0.05);
-    --fs-pi-glass-specular: rgba(255, 255, 255, 0.94);
-    --fs-pi-glass-specular-mid: rgba(255, 255, 255, 0.24);
-    --fs-pi-glass-specular-bottom: rgba(255, 255, 255, 0.64);
+      0 3px 10px -2px rgba(9, 9, 11, 0.048),
+      0 1px 2px rgba(9, 9, 11, 0.028),
+      inset 0 1px 1.5px rgba(255, 255, 255, 0.96),
+      inset 0 -1px 1.5px rgba(255, 255, 255, 0.52);
+    --fs-pi-glass-specular: rgba(255, 255, 255, 0.92);
+    --fs-pi-glass-specular-mid: rgba(255, 255, 255, 0.22);
+    --fs-pi-glass-specular-bottom: rgba(255, 255, 255, 0.62);
     --fs-pi-glass-glint: rgba(255, 255, 255, 0.56);
     --fs-pi-shadow-xs: 0 0 0 1px rgba(9, 9, 11, 0.06), 0 1px 2px rgba(9, 9, 11, 0.032);
     --fs-pi-shadow-shell:
@@ -245,12 +245,12 @@ const POST_INSIGHT_CSS = `
     --fs-pi-ai: #b1a9ff;
     --fs-pi-track: rgba(250, 250, 250, 0.1);
     --fs-pi-tick: rgba(250, 250, 250, 0.34);
-    --fs-pi-pill-bg: rgba(42, 42, 46, 0.72);
+    --fs-pi-pill-bg: rgba(38, 38, 41, 0.48);
     --fs-pi-pill-fill: linear-gradient(
       180deg,
-      rgba(255, 255, 255, 0.09) 0%,
-      rgba(255, 255, 255, 0.018) 46%,
-      rgba(0, 0, 0, 0.14) 100%
+      rgba(255, 255, 255, 0.055) 0%,
+      rgba(255, 255, 255, 0.014) 46%,
+      rgba(0, 0, 0, 0.12) 100%
     );
     --fs-pi-pill-border: rgba(250, 250, 250, 0.15);
     --fs-pi-pill-shadow:
@@ -306,7 +306,7 @@ const POST_INSIGHT_CSS = `
   .fs-pi-close:active { transform: scale(0.92); }
   .fs-pi-close:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
 
-  /* Tone UI v12 官方签名零轨道液滴玻璃 Tabs（对标 ToneTabs + .tone-glass-pill-active） */
+  /* Tone UI v1.1 官方签名零轨道液滴玻璃 Tabs（对标 ToneTabs + .tone-glass-pill-active） */
   .fs-pi-tabs {
     position: relative;
     isolation: isolate;
@@ -315,8 +315,10 @@ const POST_INSIGHT_CSS = `
     gap: 4px;
     min-width: 0;
     max-width: 100%;
+    overflow: visible;
     padding: 2px 0;
     border-radius: 9999px;
+    corner-shape: round;
     background: transparent;
     user-select: none;
   }
@@ -326,6 +328,7 @@ const POST_INSIGHT_CSS = `
     bottom: 2px;
     left: 0;
     border-radius: 9999px;
+    corner-shape: round;
     background-color: var(--fs-pi-pill-bg);
     background-image: var(--fs-pi-pill-fill);
     border: 1px solid var(--fs-pi-pill-border);
@@ -334,8 +337,8 @@ const POST_INSIGHT_CSS = `
     z-index: 0;
     will-change: transform, width;
     transition:
-      transform 320ms var(--fs-pi-ease-spring),
-      width 320ms var(--fs-pi-ease-spring);
+      transform 280ms var(--fs-pi-ease-spring),
+      width 280ms var(--fs-pi-ease-spring);
   }
   /* 135° 纯无色菲涅耳高光边（复刻 .tone-glass-pill-active::before） */
   .fs-pi-tab-indicator::before {
@@ -343,6 +346,7 @@ const POST_INSIGHT_CSS = `
     position: absolute;
     inset: 0;
     border-radius: inherit;
+    corner-shape: round;
     padding: 1px;
     pointer-events: none;
     background: linear-gradient(
@@ -368,10 +372,11 @@ const POST_INSIGHT_CSS = `
     align-items: center;
     justify-content: center;
     gap: 5px;
-    height: 30px;
-    padding: 0 13px;
+    height: 32px;
+    padding: 0 14px;
     border: 0;
     border-radius: 9999px;
+    corner-shape: round;
     background: transparent;
     color: var(--fs-pi-ink-secondary);
     font: inherit;

@@ -78,6 +78,7 @@ import {
 import KeywordsView from '../KeywordsView';
 import { AllNotesDirectory, useAccountNotesIndex } from '../ProfileCrmSection';
 import { HelpIcon, STRENGTH_HINTS, STRENGTH_LABELS, Toggle } from '../shared';
+import { useToneGlassPill } from '../use-tone-glass-pill';
 import AccountNotesBackupRow from './AccountNotesBackupRow';
 import { AiDisplaySettings } from './AiDisplaySettings';
 import AllowlistPage from './AllowlistPage';
@@ -916,27 +917,48 @@ export function ListsDetail({
     { id: 'allowlist', label: t.falsePositiveList, count: counts.allowlist },
     { id: 'following', label: t.followingTab, count: counts.following },
   ];
+  const tabIds: readonly SettingsListTab[] = ['blocked', 'allowlist', 'following'];
+  const listTabsPill = useToneGlassPill<SettingsListTab>({
+    activeValue: activeTab,
+    items: tabIds,
+    onSelect: onSelectTab,
+  });
 
   return (
     <div className="settings-ios-stack">
       <div
-        className="settings-lists-tabs tone-tabs-list tone-no-scrollbar"
+        ref={listTabsPill.setHostRef}
+        className="settings-lists-tabs tone-tabs-list"
         role="tablist"
         aria-label={t.settingsNavLists}
+        {...listTabsPill.hostProps}
       >
+        <span
+          ref={listTabsPill.pillRef}
+          className="tone-glass-pill-active tone-pill-indicator"
+          data-tone-glass-highlight=""
+          aria-hidden="true"
+        />
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
+              ref={listTabsPill.registerItem(tab.id)}
               type="button"
               role="tab"
               aria-selected={isActive}
               data-state={isActive ? 'active' : 'inactive'}
               className={`subnav-pill tone-tabs-trigger tone-focus tone-pressable${isActive ? ' is-active' : ''}`}
-              onClick={() => onSelectTab(tab.id)}
+              onPointerDown={(event) => listTabsPill.onItemPointerDown(event, tab.id)}
+              onClick={() => {
+                if (listTabsPill.shouldSuppressClick()) return;
+                onSelectTab(tab.id);
+              }}
             >
-              <span>{tab.label}</span>
+              <span className="tone-pill-label" data-label={tab.label}>
+                {tab.label}
+              </span>
               {tab.count !== null ? (
                 <span className="settings-tab-count tone-tabular">{tab.count}</span>
               ) : null}
