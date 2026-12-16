@@ -7,6 +7,13 @@
 
 ## [Unreleased]
 
+## [0.22.1] — 2026-12-16
+
+### 优化
+
+- **统一升级扩展摘要、商店简介与官网品牌文案**：
+  - 将扩展 `manifest.description`、弹窗品牌说明、官网首页标题与 OG 分享卡、`README.md` 及应用商店上架材料（`docs/AMO-LISTING.md`）统一调整为正式、专业的功能介绍，全面同步至「发现 · 创作 · 屏蔽」三栏架构与最新版本能力。
+
 ## [0.22.0] — 2026-12-16
 
 ### 新增
@@ -895,7 +902,8 @@
 - 首个可用版本：黄框标注（内置名单 + 启发式，带理由）、顺手拉黑、待拉黑列表、一键批量拉黑（持久队列）、一键撤销、本地统计。
 - WXT + React 19 + MV3 最小权限架构；X DOM fixtures 锁定 reader→detector 契约；95 个单元测试；pre-push 本地质量门禁。
 
-[Unreleased]: https://github.com/realchendahuang/feedsieve/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/realchendahuang/feedsieve/compare/v0.22.1...HEAD
+[0.22.1]: https://github.com/realchendahuang/feedsieve/compare/v0.22.0...v0.22.1
 [0.22.0]: https://github.com/realchendahuang/feedsieve/compare/v0.21.1...v0.22.0
 [0.21.1]: https://github.com/realchendahuang/feedsieve/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/realchendahuang/feedsieve/compare/v0.20.0...v0.21.0
