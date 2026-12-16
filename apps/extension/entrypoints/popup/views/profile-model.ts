@@ -1,12 +1,13 @@
 import type {
   PostScore,
   ProfileAnalysis,
+  ProfileFormat,
   ProfilePostKind,
   ProfilePostMedia,
 } from '@feedsieve/metrics';
 /**
  * 「主页」视图的数据处理（纯函数）：校验后台传来的帖子库、跟随标签页找出当前博主、
- * 排序筛选、导出给 AI 的 Markdown 和 CSV。
+ * 排序筛选、导出给 AI 的 Markdown / 完整博主报告 / CSV、博主排行榜校验与排序、远程只读预览转换。
  */
 import { profileFromPath } from '@feedsieve/x-adapter';
 import { cleanText, formatMultipleText } from '../../../src/lib/insight/format';
@@ -15,6 +16,7 @@ import type {
   CatalogEntry,
   CatalogPost,
 } from '../../../src/lib/insight/profile-catalog';
+import type { CreatorListItem } from '../../../src/lib/insight/profile-summary';
 
 // 分享卡和导出共用同一套格式化：ProfileView 仍从这里取
 export { formatMultipleText };
@@ -331,4 +333,353 @@ export function googleSearchUrl(handle: string, keyword: string, range: GoogleRa
   const params = new URLSearchParams({ q: words ? `${site} ${words}` : site });
   if (range !== 'any') params.set('tbs', `qdr:${range}`);
   return `https://www.google.com/search?${params.toString()}`;
+}
+
+// ---------------------------------------------------------------------------
+// 博主排行榜 & 远程只读预览 & 完整 Markdown 报告导出
+// ---------------------------------------------------------------------------
+
+export type LeaderboardScope = 'global' | 'local';
+export type LeaderboardSort =
+  | 'medianViews'
+  | 'breakout'
+  | 'outlierRate'
+  | 'saveRate'
+  | 'followers'
+  | 'recent';
+export type LeaderboardLang = 'zh' | 'all';
+
+export const GLOBAL_LEADERBOARD_SORTS: readonly LeaderboardSort[] = [
+  'medianViews',
+  'breakout',
+  'outlierRate',
+  'saveRate',
+  'followers',
+];
+
+export const LOCAL_LEADERBOARD_SORTS: readonly LeaderboardSort[] = [
+  'recent',
+  'medianViews',
+  'breakout',
+  'outlierRate',
+  'saveRate',
+  'followers',
+];
+
+export function isLeaderboardSort(value: unknown): value is LeaderboardSort {
+  return (
+    typeof value === 'string' && (LOCAL_LEADERBOARD_SORTS as readonly string[]).includes(value)
+  );
+}
+
+export interface ProfileLeaderboardData {
+  generatedAt: number;
+  windowDays: number;
+  minSample: number;
+  creators: CreatorListItem[];
+}
+
+function readCreatorListItem(raw: unknown): CreatorListItem | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const handle = typeof r.handle === 'string' ? r.handle.toLowerCase() : '';
+  if (!HANDLE.test(handle)) return null;
+  const sample = count(r.sample) ?? 0;
+  const medianViews = r.medianViews === null ? null : (count(r.medianViews) ?? null);
+  const medianLikes = r.medianLikes === null ? null : (count(r.medianLikes) ?? null);
+  const outlierRate =
+    typeof r.outlierRate === 'number' &&
+    Number.isFinite(r.outlierRate) &&
+    r.outlierRate >= 0 &&
+    r.outlierRate <= 1
+      ? r.outlierRate
+      : null;
+  const breakout =
+    typeof r.breakout === 'number' && Number.isFinite(r.breakout) && r.breakout >= 0
+      ? r.breakout
+      : null;
+  const parsedSaveRate =
+    typeof r.saveRate === 'number' &&
+    Number.isFinite(r.saveRate) &&
+    r.saveRate >= 0 &&
+    r.saveRate <= 1
+      ? r.saveRate
+      : null;
+  const item: CreatorListItem = {
+    handle,
+    sample,
+    medianViews,
+    medianLikes,
+    outlierRate,
+    breakout,
+    saveRate: parsedSaveRate,
+  };
+  if (typeof r.displayName === 'string' && r.displayName.trim()) {
+    item.displayName = r.displayName.trim().slice(0, 64);
+  }
+  if (typeof r.avatarUrl === 'string' && TWIMG_URL.test(r.avatarUrl)) {
+    item.avatarUrl = r.avatarUrl;
+  }
+  if (typeof r.verified === 'boolean') item.verified = r.verified;
+  const followers = count(r.followers);
+  if (followers !== undefined) item.followers = followers;
+  const followingCount = count(r.followingCount);
+  if (followingCount !== undefined) item.followingCount = followingCount;
+  const tweets = count(r.tweets);
+  if (tweets !== undefined) item.tweets = tweets;
+  const joinedAt = count(r.joinedAt);
+  if (joinedAt !== undefined) item.joinedAt = joinedAt;
+  const postCount = count(r.postCount);
+  if (postCount !== undefined) item.postCount = postCount;
+  const lastPostAt = count(r.lastPostAt);
+  if (lastPostAt !== undefined) item.lastPostAt = lastPostAt;
+  const lastVisitAt = count(r.lastVisitAt);
+  if (lastVisitAt !== undefined) item.lastVisitAt = lastVisitAt;
+  if (typeof r.lang === 'string' && /^[a-z]{2,3}(-[a-z]{2,4})?$/i.test(r.lang)) {
+    item.lang = r.lang.toLowerCase();
+  }
+  return item;
+}
+
+export function asProfileLeaderboard(raw: unknown): ProfileLeaderboardData | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const generatedAt = count(r.generated_at);
+  if (generatedAt === undefined || !Array.isArray(r.creators)) return null;
+  const creators = r.creators
+    .map(readCreatorListItem)
+    .filter((item): item is CreatorListItem => item !== null);
+  return {
+    generatedAt,
+    windowDays: count(r.window_days) ?? 90,
+    minSample: count(r.min_sample) ?? 10,
+    creators,
+  };
+}
+
+export function asLocalCreatorList(raw: unknown): CreatorListItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map(readCreatorListItem).filter((item): item is CreatorListItem => item !== null);
+}
+
+function creatorSortValue(item: CreatorListItem, sort: LeaderboardSort): number {
+  switch (sort) {
+    case 'medianViews':
+      return item.medianViews ?? -1;
+    case 'breakout':
+      return item.breakout ?? -1;
+    case 'outlierRate':
+      return item.outlierRate ?? -1;
+    case 'saveRate':
+      return item.saveRate ?? -1;
+    case 'followers':
+      return item.followers ?? -1;
+    case 'recent':
+      return item.lastVisitAt ?? item.lastPostAt ?? -1;
+  }
+}
+
+export function filterAndSortCreators(
+  list: readonly CreatorListItem[],
+  options: { sort: LeaderboardSort; lang: LeaderboardLang; query?: string },
+): CreatorListItem[] {
+  const q = (options.query ?? '').trim().toLowerCase().replace(/^@/, '');
+  return list
+    .filter((item) => {
+      if (options.lang === 'zh' && item.lang && !item.lang.startsWith('zh')) return false;
+      if (options.lang === 'zh' && !item.lang) return false;
+      if (q) {
+        const matchHandle = item.handle.includes(q);
+        const matchName = item.displayName?.toLowerCase().includes(q) ?? false;
+        if (!matchHandle && !matchName) return false;
+      }
+      return true;
+    })
+    .toSorted(
+      (a, b) =>
+        creatorSortValue(b, options.sort) - creatorSortValue(a, options.sort) ||
+        (b.medianViews ?? -1) - (a.medianViews ?? -1) ||
+        (b.followers ?? -1) - (a.followers ?? -1) ||
+        a.handle.localeCompare(b.handle),
+    );
+}
+
+/** 服务端 GET /v1/profiles/:handle 响应的最小结构。 */
+export interface RemoteProfilePage {
+  handle?: unknown;
+  account?: unknown;
+  posts?: unknown;
+  cursor?: unknown;
+  complete?: unknown;
+}
+
+/**
+ * 把一页或多页 GET /v1/profiles/:handle 响应拼成标准 CatalogEntry（只读内存预览，不写 storage.local）。
+ */
+export function remoteProfileToCatalogEntry(
+  handle: string,
+  pages: readonly RemoteProfilePage[],
+  now: number,
+  fallbackAccount?: Partial<CatalogAccount>,
+): CatalogEntry | null {
+  const cleanHandle = handle.toLowerCase();
+  if (!HANDLE.test(cleanHandle)) return null;
+  const account: CatalogAccount = { handle: cleanHandle, ...fallbackAccount };
+  const posts: Record<string, CatalogPost> = {};
+  let hasRemoteAccount = false;
+
+  for (const page of pages) {
+    if (!page || typeof page !== 'object') continue;
+    const rawAcc = page.account as Record<string, unknown> | null | undefined;
+    if (rawAcc && typeof rawAcc === 'object') {
+      hasRemoteAccount = true;
+      if (typeof rawAcc.display_name === 'string' && rawAcc.display_name.trim()) {
+        account.displayName = rawAcc.display_name.trim().slice(0, 64);
+      }
+      if (typeof rawAcc.avatar_url === 'string' && TWIMG_URL.test(rawAcc.avatar_url)) {
+        account.avatarUrl = rawAcc.avatar_url;
+      }
+      if (typeof rawAcc.verified === 'boolean') account.verified = rawAcc.verified;
+      const followers = count(rawAcc.followers);
+      if (followers !== undefined) account.followers = followers;
+      const followingCount = count(rawAcc.following_count);
+      if (followingCount !== undefined) account.followingCount = followingCount;
+      const tweets = count(rawAcc.tweets);
+      if (tweets !== undefined) account.tweets = tweets;
+      const joinedAt = count(rawAcc.joined_at);
+      if (joinedAt !== undefined) account.createdAt = joinedAt;
+      const updatedAt = count(rawAcc.updated_at);
+      if (updatedAt !== undefined) account.updatedAt = updatedAt;
+    }
+    if (Array.isArray(page.posts)) {
+      for (const raw of page.posts) {
+        if (!raw || typeof raw !== 'object') continue;
+        const r = raw as Record<string, unknown>;
+        if (typeof r.post_id !== 'string' || !POST_ID.test(r.post_id)) continue;
+        const updatedAt = count(r.updated_at) ?? now;
+        const post: CatalogPost = {
+          postId: r.post_id,
+          firstSeenAt: updatedAt,
+          updatedAt,
+        };
+        const createdAt = count(r.created_at);
+        if (createdAt !== undefined) post.createdAt = createdAt;
+        for (const key of COUNT_KEYS) {
+          const val = count(r[key]);
+          if (val !== undefined) post[key] = val;
+        }
+        if (KINDS.has(r.kind as ProfilePostKind)) post.kind = r.kind as ProfilePostKind;
+        if (MEDIA.has(r.media as ProfilePostMedia)) post.media = r.media as ProfilePostMedia;
+        if (r.pinned === true) post.pinned = true;
+        if (typeof r.snippet === 'string' && r.snippet.trim()) {
+          post.snippet = r.snippet.trim().slice(0, 1_000);
+        }
+        if (typeof r.media_url === 'string' && TWIMG_URL.test(r.media_url)) {
+          post.mediaUrl = r.media_url;
+        }
+        if (typeof r.lang === 'string') post.lang = r.lang;
+        posts[post.postId] = post;
+      }
+    }
+  }
+
+  if (!hasRemoteAccount && Object.keys(posts).length === 0 && !fallbackAccount) return null;
+  const earliest = Object.values(posts).reduce(
+    (min, post) => (post.createdAt !== undefined && post.createdAt < min ? post.createdAt : min),
+    now,
+  );
+  return {
+    account,
+    posts,
+    firstVisitAt: earliest,
+    lastVisitAt: now,
+  };
+}
+
+export interface ProfileReportCopy {
+  title: (name: string, handle: string) => string;
+  exportedAt: (date: string) => string;
+  profileSection: string;
+  followers: string;
+  following: string;
+  postsCount: string;
+  medianViews: string;
+  outlierRate: string;
+  collected: string;
+  formatsSection: string;
+  formatNames: Record<ProfileFormat, string>;
+  postsSection: (count: number) => string;
+  item: (rank: number, multiple: string, views: string, likes: string, saves: string) => string;
+}
+
+/** 导出完整博主画像 Markdown 报告（账号信息、基线、形式表现与当前筛选帖子，可直接导入 Obsidian / Notion）。 */
+export function profileReportMarkdown(
+  entry: CatalogEntry,
+  analysis: ProfileAnalysis,
+  posts: readonly CatalogPost[],
+  copy: ProfileReportCopy,
+  options: { now: number; formatNumber: (value: number) => string; maxPosts?: number },
+): string {
+  const { account } = entry;
+  const name = account.displayName ?? account.handle;
+  const lines: string[] = [
+    copy.title(name, account.handle),
+    '',
+    `- URL: https://x.com/${account.handle}`,
+    `- ${copy.exportedAt(formatIsoDay(options.now))}`,
+    '',
+    `## ${copy.profileSection}`,
+    '',
+  ];
+  if (account.followers !== undefined) {
+    lines.push(`- ${copy.followers}: ${options.formatNumber(account.followers)}`);
+  }
+  if (account.followingCount !== undefined) {
+    lines.push(`- ${copy.following}: ${options.formatNumber(account.followingCount)}`);
+  }
+  if (account.tweets !== undefined) {
+    lines.push(`- ${copy.postsCount}: ${options.formatNumber(account.tweets)}`);
+  }
+  if (analysis.baseline) {
+    lines.push(
+      `- ${copy.medianViews}: ${options.formatNumber(Math.round(analysis.baseline.medianViews))}`,
+    );
+  }
+  if (analysis.outlierRate !== null) {
+    lines.push(`- ${copy.outlierRate}: ${Math.round(analysis.outlierRate * 100)}%`);
+  }
+  lines.push(`- ${copy.collected}: ${Object.keys(entry.posts).length}`);
+
+  if (analysis.formats.length > 0) {
+    lines.push('', `## ${copy.formatsSection}`, '');
+    for (const item of analysis.formats) {
+      lines.push(
+        `- ${copy.formatNames[item.format]}: ${formatMultipleText(item.medianMultiple)} (${item.count})`,
+      );
+    }
+  }
+
+  const limit = options.maxPosts ?? 50;
+  const picked = posts.slice(0, limit);
+  if (picked.length > 0) {
+    lines.push('', `## ${copy.postsSection(picked.length)}`, '');
+    picked.forEach((post, index) => {
+      const multiple = analysis.scores.get(post.postId)?.multiple;
+      lines.push(
+        copy.item(
+          index + 1,
+          multiple === null || multiple === undefined ? '—' : formatMultipleText(multiple),
+          post.views === undefined ? '—' : options.formatNumber(post.views),
+          post.likes === undefined ? '—' : options.formatNumber(post.likes),
+          post.bookmarks === undefined ? '—' : options.formatNumber(post.bookmarks),
+        ),
+        `${post.createdAt !== undefined ? `${formatIsoDay(post.createdAt)} · ` : ''}${postUrl(account.handle, post.postId)}`,
+        '',
+        cleanText(post.snippet),
+        '',
+      );
+    });
+  }
+
+  return lines.join('\n').trimEnd() + '\n';
 }

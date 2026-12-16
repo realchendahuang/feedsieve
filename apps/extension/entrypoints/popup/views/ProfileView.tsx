@@ -26,6 +26,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
+import { getCommunitySettings } from '../../../src/lib/community/community-settings';
 import { PROFILE_FILL_UPDATED_MESSAGE } from '../../../src/lib/content/profile-fill';
 import { INSIGHT_COPY } from '../../../src/lib/insight/copy';
 import { formatCount } from '../../../src/lib/insight/format';
@@ -36,11 +37,14 @@ import {
 } from '../../../src/lib/insight/insight-settings';
 import {
   PROFILE_UPDATED_MESSAGE,
+  type CatalogAccount,
   type CatalogEntry,
   type CatalogPost,
 } from '../../../src/lib/insight/profile-catalog';
+import type { CreatorListItem } from '../../../src/lib/insight/profile-summary';
 import { INSIGHT_READ_MESSAGE } from '../../../src/lib/insight/read-tracker';
 import { drawProfileShareCard, pickSharePosts } from '../../../src/lib/insight/share-card';
+import { API_BASE } from '../../../src/lib/platform/api-base';
 import { UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
 import { canvasToBlob } from '../../../src/lib/share/canvas-kit';
 import { Avatar, PostActions, readableText, shortAgo, VerifiedMark } from './post-parts';
@@ -57,13 +61,17 @@ import {
   postUrl,
   PROFILE_RANGES,
   PROFILE_SORTS,
+  profileReportMarkdown,
+  remoteProfileToCatalogEntry,
   topOutliers,
   visiblePosts,
   type GoogleRange,
   type ProfileRange,
   type ProfileSort,
+  type RemoteProfilePage,
 } from './profile-model';
 import { AllNotesDirectory, ProfileCrmBar } from './ProfileCrmSection';
+import ProfileLeaderboard from './ProfileLeaderboard';
 import { AppIcon, EmptyState, HelpIcon, IconButton, SkeletonList, Toggle, useTip } from './shared';
 import { useListPosition } from './use-list-position';
 import YearHeatmapCard from './YearHeatmapCard';
@@ -83,6 +91,45 @@ const POSITION_KEY = 'profilePositionV1';
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
 /** 爆款率达到这个比例时数字用金色。 */
 const OUTLIER_RATE_ACCENT = 0.1;
+/** 榜单远程只读预览：最多拉取 5 页（5000 条），内存缓存 5 分钟。 */
+const REMOTE_PREVIEW_MAX_PAGES = 5;
+const REMOTE_PREVIEW_TTL_MS = 5 * 60_000;
+
+function fallbackAccountFromCreator(creator: CreatorListItem): Partial<CatalogAccount> {
+  const account: Partial<CatalogAccount> = { handle: creator.handle };
+  if (creator.displayName) account.displayName = creator.displayName;
+  if (creator.avatarUrl) account.avatarUrl = creator.avatarUrl;
+  if (creator.verified !== undefined) account.verified = creator.verified;
+  if (creator.followers !== undefined) account.followers = creator.followers;
+  if (creator.followingCount !== undefined) account.followingCount = creator.followingCount;
+  if (creator.tweets !== undefined) account.tweets = creator.tweets;
+  if (creator.joinedAt !== undefined) account.createdAt = creator.joinedAt;
+  return account;
+}
+
+async function fetchRemoteProfileEntry(
+  handle: string,
+  fallbackAccount?: Partial<CatalogAccount>,
+): Promise<CatalogEntry | null> {
+  const settings = await getCommunitySettings().catch(() => ({ autoContribute: true }));
+  if (!settings.autoContribute) return null;
+  const pages: RemoteProfilePage[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < REMOTE_PREVIEW_MAX_PAGES; page++) {
+    const url = `${API_BASE}/v1/profiles/${encodeURIComponent(handle)}${
+      cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''
+    }`;
+    const response = await fetch(url, { credentials: 'omit' }).catch(() => null);
+    if (!response?.ok) break;
+    const body = (await response.json().catch(() => null)) as RemoteProfilePage | null;
+    if (!body || typeof body !== 'object') break;
+    pages.push(body);
+    if (body.complete !== false || typeof body.cursor !== 'string' || !body.cursor) break;
+    cursor = body.cursor;
+  }
+  if (pages.length === 0) return null;
+  return remoteProfileToCatalogEntry(handle, pages, Date.now(), fallbackAccount);
+}
 
 interface ProfileViewProps {
   language: UiLanguage;
@@ -441,6 +488,16 @@ function save(key: string, value: unknown): void {
   void browser.storage.local.set({ [key]: value }).catch(() => undefined);
 }
 
+function downloadFile(filename: string, content: string, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
 async function openTab(url: string): Promise<void> {
   try {
     const [current] = await browser.tabs.query({ active: true, currentWindow: true });
@@ -456,7 +513,19 @@ async function openTab(url: string): Promise<void> {
 
 export default function ProfileView({ language, notify, sendToXPage }: ProfileViewProps) {
   const t = UI_COPY[language];
-  const handle = useActiveHandle();
+  const tabHandle = useActiveHandle();
+  const [selectedCreator, setSelectedCreator] = useState<CreatorListItem | null>(null);
+  const [showingBoard, setShowingBoard] = useState(false);
+  const [lastTabHandle, setLastTabHandle] = useState<string | null>(tabHandle);
+  if (tabHandle !== lastTabHandle) {
+    setLastTabHandle(tabHandle);
+    if (tabHandle !== null) {
+      setSelectedCreator(null);
+      setShowingBoard(false);
+    }
+  }
+  const handle = selectedCreator ? selectedCreator.handle : showingBoard ? null : tabHandle;
+  const isRemotePreview = selectedCreator !== null && selectedCreator.handle !== tabHandle;
   // undefined = 加载中；null = 还没有帖子库
   const [entry, setEntry] = useState<CatalogEntry | null | undefined>(undefined);
   const [now, setNow] = useState(() => Date.now());
@@ -468,6 +537,10 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
   const [googleOpen, setGoogleOpen] = useState(false);
   const [googleKeyword, setGoogleKeyword] = useState('');
   const [googleRange, setGoogleRange] = useState<GoogleRange>('any');
+  // 导出弹出菜单（CSV / Markdown 报告）
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportWrapRef = useRef<HTMLDivElement | null>(null);
+  const remoteCacheRef = useRef(new Map<string, { at: number; entry: CatalogEntry }>());
   const [profileLine, setProfileLine] = useState<boolean | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [visited, setVisited] = useState<Set<string>>(() => new Set());
@@ -480,6 +553,24 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
   const filling = fillingHandle !== null && fillingHandle === handle;
   const sentinelRef = useRef<HTMLLIElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!exportOpen) return;
+    const onPointerDown = (event: globalThis.MouseEvent): void => {
+      if (exportWrapRef.current && !exportWrapRef.current.contains(event.target as Node)) {
+        setExportOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setExportOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [exportOpen]);
 
   useEffect(() => {
     void browser.storage.local
@@ -509,21 +600,50 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
   }, []);
 
   const load = useCallback(
-    (target: string): Promise<CatalogEntry | null> =>
-      browser.runtime.sendMessage({ type: 'feedsieve:profile-get', handle: target }).then(
-        (value: unknown) => asCatalogEntry(value, target),
-        () => null,
-      ),
+    async (
+      target: string,
+      selectedFallback: CreatorListItem | null = null,
+    ): Promise<CatalogEntry | null> => {
+      const local = await browser.runtime
+        .sendMessage({ type: 'feedsieve:profile-get', handle: target })
+        .then(
+          (value: unknown) => asCatalogEntry(value, target),
+          () => null,
+        );
+      if (local && Object.keys(local.posts).length > 0) return local;
+      // 榜单里点进未在本机访问过的博主：只读拉取服务端众包帖子库预览，不写本机 storage.local
+      if (selectedFallback && selectedFallback.handle === target) {
+        const cached = remoteCacheRef.current.get(target);
+        if (cached && Date.now() - cached.at < REMOTE_PREVIEW_TTL_MS) return cached.entry;
+        const remote = await fetchRemoteProfileEntry(
+          target,
+          fallbackAccountFromCreator(selectedFallback),
+        );
+        if (remote) {
+          remoteCacheRef.current.set(target, { at: Date.now(), entry: remote });
+          return remote;
+        }
+      }
+      return local;
+    },
     [],
   );
 
   // 换了博主：重新取；后台帖子库更新了这个博主时跟着刷新
+  const [loadedHandle, setLoadedHandle] = useState<string | null>(handle);
+  if (loadedHandle !== handle) {
+    setLoadedHandle(handle);
+    setEntry(undefined);
+    setGoogleOpen(false);
+    setExportOpen(false);
+  }
+
   useEffect(() => {
     if (!handle) return;
     let active = true;
     let debounce: number | undefined;
     const refresh = (): void => {
-      void load(handle).then((next) => {
+      void load(handle, selectedCreator).then((next) => {
         if (!active) return;
         setEntry(next);
         setNow(Date.now());
@@ -545,7 +665,7 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
       window.clearInterval(clock);
       browser.runtime.onMessage.removeListener(onMessage);
     };
-  }, [handle, load]);
+  }, [handle, selectedCreator, load]);
 
   // 换博主、换排序：回到第一页（派生状态，不借 effect）
   const [pageKey, setPageKey] = useState('');
@@ -803,14 +923,49 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
 
   function exportCsv(): void {
     if (!handle) return;
+    setExportOpen(false);
     try {
-      const blob = new Blob([postsCsv(handle, list, analysis)], { type: 'text/csv;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `feedsieve-${handle}-${new Date(now).toISOString().slice(0, 10)}.csv`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      downloadFile(
+        `feedsieve-${handle}-${new Date(now).toISOString().slice(0, 10)}.csv`,
+        postsCsv(handle, list, analysis),
+        'text/csv;charset=utf-8',
+      );
+      notify(t.profileExported);
+    } catch {
+      notify(t.profileActionFailed);
+    }
+  }
+
+  function exportMarkdown(): void {
+    if (!handle || !entry) return;
+    setExportOpen(false);
+    try {
+      const md = profileReportMarkdown(
+        entry,
+        analysis,
+        list,
+        {
+          title: t.profileReportTitle,
+          exportedAt: t.profileReportExportedAt,
+          profileSection: t.profileReportProfileSection,
+          followers: t.profileFollowers,
+          following: t.profileFollowing,
+          postsCount: t.profilePostsCount,
+          medianViews: t.profileMedian,
+          outlierRate: t.profileOutlierRate,
+          collected: t.profileCoverage,
+          formatsSection: t.profileReportFormatsSection,
+          formatNames: t.profileFormatNames,
+          postsSection: t.profileReportPostsSection,
+          item: t.profileAiItem,
+        },
+        { now, formatNumber: numberText },
+      );
+      downloadFile(
+        `feedsieve-${handle}-${new Date(now).toISOString().slice(0, 10)}.md`,
+        md,
+        'text/markdown;charset=utf-8',
+      );
       notify(t.profileExported);
     } catch {
       notify(t.profileActionFailed);
@@ -842,23 +997,57 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
   if (!handle) {
     return (
       <div className="view profile-view" ref={rootRef}>
-        <EmptyState hint={t.profileNotOnProfileHint}>{t.profileNotOnProfile}</EmptyState>
+        <ProfileLeaderboard
+          language={language}
+          onSelect={(creator) => {
+            setSelectedCreator(creator);
+            setShowingBoard(false);
+          }}
+          openTab={openTab}
+        />
         {profileLinePrompt}
         <AllNotesDirectory language={language} notify={notify} openTab={openTab} hideWhenEmpty />
       </div>
     );
   }
 
+  const navBar = (
+    <div className="profile-nav-bar">
+      <button
+        type="button"
+        className="profile-back-btn tone-focus tone-pressable"
+        onClick={() => {
+          setSelectedCreator(null);
+          setShowingBoard(true);
+        }}
+      >
+        <AppIcon name="chevron" size={14} className="profile-back-icon" />
+        <span>{t.profileBoardBack}</span>
+      </button>
+      {isRemotePreview ? (
+        <button
+          type="button"
+          className="profile-open-x-btn tone-focus tone-pressable"
+          onClick={() => void openTab(`https://x.com/${handle}`)}
+        >
+          <span>{t.profileBoardOpenX}</span>
+          <AppIcon name="external" size={13} />
+        </button>
+      ) : null}
+    </div>
+  );
+
   if (entry === undefined) {
     return (
       <div className="view profile-view" ref={rootRef}>
+        {navBar}
         <SkeletonList />
       </div>
     );
   }
 
   const hasPosts = Boolean(entry && posts.length > 0);
-  // 右上角的图标按钮：没有帖子时只留两个搜索（复制、导出没东西可用）
+  // 右上角的图标按钮：没有帖子时只留搜索与补全（复制、导出没东西可用）
   const tools = (
     <>
       <IconButton
@@ -896,12 +1085,38 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
         />
       ) : null}
       {hasPosts ? (
-        <IconButton
-          icon="download"
-          label={t.profileExportCsv}
-          hint={t.profileExportHint}
-          onClick={exportCsv}
-        />
+        <div className="profile-export-wrap" ref={exportWrapRef}>
+          <IconButton
+            icon="download"
+            label={t.profileExportMenu}
+            hint={exportOpen ? undefined : t.profileExportHint}
+            onClick={() => setExportOpen((open) => !open)}
+          />
+          {exportOpen ? (
+            <div
+              className="profile-export-popover tone-glass-floating"
+              role="menu"
+              aria-label={t.profileExportMenu}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                className="profile-export-option tone-focus"
+                onClick={exportCsv}
+              >
+                {t.profileExportCsv}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="profile-export-option tone-focus"
+                onClick={exportMarkdown}
+              >
+                {t.profileExportMd}
+              </button>
+            </div>
+          ) : null}
+        </div>
       ) : null}
     </>
   );
@@ -957,6 +1172,7 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
   if (!entry || !hasPosts) {
     return (
       <div className="view profile-view" ref={rootRef}>
+        {navBar}
         {entry ? (
           <AccountCard entry={entry} now={now} language={language} tools={tools} />
         ) : (
@@ -968,13 +1184,16 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
         {googlePanel}
         {crmBar}
         {profileLinePrompt}
-        <EmptyState hint={t.profileEmptyHint}>{t.profileEmpty}</EmptyState>
+        <EmptyState hint={t.profileEmptyHint}>
+          {isRemotePreview ? t.profileBoardRemoteUnavailable : t.profileEmpty}
+        </EmptyState>
       </div>
     );
   }
 
   return (
     <div className="view profile-view" ref={rootRef}>
+      {navBar}
       <AccountCard entry={entry} now={now} language={language} tools={tools} />
       {googlePanel}
       {crmBar}

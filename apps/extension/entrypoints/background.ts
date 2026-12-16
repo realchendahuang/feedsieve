@@ -25,7 +25,11 @@ import { syncKeywordPackCatalog } from '../src/lib/detection/keyword-packs';
 import { createHotUplink } from '../src/lib/insight/hot-uplink';
 import { PROFILE_BASELINES_MESSAGE } from '../src/lib/insight/insight-sync';
 import { createProfileCatalog, PROFILE_UPDATED_MESSAGE } from '../src/lib/insight/profile-catalog';
-import { summarizeProfile } from '../src/lib/insight/profile-summary';
+import {
+  summarizeCreatorListItem,
+  summarizeProfile,
+  type CreatorListItem,
+} from '../src/lib/insight/profile-summary';
 import { createProfileSync } from '../src/lib/insight/profile-sync';
 import { INSIGHT_READ_MESSAGE, INSIGHT_SEEN_MESSAGE } from '../src/lib/insight/read-tracker';
 import {
@@ -95,8 +99,9 @@ export default defineBackground(() => {
       });
     },
   });
-  // 已建档博主的常态基线内存缓存：供时间线悬停卡片按需查询，零网络请求；帖子库变化时失效对应 handle
+  // 已建档博主的常态基线与目录行内存缓存：零网络请求；帖子库变化时失效对应 handle
   const profileBaselineCache = new Map<string, ProfileBaseline | null>();
+  const profileListCache = new Map<string, CreatorListItem>();
   // 主页洞察：打开过的博主主页各建一份本地帖子库（storage.local），和服务端的众包帖子库双向增量同步
   const profileCatalog = createProfileCatalog({
     storage: {
@@ -105,7 +110,10 @@ export default defineBackground(() => {
       remove: (keys) => browser.storage.local.remove(keys),
     },
     broadcast: (handles) => {
-      for (const h of handles) profileBaselineCache.delete(h);
+      for (const h of handles) {
+        profileBaselineCache.delete(h);
+        profileListCache.delete(h);
+      }
       void browser.runtime.sendMessage({ type: PROFILE_UPDATED_MESSAGE, handles }).catch(() => {
         // 没有打开的弹窗 / 侧边栏
       });
@@ -253,7 +261,30 @@ export default defineBackground(() => {
     }
     if (msg?.type === 'feedsieve:profile-clear') {
       profileBaselineCache.clear();
+      profileListCache.clear();
       return profileCatalog.clear().then(() => ({ cleared: true }));
+    }
+    if (msg?.type === 'feedsieve:profile-list') {
+      if (!modules.profile) return Promise.resolve([]);
+      return profileCatalog.listHandles(100).then(async (items) => {
+        const now = Date.now();
+        const rows = await Promise.all(
+          items.map(
+            async ({ handle: itemHandle, lastVisitAt }): Promise<CreatorListItem | null> => {
+              const cached = profileListCache.get(itemHandle);
+              if (cached) {
+                return cached.lastVisitAt === lastVisitAt ? cached : { ...cached, lastVisitAt };
+              }
+              const entry = await profileCatalog.get(itemHandle);
+              if (!entry) return null;
+              const row = summarizeCreatorListItem(entry, now, lastVisitAt);
+              profileListCache.set(itemHandle, row);
+              return row;
+            },
+          ),
+        );
+        return rows.filter((row): row is CreatorListItem => row !== null);
+      });
     }
     if (msg?.type === PROFILE_BASELINES_MESSAGE) {
       if (!modules.profile) return Promise.resolve([]);

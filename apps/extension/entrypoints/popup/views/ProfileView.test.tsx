@@ -6,11 +6,15 @@ import ReactDOM from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   asCatalogEntry,
+  asProfileLeaderboard,
+  filterAndSortCreators,
   googleSearchUrl,
   handleFromUrl,
   isProfileUrl,
   outliersMarkdown,
   postsCsv,
+  profileReportMarkdown,
+  remoteProfileToCatalogEntry,
 } from './profile-model';
 import ProfileView from './ProfileView';
 
@@ -20,6 +24,8 @@ const NOW = Date.now();
 const mounted: Array<{ unmount: () => void }> = [];
 let tabUrl: string;
 let entry: unknown;
+let localCreators: unknown[];
+let fetchMock: ReturnType<typeof vi.fn>;
 let tabsCreate: ReturnType<typeof vi.fn>;
 let updatedListeners: Array<
   (id: number, change: { url?: string }, tab: { active?: boolean }) => void
@@ -82,6 +88,7 @@ beforeEach(() => {
   document.body.replaceChildren();
   tabUrl = 'https://x.com/alice';
   entry = typical();
+  localCreators = [];
   clipboard = null;
   updatedListeners = [];
   runtimeListeners = [];
@@ -89,6 +96,17 @@ beforeEach(() => {
   localStored = {};
   storageListeners = [];
   tabsCreate = vi.fn().mockResolvedValue({ id: 9 });
+  fetchMock = vi.fn(async (input: string | URL | Request) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url.includes('/v1/profile-leaderboard')) {
+      return new Response(
+        JSON.stringify({ generated_at: NOW, window_days: 90, min_sample: 10, creators: [] }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
   vi.stubGlobal('browser', {
     storage: {
       session: {
@@ -126,9 +144,11 @@ beforeEach(() => {
       sendMessage: vi.fn(async (message: { type: string; handle?: string }) =>
         message.type === 'feedsieve:profile-get' && message.handle === 'alice'
           ? entry
-          : message.type === 'feedsieve:profile-fill'
-            ? { ok: true, added: 3, stopped: 'limit' }
-            : null,
+          : message.type === 'feedsieve:profile-list'
+            ? localCreators
+            : message.type === 'feedsieve:profile-fill'
+              ? { ok: true, added: 3, stopped: 'limit' }
+              : null,
       ),
       onMessage: {
         addListener: (fn: (typeof runtimeListeners)[number]) => runtimeListeners.push(fn),
@@ -472,6 +492,103 @@ describe('profile-model', () => {
     expect(csv).toContain('"a,""b""\nc"');
   });
 
+  it('validates leaderboard payloads, filters/sorts creators, converts remote previews, and exports Markdown reports', () => {
+    const board = asProfileLeaderboard({
+      generated_at: NOW,
+      window_days: 90,
+      min_sample: 10,
+      creators: [
+        {
+          handle: 'Alpha',
+          displayName: 'Alpha',
+          followers: 5_000,
+          lang: 'zh',
+          sample: 15,
+          medianViews: 20_000,
+          medianLikes: 400,
+          outlierRate: 0.2,
+          breakout: 4.0,
+          saveRate: 0.04,
+        },
+        {
+          handle: 'Beta',
+          displayName: 'Beta',
+          followers: 50_000,
+          lang: 'en',
+          sample: 20,
+          medianViews: 60_000,
+          medianLikes: 800,
+          outlierRate: 0.1,
+          breakout: 1.2,
+          saveRate: 0.01,
+        },
+        { handle: 'bad handle!' },
+      ],
+    })!;
+    expect(board.creators).toHaveLength(2);
+    expect(
+      filterAndSortCreators(board.creators, { sort: 'breakout', lang: 'all' }).map((c) => c.handle),
+    ).toEqual(['alpha', 'beta']);
+    expect(
+      filterAndSortCreators(board.creators, { sort: 'medianViews', lang: 'zh' }).map(
+        (c) => c.handle,
+      ),
+    ).toEqual(['alpha']);
+
+    const preview = remoteProfileToCatalogEntry(
+      'alpha',
+      [
+        {
+          handle: 'alpha',
+          account: { display_name: 'Alpha', followers: 5_000, updated_at: NOW },
+          posts: [
+            {
+              post_id: '1850000000000009001',
+              created_at: NOW - 3 * DAY,
+              updated_at: NOW,
+              kind: 'original',
+              views: 25_000,
+              likes: 500,
+              bookmarks: 120,
+              snippet: '干货总结',
+            },
+          ],
+          cursor: `${NOW}_1`,
+          complete: true,
+        },
+      ],
+      NOW,
+    )!;
+    expect(preview.account.displayName).toBe('Alpha');
+    expect(Object.keys(preview.posts)).toEqual(['1850000000000009001']);
+
+    const posts = Object.values(preview.posts);
+    const md = profileReportMarkdown(
+      preview,
+      analyzeProfile(posts, NOW),
+      posts,
+      {
+        title: (name, h) => `# ${name} (@${h})`,
+        exportedAt: (d) => `Date: ${d}`,
+        profileSection: 'Overview',
+        followers: 'Followers',
+        following: 'Following',
+        postsCount: 'Posts',
+        medianViews: 'Median',
+        outlierRate: 'Outliers',
+        collected: 'Collected',
+        formatsSection: 'Formats',
+        formatNames: { text: 'Text', photo: 'Photo', video: 'Video', quote: 'Quote' },
+        postsSection: (n) => `Posts (${n})`,
+        item: (r, m, v) => `## ${r}. ${m} · ${v}`,
+      },
+      { now: NOW, formatNumber: String },
+    );
+    expect(md).toContain('# Alpha (@alpha)');
+    expect(md).toContain('Followers: 5000');
+    expect(md).toContain('干货总结');
+  });
+
   it('writes a header and an empty list when there are no outliers yet', () => {
     const md = outliersMarkdown(
       'alice',
@@ -566,6 +683,148 @@ describe('profile-model', () => {
     expect(emptyView.el.textContent).toContain('全部备注');
     expect(emptyView.el.textContent).toContain('王总·出海');
     expect(emptyView.el.textContent).toContain('深圳见过一面');
+  });
+
+  it('shows the global creator leaderboard on non-profile pages, opens remote preview on click, and navigates back', async () => {
+    tabUrl = 'https://x.com/home';
+    fetchMock.mockImplementation(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/v1/profile-leaderboard')) {
+        return new Response(
+          JSON.stringify({
+            generated_at: NOW,
+            window_days: 90,
+            min_sample: 10,
+            creators: [
+              {
+                handle: 'dave',
+                displayName: 'Dave',
+                verified: true,
+                followers: 8_000,
+                lang: 'zh',
+                sample: 24,
+                medianViews: 28_000,
+                medianLikes: 520,
+                outlierRate: 0.25,
+                breakout: 3.5,
+                saveRate: 0.032,
+                lastPostAt: NOW - 2 * DAY,
+              },
+              {
+                handle: 'erin',
+                displayName: 'Erin',
+                followers: 120_000,
+                lang: 'en',
+                sample: 30,
+                medianViews: 90_000,
+                medianLikes: 1_200,
+                outlierRate: 0.1,
+                breakout: 0.75,
+                saveRate: 0.015,
+                lastPostAt: NOW - 2 * DAY,
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/v1/profiles/dave')) {
+        return new Response(
+          JSON.stringify({
+            handle: 'dave',
+            account: {
+              display_name: 'Dave',
+              verified: true,
+              followers: 8_000,
+              following_count: 200,
+              tweets: 1_200,
+              updated_at: NOW,
+            },
+            posts: Array.from({ length: 12 }, (_, i) => ({
+              post_id: `1850000000000003${String(i).padStart(2, '0')}`,
+              created_at: NOW - (3 + i) * DAY,
+              updated_at: NOW,
+              kind: 'original',
+              media: 'none',
+              snippet: `Dave 帖子 ${i}`,
+              views: i === 0 ? 120_000 : 28_000,
+              likes: i === 0 ? 2_400 : 520,
+              bookmarks: i === 0 ? 900 : 200,
+            })),
+            cursor: `${NOW}_1`,
+            complete: true,
+            generated_at: NOW,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const { el } = await render();
+    // 默认按中位浏览排，Erin (9万) 在前、Dave (2.8万) 在后
+    const names = [...el.querySelectorAll('.creator-item .post-name')].map((n) => n.textContent);
+    expect(names).toEqual(['Erin', 'Dave']);
+
+    // 切「仅中文」只保留 Dave
+    const zhBtn = [...el.querySelectorAll<HTMLButtonElement>('.chip')].find(
+      (b) => b.textContent === '仅中文',
+    )!;
+    await act(async () => {
+      zhBtn.click();
+    });
+    expect([...el.querySelectorAll('.creator-item .post-name')].map((n) => n.textContent)).toEqual([
+      'Dave',
+    ]);
+
+    // 点击 Dave：直接在侧边栏拉取服务端只读预览并展示他的洞察与导出菜单
+    const daveRow = el.querySelector<HTMLButtonElement>('.creator-item')!;
+    await act(async () => {
+      daveRow.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(el.querySelector('.profile-card .post-name')?.textContent).toBe('Dave');
+    expect(el.querySelector('.profile-open-x-btn')?.textContent).toContain('打开主页');
+    expect(el.textContent).toContain('Dave 帖子 0');
+
+    // 点导出图标展开 CSV / Markdown 菜单
+    const exportBtn = el.querySelector<HTMLButtonElement>('button[aria-label="导出"]')!;
+    await act(async () => {
+      exportBtn.click();
+    });
+    const menuItems = [...el.querySelectorAll('.profile-export-option')].map((n) => n.textContent);
+    expect(menuItems).toEqual(['导出 CSV', '导出 Markdown']);
+
+    // 点「榜单」返回排行榜
+    const backBtn = el.querySelector<HTMLButtonElement>('.profile-back-btn')!;
+    await act(async () => {
+      backBtn.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(el.querySelector('.creator-board')).not.toBeNull();
+  });
+
+  it('defaults to local visited creators and makes zero network calls in local-only mode', async () => {
+    tabUrl = 'https://x.com/home';
+    localStored.communitySettings = { autoContribute: false };
+    localCreators = [
+      {
+        handle: 'local_alice',
+        displayName: 'Local Alice',
+        followers: 15_000,
+        sample: 14,
+        postCount: 20,
+        medianViews: 12_000,
+        medianLikes: 200,
+        outlierRate: 0.14,
+        breakout: 0.8,
+        saveRate: 0.02,
+        lastVisitAt: NOW - 60_000,
+      },
+    ];
+    const { el } = await render();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(el.querySelector('.creator-item .post-name')?.textContent).toBe('Local Alice');
   });
 
   it('notifies when selfHandle is unknown and hides conversations button on own profile', async () => {

@@ -6,6 +6,7 @@ import {
   PROFILE_META_PREFIX,
   type CatalogStorage,
 } from './profile-catalog';
+import { summarizeCreatorListItem } from './profile-summary';
 
 const NOW = Date.UTC(2026, 9, 30, 12);
 const DAY = 24 * 60 * 60 * 1000;
@@ -269,5 +270,49 @@ describe('createProfileCatalog', () => {
     );
     const entry = (await catalog.get('alice'))!;
     expect(entry.posts[postId]?.updatedAt).toBe(remoteUpdatedAt);
+  });
+
+  it('lists visited handles by most recent visit and summarizes creator metrics', async () => {
+    const { storage } = memoryStorage();
+    let clock = NOW;
+    const catalog = createProfileCatalog({ storage, now: () => clock });
+    await catalog.visit('alice');
+    clock += 60_000;
+    await catalog.visit('bob');
+    clock += 60_000;
+    await catalog.visit('alice');
+    const handles = await catalog.listHandles();
+    expect(handles.map((h) => h.handle)).toEqual(['alice', 'bob']);
+
+    await catalog.ingest([
+      {
+        at: clock,
+        profile: 'alice',
+        authors: [{ handle: 'alice', displayName: 'Alice', followers: 5_000 }],
+        tweets: Array.from({ length: 10 }, (_, i) =>
+          tweet(idAt(NOW - (3 + i) * DAY, i), 'alice', {
+            createdAt: NOW - (3 + i) * DAY,
+            views: i < 2 ? 40_000 : 10_000,
+            bookmarks: i < 2 ? 1_200 : 300,
+            lang: 'zh',
+          }),
+        ),
+      },
+    ]);
+    const aliceEntry = (await catalog.get('alice'))!;
+    const row = summarizeCreatorListItem(aliceEntry, clock, clock);
+    expect(row).toMatchObject({
+      handle: 'alice',
+      displayName: 'Alice',
+      followers: 5_000,
+      lang: 'zh',
+      sample: 10,
+      postCount: 10,
+      medianViews: 10_000,
+      outlierRate: 0.2,
+      breakout: 2,
+      saveRate: 0.03,
+      lastVisitAt: clock,
+    });
   });
 });

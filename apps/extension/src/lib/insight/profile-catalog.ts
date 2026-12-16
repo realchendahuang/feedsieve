@@ -601,6 +601,15 @@ export function createProfileCatalog(deps: {
     return (await loadIndex()).size;
   }
 
+  /** 按最近访问时间倒序返回本机已建档的博主句柄（供「发现 › 博主 › 我看过的」目录使用）。 */
+  async function listHandles(limit = 100): Promise<Array<{ handle: string; lastVisitAt: number }>> {
+    const map = await loadIndex();
+    return [...map.entries()]
+      .toSorted((a, b) => b[1] - a[1])
+      .slice(0, Math.max(0, limit))
+      .map(([handle, lastVisitAt]) => ({ handle, lastVisitAt }));
+  }
+
   /** 测试用：立即写盘。 */
   async function flush(): Promise<void> {
     if (persistTimer !== undefined) clearTimeout(persistTimer);
@@ -696,7 +705,7 @@ export function createProfileCatalog(deps: {
     schedule();
   }
 
-  return { ingest, visit, get, has, clear, size, flush, mergeRemote, markSynced };
+  return { ingest, visit, get, has, listHandles, clear, size, flush, mergeRemote, markSynced };
 }
 
 export type ProfileCatalog = ReturnType<typeof createProfileCatalog>;
