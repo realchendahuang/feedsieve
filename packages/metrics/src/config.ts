@@ -66,7 +66,7 @@ export interface MetricsConfig {
   viralBookmarkWeight: number;
   /** 爆帖指数的小样本平滑伪浏览量：避免刚发、仅几十浏览时靠 1 条互动拿满分。 */
   viralPriorViews: number;
-  /** 爆帖指数三项：预计 24h 浏览（log 刻度）、含收藏加权互动率（凹曲线）、破圈系数（log 刻度）；各自的满分值与分数。 */
+  /** 爆帖指数三项：预计 24h 浏览（log 刻度）、含收藏加权互动率（按曝光量做泛流量稀释校准）、破圈系数（log 刻度）；各自的满分值与分数。 */
   viralCaps: { projectedViews: number; weightedEngagement: number; breakout: number };
   viralWeights: { projectedViews: number; weightedEngagement: number; breakout: number };
   /** 回复机会：帖子发出后这么多小时内还值得去回复。 */
@@ -119,7 +119,7 @@ export const DEFAULT_METRICS_CONFIG: Readonly<MetricsConfig> = Object.freeze({
   engagementWeights: { like: 0.708, reply: 5, retweet: 1, quote: 5 },
   viralBookmarkWeight: 2,
   viralPriorViews: 500,
-  viralCaps: { projectedViews: 500_000, weightedEngagement: 0.05, breakout: 10 },
+  viralCaps: { projectedViews: 500_000, weightedEngagement: 0.05, breakout: 8 },
   viralWeights: { projectedViews: 45, weightedEngagement: 35, breakout: 20 },
   replyWindowHours: 24,
   replyCompetitionSmoothing: 20,

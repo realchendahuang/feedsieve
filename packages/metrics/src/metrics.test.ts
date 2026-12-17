@@ -525,8 +525,8 @@ describe('formatCountZh', () => {
 });
 
 describe('viralScore', () => {
-  it('combines projected 24h views, weighted engagement and log breakout', () => {
-    // 24h 后实际 10 万浏览（log 刻度 1K→500K ≈ 33.3 分）+ 凹曲线加权互动率（≈ 21.4 分）+ 对数破圈 ×5（≈ 14.9 分）
+  it('combines projected 24h views, dilution-adjusted engagement and log breakout', () => {
+    // 24h 后实际 10 万浏览（log 刻度 1K→500K ≈ 33.3 分）+ 泛流量稀释校准后满互动分（35 分）+ 对数破圈 ×5（8× 满分 ≈ 16.2 分）
     expect(
       viralScore({
         ageHours: 30,
@@ -537,7 +537,7 @@ describe('viralScore', () => {
         quotes: 0,
         followers: 20_000,
       }),
-    ).toBe(70);
+    ).toBe(85);
   });
 
   it('rewards bookmark-rich breakout posts while keeping routine big-account posts modest', () => {
@@ -561,7 +561,7 @@ describe('viralScore', () => {
       bookmarks: 0,
       followers: 22_000,
     })!;
-    expect(withBookmarks).toBe(70);
+    expect(withBookmarks).toBe(73);
     expect(withBookmarks - withoutBookmarks).toBeGreaterThanOrEqual(12);
 
     // 50 万粉大号日常水帖（未破圈、低互动）：不应虚高进爆款档
@@ -576,6 +576,64 @@ describe('viralScore', () => {
       followers: 500_000,
     })!;
     expect(bigRoutine).toBeLessThan(40);
+  });
+
+  it('lets high-exposure viral posts reach 90-100 without inflating hollow ads', () => {
+    // 真实 50 万爆款（0.7% 赞 + 0.056% 评 + 0.18% 藏 + 破圈）：稀释校准后应能冲满 100
+    const megaHit = viralScore({
+      ageHours: 24,
+      views: 500_000,
+      likes: 3_500,
+      retweets: 250,
+      quotes: 80,
+      replies: 280,
+      bookmarks: 900,
+      followers: 22_000,
+    })!;
+    expect(megaHit).toBe(100);
+
+    // 20 万破圈爆款：稳进 90+ 爆火档
+    const strongHit = viralScore({
+      ageHours: 12,
+      views: 200_000,
+      likes: 1_500,
+      retweets: 120,
+      quotes: 40,
+      replies: 160,
+      bookmarks: 400,
+      followers: 22_000,
+    })!;
+    expect(strongHit).toBeGreaterThanOrEqual(90);
+
+    // 50 万低互动买量/空壳曝光：互动项几乎不得分，不得虚高进 85+ 爆火档
+    const hollowAd = viralScoreDetail({
+      ageHours: 24,
+      views: 500_000,
+      likes: 200,
+      retweets: 5,
+      quotes: 2,
+      replies: 10,
+      bookmarks: 10,
+      followers: 50_000,
+    })!;
+    expect(hollowAd.engagementScore).toBeLessThan(2);
+    expect(hollowAd.total).toBeLessThan(70);
+  });
+
+  it('keeps engagement score strictly monotonic when only empty views grow and respects custom cap overrides', () => {
+    let prev = Number.POSITIVE_INFINITY;
+    for (const views of [1_000, 3_000, 10_000, 50_000, 200_000, 500_000, 1_500_000]) {
+      const detail = viralScoreDetail({ ageHours: 24, views, likes: 40, replies: 8 })!;
+      expect(detail.engagementScore).toBeLessThanOrEqual(prev);
+      prev = detail.engagementScore;
+    }
+
+    // 自定义更低的 weightedEngagement 满分线时，封底按比例缩放，不被固定常量反超
+    const customLowCap = viralScoreDetail(
+      { ageHours: 24, views: 500_000, likes: 500, replies: 50 },
+      { viralCaps: { projectedViews: 500_000, weightedEngagement: 0.004, breakout: 8 } },
+    )!;
+    expect(customLowCap.engagementScore).toBe(customLowCap.engagementMax);
   });
 
   it('caps at 100, needs views, and ignores breakout without followers', () => {

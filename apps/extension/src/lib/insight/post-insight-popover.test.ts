@@ -553,7 +553,7 @@ describe('createPostInsightPopover', () => {
       'hot',
     );
     expect(panel.querySelector('.fs-pi-ring-val')?.textContent).toBe(String(insight.viral));
-    expect(Number(panel.querySelector('.fs-pi-ring-val')?.textContent)).toBe(70);
+    expect(Number(panel.querySelector('.fs-pi-ring-val')?.textContent)).toBe(73);
     expect(panel.querySelector('.fs-pi-ring-fg')?.getAttribute('stroke')).toBe(
       'var(--fs-pi-ring-hot)',
     );
@@ -564,7 +564,7 @@ describe('createPostInsightPopover', () => {
 
     // 切入算分 Tab：总分同样与热度分一致并带热色强调
     panel.querySelector<HTMLButtonElement>('[data-fs-tab="algorithm"]')!.click();
-    expect(panel.querySelector('.fs-pi-score-total.is-hot')?.textContent).toContain('70');
+    expect(panel.querySelector('.fs-pi-score-total.is-hot')?.textContent).toContain('73');
 
     popover.dispose();
   });

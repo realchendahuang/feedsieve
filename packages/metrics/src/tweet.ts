@@ -422,8 +422,26 @@ export interface ViralScoreInput extends EngagementInput {
 
 /** 爆帖指数里「预计 24h 浏览」从这个量开始得分（log 刻度，1 千 → 0，满分值 → 满分）。 */
 const VIRAL_VIEWS_FLOOR = 1_000;
-/** 加权互动率的凹曲线指数：贴合真实 OON 曝光稀释特性，不压扁 1.5%–3.5% 中段优质爆帖，也不抬高极低互动水帖。 */
-const VIRAL_ENGAGEMENT_GAMMA = 0.72;
+/**
+ * 互动质量泛流量稀释校准参数（小流量粉丝圈 → 大曝光 OON 推荐池）：
+ * - ≤ 3,000 浏览按完整基准线（5%）严格打分；
+ * - 超过 3,000 浏览后，满分加权互动率随 (views + prior) 按 −0.28 幂律平滑衰减，
+ *   至约 50 万浏览时封底在基准线的 25%（1.25%）；
+ * - 稀释指数 0.28 < 1，保证空涨浏览不涨互动时互动分仍严格单调下降，不抬高空壳水帖或买量广告。
+ */
+const VIRAL_ENGAGEMENT_DILUTION_ANCHOR = 3_000;
+const VIRAL_ENGAGEMENT_DILUTION_ALPHA = 0.28;
+const VIRAL_ENGAGEMENT_DILUTION_MIN_RATIO = 0.25;
+
+function effectiveEngagementCap(views: number, prior: number, baseCap: number): number {
+  if (baseCap <= 0) return 0;
+  const scale = Math.max(1, (views + prior) / (VIRAL_ENGAGEMENT_DILUTION_ANCHOR + prior));
+  const dilution = Math.max(
+    VIRAL_ENGAGEMENT_DILUTION_MIN_RATIO,
+    Math.pow(scale, -VIRAL_ENGAGEMENT_DILUTION_ALPHA),
+  );
+  return baseCap * dilution;
+}
 
 export interface ViralScoreBreakdown {
   /** 总分 0–100（整数）。 */
@@ -442,8 +460,8 @@ export interface ViralScoreBreakdown {
 /**
  * 爆帖指数 0–100 逐项拆解，三项对应 X 推荐的三个关键事实：
  * 1. 预计 24h 浏览（45 分）：X 全站热门帖子就按这个数排序；log 刻度，1 千 0 分，50 万满分。
- * 2. 互动质量（35 分）：按 X 排序权重加权并计入收藏权重（干货/回访信号），做小样本平滑后按凹曲线映射，避免高曝光破圈帖因互动率自然稀释被压分。
- * 3. 破圈系数（20 分）：统一用预计 24h 浏览算破圈倍数，按对数刻度 log10(1 + r) 并乘以样本置信度，让 1×/3×/5× 破圈梯度更贴合体感。
+ * 2. 互动质量（35 分）：按 X 排序权重加权并计入收藏权重（干货/回访信号），做小样本平滑后按实际曝光量做泛流量稀释校准（≤ 3 千浏览 5% 满分，随曝光平滑衰减至 50 万+ 封底 1.25%），避免高曝光破圈爆帖被死锁在低分，也不抬高极低互动水帖。
+ * 3. 破圈系数（20 分）：统一用预计 24h 浏览算破圈倍数，按对数刻度 log10(1 + r)（8× 满分）并乘以样本置信度，让 1×/3×/5×/8× 破圈梯度更贴合体感。
  * 没有浏览量时返回 null；粉丝数未知时第 3 项按 0。
  */
 export function viralScoreDetail(
@@ -465,10 +483,8 @@ export function viralScoreDetail(
     weightedEngagement(input, config) +
     Math.max(0, config.viralBookmarkWeight) * countOrZero(input.bookmarks);
   const smoothedRate = viralWeighted / (input.views + prior);
-  const engagementPart = Math.pow(
-    clamp01(smoothedRate / caps.weightedEngagement),
-    VIRAL_ENGAGEMENT_GAMMA,
-  );
+  const engagementCap = effectiveEngagementCap(input.views, prior, caps.weightedEngagement);
+  const engagementPart = engagementCap > 0 ? clamp01(smoothedRate / engagementCap) : 0;
   const breakout = breakoutRatio(projected, input.followers, config);
   const breakoutPart =
     breakout === null
