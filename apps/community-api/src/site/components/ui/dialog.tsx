@@ -2,8 +2,18 @@ import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import * as React from 'react';
 import { cn } from './../../lib/utils';
+import { ToneButton, type ToneButtonProps } from './button';
 
-/** Tone UI v12.0 弹窗基件：@base-ui/react Dialog + Pure CSS Floating Glass 浮层 */
+const MAX_WIDTH_CLS = {
+  sm: 'max-w-sm',
+  md: 'max-w-md',
+  lg: 'max-w-lg',
+  xl: 'max-w-xl',
+  '2xl': 'max-w-2xl',
+  full: 'max-w-[calc(100%-2rem)]',
+} as const;
+
+/** Tone UI v1.2 弹窗基件：@base-ui/react Dialog + `.tone-glass-floating` 浮层 */
 function Dialog(props: React.ComponentProps<typeof BaseDialog.Root>) {
   return <BaseDialog.Root data-slot="dialog" {...props} />;
 }
@@ -20,7 +30,7 @@ function DialogOverlay({
     <BaseDialog.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        'tone-scrim-motion fixed inset-0 bg-[var(--tone-scrim)] backdrop-blur-[4px]',
+        'tone-scrim-motion tone-modal-scrim fixed inset-0 bg-[var(--tone-scrim)]',
         className,
       )}
       style={{ zIndex: 'var(--tone-z-modal)' }}
@@ -58,7 +68,26 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof BaseDi
   return (
     <BaseDialog.Title
       data-slot="dialog-title"
-      className={cn('text-xl font-semibold text-[var(--tone-ink)]', className)}
+      className={cn(
+        'pr-8 text-[length:var(--tone-text-lg)] font-semibold tracking-[var(--tone-tracking-heading)] text-[var(--tone-ink)]',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+function DialogDescription({
+  className,
+  ...props
+}: React.ComponentProps<typeof BaseDialog.Description>) {
+  return (
+    <BaseDialog.Description
+      data-slot="dialog-description"
+      className={cn(
+        'text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-muted)]',
+        className,
+      )}
       {...props}
     />
   );
@@ -73,10 +102,78 @@ function DialogCloseX() {
   return (
     <DialogClose
       aria-label="关闭"
-      className="tone-pressable tone-press-icon tone-focus absolute top-4 right-4 inline-flex min-h-0 size-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--tone-ink-secondary)] shadow-none hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]"
+      className="tone-pressable tone-press-icon tone-focus absolute top-4 right-4 inline-flex min-h-0 size-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--tone-ink-secondary)] shadow-none transition-colors duration-[var(--tone-dur-micro)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]"
     >
-      <X className="size-4" strokeWidth={1.5} absoluteStrokeWidth />
+      <X className="size-4" strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
     </DialogClose>
+  );
+}
+
+function ToneDialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return <div data-slot="dialog-header" className={cn('space-y-1', className)} {...props} />;
+}
+
+function ToneDialogBody({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return <div data-slot="dialog-body" className={cn('min-w-0', className)} {...props} />;
+}
+
+function ToneDialogFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      data-slot="dialog-footer"
+      className={cn('flex flex-wrap items-center justify-end gap-2', className)}
+      {...props}
+    />
+  );
+}
+
+function ToneDialogAction({ variant = 'primary', ...props }: ToneButtonProps) {
+  return <ToneButton variant={variant} {...props} />;
+}
+
+export interface ToneDialogProps {
+  open: boolean;
+  onClose?: () => void;
+  onOpenChange?: (open: boolean) => void;
+  title?: React.ReactNode;
+  description?: React.ReactNode;
+  footer?: React.ReactNode;
+  maxWidth?: keyof typeof MAX_WIDTH_CLS;
+  className?: string;
+  children?: React.ReactNode;
+}
+
+/** 高阶便捷封装：与 Tone UI L2 `ToneDialog` API 对齐 */
+function ToneDialog({
+  open,
+  onClose,
+  onOpenChange,
+  title,
+  description,
+  footer,
+  maxWidth = 'md',
+  className,
+  children,
+}: ToneDialogProps) {
+  const handleOpenChange = (next: boolean) => {
+    onOpenChange?.(next);
+    if (!next) onClose?.();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className={cn(MAX_WIDTH_CLS[maxWidth], className)}>
+        <DialogCloseX />
+        {(title || description) && (
+          <ToneDialogHeader>
+            {title && <DialogTitle>{title}</DialogTitle>}
+            {description && <DialogDescription>{description}</DialogDescription>}
+          </ToneDialogHeader>
+        )}
+        {children && <ToneDialogBody>{children}</ToneDialogBody>}
+        {footer && <ToneDialogFooter>{footer}</ToneDialogFooter>}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -86,6 +183,12 @@ export {
   DialogOverlay,
   DialogContent,
   DialogTitle,
+  DialogDescription,
   DialogClose,
   DialogCloseX,
+  ToneDialog,
+  ToneDialogHeader,
+  ToneDialogBody,
+  ToneDialogFooter,
+  ToneDialogAction,
 };

@@ -1,98 +1,215 @@
 import { Link, useLocation } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { Children, Fragment, isValidElement, type ReactNode } from 'react';
 import { xProfileUrl } from '../../site';
 import { HelpIcon } from './../../components/SiteHeader';
+import { ToneButton } from './../../components/ui/button';
+import { ToneEmptyState } from './../../components/ui/empty-state';
 import { cn } from './../../lib/utils';
 
-/** 公示家族子导航（真路由替代旧 hash tabs）：当前路由高亮。 */
+/** 公示家族子导航（真路由 + 零轨道液滴玻璃胶囊）：当前路由高亮。 */
 const TABS = [
   { key: 'blacklist', label: '黑名单', to: '/lists/blacklist' },
   { key: 'whitelist', label: '白名单', to: '/lists/whitelist' },
-  { key: 'rescue', label: '抢救', to: '/lists/rescue' },
-  { key: 'keywords', label: '词库', to: '/lists/keywords' },
+  { key: 'rescue', label: '社区抢救', to: '/lists/rescue' },
+  { key: 'keywords', label: '开源词库', to: '/lists/keywords' },
 ] as const;
 
-export function ListsTabs() {
+export function ListsTabs({ className }: { className?: string }) {
   const pathname = useLocation().pathname;
   return (
-    <nav className="flex flex-wrap items-center gap-1" aria-label="公示分区">
-      {TABS.map((tab) => (
-        <Link
-          key={tab.key}
-          to={tab.to}
-          aria-current={pathname === tab.to ? 'page' : undefined}
-          className={cn(
-            'tone-focus rounded-full px-3.5 py-1.5 text-[length:var(--tone-text-caption)] font-semibold text-mist no-underline transition-colors hover:text-ink',
-            pathname === tab.to && 'bg-surface text-ink shadow-[var(--tone-shadow-xs)]',
-          )}
-        >
-          {tab.label}
-        </Link>
-      ))}
+    <nav
+      aria-label="公示分区"
+      data-tone-glass-host="true"
+      className={cn(
+        'tone-no-scrollbar inline-flex max-w-full items-center gap-1 overflow-x-auto bg-transparent p-0.5',
+        className,
+      )}
+    >
+      {TABS.map((tab) => {
+        const active = pathname === tab.to;
+        return (
+          <Link
+            key={tab.key}
+            to={tab.to}
+            aria-current={active ? 'page' : undefined}
+            data-tone-glass-surface={active ? 'true' : undefined}
+            className={cn(
+              'tone-focus relative inline-flex h-[var(--tone-control-h-sm)] shrink-0 items-center justify-center rounded-full px-3.5 text-[length:var(--tone-text-sm)] whitespace-nowrap no-underline transition-[color,background-color] duration-[var(--tone-dur-micro)] ease-[var(--tone-ease-out)] select-none [corner-shape:round]',
+              active
+                ? 'tone-glass-pill-active font-medium text-[var(--tone-ink)]'
+                : 'border border-transparent bg-transparent font-normal text-[var(--tone-ink-secondary)] hover:text-[var(--tone-ink)]',
+            )}
+          >
+            <span className="inline-grid place-items-center">
+              <span aria-hidden="true" className="invisible col-start-1 row-start-1 font-semibold">
+                {tab.label}
+              </span>
+              <span className="col-start-1 row-start-1">{tab.label}</span>
+            </span>
+          </Link>
+        );
+      })}
     </nav>
   );
 }
 
+/** 兼容旧调用：若调用方仍把 `<HelpIcon>` 放进 `aside`，自动提到标题旁，避免说明图标孤立在最右侧 */
+function splitAsideHelp(
+  help: ReactNode,
+  aside: ReactNode,
+): { titleHelp: ReactNode; rightAside: ReactNode } {
+  if (help != null || aside == null) {
+    return { titleHelp: help, rightAside: aside };
+  }
+  if (isValidElement(aside) && aside.type === HelpIcon) {
+    return { titleHelp: aside, rightAside: null };
+  }
+  if (isValidElement<{ children?: ReactNode }>(aside) && aside.type === Fragment) {
+    const helps: ReactNode[] = [];
+    const rest: ReactNode[] = [];
+    Children.forEach(aside.props.children, (child) => {
+      if (isValidElement(child) && child.type === HelpIcon) {
+        helps.push(child);
+      } else if (child != null && child !== false) {
+        rest.push(child);
+      }
+    });
+    if (helps.length > 0) {
+      return {
+        titleHelp: helps.length === 1 ? helps[0] : helps,
+        rightAside: rest.length > 0 ? rest : null,
+      };
+    }
+  }
+  return { titleHelp: null, rightAside: aside };
+}
+
 /**
- * 公示页家族共用页头标题行。
- * Tab 行单独渲染（tabs 独立参数）：左对齐锚定不动——各页右侧说明/按钮内容不同
- * （如白名单页的「申请入册」），若和 tabs 同处右侧会互相挤压造成切页时 Tab 跳动。
+ * 公示页家族共用页头标题行：
+ * - `HelpIcon` 紧贴 `<h1>` 标题右侧，悬浮/聚焦弹出左对齐防溢边 `.tone-glass-floating` 说明
+ * - `aside` 仅承接右侧操作按钮（如「申请入册」）；`tabs` 独立成行左对齐锚定不跳动
  */
 export function ListPageHeader({
   title,
   meta,
+  help,
   tabs,
   aside,
 }: {
   title: string;
-  meta?: string;
-  /** 可选子导航（全站已统一至顶栏单层导航，此项默认留空） */
+  meta?: ReactNode;
+  /** 紧贴标题右侧的辅助说明（如 `<HelpIcon>`） */
+  help?: ReactNode;
+  /** 可选子导航（公示家族默认展示零轨道液滴玻璃 `ListsTabs`） */
   tabs?: ReactNode;
-  /** 页面专属工具（右侧，宽度可变）：HelpIcon、申请入册外链等 */
+  /** 右侧操作按钮区（如「申请入册」等） */
   aside?: ReactNode;
 }) {
+  const { titleHelp, rightAside } = splitAsideHelp(help, aside);
+
   return (
-    <div className="border-b border-[var(--tone-border)] pb-5">
+    <div className="border-b border-[var(--tone-border-subtle)] pb-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-ink">{title}</h1>
-          {meta && <p className="mt-1 text-sm text-mist">{meta}</p>}
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <h1 className="tone-display-heading text-[24px] text-[var(--tone-ink)] sm:text-[28px]">
+              {title}
+            </h1>
+            {titleHelp}
+          </div>
+          {meta && (
+            <div className="tone-tabular mt-1.5 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
+              {meta}
+            </div>
+          )}
         </div>
-        {aside != null && <div className="flex flex-wrap items-center gap-3">{aside}</div>}
+        {rightAside != null && (
+          <div className="flex flex-wrap items-center gap-2">{rightAside}</div>
+        )}
       </div>
-      {tabs != null && <div className="mt-4 flex flex-wrap items-center gap-3">{tabs}</div>}
+      {tabs != null && <div className="mt-4 flex flex-wrap items-center gap-2">{tabs}</div>}
     </div>
   );
 }
 
-/** 公示页共用壳：统一版心、页头与数据不可用时的降级空态，避免各路由重复铺设布局类名。 */
+const FALLBACK_LINKS = [
+  { label: '推荐白名单', to: '/lists/whitelist' },
+  { label: '开源词库', to: '/lists/keywords' },
+  { label: 'AI 广场', to: '/ai' },
+] as const;
+
+function ListEmptyRecovery({ message }: { message: string }) {
+  const pathname = useLocation().pathname;
+  const links = FALLBACK_LINKS.filter((item) => item.to !== pathname);
+
+  return (
+    <ToneEmptyState
+      title={message}
+      className="mt-6"
+      action={
+        <ToneButton variant="primary" size="sm" onClick={() => window.location.reload()}>
+          重新加载
+        </ToneButton>
+      }
+      secondaryAction={
+        links[0] ? (
+          <ToneButton variant="secondary" size="sm" render={<Link to={links[0].to} />}>
+            查看{links[0].label}
+          </ToneButton>
+        ) : undefined
+      }
+    >
+      {links.length > 1 && (
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
+          {links.slice(1).map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className="tone-focus rounded-[var(--tone-radius-sm)] text-[var(--tone-ink-secondary)] no-underline underline-offset-4 transition-colors duration-[var(--tone-dur-micro)] hover:text-[var(--tone-ink)] hover:underline"
+            >
+              {item.label}
+            </Link>
+          ))}
+        </div>
+      )}
+    </ToneEmptyState>
+  );
+}
+
+/** 公示页共用壳：统一版心、页头、默认 `ListsTabs` 与可恢复空态（外层 `<main>` 由 `_shell.tsx` 唯一承接） */
 export function ListPageShell({
   title,
   meta,
+  help,
   tabs,
   aside,
   empty,
   children,
 }: {
   title: string;
-  meta?: string;
+  meta?: ReactNode;
+  help?: ReactNode;
+  /** 默认自动渲染 `<ListsTabs />`；显式传 `null` 可隐藏 */
   tabs?: ReactNode;
   aside?: ReactNode;
   empty?: string;
   children?: ReactNode;
 }) {
+  const resolvedTabs = tabs === undefined ? <ListsTabs /> : tabs;
+
   return (
-    <main className="mx-auto max-w-5xl px-[clamp(18px,2.2vw,34px)] pt-8 pb-16">
-      <ListPageHeader title={title} meta={meta} tabs={tabs} aside={aside} />
+    <div className="mx-auto max-w-5xl px-[var(--tone-page-px)] pt-8 pb-16">
+      <ListPageHeader title={title} meta={meta} help={help} tabs={resolvedTabs} aside={aside} />
       {empty != null ? (
-        <p className="mt-10 text-center text-[var(--tone-ink-secondary)]">{empty}</p>
+        <ListEmptyRecovery message={empty} />
       ) : (
         <div className="mt-6">{children}</div>
       )}
-    </main>
+    </div>
   );
 }
 
+/** Router-free 账号外链（供面板组件在 vitest renderToString 中独立渲染） */
 export function HandleLink({ handle, className }: { handle: string; className?: string }) {
   return (
     <a
@@ -100,7 +217,7 @@ export function HandleLink({ handle, className }: { handle: string; className?: 
       target="_blank"
       rel="noopener noreferrer"
       className={cn(
-        'font-medium text-ink no-underline underline-offset-4 hover:underline',
+        'tone-focus rounded-[var(--tone-radius-sm)] font-medium text-[var(--tone-ink)] no-underline underline-offset-4 hover:underline',
         className,
       )}
     >

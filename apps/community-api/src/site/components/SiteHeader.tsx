@@ -1,28 +1,29 @@
 import { Link, useLocation } from '@tanstack/react-router';
-import { Moon, Monitor, Sun, Info, BookOpen, ArrowRight, X } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { WEEKLY_BAR_STORAGE_KEY, cycleTheme, type ThemeMode } from '../lib/theme';
+import { ArrowUpRight, Info, Menu, Monitor, Moon, Sun, X } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { cycleTheme, type ThemeMode } from '../lib/theme';
 import { cn } from '../lib/utils';
-import { SITE_NAME, GITHUB_URL } from '../site';
+import { GITHUB_URL, SITE_NAME } from '../site';
 import { useTheme } from './ThemeProvider';
-import { Button } from './ui/button';
+import { ToneButton } from './ui/button';
 
 /**
- * 全站单层顶栏导航：首页 + AI 号广场 + 黑名单 + 白名单 + 抢救 + 词库 + 教程。
- * 遵循 Tone UI v12.0：Tier 1 Substrate 吸顶浮层玻璃 + 持久化路由锚定 + `.tone-no-scrollbar` 无裸滚动条。
+ * 全站单层吸顶顶栏（对齐 Tone UI v1.2 & tonenote.chendahuang.com/zh/ai）：
+ * - 单行 `h-16` + `max-w-[1320px]` + 独立 `.tone-glass-bar` 背景层（避免与激活胶囊叠双模糊）
+ * - 居中 5 项零轨道液滴玻璃导航（`data-tone-glass-host` + `.tone-glass-pill-active` + `inline-grid` 锁宽）
+ * - 右侧克制工具区（申请入册 + GitHub + 主题切换 + 移动端浮层菜单）
  */
-const NAV = [
+const NAV_ITEMS = [
   { label: '首页', to: '/', match: (p: string) => p === '/' },
-  { label: 'AI 号广场', to: '/ai', match: (p: string) => p === '/ai' || p.startsWith('/ai/') },
-  { label: '黑名单', to: '/lists/blacklist', match: (p: string) => p === '/lists/blacklist' },
-  { label: '白名单', to: '/lists/whitelist', match: (p: string) => p === '/lists/whitelist' },
-  { label: '社区抢救', to: '/lists/rescue', match: (p: string) => p === '/lists/rescue' },
-  { label: '开源词库', to: '/lists/keywords', match: (p: string) => p === '/lists/keywords' },
-  { label: '使用教程', to: '/guide', match: (p: string) => p.startsWith('/guide') },
+  { label: 'AI 广场', to: '/ai', match: (p: string) => p === '/ai' || p.startsWith('/ai/') },
+  {
+    label: '名单公示',
+    to: '/lists/blacklist',
+    match: (p: string) =>
+      (p === '/lists' || p.startsWith('/lists/')) && !p.startsWith('/lists/apply'),
+  },
+  { label: '指南', to: '/guide', match: (p: string) => p.startsWith('/guide') },
 ] as const;
-
-const NAV_BASE_CLS =
-  'tone-focus shrink-0 rounded-full px-3 py-1.5 text-[length:var(--tone-text-sm)] font-medium text-mist no-underline transition-colors duration-[var(--tone-dur-micro)] hover:text-ink whitespace-nowrap';
 
 const THEME_META: Record<ThemeMode, { label: string; next: string }> = {
   system: { label: '跟随系统', next: '浅色模式' },
@@ -42,28 +43,47 @@ function GithubIcon({ className = 'size-4' }: { className?: string }) {
   );
 }
 
-/** 标题/控件旁的 ! 辅助说明图标：仅在悬浮/聚焦时显示（文案克制约定 + Tone Floating Glass） */
+const HELP_ALIGN = {
+  start: '-left-20 sm:left-0',
+  center: 'left-1/2 -translate-x-1/2',
+  end: 'right-0',
+} as const;
+
+/**
+ * 标题/控件旁的 `!` 辅助说明图标（Router-free）：
+ * 悬浮或键盘聚焦触发 `.tone-glass-floating` 浮层提示；收起态 `hidden` 不撑宽移动端视口。
+ */
 export function HelpIcon({
   children,
   ariaLabel = '说明',
+  align = 'start',
 }: {
   children: ReactNode;
   ariaLabel?: string;
+  align?: keyof typeof HELP_ALIGN;
 }) {
   return (
-    <span className="group relative inline-flex items-center">
-      <Info
-        className="size-3.5 cursor-help text-fog transition-colors hover:text-ink"
-        strokeWidth={1.5}
-        absoluteStrokeWidth
+    <span className="group relative inline-flex items-center align-middle">
+      <button
+        type="button"
         aria-label={ariaLabel}
-        role="img"
-      />
+        className="tone-focus inline-flex size-6 min-h-0 cursor-help items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--tone-ink-muted)] shadow-none transition-colors duration-[var(--tone-dur-micro)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]"
+      >
+        <Info
+          className="size-3.5 shrink-0"
+          strokeWidth={1.5}
+          absoluteStrokeWidth
+          aria-hidden="true"
+        />
+      </button>
       <span
         role="tooltip"
         data-tone-glass-surface="true"
         style={{ zIndex: 'var(--tone-z-tooltip)' }}
-        className="tone-glass-floating pointer-events-none invisible absolute top-full left-1/2 mt-2 w-72 -translate-x-1/2 rounded-[var(--tone-radius-md)] border px-3.5 py-3 text-[length:var(--tone-text-sm)] leading-relaxed text-mist opacity-0 transition-opacity duration-[var(--tone-dur-control)] group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
+        className={cn(
+          'tone-glass-floating pointer-events-none absolute top-full mt-2 hidden w-64 max-w-[calc(100vw-2rem)] rounded-[var(--tone-radius-md)] border px-3.5 py-3 text-left text-[length:var(--tone-text-sm)] leading-relaxed font-normal text-[var(--tone-ink-secondary)] [corner-shape:var(--tone-corner-shape)] group-focus-within:block group-hover:block sm:w-72',
+          HELP_ALIGN[align],
+        )}
       >
         {children}
       </span>
@@ -71,157 +91,241 @@ export function HelpIcon({
   );
 }
 
-/**
- * 顶部推广条：推荐同域「小筛子周刊」（feedsieve.win/weekly）。
- * 遵循 Tone UI 90/9/1 克制原则：暖灰次底 + 纯墨单色胶囊 CTA，可关闭记 localStorage。
- */
-function dismissWeeklyBar() {
-  try {
-    localStorage.setItem(WEEKLY_BAR_STORAGE_KEY, 'off');
-  } catch {
-    /* 隐私模式写不进就只关本次 */
-  }
-  document.documentElement.classList.add('weekly-bar-off');
-}
-
-function WeeklyBar() {
-  return (
-    <div className="weekly-bar border-b border-line bg-soft-surface text-mist">
-      <div className="mx-auto flex h-9 max-w-5xl items-center gap-2 px-[clamp(18px,2.2vw,34px)] text-[length:var(--tone-text-sm)]">
-        <BookOpen className="size-3.5 shrink-0 text-ink" strokeWidth={1.5} aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">
-          <b className="font-semibold text-ink">小筛子周刊</b>
-          <span className="hidden sm:inline">
-            ：福滤娃出品。X、公众号、GitHub、博客上的好内容，筛过一遍，每周五成刊。
-          </span>
-          <span className="sm:hidden">：各平台好内容，每周五精选</span>
-        </span>
-        <a
-          href="/weekly/"
-          className="tone-pressable tone-focus inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground no-underline transition-colors hover:bg-[var(--tone-primary-hover)]"
-        >
-          去看看
-          <ArrowRight className="size-3" strokeWidth={1.5} aria-hidden="true" />
-        </a>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          onClick={dismissWeeklyBar}
-          aria-label="关闭推广"
-          className="-mr-1 size-6 text-fog hover:text-ink"
-        >
-          <X className="size-3.5" strokeWidth={1.5} />
-        </Button>
-      </div>
-    </div>
-  );
-}
+const NAV_LINK_BASE =
+  'tone-focus relative inline-flex h-[var(--tone-control-h-sm)] shrink-0 items-center justify-center rounded-full [corner-shape:round] px-3.5 text-[length:var(--tone-text-sm)] whitespace-nowrap no-underline select-none transition-[color,background-color] duration-[var(--tone-dur-micro)] ease-[var(--tone-ease-out)]';
 
 export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
   const { mode, setMode } = useTheme();
   const pathname = useLocation().pathname;
+  const [openPath, setOpenPath] = useState<string | null>(null);
+  const mobileOpen = openPath === pathname;
+  const isApplyActive = pathname === '/lists/apply' || pathname.startsWith('/lists/apply/');
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenPath(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen]);
 
   return (
-    <>
-      <WeeklyBar />
-      <header
+    <header
+      className="tone-vt-persist-header sticky top-0 h-16"
+      style={{ zIndex: 'var(--tone-z-header)' }}
+    >
+      {/* 独立背景玻璃层：避免将 backdrop-filter 挂在 <header> 自身导致嵌套玻璃发灰或限制移动端抽屉定位 */}
+      <div
+        aria-hidden="true"
         data-tone-glass-surface="true"
-        style={{ zIndex: 'var(--tone-z-header)' }}
-        className="tone-glass-bar tone-vt-persist-header sticky top-0 border-b"
-      >
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-[clamp(18px,2.2vw,34px)] sm:gap-4">
-          {/* 左侧：品牌 */}
-          <Link
-            to="/"
-            aria-label={SITE_NAME}
-            className="tone-focus flex shrink-0 items-center gap-2 rounded-full no-underline"
-          >
-            <img
-              src="/assets/avatar.png"
-              alt=""
-              width={28}
-              height={28}
-              className="size-7 rounded-full"
-            />
-            <span className="text-[length:var(--tone-text-caption)] font-semibold text-ink">
-              {SITE_NAME}
-            </span>
-          </Link>
+        className="tone-glass-bar pointer-events-none absolute inset-0 border-b"
+      />
 
-          {/* 中间：导航（移动端横滑，隐藏原生滚动条） */}
-          <nav className="tone-no-scrollbar flex items-center gap-1 overflow-x-auto py-1">
-            {NAV.map((n) => {
-              const active = n.match(pathname);
+      <div className="relative mx-auto flex h-full max-w-[1320px] items-center justify-between gap-3 px-[var(--tone-page-px)]">
+        {/* 左侧：品牌 */}
+        <Link
+          to="/"
+          aria-label={SITE_NAME}
+          className="tone-focus flex shrink-0 items-center gap-2.5 rounded-[var(--tone-radius-md)] py-1 no-underline"
+        >
+          <img
+            src="/assets/avatar.png"
+            alt=""
+            width={28}
+            height={28}
+            className="size-7 rounded-full border border-[var(--tone-border-subtle)]"
+          />
+          <span className="text-[length:var(--tone-text-caption)] font-semibold whitespace-nowrap text-[var(--tone-ink)]">
+            {SITE_NAME}
+          </span>
+        </Link>
+
+        {/* 中间：5 项零轨道液滴玻璃导航（桌面端居中） */}
+        <nav
+          aria-label="主导航"
+          data-tone-glass-host="true"
+          className="tone-no-scrollbar hidden items-center gap-0.5 bg-transparent md:flex"
+        >
+          {NAV_ITEMS.map((item) => {
+            const active = item.match(pathname);
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                aria-current={active ? 'page' : undefined}
+                data-tone-glass-surface={active ? 'true' : undefined}
+                className={cn(
+                  NAV_LINK_BASE,
+                  active
+                    ? 'tone-glass-pill-active font-medium text-[var(--tone-ink)]'
+                    : 'border border-transparent bg-transparent font-normal text-[var(--tone-ink-secondary)] hover:text-[var(--tone-ink)]',
+                )}
+              >
+                <span className="inline-grid place-items-center">
+                  <span
+                    aria-hidden="true"
+                    className="invisible col-start-1 row-start-1 font-semibold"
+                  >
+                    {item.label}
+                  </span>
+                  <span className="col-start-1 row-start-1">{item.label}</span>
+                </span>
+              </Link>
+            );
+          })}
+          {/* 周刊是独立 Worker（feedsieve.win/weekly），走原生 <a> 整页跳转 */}
+          <a
+            href="/weekly/"
+            className={cn(
+              NAV_LINK_BASE,
+              'gap-1 border border-transparent bg-transparent font-normal text-[var(--tone-ink-secondary)] hover:text-[var(--tone-ink)]',
+            )}
+          >
+            <span>周刊</span>
+            <ArrowUpRight
+              className="size-3.5 text-[var(--tone-ink-faint)]"
+              strokeWidth={1.5}
+              absoluteStrokeWidth
+              aria-hidden="true"
+            />
+          </a>
+        </nav>
+
+        {/* 右侧：克制动作区 */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {withApply && (
+            <ToneButton
+              variant={isApplyActive ? 'primary' : 'secondary'}
+              size="sm"
+              aria-current={isApplyActive ? 'page' : undefined}
+              render={<Link to="/lists/apply" />}
+              className="hidden sm:inline-flex"
+            >
+              申请入册
+            </ToneButton>
+          )}
+
+          <ToneButton
+            variant="ghost"
+            size="icon-sm"
+            render={
+              <a
+                href={GITHUB_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="GitHub 开源仓库"
+                title="GitHub 开源仓库"
+              />
+            }
+            className="tone-press-icon text-[var(--tone-ink-secondary)] hover:text-[var(--tone-ink)]"
+          >
+            <GithubIcon className="size-4" />
+          </ToneButton>
+
+          <ToneButton
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setMode(cycleTheme(mode))}
+            aria-label={`主题：${THEME_META[mode].label}，点击切换为${THEME_META[mode].next}`}
+            title={`主题：${THEME_META[mode].label}（点击切换为${THEME_META[mode].next}）`}
+            className="tone-press-icon text-[var(--tone-ink-secondary)] hover:text-[var(--tone-ink)]"
+          >
+            <Sun
+              className="theme-icon theme-icon-light size-4"
+              strokeWidth={1.5}
+              absoluteStrokeWidth
+              aria-hidden="true"
+            />
+            <Moon
+              className="theme-icon theme-icon-dark size-4"
+              strokeWidth={1.5}
+              absoluteStrokeWidth
+              aria-hidden="true"
+            />
+            <Monitor
+              className="theme-icon theme-icon-system size-4"
+              strokeWidth={1.5}
+              absoluteStrokeWidth
+              aria-hidden="true"
+            />
+          </ToneButton>
+
+          <ToneButton
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setOpenPath((prev) => (prev === pathname ? null : pathname))}
+            aria-expanded={mobileOpen}
+            aria-controls="site-mobile-nav"
+            aria-label={mobileOpen ? '关闭导航菜单' : '打开导航菜单'}
+            className="tone-press-icon text-[var(--tone-ink-secondary)] hover:text-[var(--tone-ink)] md:hidden"
+          >
+            {mobileOpen ? (
+              <X className="size-4" strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+            ) : (
+              <Menu className="size-4" strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+            )}
+          </ToneButton>
+        </div>
+      </div>
+
+      {/* 移动端浮层菜单（仅 md 以下展开，使用 .tone-glass-floating） */}
+      {mobileOpen && (
+        <nav
+          id="site-mobile-nav"
+          aria-label="移动端导航"
+          data-tone-glass-surface="true"
+          style={{ zIndex: 'var(--tone-z-popover)' }}
+          className="tone-glass-floating absolute inset-x-4 top-[calc(100%+0.5rem)] rounded-[var(--tone-radius-lg)] border p-2 [corner-shape:var(--tone-corner-shape)] md:hidden"
+        >
+          <div className="flex flex-col gap-0.5">
+            {NAV_ITEMS.map((item) => {
+              const active = item.match(pathname);
               return (
                 <Link
-                  key={n.label}
-                  to={n.to}
+                  key={item.to}
+                  to={item.to}
                   aria-current={active ? 'page' : undefined}
+                  onClick={() => setOpenPath(null)}
                   className={cn(
-                    NAV_BASE_CLS,
-                    active && 'bg-surface text-ink shadow-[var(--panel-elev)]',
+                    'tone-focus flex h-10 items-center rounded-[var(--tone-radius-md)] px-3 text-[length:var(--tone-text-caption)] no-underline transition-colors duration-[var(--tone-dur-micro)]',
+                    active
+                      ? 'bg-[var(--tone-bg-selected)] font-medium text-[var(--tone-ink)]'
+                      : 'font-normal text-[var(--tone-ink-secondary)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]',
                   )}
                 >
-                  {n.label}
+                  {item.label}
                 </Link>
               );
             })}
-            {/* 周刊是独立 Worker（feedsieve.win/weekly），用普通 a 走整页导航 */}
-            <a href="/weekly/" className={cn(NAV_BASE_CLS, 'inline-flex items-center gap-1')}>
-              <BookOpen className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
-              周刊
-            </a>
-          </nav>
-
-          {/* 右侧：申请入口（若需）+ GitHub 快捷入口 + 主题切换 */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {withApply && (
-              <Link
-                to="/lists/apply"
-                className="tone-pressable tone-focus hidden h-8 items-center rounded-full border border-[var(--tone-border-strong)] bg-surface px-3.5 text-[length:var(--tone-text-sm)] font-medium text-ink no-underline shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash sm:inline-flex"
-              >
-                申请入册
-              </Link>
-            )}
-
             <a
-              href={GITHUB_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="tone-pressable tone-press-icon tone-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--tone-border-strong)] bg-surface text-mist no-underline shadow-[var(--tone-shadow-xs)] transition-colors select-none hover:border-[var(--tone-border-control)] hover:bg-wash hover:text-ink sm:size-9"
-              aria-label="GitHub 源码仓库"
-              title="GitHub 开源仓库"
+              href="/weekly/"
+              className="tone-focus flex h-10 items-center justify-between rounded-[var(--tone-radius-md)] px-3 text-[length:var(--tone-text-caption)] font-normal text-[var(--tone-ink-secondary)] no-underline transition-colors duration-[var(--tone-dur-micro)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]"
             >
-              <GithubIcon className="size-4 text-ink" />
+              <span>周刊</span>
+              <ArrowUpRight
+                className="size-3.5 text-[var(--tone-ink-faint)]"
+                strokeWidth={1.5}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
             </a>
-
-            <Button
-              variant="outline"
-              size="icon-sm"
-              onClick={() => setMode(cycleTheme(mode))}
-              aria-label={`主题：${THEME_META[mode].label}，点击切换为${THEME_META[mode].next}`}
-              title={`主题：${THEME_META[mode].label}（点击切换为${THEME_META[mode].next}）`}
-              className="tone-press-icon size-8 text-mist hover:text-ink sm:size-9"
-            >
-              <Sun
-                className="theme-icon theme-icon-light size-3.5 sm:size-4"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
-              <Moon
-                className="theme-icon theme-icon-dark size-3.5 sm:size-4"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
-              <Monitor
-                className="theme-icon theme-icon-system size-3.5 sm:size-4"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
-            </Button>
+            {withApply && (
+              <div className="mt-1 border-t border-[var(--tone-border-subtle)] pt-2">
+                <ToneButton
+                  variant={isApplyActive ? 'primary' : 'secondary'}
+                  size="sm"
+                  aria-current={isApplyActive ? 'page' : undefined}
+                  render={<Link to="/lists/apply" onClick={() => setOpenPath(null)} />}
+                  className="w-full"
+                >
+                  申请入册
+                </ToneButton>
+              </div>
+            )}
           </div>
-        </div>
-      </header>
-    </>
+        </nav>
+      )}
+    </header>
   );
 }

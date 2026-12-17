@@ -1,8 +1,10 @@
 import { Link, type ErrorComponentProps } from '@tanstack/react-router';
 import { useEffect } from 'react';
-import { Button } from './ui/button';
+import { ToneBadge } from './ui/badge';
+import { ToneButton } from './ui/button';
+import { ToneCard, ToneCardContent } from './ui/card';
 
-/** 全站默认错误页：loader / 渲染抛错时的中文兜底（Tone UI v12.0 语义化样式）。 */
+/** 全站默认错误兜底（Tone UI v1.2 克制排版 `max-w-[780px]`） */
 export function DefaultError({ error }: ErrorComponentProps) {
   useEffect(() => {
     document.title = '出错了 · 福滤娃 FeedSieve';
@@ -10,19 +12,28 @@ export function DefaultError({ error }: ErrorComponentProps) {
   const message = error instanceof Error ? error.message : String(error);
 
   return (
-    <div className="mx-auto max-w-4xl px-[clamp(18px,2.2vw,34px)] py-12 sm:py-16">
-      <h1 className="text-3xl font-semibold text-ink">页面出错了</h1>
-      <p className="mt-3 text-mist">数据加载时出了点问题，通常是短暂故障，稍后重试即可恢复。</p>
-      <p className="mt-4 rounded-[var(--tone-radius-md)] border border-[var(--tone-danger-border)] bg-[var(--tone-danger-soft)] px-4 py-3 font-mono text-[length:var(--tone-text-sm)] break-all text-[var(--tone-danger-ink)]">
-        {message}
+    <div className="mx-auto max-w-[780px] px-[var(--tone-page-px)] py-16 sm:py-24">
+      <ToneBadge tone="error" size="md">
+        加载失败
+      </ToneBadge>
+      <h1 className="tone-display-heading mt-3 text-[28px] text-[var(--tone-ink)] sm:text-[34px]">
+        页面出错了
+      </h1>
+      <p className="mt-2.5 text-[length:var(--tone-text-base)] leading-relaxed text-[var(--tone-ink-muted)]">
+        数据加载时出了点问题，通常是短暂故障，刷新重试即可恢复。
       </p>
-      <div className="mt-6 flex flex-wrap gap-3">
-        <Button size="sm" onClick={() => window.location.reload()}>
+      <ToneCard variant="subtle" radius="md" className="mt-5">
+        <ToneCardContent className="py-3 font-mono text-[length:var(--tone-text-sm)] break-all text-[var(--tone-danger-ink)]">
+          {message}
+        </ToneCardContent>
+      </ToneCard>
+      <div className="mt-6 flex flex-wrap gap-2.5">
+        <ToneButton variant="primary" size="md" onClick={() => window.location.reload()}>
           刷新重试
-        </Button>
-        <Button variant="outline" size="sm" render={<Link to="/" />}>
+        </ToneButton>
+        <ToneButton variant="secondary" size="md" render={<Link to="/" />}>
           返回首页
-        </Button>
+        </ToneButton>
       </div>
     </div>
   );

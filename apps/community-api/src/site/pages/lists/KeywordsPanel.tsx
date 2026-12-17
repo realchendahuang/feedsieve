@@ -1,16 +1,27 @@
+import { ChevronDown, ChevronUp, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Button } from '../../components/ui/button';
+import { ToneBadge } from '../../components/ui/badge';
+import { ToneButton } from '../../components/ui/button';
+import { ToneCard } from '../../components/ui/card';
+import { ToneEmptyState } from '../../components/ui/empty-state';
+import { ToneInput } from '../../components/ui/input';
 import { toast } from '../../components/ui/toast';
 import type { KeywordPublicData } from '../../data.functions';
 
+const INITIAL_VISIBLE_PHRASES = 24;
+
 /**
- * 词库公示面板：搜索 + 词组胶囊 + 匿名贡献表单（自带 SSR 初始数据）。
- * 提交仍走同源 POST /v1/keyword-contributions（IP 哈希 5 条/日限流在服务端不变）。
+ * 词库公示面板（Router-free）：
+ * 顶部克制工具栏（搜索 + 匿名贡献）+ 分包暖沙词条区（大包默认折叠至前 24 条，搜索时全量命中）。
+ * 提交走同源 POST /v1/keyword-contributions（IP 哈希限流在服务端不变）。
  */
 export function KeywordsPanel({ data }: { data: KeywordPublicData }) {
   const [query, setQuery] = useState('');
   const [contribute, setContribute] = useState('');
   const [busy, setBusy] = useState(false);
+  const [expandedPacks, setExpandedPacks] = useState<Record<string, boolean>>({});
+
+  const isSearching = query.trim().length > 0;
 
   const packs = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -34,7 +45,7 @@ export function KeywordsPanel({ data }: { data: KeywordPublicData }) {
       .filter(Boolean);
     if (phrases.length === 0) return;
     if (phrases.length > 10) {
-      toast.info('一次最多提交 10 条');
+      toast.warning(ERROR_TEXT.batch_too_large);
       return;
     }
     setBusy(true);
@@ -56,62 +67,193 @@ export function KeywordsPanel({ data }: { data: KeywordPublicData }) {
         toast.info('没有可提交的内容');
       }
     } catch (error) {
-      toast.info(errorText(error instanceof Error ? error.message : 'network'));
+      toast.error(errorText(error instanceof Error ? error.message : 'network'));
     } finally {
       setBusy(false);
     }
   };
 
+  const togglePack = (packId: string) => {
+    setExpandedPacks((prev) => ({ ...prev, [packId]: !prev[packId] }));
+  };
+
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-mist">
-          词库 {data.pack_version} · {data.total_rules} 条{data.signed ? ' · 已签名' : ''}
-          {query && matchedTotal > 0 ? ` · 匹配 ${matchedTotal} 条` : ''}
-        </p>
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜词"
-          aria-label="搜索词库规则"
-          className="tone-field-surface h-9 w-56 rounded-full px-4 text-[length:var(--tone-text-caption)]"
-        />
-      </div>
-      <form onSubmit={submit} className="mb-6 flex flex-wrap gap-2">
-        <input
-          type="text"
-          value={contribute}
-          onChange={(e) => setContribute(e.target.value)}
-          placeholder="想加入词库的词，逗号分隔"
-          maxLength={200}
-          autoComplete="off"
-          className="tone-field-surface h-10 w-auto min-w-0 flex-1 rounded-full px-4 text-[length:var(--tone-text-caption)]"
-        />
-        <Button type="submit" disabled={busy}>
-          提交
-        </Button>
-      </form>
-      <div className="grid gap-4">
-        {packs.map((pack) => (
-          <div key={pack.id} className="panel-card p-5">
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <h2 className="font-semibold">{pack.name?.zh ?? pack.id}</h2>
-              <span className="text-xs text-mist">{pack.rules.length} 条</span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {pack.rules.map((rule) => (
-                <span
-                  key={rule.phrase}
-                  className="rounded-full bg-soft-surface px-2.5 py-1 text-xs text-mist"
-                >
-                  {rule.phrase}
+      <ToneCard variant="subtle" className="mb-6 p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
+          <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="whitespace-nowrap">
+              词库{' '}
+              <span className="font-mono text-[length:var(--tone-text-xs)] text-[var(--tone-ink)]">
+                {data.pack_version}
+              </span>
+            </span>
+            <span aria-hidden="true" className="text-[var(--tone-border-strong)]">
+              ·
+            </span>
+            <span className="tone-tabular whitespace-nowrap">{data.total_rules} 条</span>
+            {data.signed && (
+              <ToneBadge tone="success" size="sm">
+                已签名
+              </ToneBadge>
+            )}
+            {isSearching && (
+              <>
+                <span aria-hidden="true" className="text-[var(--tone-border-strong)]">
+                  ·
                 </span>
-              ))}
-            </div>
+                <span className="tone-tabular whitespace-nowrap text-[var(--tone-ink)]">
+                  匹配 {matchedTotal} 条
+                </span>
+              </>
+            )}
           </div>
-        ))}
-      </div>
+          <span className="tone-tabular text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
+            {packs.length} 个词包
+          </span>
+        </div>
+
+        <div className="grid gap-2.5 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)]">
+          <ToneInput
+            type="search"
+            size="md"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            clearable
+            onClear={() => setQuery('')}
+            leadingIcon={
+              <Search
+                className="size-3.5"
+                strokeWidth={1.5}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+            }
+            placeholder="搜词"
+            aria-label="搜索词库规则"
+          />
+          <form onSubmit={submit} className="flex gap-2">
+            <ToneInput
+              type="text"
+              size="md"
+              value={contribute}
+              onChange={(e) => setContribute(e.target.value)}
+              leadingIcon={
+                <Plus
+                  className="size-3.5"
+                  strokeWidth={1.5}
+                  absoluteStrokeWidth
+                  aria-hidden="true"
+                />
+              }
+              placeholder="想加入词库的词，逗号分隔（单次最多 10 条）"
+              aria-label="想加入词库的词"
+              maxLength={200}
+              autoComplete="off"
+              wrapperClassName="min-w-0 flex-1"
+            />
+            <ToneButton type="submit" variant="primary" size="md" loading={busy}>
+              提交
+            </ToneButton>
+          </form>
+        </div>
+      </ToneCard>
+
+      {packs.length === 0 ? (
+        <ToneCard>
+          <ToneEmptyState
+            compact
+            title="无匹配词条"
+            description="换个关键词试试，或直接在上方匿名提交新词"
+            action={
+              <ToneButton variant="secondary" size="sm" onClick={() => setQuery('')}>
+                清空搜索
+              </ToneButton>
+            }
+          />
+        </ToneCard>
+      ) : (
+        <div className="space-y-4">
+          {packs.map((pack) => {
+            const canCollapse = !isSearching && pack.rules.length > INITIAL_VISIBLE_PHRASES;
+            const isExpanded = !canCollapse || Boolean(expandedPacks[pack.id]);
+            const visibleRules = isExpanded
+              ? pack.rules
+              : pack.rules.slice(0, INITIAL_VISIBLE_PHRASES);
+            const remaining = pack.rules.length - visibleRules.length;
+
+            return (
+              <ToneCard key={pack.id} className="p-5">
+                <div className="mb-3.5 flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-baseline gap-2.5">
+                    <h2 className="truncate text-[length:var(--tone-text-base)] font-semibold tracking-[var(--tone-tracking-heading)] text-[var(--tone-ink)]">
+                      {pack.name?.zh ?? pack.id}
+                    </h2>
+                    <span className="tone-tabular shrink-0 text-[length:var(--tone-text-xs)] whitespace-nowrap text-[var(--tone-ink-muted)]">
+                      {pack.rules.length} 条
+                    </span>
+                  </div>
+                  {canCollapse && (
+                    <ToneButton
+                      variant="ghost"
+                      size="xs"
+                      aria-expanded={isExpanded}
+                      onClick={() => togglePack(pack.id)}
+                    >
+                      {isExpanded ? (
+                        <>
+                          收起
+                          <ChevronUp
+                            className="size-3.5"
+                            strokeWidth={1.5}
+                            absoluteStrokeWidth
+                            aria-hidden="true"
+                          />
+                        </>
+                      ) : (
+                        <>
+                          展开全部
+                          <ChevronDown
+                            className="size-3.5"
+                            strokeWidth={1.5}
+                            absoluteStrokeWidth
+                            aria-hidden="true"
+                          />
+                        </>
+                      )}
+                    </ToneButton>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {visibleRules.map((rule) => (
+                    <span
+                      key={rule.phrase}
+                      className="inline-flex items-center rounded-[var(--tone-radius-sm)] bg-[var(--tone-bg-subtle)] px-2.5 py-1 text-[length:var(--tone-text-sm)] leading-snug font-normal text-[var(--tone-ink-secondary)] [corner-shape:var(--tone-corner-shape)]"
+                    >
+                      {rule.phrase}
+                    </span>
+                  ))}
+                </div>
+
+                {canCollapse && remaining > 0 && (
+                  <div className="mt-3.5 border-t border-[var(--tone-border-subtle)] pt-3">
+                    <ToneButton variant="ghost" size="sm" onClick={() => togglePack(pack.id)}>
+                      展开剩余 {remaining} 条
+                      <ChevronDown
+                        className="size-3.5"
+                        strokeWidth={1.5}
+                        absoluteStrokeWidth
+                        aria-hidden="true"
+                      />
+                    </ToneButton>
+                  </div>
+                )}
+              </ToneCard>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

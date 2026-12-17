@@ -1,7 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { ToneBadge } from '@/site/components/ui/badge';
 import { getBlacklistPageData } from '@/site/data.functions';
 import { BlacklistPanel } from '@/site/pages/lists/BlacklistPanel';
-import { ListPageHeader, HelpIcon, fmtDate } from '@/site/pages/lists/lists-common';
+import { HelpIcon, ListPageShell, fmtDate } from '@/site/pages/lists/lists-common';
 import { pageHead } from '@/site/seo';
 
 export const Route = createFileRoute('/_shell/lists/blacklist')({
@@ -23,77 +24,68 @@ function BlacklistRoute() {
   const data = Route.useLoaderData();
 
   return (
-    <main className="mx-auto max-w-5xl px-[clamp(18px,2.2vw,34px)] pt-8 pb-16">
-      <ListPageHeader
-        title="黑名单公示"
-        aside={
-          <HelpIcon ariaLabel="黑名单说明">
-            黑名单是举报与抢救投票的聚合（拉黑票 − 误标票 ≥ 3），仅下发近 30
-            天活跃账号（超期无新信号自动休眠、再次出现自动恢复），
-            反映社区意见，不构成对任何账号的事实认定；拉黑始终由扩展用户本人执行。
-            <br />
-            <a
-              href="https://github.com/realchendahuang/feedsieve/blob/main/DISCLAIMER.md"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-1 inline-block font-medium text-ink underline underline-offset-4"
-            >
-              完整免责声明 →
-            </a>
-          </HelpIcon>
-        }
-      />
-      {!data ? (
-        <p className="mt-10 text-center text-mist">名单加载失败（快照暂不可用）</p>
-      ) : (
-        <>
-          <div className="mt-6 grid gap-3 sm:grid-cols-3">
-            <StatCard label="活跃黑名单（近 30 天）" value={String(data.total_count)} />
-            <StatCard label="入榜门槛" value="净票 ≥ 3 · 近 30 天活跃" small />
-            <StatCard
-              label="快照"
-              value={`${data.snapshot_version} · ${fmtDate(data.generated_at)}${data.signed ? ' · 已签名' : ''}`}
-              small
-            />
-          </div>
-          <div className="mt-6">
-            <BlacklistPanel
-              entries={data.entries}
-              serverPaging={{
-                filteredCount: data.filtered_count,
-                page: data.page,
-                pageSize: data.page_size,
-                onFetchPage: ({ page, query }) => getBlacklistPageData({ data: { page, query } }),
-              }}
-            />
-          </div>
-        </>
-      )}
-    </main>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  small = false,
-}: {
-  label: string;
-  value: string;
-  small?: boolean;
-}) {
-  return (
-    <div className="flex flex-col gap-1 panel-card p-5">
-      <span className="text-[length:var(--tone-text-sm)] font-medium text-fog">{label}</span>
-      <span
-        className={
-          small
-            ? 'tone-tabular text-[length:var(--tone-text-caption)] font-semibold break-all text-ink'
-            : 'tone-tabular text-2xl font-semibold text-ink'
-        }
-      >
-        {value}
-      </span>
-    </div>
+    <ListPageShell
+      title="黑名单公示"
+      help={
+        <HelpIcon ariaLabel="黑名单说明">
+          黑名单是举报与抢救投票的聚合（拉黑票 − 误标票 ≥ 3），仅下发近 30
+          天活跃账号（超期无新信号自动休眠、再次出现自动恢复），
+          反映社区意见，不构成对任何账号的事实认定；拉黑始终由扩展用户本人执行。
+          <br />
+          <a
+            href="https://github.com/realchendahuang/feedsieve/blob/main/DISCLAIMER.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-1 inline-block font-medium text-[var(--tone-ink)] underline underline-offset-4"
+          >
+            完整免责声明 →
+          </a>
+        </HelpIcon>
+      }
+      meta={
+        data ? (
+          <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="whitespace-nowrap">
+              活跃黑名单{' '}
+              <span className="tone-tabular font-medium text-[var(--tone-ink)]">
+                {data.total_count}
+              </span>{' '}
+              条
+            </span>
+            <span aria-hidden="true" className="text-[var(--tone-border-strong)]">
+              ·
+            </span>
+            <span className="whitespace-nowrap">净票 ≥ 3 · 近 30 天活跃</span>
+            <span aria-hidden="true" className="text-[var(--tone-border-strong)]">
+              ·
+            </span>
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span className="font-mono text-[length:var(--tone-text-xs)]">
+                {data.snapshot_version}
+              </span>
+              <span className="tone-tabular">({fmtDate(data.generated_at)})</span>
+              {data.signed && (
+                <ToneBadge tone="success" size="sm">
+                  已签名
+                </ToneBadge>
+              )}
+            </span>
+          </span>
+        ) : undefined
+      }
+      empty={data ? undefined : '名单加载失败（快照暂不可用）'}
+    >
+      {data ? (
+        <BlacklistPanel
+          entries={data.entries}
+          serverPaging={{
+            filteredCount: data.filtered_count,
+            page: data.page,
+            pageSize: data.page_size,
+            onFetchPage: ({ page, query }) => getBlacklistPageData({ data: { page, query } }),
+          }}
+        />
+      ) : null}
+    </ListPageShell>
   );
 }

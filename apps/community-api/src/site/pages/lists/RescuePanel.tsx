@@ -1,11 +1,24 @@
+import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { RosterVerifiedEntry } from '../../../roster';
-import { Button } from '../../components/ui/button';
+import { ToneBadge } from '../../components/ui/badge';
+import { ToneButton } from '../../components/ui/button';
+import { ToneEmptyState } from '../../components/ui/empty-state';
+import { ToneInput } from '../../components/ui/input';
+import {
+  ToneTable,
+  ToneTableBody,
+  ToneTableCell,
+  ToneTableHead,
+  ToneTableHeader,
+  ToneTableRow,
+} from '../../components/ui/table';
 import { HandleLink, fmtDate } from './lists-common';
 
 /**
- * 社区抢救公示面板：被验证为「误标正常」的账号，50/页分页（净票降序）。
- * 已被维护者迁入推荐白名单的条目打「已入册」标（点击跳白名单页）。
+ * 社区抢救公示面板（Router-free）：
+ * 客户端实时搜索 + 50/页分页（净票降序）。
+ * 已被维护者迁入推荐白名单的条目打「已入册」标（纯 <a> 跳白名单页）。
  */
 export function RescuePanel({
   verified,
@@ -16,77 +29,148 @@ export function RescuePanel({
   whitelistHandles?: ReadonlySet<string>;
 }) {
   const PAGE_SIZE = 50;
+  const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
 
   const sorted = useMemo(() => verified.toSorted((a, b) => b.net_votes - a.net_votes), [verified]);
-  const pages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase().replace(/^@/, '');
+    return q ? sorted.filter((entry) => entry.handle.toLowerCase().includes(q)) : sorted;
+  }, [sorted, query]);
+
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, pages - 1);
-  const rows = sorted.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  const rows = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  const hasQuery = query.trim().length > 0;
+
+  const handleQueryChange = (nextQuery: string) => {
+    setQuery(nextQuery);
+    setPage(0);
+  };
 
   return (
     <section>
-      <div className="overflow-x-auto panel-card">
-        <table
-          className="w-full rounded-none border-0 bg-transparent text-sm shadow-none"
-          id="verified-table"
-        >
-          <thead>
-            <tr className="border-b border-line/70 text-left text-xs text-mist">
-              <th className="px-4 py-3 font-semibold">账号</th>
-              <th className="px-4 py-3 text-right font-semibold">抢救</th>
-              <th className="px-4 py-3 text-right font-semibold">拉黑</th>
-              <th className="px-4 py-3 text-right font-semibold">净票</th>
-              <th className="px-4 py-3 font-semibold">更新</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((entry) => (
-              <tr key={entry.handle} className="border-b border-line/40">
-                <td className="px-4 py-2.5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="tone-tabular text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
+          {hasQuery ? `匹配 ${filtered.length} / ${sorted.length} 条` : `共 ${sorted.length} 条`}
+        </div>
+        <ToneInput
+          type="search"
+          size="sm"
+          value={query}
+          onChange={(e) => handleQueryChange(e.target.value)}
+          clearable
+          onClear={() => handleQueryChange('')}
+          leadingIcon={
+            <Search className="size-3.5" strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+          }
+          placeholder="搜账号"
+          aria-label="搜索社区抢救账号"
+          wrapperClassName="w-full sm:w-64"
+        />
+      </div>
+
+      <ToneTable id="verified-table">
+        <ToneTableHeader>
+          <ToneTableRow className="hover:bg-transparent">
+            <ToneTableHead>账号</ToneTableHead>
+            <ToneTableHead className="text-right">抢救</ToneTableHead>
+            <ToneTableHead className="text-right">拉黑</ToneTableHead>
+            <ToneTableHead className="text-right">净票</ToneTableHead>
+            <ToneTableHead>更新</ToneTableHead>
+          </ToneTableRow>
+        </ToneTableHeader>
+        <ToneTableBody>
+          {rows.map((entry) => (
+            <ToneTableRow key={entry.handle}>
+              <ToneTableCell>
+                <div className="inline-flex flex-wrap items-center gap-2">
                   <HandleLink handle={entry.handle} />
                   {whitelistHandles?.has(entry.handle.toLowerCase()) && (
                     <a
                       href="/lists/whitelist"
                       title="该账号已迁入推荐白名单：命中即一票豁免"
-                      className="ml-2 rounded-full bg-[var(--tone-success-soft)] px-2 py-0.5 align-middle text-xs font-medium text-[var(--tone-success-ink)] no-underline transition-colors hover:underline"
+                      className="tone-focus inline-flex items-center rounded-[var(--tone-radius-sm)] no-underline underline-offset-4 hover:underline"
                     >
-                      已入册
+                      <ToneBadge tone="success" size="sm">
+                        已入册
+                      </ToneBadge>
                     </a>
                   )}
-                </td>
-                <td className="px-4 py-2.5 text-right tabular-nums">{entry.rescue_count}</td>
-                <td className="px-4 py-2.5 text-right tabular-nums">{entry.report_count}</td>
-                <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
-                  {entry.net_votes}
-                </td>
-                <td className="px-4 py-2.5 text-mist tabular-nums">{fmtDate(entry.updated_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {sorted.length === 0 && <p className="px-4 py-10 text-center text-mist">暂无记录</p>}
-      </div>
+                </div>
+              </ToneTableCell>
+              <ToneTableCell className="tone-tabular text-right text-[var(--tone-ink-secondary)]">
+                {entry.rescue_count}
+              </ToneTableCell>
+              <ToneTableCell className="tone-tabular text-right text-[var(--tone-ink-secondary)]">
+                {entry.report_count}
+              </ToneTableCell>
+              <ToneTableCell className="tone-tabular text-right font-medium text-[var(--tone-ink)]">
+                {entry.net_votes}
+              </ToneTableCell>
+              <ToneTableCell className="tone-tabular whitespace-nowrap text-[var(--tone-ink-muted)]">
+                {fmtDate(entry.updated_at)}
+              </ToneTableCell>
+            </ToneTableRow>
+          ))}
+          {filtered.length === 0 && (
+            <ToneTableRow className="hover:bg-transparent">
+              <ToneTableCell colSpan={5} className="p-0">
+                <ToneEmptyState
+                  compact
+                  title={hasQuery ? '无匹配账号' : '暂无记录'}
+                  description={hasQuery ? '换个关键词试试' : undefined}
+                  action={
+                    hasQuery ? (
+                      <ToneButton
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => handleQueryChange('')}
+                      >
+                        清空搜索
+                      </ToneButton>
+                    ) : undefined
+                  }
+                />
+              </ToneTableCell>
+            </ToneTableRow>
+          )}
+        </ToneTableBody>
+      </ToneTable>
+
       {pages > 1 && (
-        <div className="mt-4 flex items-center justify-center gap-3 text-sm text-mist">
-          <Button
-            variant="outline"
+        <div className="mt-4 flex items-center justify-center gap-3 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
+          <ToneButton
+            variant="secondary"
             size="sm"
             disabled={safePage <= 0}
             onClick={() => setPage(safePage - 1)}
           >
+            <ChevronLeft
+              className="size-3.5"
+              strokeWidth={1.5}
+              absoluteStrokeWidth
+              aria-hidden="true"
+            />
             上一页
-          </Button>
-          <span className="tabular-nums">
-            第 {safePage + 1} / {pages} 页 · {sorted.length} 条
+          </ToneButton>
+          <span className="tone-tabular whitespace-nowrap">
+            第 {safePage + 1} / {pages} 页 · {filtered.length} 条
           </span>
-          <Button
-            variant="outline"
+          <ToneButton
+            variant="secondary"
             size="sm"
             disabled={safePage >= pages - 1}
             onClick={() => setPage(safePage + 1)}
           >
             下一页
-          </Button>
+            <ChevronRight
+              className="size-3.5"
+              strokeWidth={1.5}
+              absoluteStrokeWidth
+              aria-hidden="true"
+            />
+          </ToneButton>
         </div>
       )}
     </section>

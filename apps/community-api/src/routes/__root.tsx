@@ -13,8 +13,8 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      // 初始给浅色值（Tone UI Radix Sand）；深色用户的真实值由 THEME_BOOT_SCRIPT 首帧前改写
-      { name: 'theme-color', content: '#f7f7f5' },
+      // 初始给浅色值（Tone UI v1.2 Radix Sand）；深色用户的真实值由 THEME_BOOT_SCRIPT 首帧前改写
+      { name: 'theme-color', content: '#fafaf9' },
       // 全站共享的站点级 meta（各页只写页面级 title/og，避免重复标签）
       { property: 'og:site_name', content: SITE_NAME },
     ],
@@ -46,12 +46,12 @@ function RootComponent() {
         {/* 主题启动脚本：阻塞在 head、首帧前按存储/系统偏好落 .dark，深色用户不闪白屏 */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
-      <body className="tone-app flex min-h-dvh flex-col bg-paper text-foreground antialiased">
+      <body className="tone-app flex min-h-dvh flex-col bg-[var(--tone-bg)] text-[var(--tone-ink)] antialiased">
         <ThemeProvider>
           <TopLoadingBar />
           <Toaster />
           {/* flex-1：内容不足一屏时页脚也贴底 */}
-          <div className="flex-1">
+          <div className="flex flex-1 flex-col">
             <Outlet />
           </div>
           <SiteFooter />

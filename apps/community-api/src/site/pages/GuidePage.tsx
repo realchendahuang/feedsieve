@@ -1,670 +1,876 @@
 import { Link } from '@tanstack/react-router';
-import {
-  Download,
-  PlayCircle,
-  ShieldAlert,
-  Settings2,
-  HelpCircle,
-  ExternalLink,
-  ChevronDown,
-  ShieldCheck,
-  CheckCircle2,
-  AlertTriangle,
-  Layers,
-  TrendingUp,
-  Search,
-  Lightbulb,
-  Puzzle,
-  Gauge,
-  Shuffle,
-} from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ArrowUpRight, ChevronDown, ExternalLink, Puzzle } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { InstallButtons } from '../components/InstallButtons';
+import { ToneBadge } from '../components/ui/badge';
+import { ToneButton } from '../components/ui/button';
+import { ToneCard, ToneCardContent } from '../components/ui/card';
+import { ToneCopyButton } from '../components/ui/copy-button';
+import {
+  ToneHairlineList,
+  ToneHairlineRow,
+  ToneTable,
+  ToneTableBody,
+  ToneTableCell,
+  ToneTableHead,
+  ToneTableHeader,
+  ToneTableRow,
+} from '../components/ui/table';
+import { cn } from '../lib/utils';
 import { CHROME_STORE_URL, FIREFOX_STORE_URL, GITHUB_URL } from '../site';
 
+const TOC_ITEMS = [
+  { id: 'install', label: '安装与启用' },
+  { id: 'concept', label: '核心原则' },
+  { id: 'start', label: '日常使用' },
+  { id: 'safety', label: '风控边界' },
+  { id: 'shield', label: '防误伤机制' },
+  { id: 'hot', label: '热帖追踪' },
+  { id: 'profile', label: '主页洞察' },
+  { id: 'settings', label: '设置与迁移' },
+  { id: 'faq', label: '常见问题' },
+] as const;
+
+const BUILD_COMMAND = 'pnpm install && pnpm build:extension';
+const CONSOLE_SNIPPET = 'window.__SCRIPTS_LOADED__';
+
+const INLINE_CODE_CLS =
+  'rounded-[var(--tone-radius-sm)] bg-[var(--tone-bg-hover)] px-1.5 py-[1px] font-mono text-[length:var(--tone-text-xs)] text-[var(--tone-ink)]';
+
+const INLINE_LINK_CLS =
+  'tone-focus rounded-[var(--tone-radius-sm)] font-medium text-[var(--tone-ink)] underline decoration-[var(--tone-border-control)] underline-offset-4 transition-colors duration-[var(--tone-dur-micro)] hover:decoration-[var(--tone-ink)]';
+
+const SECTION_HEADING_CLS =
+  'text-[18px] leading-snug font-semibold tracking-[var(--tone-tracking-heading)] text-[var(--tone-ink)]';
+
 /**
- * 教程页：全平台安装、核心理念、四种实战流派、400发防封安全边界、
- * 防误伤三重金钟罩、热帖、博主主页洞察、进阶设置与故障排查。
+ * 使用指南页（对齐 Tone UI v1.2 编辑式文档布局）：
+ * - 外层由 `_shell.tsx` 承载唯一 `<main>`，本页使用 `<div>` + `<article>` + 桌面端粘性目录栏
+ * - 保留全部 9 个锚点 ID、`data-testid="guide-table"` 与 `#install` 内的 `InstallButtons`
  */
 export default function GuidePage() {
-  return (
-    <main className="mx-auto max-w-4xl px-[clamp(18px,2.2vw,34px)] py-10 sm:py-14">
-      {/* 头部标题 */}
-      <h1 className="text-3xl font-semibold text-ink sm:text-4xl">福滤娃使用教程与实战指南</h1>
+  const [activeId, setActiveId] = useState<string>(TOC_ITEMS[0].id);
+  const lockUntilRef = useRef(0);
 
-      {/* 锚点导航胶囊 */}
-      <nav className="mt-6 flex flex-wrap gap-2 text-sm" aria-label="教程目录">
-        {[
-          ['安装方式', 'install'],
-          ['核心理念', 'concept'],
-          ['上手四步', 'start'],
-          ['400发防封边界', 'safety'],
-          ['防误伤金钟罩', 'shield'],
-          ['热帖', 'hot'],
-          ['博主主页洞察', 'profile'],
-          ['设置与迁移', 'settings'],
-          ['常见问题与排查', 'faq'],
-        ].map(([label, id]) => (
-          <a
-            key={id}
-            href={`#${id}`}
-            className="tone-pressable tone-focus rounded-full border border-[var(--tone-border-strong)] bg-surface px-3.5 py-1.5 text-[length:var(--tone-text-sm)] font-medium text-mist no-underline shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:text-ink"
-          >
-            {label}
-          </a>
-        ))}
+  const selectSection = (id: string) => {
+    lockUntilRef.current = Date.now() + 700;
+    setActiveId(id);
+  };
+
+  useEffect(() => {
+    const ids = TOC_ITEMS.map((item) => item.id);
+    const lastId = ids[ids.length - 1]!;
+    let rafId = 0;
+
+    const resolveFromScroll = () => {
+      rafId = 0;
+      if (Date.now() < lockUntilRef.current) return;
+
+      const doc = document.documentElement;
+      const nearBottom =
+        window.scrollY > 0 && window.scrollY + window.innerHeight >= doc.scrollHeight - 24;
+      if (nearBottom) {
+        setActiveId(lastId);
+        return;
+      }
+
+      let current: string = ids[0]!;
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top <= 128) {
+          current = id;
+        }
+      }
+      setActiveId(current);
+    };
+
+    const scheduleResolve = () => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(resolveFromScroll);
+    };
+
+    const syncFromHash = () => {
+      const hash = window.location.hash.replace(/^#/, '');
+      if (ids.includes(hash as (typeof ids)[number])) {
+        lockUntilRef.current = Date.now() + 700;
+        setActiveId(hash);
+        return true;
+      }
+      return false;
+    };
+
+    if (!syncFromHash()) {
+      resolveFromScroll();
+    }
+
+    window.addEventListener('scroll', scheduleResolve, { passive: true });
+    window.addEventListener('resize', scheduleResolve, { passive: true });
+    window.addEventListener('hashchange', syncFromHash);
+
+    return () => {
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', scheduleResolve);
+      window.removeEventListener('resize', scheduleResolve);
+      window.removeEventListener('hashchange', syncFromHash);
+    };
+  }, []);
+
+  return (
+    <div className="mx-auto max-w-[1040px] px-[clamp(18px,2.2vw,34px)] py-10 sm:py-14">
+      <header className="max-w-[780px]">
+        <h1 className="tone-display-heading text-[32px] font-semibold tracking-[var(--tone-tracking-heading)] text-[var(--tone-ink)] sm:text-[40px]">
+          福滤娃使用指南
+        </h1>
+        <p className="mt-3 text-[length:var(--tone-text-base)] leading-relaxed text-[var(--tone-ink-secondary)]">
+          Chrome 与 Firefox 扩展的安装方式、识别原则、批量拉黑风控与日常排查参考。
+        </p>
+      </header>
+
+      {/* 移动端与窄屏横向滚动目录轨（单行不折行，消除孤立胶囊） */}
+      <nav
+        aria-label="章节导航"
+        data-tone-glass-host=""
+        className="tone-scrollbar -mx-[clamp(18px,2.2vw,34px)] mt-6 overflow-x-auto border-y border-[var(--tone-border-subtle)] px-[clamp(18px,2.2vw,34px)] lg:hidden"
+      >
+        <ul className="flex flex-nowrap items-center gap-1 py-2">
+          {TOC_ITEMS.map((item) => {
+            const active = activeId === item.id;
+            return (
+              <li key={item.id} className="shrink-0">
+                <a
+                  href={`#${item.id}`}
+                  aria-current={active ? 'location' : undefined}
+                  onClick={() => selectSection(item.id)}
+                  className={cn(
+                    'tone-focus inline-grid h-8 place-items-center rounded-full px-3 text-[length:var(--tone-text-sm)] whitespace-nowrap no-underline transition-colors duration-[var(--tone-dur-micro)] [corner-shape:round]',
+                    active
+                      ? 'tone-glass-pill-active font-medium text-[var(--tone-ink)]'
+                      : 'font-normal text-[var(--tone-ink-secondary)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]',
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="invisible col-start-1 row-start-1 font-medium"
+                  >
+                    {item.label}
+                  </span>
+                  <span className="col-start-1 row-start-1">{item.label}</span>
+                </a>
+              </li>
+            );
+          })}
+        </ul>
       </nav>
 
-      {/* 1. 安装方式 */}
-      <section id="install" className="mt-12 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <Download className="size-5 text-fog" strokeWidth={1.5} />
-          <h2>一、全平台安装与初始化</h2>
-        </div>
+      {/* 桌面端双栏：780px 正文栏 + 200px 粘性目录侧栏 */}
+      <div className="mt-10 lg:mt-12 lg:grid lg:grid-cols-[minmax(0,780px)_200px] lg:items-start lg:justify-between lg:gap-12">
+        <article className="min-w-0 space-y-12">
+          {/* 1. 安装与启用 */}
+          <section id="install" className="scroll-mt-24 space-y-5">
+            <h2 className={SECTION_HEADING_CLS}>安装与启用</h2>
 
-        <div className="mt-4 overflow-x-auto panel-card">
-          <table
-            className="w-full rounded-none border-0 bg-transparent text-left text-[length:var(--tone-text-caption)] shadow-none"
-            data-testid="guide-table"
-          >
-            <tbody className="divide-y divide-line">
-              <GuideRow label="Chrome 应用商店">
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <a
-                      href={CHROME_STORE_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-ink underline underline-offset-4 hover:text-mist"
-                    >
-                      <span>点「添加至 Chrome」，享受自动后台更新</span>
-                      <ExternalLink className="size-3.5" strokeWidth={1.5} />
-                    </a>
-                    <span className="rounded-[var(--tone-radius-sm)] bg-soft-surface px-2 py-0.5 text-xs font-medium text-mist">
-                      官方审核 · 自动同步
-                    </span>
-                  </div>
-                  <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
-                    Edge、Brave、Arc、Vivaldi、Opera 等 Chromium 内核浏览器均支持。Edge
-                    用户首次打开页面点顶部提示「允许来自其他应用商店的扩展」即可。
+            <div className="flex flex-wrap items-center gap-3">
+              <InstallButtons size="md" />
+            </div>
+
+            <ToneTable data-testid="guide-table" density="spacious" className="min-w-[580px]">
+              <ToneTableHeader>
+                <ToneTableRow className="hover:bg-transparent">
+                  <ToneTableHead className="w-[204px] sm:w-[216px]">安装渠道</ToneTableHead>
+                  <ToneTableHead>说明与步骤</ToneTableHead>
+                </ToneTableRow>
+              </ToneTableHeader>
+              <ToneTableBody>
+                <ToneTableRow className="hover:bg-transparent">
+                  <ToneTableCell className="align-top font-medium whitespace-nowrap text-[var(--tone-ink)]">
+                    Chrome 应用商店
+                  </ToneTableCell>
+                  <ToneTableCell className="align-top text-[length:var(--tone-text-sm)] leading-[1.8] text-[var(--tone-ink-secondary)]">
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <a
+                          href={CHROME_STORE_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={cn(INLINE_LINK_CLS, 'inline-flex items-center gap-1')}
+                        >
+                          <span>添加至 Chrome（自动更新）</span>
+                          <ExternalLink
+                            className="size-3.5 text-[var(--tone-ink-muted)]"
+                            strokeWidth={1.5}
+                            absoluteStrokeWidth
+                            aria-hidden="true"
+                          />
+                        </a>
+                        <ToneBadge tone="neutral">官方审核 · 自动同步</ToneBadge>
+                      </div>
+                      <p>
+                        适用于 Chrome、Edge、Brave、Arc、Vivaldi、Opera 等 Chromium 内核浏览器。Edge
+                        首次打开商店页时，点击顶部提示「允许来自其他应用商店的扩展」即可安装。
+                      </p>
+                    </div>
+                  </ToneTableCell>
+                </ToneTableRow>
+
+                <ToneTableRow className="hover:bg-transparent">
+                  <ToneTableCell className="align-top font-medium whitespace-nowrap text-[var(--tone-ink)]">
+                    Firefox 附加组件（AMO）
+                  </ToneTableCell>
+                  <ToneTableCell className="align-top text-[length:var(--tone-text-sm)] leading-[1.8] text-[var(--tone-ink-secondary)]">
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <a
+                          href={FIREFOX_STORE_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={cn(INLINE_LINK_CLS, 'inline-flex items-center gap-1')}
+                        >
+                          <span>添加到 Firefox（自动更新）</span>
+                          <ExternalLink
+                            className="size-3.5 text-[var(--tone-ink-muted)]"
+                            strokeWidth={1.5}
+                            absoluteStrokeWidth
+                            aria-hidden="true"
+                          />
+                        </a>
+                        <ToneBadge tone="neutral">官方审核 · 自动同步</ToneBadge>
+                      </div>
+                      <p>
+                        与 Chrome 版同源（MV3），侧边栏采用原生{' '}
+                        <code className={INLINE_CODE_CLS}>sidebar_action</code>。AMO
+                        上另有第三方转载的{' '}
+                        <span className="tone-tabular whitespace-nowrap">0.8.2</span>
+                        「feedsieve」条目，并非本项目发布，请认准「FeedSieve 福滤娃」。
+                      </p>
+                    </div>
+                  </ToneTableCell>
+                </ToneTableRow>
+
+                <ToneTableRow className="hover:bg-transparent">
+                  <ToneTableCell className="align-top font-medium whitespace-nowrap text-[var(--tone-ink)]">
+                    GitHub Releases 离线包
+                  </ToneTableCell>
+                  <ToneTableCell className="align-top text-[length:var(--tone-text-sm)] leading-[1.8] text-[var(--tone-ink-secondary)]">
+                    <div className="space-y-2.5">
+                      <ol className="list-decimal space-y-1.5 pl-4">
+                        <li>
+                          前往{' '}
+                          <a
+                            href={`${GITHUB_URL}/releases`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={INLINE_LINK_CLS}
+                          >
+                            GitHub Releases
+                          </a>{' '}
+                          下载最新 <code className={INLINE_CODE_CLS}>feedsieve-chrome.zip</code>{' '}
+                          并解压到本地固定目录。
+                        </li>
+                        <li>
+                          地址栏打开 <code className={INLINE_CODE_CLS}>chrome://extensions</code>
+                          ，开启右上角「开发者模式」。
+                        </li>
+                        <li>点击「加载已解压的扩展程序」，选择刚解压的目录即可。</li>
+                      </ol>
+                      <div className="border-t border-[var(--tone-border-subtle)] pt-2.5 leading-[1.85] text-[var(--tone-ink-muted)]">
+                        Firefox 离线测试：下载{' '}
+                        <code className={INLINE_CODE_CLS}>feedsieve-firefox.zip</code>，访问{' '}
+                        <code className={INLINE_CODE_CLS}>
+                          about:debugging#/runtime/this-firefox
+                        </code>{' '}
+                        点击「临时载入附加组件」；重启浏览器后需重新载入，长期使用建议安装 AMO
+                        商店版。
+                      </div>
+                    </div>
+                  </ToneTableCell>
+                </ToneTableRow>
+
+                <ToneTableRow className="hover:bg-transparent">
+                  <ToneTableCell className="align-top font-medium whitespace-nowrap text-[var(--tone-ink)]">
+                    源码自构建
+                  </ToneTableCell>
+                  <ToneTableCell className="align-top text-[length:var(--tone-text-sm)] leading-[1.8] text-[var(--tone-ink-secondary)]">
+                    <div className="space-y-2">
+                      <div>克隆仓库并在根目录执行：</div>
+                      <div className="flex items-center justify-between gap-2 rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-subtle)] px-3 py-2 [corner-shape:var(--tone-corner-shape)]">
+                        <code className="tone-scrollbar overflow-x-auto font-mono text-[length:var(--tone-text-xs)] text-[var(--tone-ink)]">
+                          {BUILD_COMMAND}
+                        </code>
+                        <ToneCopyButton
+                          value={BUILD_COMMAND}
+                          size="xs"
+                          variant="ghost"
+                          label="复制"
+                          copiedLabel="已复制"
+                          aria-label="复制构建命令"
+                        />
+                      </div>
+                      <div className="text-[var(--tone-ink-muted)]">
+                        构建产物输出至{' '}
+                        <code className={INLINE_CODE_CLS}>apps/extension/.output/chrome-mv3</code>
+                        ，按离线包步骤加载即可。
+                      </div>
+                    </div>
+                  </ToneTableCell>
+                </ToneTableRow>
+              </ToneTableBody>
+            </ToneTable>
+
+            <ToneCard variant="subtle" radius="md">
+              <ToneCardContent className="flex items-start gap-2.5 py-3.5 text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-secondary)]">
+                <Puzzle
+                  className="mt-0.5 size-4 shrink-0 text-[var(--tone-ink-muted)]"
+                  strokeWidth={1.5}
+                  absoluteStrokeWidth
+                  aria-hidden="true"
+                />
+                <div>
+                  <span className="font-medium text-[var(--tone-ink)]">安装后建议固定图标：</span>
+                  点击浏览器右上角扩展入口，将 FeedSieve 福滤娃固定到工具栏。打开任意{' '}
+                  <code className={INLINE_CODE_CLS}>x.com</code> 页面即自动生效，
+                  <span className="font-medium text-[var(--tone-ink)]">
+                    无需注册账号或配置 API Key
+                  </span>
+                  。
+                </div>
+              </ToneCardContent>
+            </ToneCard>
+          </section>
+
+          {/* 2. 核心原则 */}
+          <section id="concept" className="scroll-mt-24 space-y-4">
+            <h2 className={SECTION_HEADING_CLS}>核心原则：只标注，不隐藏</h2>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <ToneCard>
+                <ToneCardContent className="space-y-2 py-5">
+                  <h3 className="text-[length:var(--tone-text-base)] font-medium text-[var(--tone-ink)]">
+                    为什么不做自动隐藏？
+                  </h3>
+                  <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-secondary)]">
+                    用 <code className={INLINE_CODE_CLS}>display: none</code>{' '}
+                    直接移除网页节点只对当前浏览器生效，切到移动端依然可见，且用户无法核实被过滤的内容与理由。福滤娃仅负责识别与标注，是否拉黑始终由你决定。
                   </p>
-                </div>
-              </GuideRow>
+                </ToneCardContent>
+              </ToneCard>
 
-              <GuideRow label="Firefox 附加组件（AMO）">
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <a
-                      href={FIREFOX_STORE_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-ink underline underline-offset-4 hover:text-mist"
-                    >
-                      <span>点「添加到 Firefox」，享受自动后台更新</span>
-                      <ExternalLink className="size-3.5" strokeWidth={1.5} />
-                    </a>
-                    <span className="rounded-[var(--tone-radius-sm)] bg-soft-surface px-2 py-0.5 text-xs font-medium text-mist">
-                      官方审核 · 自动同步
-                    </span>
-                  </div>
-                  <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
-                    Firefox 版与 Chrome 版同一套代码（MV3），侧边栏换成原生 sidebar_action。AMO
-                    上另有第三方转载的 0.8.2「feedsieve」条目，不是本项目发布， 请认准「FeedSieve
-                    福滤娃」。
+              <ToneCard>
+                <ToneCardContent className="space-y-2 py-5">
+                  <h3 className="text-[length:var(--tone-text-base)] font-medium text-[var(--tone-ink)]">
+                    标注框与命中依据
+                  </h3>
+                  <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-secondary)]">
+                    命中高置信度规则的推文会以醒目边框标出，并在底部附带具体依据，便于拉黑前快速核验：
                   </p>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    <ToneBadge tone="neutral">黄推 / 成人引流 · 命中话术库</ToneBadge>
+                    <ToneBadge tone="neutral">搬运套路复读机</ToneBadge>
+                    <ToneBadge tone="neutral">外链诈骗跳转</ToneBadge>
+                  </div>
+                </ToneCardContent>
+              </ToneCard>
+            </div>
+          </section>
+
+          {/* 3. 日常使用 */}
+          <section id="start" className="scroll-mt-24 space-y-4">
+            <h2 className={SECTION_HEADING_CLS}>日常使用流程</h2>
+
+            <ToneHairlineList>
+              <EditorialRow title="单条拉黑">
+                浏览时间线时，核对标出推文的判定依据后，点击推文右上角「顺手拉黑」，立即调用 X 官方
+                Block 接口，桌面端与移动端同步生效。
+              </EditorialRow>
+              <EditorialRow title="批量处理">
+                滚动时间线时进入视野的标注账号会自动进入待处理队列。浏览结束后点击扩展图标核对清单，再点「一键拉黑全部」，按安全节流节奏依次执行。
+              </EditorialRow>
+              <EditorialRow title="手动补充标记">
+                遇到未命中的垃圾或灰产账号，点击推文右上角「···」菜单选择「标记垃圾并拉黑」，立即在本地屏蔽并提取脱敏话术特征。
+              </EditorialRow>
+              <EditorialRow title="随时撤销">
+                若误拉黑正常账号，打开扩展弹窗进入「已拉黑」列表搜索对应
+                handle，点击「放回来」即调用 X 官方 Unblock 接口恢复。
+              </EditorialRow>
+            </ToneHairlineList>
+          </section>
+
+          {/* 4. 风控边界 */}
+          <section id="safety" className="scroll-mt-24 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className={SECTION_HEADING_CLS}>批量拉黑与风控边界</h2>
+              <ToneBadge tone="warning">平台写操作限流保护</ToneBadge>
+            </div>
+
+            <ToneCard>
+              <ToneCardContent className="space-y-5 py-5">
+                <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-secondary)]">
+                  拉黑操作通过当前浏览器已登录的 X
+                  会话发起，与在网页上手动点击屏蔽走同一数据通道。由于 X
+                  对普通账号的高频写请求设有严格限流，短时间连续发出大量请求容易触发{' '}
+                  <code className={INLINE_CODE_CLS}>429</code> 或临时风控。批量队列内置三项硬限制：
+                </p>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="space-y-1.5 rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-subtle)] px-4 py-3.5 [corner-shape:var(--tone-corner-shape)]">
+                    <div className="tone-tabular text-[length:var(--tone-text-caption)] font-medium text-[var(--tone-ink)]">
+                      <span className="whitespace-nowrap">400 次</span> /{' '}
+                      <span className="whitespace-nowrap">24 小时</span>配额
+                    </div>
+                    <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-secondary)]">
+                      本地队列按 <span className="tone-tabular whitespace-nowrap">24 小时</span>
+                      滑动窗口限制上限为{' '}
+                      <span className="tone-tabular whitespace-nowrap">400 次</span>
+                      。配额用尽后自动休眠，待窗口释放再继续；大名单建议分多日完成。
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5 rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-subtle)] px-4 py-3.5 [corner-shape:var(--tone-corner-shape)]">
+                    <div className="tone-tabular text-[length:var(--tone-text-caption)] font-medium text-[var(--tone-ink)]">
+                      <span className="whitespace-nowrap">800–2500 ms</span> 随机间隔
+                    </div>
+                    <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-secondary)]">
+                      每次批量拉黑之间注入随机抖动（Jitter），打散固定周期特征，贴近真实浏览与操作节奏。
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5 rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-subtle)] px-4 py-3.5 [corner-shape:var(--tone-corner-shape)]">
+                    <div className="text-[length:var(--tone-text-caption)] font-medium text-[var(--tone-ink)]">
+                      <span className="tone-tabular whitespace-nowrap">429</span> 自动熔断
+                    </div>
+                    <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-secondary)]">
+                      一旦接口返回 <code className={INLINE_CODE_CLS}>429 Too Many Requests</code>
+                      ，扩展立即中止队列并进入冷却休眠，避免持续重试触碰平台风控。
+                    </p>
+                  </div>
                 </div>
-              </GuideRow>
+              </ToneCardContent>
+            </ToneCard>
+          </section>
 
-              <GuideRow label="GitHub Releases 离线包">
-                <div className="space-y-1.5 text-xs leading-relaxed sm:text-sm">
-                  <div>
-                    1. 前往{' '}
-                    <a
-                      href={`${GITHUB_URL}/releases`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-semibold text-ink underline-offset-4 hover:underline"
-                    >
-                      GitHub Releases
-                    </a>{' '}
-                    下载最新{' '}
-                    <code className="rounded-[var(--tone-radius-sm)] bg-soft-surface px-1.5 py-0.5 font-mono">
-                      feedsieve-chrome.zip
-                    </code>{' '}
-                    并解压至本地固定文件夹；
-                  </div>
-                  <div>
-                    2. 打开浏览器地址栏访问{' '}
-                    <code className="rounded-[var(--tone-radius-sm)] bg-soft-surface px-1.5 py-0.5 font-mono text-ink">
-                      chrome://extensions
-                    </code>
-                    ；
-                  </div>
-                  <div>
-                    3. 勾选右上角<strong className="font-semibold text-ink">「开发者模式」</strong>
-                    开关；
-                  </div>
-                  <div>
-                    4. 点击左上角
-                    <strong className="font-semibold text-ink">「加载已解压的扩展程序」</strong>
-                    ，选择刚解压的文件夹即可。
-                  </div>
-                  <div className="border-t border-line/60 pt-2 text-xs text-mist">
-                    Firefox：下载{' '}
-                    <code className="rounded-[var(--tone-radius-sm)] bg-soft-surface px-1.5 py-0.5 font-mono">
-                      feedsieve-firefox.zip
-                    </code>
-                    ，地址栏打开{' '}
-                    <code className="rounded-[var(--tone-radius-sm)] bg-soft-surface px-1.5 py-0.5 font-mono text-ink">
-                      about:debugging#/runtime/this-firefox
-                    </code>
-                    ，点「临时载入附加组件」选中这个 zip 即可（重启浏览器后需重新载入，长期使用请装
-                    AMO 商店版）。
-                  </div>
-                </div>
-              </GuideRow>
+          {/* 5. 防误伤机制 */}
+          <section id="shield" className="scroll-mt-24 space-y-4">
+            <h2 className={SECTION_HEADING_CLS}>防误伤机制</h2>
 
-              <GuideRow label="从源码自构建（极客）">
-                <div className="space-y-1 text-xs sm:text-sm">
-                  <div>克隆仓库并在根目录运行：</div>
-                  <pre className="overflow-x-auto rounded-[var(--tone-radius-lg)] border-0 bg-soft-surface p-3 font-mono text-xs text-ink">
-                    pnpm install && pnpm build:extension
-                  </pre>
-                  <div className="text-xs text-mist">
-                    产物将生成在{' '}
-                    <code className="font-mono">apps/extension/.output/chrome-mv3</code>
-                    ，按离线包方式加载即可。
-                  </div>
-                </div>
-              </GuideRow>
-            </tbody>
-          </table>
-        </div>
+            <ToneHairlineList>
+              <EditorialRow title="关注列表本地白名单" tag="第一层">
+                在扩展设置中点击「同步关注列表」，当前关注的账号将写入本地白名单并在检测流水线中享有最高豁免权，任何规则或黑名单均不会对其标注或拉黑。关注数据仅保存在本机，不上传服务器。
+              </EditorialRow>
+              <EditorialRow title="已拉黑记录可搜可撤" tag="第二层">
+                扩展弹窗提供独立的「已拉黑」历史列表，记录所有经扩展执行的拉黑操作并支持按账号搜索。点击右侧「放回来」即可立即解除屏蔽。
+              </EditorialRow>
+              <EditorialRow title="社区抢救与公开申诉" tag="第三层">
+                若正常账号被误报，其他用户可在扩展内发起抢救，满足净票阈值（拉黑票 − 抢救票 &lt;{' '}
+                <span className="tone-tabular">3</span>）后自动移出全量黑名单；账号本人也可在{' '}
+                <Link to="/lists/apply" className={INLINE_LINK_CLS}>
+                  官网申诉页
+                </Link>{' '}
+                完成邮箱验证后进入维护者人工复核队列。
+              </EditorialRow>
+            </ToneHairlineList>
+          </section>
 
-        <div className="mt-4 flex items-start gap-2.5 rounded-[var(--tone-radius-md)] bg-soft-surface p-4 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
-          <Lightbulb className="mt-0.5 size-4 shrink-0 text-ink" strokeWidth={1.5} />
-          <div>
-            <strong className="font-semibold text-ink">装好后的第一件事：</strong>
-            点击浏览器右上角的「拼图图标」
-            <Puzzle className="mx-1 inline size-3.5 align-text-bottom text-ink" strokeWidth={1.5} />
-            ，将 <strong className="font-semibold text-ink">福滤娃 FeedSieve</strong>{' '}
-            图标固定（Pin）到浏览器工具栏。此时打开任意{' '}
-            <code className="font-mono text-ink">x.com</code> 页面，扩展会自动激活，
-            <strong className="font-semibold text-ink">
-              无需注册任何账号、无需配置任何 API Key
-            </strong>
-            。
-          </div>
-        </div>
-      </section>
+          {/* 6. 热帖追踪 */}
+          <section id="hot" className="scroll-mt-24 space-y-4">
+            <h2 className={SECTION_HEADING_CLS}>热帖追踪</h2>
 
-      {/* 2. 核心理念与黄框识别 */}
-      <section id="concept" className="mt-14 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <Layers className="size-5 text-fog" strokeWidth={1.5} />
-          <h2>二、核心设计理念：只框不藏</h2>
-        </div>
+            <ToneHairlineList>
+              <EditorialRow title="推文流速与账号量级">
+                推文右上角显示当前每小时浏览增速：平稳为绿色，达到{' '}
+                <span className="tone-tabular font-medium whitespace-nowrap text-[var(--tone-ink)]">
+                  1K/h
+                </span>{' '}
+                标红，达到{' '}
+                <span className="tone-tabular font-medium whitespace-nowrap text-[var(--tone-ink)]">
+                  10K/h
+                </span>{' '}
+                为实心红。作者名旁显示量级（微光、新芽、新锐、星火、人气、达人、知名、影响力、头部、顶流）与粉丝数，悬停可查看关注比、注册时间与疑似互关号提示；可在设置「流速与量级」中关闭。
+              </EditorialRow>
+              <EditorialRow title="我刷到的">
+                打开扩展「热帖」汇总最近{' '}
+                <span className="tone-tabular whitespace-nowrap">2 小时</span>内在所有 X
+                标签页浏览过、且每小时浏览量超过{' '}
+                <span className="tone-tabular whitespace-nowrap">1,000</span>{' '}
+                的帖子。支持按热度、回复机会、粉丝数、收藏数或最近浏览排序；可点击右上角将其固定到侧边栏。
+              </EditorialRow>
+              <EditorialRow title="全站热榜">
+                切换至「全站」可查看社区共同发现的热门帖子，至少{' '}
+                <span className="tone-tabular whitespace-nowrap">3 位</span>
+                用户看到才上榜。上报仅包含公开帖子热度指标，不附带个人账号信息，可在设置中关闭「参与全站热榜」。
+              </EditorialRow>
+              <EditorialRow title="列表交互与快捷键">
+                鼠标悬停在列表上时不会自动插入新帖，改由顶部提示条手动刷新；点击头像下方{' '}
+                <code className={INLINE_CODE_CLS}>×</code> 可隐藏单条或该作者；支持键盘{' '}
+                <code className={INLINE_CODE_CLS}>j</code> /{' '}
+                <code className={INLINE_CODE_CLS}>k</code> 上下移动、
+                <code className={INLINE_CODE_CLS}>Enter</code> 打开、
+                <code className={INLINE_CODE_CLS}>r</code> 回复、
+                <code className={INLINE_CODE_CLS}>x</code> 隐藏。
+              </EditorialRow>
+            </ToneHairlineList>
+          </section>
 
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2 panel-card p-5">
-            <h3 className="flex items-center gap-2 text-[length:var(--tone-text-caption)] font-semibold text-ink">
-              <CheckCircle2 className="size-4 text-[var(--tone-success)]" strokeWidth={1.5} />
-              为什么坚持“只框不藏”？
-            </h3>
-            <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
-              很多插件喜欢粗暴地搞 <code className="font-mono">display: none</code>
-              ，把你屏幕上的推文节点吞掉。这不仅是掩耳盗铃（换个手机照样骑脸），而且会造成极严重的“信息盲盒”——你根本不知道它吞了什么、为什么吞，甚至可能吞掉正常博主的优质反驳。福滤娃看到什么就标注什么，机器与算法是雷达，最终决定权永远在你自己手里。
-            </p>
-          </div>
+          {/* 7. 博主主页洞察 */}
+          <section id="profile" className="scroll-mt-24 space-y-4">
+            <h2 className={SECTION_HEADING_CLS}>博主主页洞察</h2>
 
-          <div className="space-y-2 panel-card p-5">
-            <h3 className="flex items-center gap-2 text-[length:var(--tone-text-caption)] font-semibold text-ink">
-              <CheckCircle2 className="size-4 text-ink" strokeWidth={1.5} />
-              黄框上的徽章看什么？
-            </h3>
-            <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
-              高置信垃圾账号被醒目黄框标出后，推文底部会附带一行黄色依据徽章。例如：
-              <span className="rounded-[var(--tone-radius-sm)] bg-[var(--tone-warning-soft)] px-1.5 py-0.5 font-medium text-[var(--tone-warning-ink)]">
-                黄推 / 成人引流 · 命中话术库
-              </span>
-              、
-              <span className="rounded-[var(--tone-radius-sm)] bg-[var(--tone-warning-soft)] px-1.5 py-0.5 font-medium text-[var(--tone-warning-ink)]">
-                搬运套路复读机
-              </span>{' '}
-              或{' '}
-              <span className="rounded-[var(--tone-radius-sm)] bg-[var(--tone-warning-soft)] px-1.5 py-0.5 font-medium text-[var(--tone-warning-ink)]">
-                外链诈骗跳转
-              </span>
-              。判定依据完全明牌，杜绝莫须有。
-            </p>
-          </div>
-        </div>
-      </section>
+            <ToneHairlineList>
+              <EditorialRow title="打开方式">
+                访问任意博主的 X
+                主页并向下滚动少许，资料卡下方会显示一行概况：量级、粉丝、关注比、中位浏览、爆款率与已收条数。点击该概况栏或扩展图标即可进入「主页」视图。
+              </EditorialRow>
+              <EditorialRow title="爆款倍数">
+                以单条帖子浏览量除以该博主历史帖子浏览中位数计算，达到{' '}
+                <span className="tone-tabular font-medium whitespace-nowrap text-[var(--tone-ink)]">
+                  3 倍
+                </span>
+                及以上会重点标出。基线仅计入发出满{' '}
+                <span className="tone-tabular whitespace-nowrap">24 小时</span>
+                的原创与引用帖；新发帖按预计{' '}
+                <span className="tone-tabular whitespace-nowrap">24 小时</span>浏览估算并带{' '}
+                <code className={INLINE_CODE_CLS}>~</code> 前缀。
+              </EditorialRow>
+              <EditorialRow title="补齐样本">
+                扩展只收录你实际看到的帖子，不会代为自动滚动。点击放大镜图标「在 X
+                搜高赞帖」会发起一次常规 X 搜索并自动收录结果；地球图标用于 Google
+                站内按关键词与时间范围检索。
+              </EditorialRow>
+              <EditorialRow title="导出与本地清理">
+                点击整理图标可将倍数最高的{' '}
+                <span className="tone-tabular whitespace-nowrap">20 条</span>
+                帖子汇总为带分析提示的 Markdown，直接粘贴给 ChatGPT 或
+                Claude；下载图标导出当前筛选下的
+                CSV。主页数据全部存于本机，可在设置中通过「清空主页数据」一键删除。
+              </EditorialRow>
+            </ToneHairlineList>
+          </section>
 
-      {/* 3. 上手四步：实战流派 */}
-      <section id="start" className="mt-14 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <PlayCircle className="size-5 text-fog" strokeWidth={1.5} />
-          <h2>三、日常清理四种实战流派</h2>
-        </div>
+          {/* 8. 设置与配置迁移 */}
+          <section id="settings" className="scroll-mt-24 space-y-4">
+            <h2 className={SECTION_HEADING_CLS}>设置与配置迁移</h2>
 
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <StepCard
-            title="随缘单点流（顺手送走）"
-            desc="日常刷推滚动时间线，如果看到被黄框标出的垃圾账号，推文右上角直接提供「顺手拉黑」按钮。看一眼证据，随手一点，立即调用 X 官方 Block 接口，手机端与平板端即刻同步消失。"
-          />
-          <StepCard
-            title="批量扫荡流（攒一批一键送走）"
-            desc="时间线上所有进入过屏幕视野的黄标账号，会自动暂存进扩展待拉黑队列。刷完推文后，点击右上角扩展图标，核对列表后点击「一键拉黑全部」，扩展将自动以拟人化安全节奏逐个执行出弹。"
-          />
-          <StepCard
-            title="手动补刀流（标记漏网之鱼）"
-            desc="新型伪装变种或漏网的灰产账号？点击该推文右上角的菜单图标「···」，选择「标记垃圾并拉黑」。系统在本地即刻为你屏蔽，同时提取脱敏话术特征。"
-          />
-          <StepCard
-            title="瞬时撤销流（误伤一秒救回）"
-            desc="手滑误拉黑了感兴趣的博主或朋友？完全不用慌。打开扩展弹窗进入「已拉黑」列表，找到对应账号点击「放回来」，系统秒级调用 Unblock 接口解除屏蔽并撤回，安全感拉满。"
-          />
-        </div>
-      </section>
-
-      {/* 4. 400 发防封与安全边界 */}
-      <section id="safety" className="mt-14 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <ShieldAlert className="size-5 text-fog" strokeWidth={1.5} />
-          <h2>四、批量拉黑的安全边界（400 发防封风控机制）</h2>
-        </div>
-
-        <div className="mt-4 space-y-4 rounded-[var(--tone-radius-lg)] border border-[var(--tone-warning-border)] bg-[var(--tone-warning-soft)] p-6">
-          <div>
-            <h3 className="flex items-center gap-2 text-[length:var(--tone-text-base)] font-semibold text-ink">
-              <AlertTriangle className="size-4 text-[var(--tone-warning-ink)]" strokeWidth={1.5} />
-              推特天天治不了批量黄推，但对正常用户的高频拉黑抓得极严！
-            </h3>
-            <p className="mt-2 text-[length:var(--tone-text-sm)] leading-relaxed text-mist sm:text-[length:var(--tone-text-caption)]">
-              拉黑动作走的是你在浏览器当前已登录的合法推特
-              Session，这与你手动在网页上点屏蔽是完全相同的数据通道。但推特内部对普通用户的写操作有非常严格的限流阈值。如果脚本毫无顾忌地几秒内发几百个请求，你的大号大概率会被官方暂时限流（429）甚至风控限制。
-            </p>
-          </div>
-
-          <div className="grid gap-3 text-[length:var(--tone-text-sm)] sm:grid-cols-3">
-            <div className="space-y-1.5 rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] p-4">
-              <div className="flex items-center gap-1.5 font-semibold text-ink">
-                <Gauge className="size-4 text-fog" strokeWidth={1.5} />
-                <span>400 发 / 24 小时配额</span>
-              </div>
-              <p className="leading-relaxed text-mist">
-                本地队列严格锁定 24 小时滑动窗口内最多 400
-                发拉黑配额。配额用尽后队列自动休眠暂停，直到窗口释放。大名单请分几天跑完，别指望一晚把全网清零。
-              </p>
-            </div>
-            <div className="space-y-1.5 rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] p-4">
-              <div className="flex items-center gap-1.5 font-semibold text-ink">
-                <Shuffle className="size-4 text-fog" strokeWidth={1.5} />
-                <span>拟人化随机时间抖动</span>
-              </div>
-              <p className="leading-relaxed text-mist">
-                每次批量拉黑之间注入 800ms ~ 2500ms
-                的随机延迟抖动（Jitter），彻底打碎机械高频特征，模拟真实用户的浏览与点击习惯。
-              </p>
-            </div>
-            <div className="space-y-1.5 rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] p-4">
-              <div className="flex items-center gap-1.5 font-semibold text-ink">
-                <ShieldAlert className="size-4 text-fog" strokeWidth={1.5} />
-                <span>429 智能装死熔断</span>
-              </div>
-              <p className="leading-relaxed text-mist">
-                一旦 X 接口返回 429 Too Many Requests
-                限流响应，扩展立即启动保护熔断进入休眠冷却，绝不拿你的推特大号去硬赌风控底线。
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 5. 防误伤三重金钟罩 */}
-      <section id="shield" className="mt-14 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <ShieldCheck className="size-5 text-fog" strokeWidth={1.5} />
-          <h2>五、防误伤三重金钟罩</h2>
-        </div>
-
-        <div className="mt-4 space-y-3">
-          <div className="panel-card p-5">
-            <div className="flex items-center gap-2 text-[length:var(--tone-text-caption)] font-semibold text-ink">
-              <span className="rounded-full bg-[var(--tone-success-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--tone-success-ink)]">
-                第一重
-              </span>
-              <span>关注列表本地自动豁免（免死金牌）</span>
-            </div>
-            <p className="mt-2 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
-              打开扩展设置页，点击「同步关注列表」。扩展会自动将你当前所有的
-              Following（关注博主）存入本地免检白名单中。在本地检测流水线中，关注列表拥有
-              <strong className="font-semibold text-ink">最高绝对豁免权</strong>
-              ，任何检测规则或黑名单都绝不触碰你关注的人。关注数据纯本地保存，永不上传服务器。
-            </p>
-          </div>
-
-          <div className="panel-card p-5">
-            <div className="flex items-center gap-2 text-[length:var(--tone-text-caption)] font-semibold text-ink">
-              <span className="rounded-full bg-soft-surface px-2.5 py-0.5 text-xs font-medium text-ink">
-                第二重
-              </span>
-              <span>已拉黑面板「放回来」秒级撤销</span>
-            </div>
-            <p className="mt-2 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
-              扩展弹窗提供独立的「已拉黑」历史列表。所有通过扩展执行的拉黑均有痕迹，支持输入账号关键词快速搜索；点击任意账号右侧的「放回来」按钮，立即撤销拉黑并在推特端恢复正常。
-            </p>
-          </div>
-
-          <div className="panel-card p-5">
-            <div className="flex items-center gap-2 text-[length:var(--tone-text-caption)] font-semibold text-ink">
-              <span className="rounded-full bg-[var(--tone-info-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--tone-info-ink)]">
-                第三重
-              </span>
-              <span>社区抢救名单与公开申诉入册</span>
-            </div>
-            <p className="mt-2 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
-              社区如果发现某位正常博主被恶意刷票误伤，其他用户在扩展内点击抢救，系统根据净票机制（拉黑票
-              − 抢救票 &lt; 3）自动将其从全量黑名单中剔除；博主本人也可以在{' '}
-              <Link to="/lists/apply" className="font-medium text-ink underline underline-offset-4">
-                官网申诉页
-              </Link>{' '}
-              发起申请，经邮箱验证后进入维护者人工复核队列解封。
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* 6. 热帖 */}
-      <section id="hot" className="mt-14 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <TrendingUp className="size-5 text-fog" strokeWidth={1.5} />
-          <h2>六、热帖：刷过的火帖一个不漏</h2>
-        </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <GuideCard title="推文上的流速与量级">
-            推文右上角的数字是当前每小时浏览数：绿色是平稳，
-            <strong className="font-semibold text-ink">1K/h</strong> 以上变红，
-            <strong className="font-semibold text-ink">10K/h</strong>{' '}
-            以上实心红。作者名旁是量级（微光 / 新芽 / 新锐 / 星火 / 人气 / 达人 / 知名 / 影响力 /
-            头部 /
-            顶流）和粉丝数，悬停能看关注比、注册时间和疑似互关号提示。设置里「流速与量级」可以关掉。
-          </GuideCard>
-          <GuideCard title="我刷到的">
-            点扩展图标进「热帖」，汇总你最近 2 小时在所有 X 标签页刷到、每小时 1000
-            浏览以上的帖子。可以按热度、回复机会、粉丝数、收藏数、最近刷到排序；建议点右上角图标把它挂进侧边栏，边刷边看。
-          </GuideCard>
-          <GuideCard title="全站">
-            切到「全站」看所有福滤娃用户刷到的火帖，至少 3
-            个人看到才上榜。参与上报只传正在火的公开帖子指标，不带你的账号，可在设置里关闭「参与全站热榜」。
-          </GuideCard>
-          <GuideCard title="几个顺手的操作">
-            鼠标在列表上时新帖不会插进来，顶部出提示条，点一下再换；头像下方的 ×
-            可以不看这条或这个作者；键盘 j / k 上下、Enter 打开、r 回复、x 不看。
-          </GuideCard>
-        </div>
-      </section>
-
-      {/* 7. 博主主页洞察 */}
-      <section id="profile" className="mt-14 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <Search className="size-5 text-fog" strokeWidth={1.5} />
-          <h2>七、博主主页洞察：看他的爆款</h2>
-        </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <GuideCard title="怎么打开">
-            打开任意博主的 X
-            主页往下滚一点，资料卡下面会出现一行概况：量级、粉丝、关注比、中位浏览、爆款率、已收条数。点它，或者点扩展图标，会直接进「主页」。
-          </GuideCard>
-          <GuideCard title="爆款倍数">
-            每条帖子的浏览 ÷ 他自己帖子浏览的中位数，3 倍以上标金色。基线只算原创和引用、发出满 24
-            小时的帖子；刚发的帖子按预计 24 小时浏览估算，前面带 ~。
-          </GuideCard>
-          <GuideCard title="收得不够怎么办">
-            扩展只收你看到的帖子，不会替你滚动。想一次补齐他最好的那批，点放大镜图标「在 X
-            搜高赞帖」，会打开一次普通的 X 搜索，搜到的帖子自动收进来；地球图标是 Google
-            站内搜索，可以按关键词和时间范围找。
-          </GuideCard>
-          <GuideCard title="带走数据">
-            闪光图标把倍数最高的 20 条整理成带分析要求的 Markdown，直接粘贴给 ChatGPT 或
-            Claude；下载图标导出当前筛选下的 CSV。主页数据存在本机，设置里「清空主页数据」一键删除。
-          </GuideCard>
-        </div>
-      </section>
-
-      <section id="settings" className="mt-14 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <Settings2 className="size-5 text-fog" strokeWidth={1.5} />
-          <h2>八、关键设置与配置迁移</h2>
-        </div>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <SettingItem
-            title="词库包按需勾选"
-            desc={
-              <>
-                官方提供 8 个场景规则包共 778
-                条公开规则（黄推/成人引流、套路引流、机器人特征等），默认仅开启「黄推引流」，其他分类随心按需订阅。所有规则公开在{' '}
-                <Link
-                  to="/lists/keywords"
-                  className="font-medium text-ink underline underline-offset-4"
-                >
+            <ToneHairlineList>
+              <EditorialRow title="词库包按需勾选">
+                官方提供多组公开场景规则包（黄推 /
+                成人引流、套路引流、机器人特征等），默认仅开启「黄推引流」，其余分类可按需订阅。完整规则均公开在{' '}
+                <Link to="/lists/keywords" className={INLINE_LINK_CLS}>
                   开源词库
                 </Link>
                 。
-              </>
-            }
-          />
-          <SettingItem
-            title="识别灵敏度三档调节"
-            desc="提供 清爽 / 标准 / 大扫除 三档。清爽档只抓高置信度核心特征；大扫除档覆盖更多模糊变种。无论哪一档，黄框标注在任何时候都绝不执行任何静默拉黑。"
-          />
-          <SettingItem
-            title="配置与白名单本地导出"
-            desc="支持将你在本地沉淀的自定义白名单、已拉黑记录与偏好设置一键导出为纯 JSON 文件，数据干净明牌，绝不夹带任何推特 Session 凭证。"
-          />
-          <SettingItem
-            title="更换设备一键合并还原"
-            desc="换新电脑或在新浏览器安装扩展后，在设置页点击「导入配置」选择此前导出的 JSON 文件，即可秒级还原你的所有保护白名单与个人拉黑规则。"
-          />
-        </div>
-      </section>
+              </EditorialRow>
+              <EditorialRow title="识别灵敏度三档">
+                提供「清爽 / 标准 /
+                大扫除」三档。清爽档仅匹配高置信度核心特征，大扫除档覆盖更多模糊变种。无论选择哪一档，标注均不会触发静默拉黑。
+              </EditorialRow>
+              <EditorialRow title="配置与白名单导出">
+                可将本地沉淀的自定义白名单、已拉黑记录与偏好设置一键导出为纯 JSON 文件，不包含任何 X
+                会话凭证或 Cookie。
+              </EditorialRow>
+              <EditorialRow title="更换设备导入还原">
+                在新设备或新浏览器安装扩展后，在设置页点击「导入配置」选择此前导出的 JSON
+                文件，即可合并还原白名单与个人规则。
+              </EditorialRow>
+            </ToneHairlineList>
+          </section>
 
-      {/* 7. 常见问题排查 FAQ */}
-      <section id="faq" className="mt-14 scroll-mt-20">
-        <div className="flex items-center gap-2 text-xl font-semibold text-ink">
-          <HelpCircle className="size-5 text-fog" strokeWidth={1.5} />
-          <h2>九、常见问题与故障排查 FAQ</h2>
-        </div>
+          {/* 9. 常见问题与排查 */}
+          <section id="faq" className="scroll-mt-24 space-y-4">
+            <h2 className={SECTION_HEADING_CLS}>常见问题与排查</h2>
 
-        <div className="mt-4 space-y-3">
-          <FaqItem
-            q="刷推时没有看到黄框标出，怎么排查？"
-            a={
-              <div className="space-y-1.5">
-                <p>请按以下步骤快速排查：</p>
-                <p>① 确认浏览器右上角的福滤娃扩展图标处于彩色激活状态；</p>
-                <p>② 刷新当前推特页面（按 Ctrl+F5 或 Cmd+Shift+R 硬刷新一次）；</p>
-                <p>③ 检查设置中是否开启了关键词词库包（默认已开启成人引流包）；</p>
-                <p>
-                  ④
-                  检查被测试的账号是否已经在你的「关注列表」中（你关注的人享有本地免死金牌，绝对不会被黄框标出）。
-                </p>
+            <div className="divide-y divide-[var(--tone-border-subtle)] border-y border-[var(--tone-border-subtle)]">
+              <FaqItem
+                q="刷推时没有看到标注边框，如何排查？"
+                a={
+                  <ol className="list-decimal space-y-1.5 pl-4">
+                    <li>确认浏览器工具栏中的福滤娃图标处于启用状态。</li>
+                    <li>
+                      对当前 X 页面执行硬刷新（<code className={INLINE_CODE_CLS}>Cmd+Shift+R</code>{' '}
+                      或 <code className={INLINE_CODE_CLS}>Ctrl+F5</code>）。
+                    </li>
+                    <li>检查扩展设置中是否启用了对应关键词词库包（默认开启成人引流包）。</li>
+                    <li>
+                      确认目标账号不在你的「关注列表」内（关注列表拥有本地最高豁免权，不会被标注）。
+                    </li>
+                  </ol>
+                }
+              />
+
+              <FaqItem
+                q="支持哪些浏览器？需要注册账号吗？"
+                a="支持 Chromium 内核浏览器（Chrome、Edge、Brave、Arc、Vivaldi、Opera 等，可通过 Chrome 应用商店或离线包安装）以及 Firefox（可通过 Firefox 附加组件商店 AMO 安装）。扩展安装即用，无需注册账号，也无需配置 API Key。"
+              />
+
+              <FaqItem
+                q="为什么采用 X 原生拉黑，而不是本地 CSS 隐藏？"
+                a={
+                  <p>
+                    仅用 <code className={INLINE_CODE_CLS}>display: none</code>{' '}
+                    隐藏节点只对当前桌面网页有效，换到手机或平板仍会看到该账号，也无法阻止私信与提及通知。福滤娃直接调用
+                    X 官方 Block 接口，屏蔽状态全端同步生效。
+                  </p>
+                }
+              />
+
+              <FaqItem
+                q="批量拉黑提示 429 并进入休眠怎么办？"
+                a="这是平台的阶段性写操作限流响应，触发了扩展的 429 保护熔断机制。队列会自动暂停并等待冷却，你无需手动干预，正常浏览即可，冷却结束后会自动恢复。"
+              />
+
+              <FaqItem
+                q="我的 X 密码、Cookie 或私信会被上传吗？"
+                a="不会。规则检测在浏览器本地沙箱内运行；拉黑请求直接复用浏览器既有登录会话发往 X，服务器接触不到账号密码与 Cookie。社区上报仅包含匿名的账号 handle、分类标签、话术特征哈希与外链域名，不包含推文正文或个人浏览记录。"
+              />
+
+              <FaqItem
+                q="垃圾账号更换 @handle 后还能识别吗？"
+                a="可以。除账号名外，扩展还会比对话术特征哈希与引流外链根域名；即使对方频繁更换 @handle，只要话术模板或跳转域名命中，仍会被识别并标注。"
+              />
+
+              <FaqItem
+                q="打开 x.com 出现「Something went wrong」与隐私扩展提示，是福滤娃导致的吗？"
+                a={
+                  <div className="space-y-2.5">
+                    <p>
+                      不是。福滤娃没有网络拦截能力：声明权限仅含{' '}
+                      <code className={INLINE_CODE_CLS}>storage</code>、
+                      <code className={INLINE_CODE_CLS}>unlimitedStorage</code> 与{' '}
+                      <code className={INLINE_CODE_CLS}>sidePanel</code>（Firefox 为{' '}
+                      <code className={INLINE_CODE_CLS}>sidebar_action</code>），站点权限仅限{' '}
+                      <code className={INLINE_CODE_CLS}>x.com</code>，不含{' '}
+                      <code className={INLINE_CODE_CLS}>webRequest</code> 或{' '}
+                      <code className={INLINE_CODE_CLS}>declarativeNetRequest</code>
+                      ，在页面内只做本地只读识别，不修改任何请求或响应。
+                    </p>
+                    <p>
+                      该报错是 X 自身的兜底面板（
+                      <code className={INLINE_CODE_CLS}>#ScriptLoadFailure</code>
+                      ）：页面内联脚本检查{' '}
+                      <code className={INLINE_CODE_CLS}>{CONSOLE_SNIPPET}</code> 中的{' '}
+                      <code className={INLINE_CODE_CLS}>main</code> 标记，只要 X 的{' '}
+                      <code className={INLINE_CODE_CLS}>main.js</code> /{' '}
+                      <code className={INLINE_CODE_CLS}>vendor.js</code>{' '}
+                      未能加载或执行完成就会显示。「隐私类扩展可能导致问题」是 X
+                      写死的通用文案，并非检测到了福滤娃。
+                    </p>
+                    <p>
+                      常见原因包括：代理节点或 DNS 拦截了{' '}
+                      <code className={INLINE_CODE_CLS}>abs.twimg.com</code>{' '}
+                      脚本；其他广告或隐私拦截扩展、浏览器严格跟踪保护；网络抖动或安全软件
+                      MITM；以及 X 的 Cloudflare 边缘风控限制了当前会话。建议按以下顺序排查：
+                    </p>
+                    <ol className="list-decimal space-y-1.5 pl-4">
+                      <li>
+                        硬刷新（<code className={INLINE_CODE_CLS}>Cmd+Shift+R</code> /{' '}
+                        <code className={INLINE_CODE_CLS}>Ctrl+F5</code>
+                        ），尝试更换代理节点或手机热点；临时关闭其他广告/隐私扩展，将浏览器跟踪保护调回「标准」。
+                      </li>
+                      <li>
+                        打开开发者工具（<code className={INLINE_CODE_CLS}>F12</code>）查看 Network
+                        与 Console，检查 <code className={INLINE_CODE_CLS}>abs.twimg.com</code> 下的{' '}
+                        <code className={INLINE_CODE_CLS}>main.*.js</code>、
+                        <code className={INLINE_CODE_CLS}>vendor.*.js</code> 是否出现{' '}
+                        <code className={INLINE_CODE_CLS}>4xx</code> /{' '}
+                        <code className={INLINE_CODE_CLS}>5xx</code> 或{' '}
+                        <code className={INLINE_CODE_CLS}>net::ERR_*</code>。
+                      </li>
+                      <li>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>
+                            在 Console 运行{' '}
+                            <code className={INLINE_CODE_CLS}>{CONSOLE_SNIPPET}</code>
+                            ，若缺少 <code className={INLINE_CODE_CLS}>main</code> 或{' '}
+                            <code className={INLINE_CODE_CLS}>vendor</code>，说明 X
+                            核心脚本未完成加载。
+                          </span>
+                          <ToneCopyButton
+                            value={CONSOLE_SNIPPET}
+                            size="xs"
+                            variant="ghost"
+                            label="复制"
+                            copiedLabel="已复制"
+                            aria-label="复制控制台检测表达式"
+                          />
+                        </div>
+                      </li>
+                      <li>
+                        点击页面「Try again」观察地址栏{' '}
+                        <code className={INLINE_CODE_CLS}>?failedScript=</code> 指明的失败脚本，清理{' '}
+                        <code className={INLINE_CODE_CLS}>x.com</code> 站点数据后重试。
+                      </li>
+                      <li>
+                        在无痕窗口中仅保留福滤娃做对照测试；若仅在该组合下稳定复现，请将控制台报错提交至{' '}
+                        <a
+                          href={`${GITHUB_URL}/issues`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={INLINE_LINK_CLS}
+                        >
+                          GitHub Issues
+                        </a>
+                        。
+                      </li>
+                    </ol>
+                  </div>
+                }
+              />
+            </div>
+          </section>
+
+          {/* 底部安静延伸入口 */}
+          <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--tone-border-subtle)] pt-8">
+            <div className="space-y-1">
+              <div className="text-[length:var(--tone-text-base)] font-medium text-[var(--tone-ink)]">
+                继续了解社区数据与规则
               </div>
-            }
-          />
+              <p className="text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
+                所有黑名单、白名单与词库规则均公开可查，欢迎反馈问题。
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <ToneButton variant="secondary" size="sm" render={<Link to="/lists/blacklist" />}>
+                社区黑名单
+              </ToneButton>
+              <ToneButton variant="secondary" size="sm" render={<Link to="/lists/keywords" />}>
+                开源词库
+              </ToneButton>
+              <ToneButton
+                variant="ghost"
+                size="sm"
+                render={
+                  <a href={`${GITHUB_URL}/issues`} target="_blank" rel="noopener noreferrer" />
+                }
+              >
+                <span>GitHub Issues</span>
+                <ArrowUpRight
+                  className="size-3.5"
+                  strokeWidth={1.5}
+                  absoluteStrokeWidth
+                  aria-hidden="true"
+                />
+              </ToneButton>
+            </div>
+          </footer>
+        </article>
 
-          <FaqItem
-            q="为什么坚持是原生拉黑，而不是本地隐藏（CSS display: none）？"
-            a="本地隐藏纯属鸵鸟战术。它只在当前这个浏览器网页把 DOM 节点 display: none 遮住，换到手机或平板刷推依然被黄推骑脸。福滤娃直接调取 X 官方 Block 接口，全端设备立刻同步消失，彻底切断私信与骚扰通知。"
-          />
+        {/* 桌面端粘性目录侧栏 */}
+        <aside className="hidden lg:sticky lg:top-24 lg:block">
+          <nav aria-label="页面目录" className="space-y-6">
+            <div>
+              <div className="mb-3 text-[length:var(--tone-text-xs)] font-medium text-[var(--tone-ink-muted)]">
+                本页目录
+              </div>
+              <ul className="space-y-0.5 border-l border-[var(--tone-border)]">
+                {TOC_ITEMS.map((item) => {
+                  const active = activeId === item.id;
+                  return (
+                    <li key={item.id}>
+                      <a
+                        href={`#${item.id}`}
+                        aria-current={active ? 'location' : undefined}
+                        onClick={() => selectSection(item.id)}
+                        className={cn(
+                          'tone-focus -ml-px block border-l-2 py-1.5 pl-3.5 text-[length:var(--tone-text-sm)] no-underline transition-colors duration-[var(--tone-dur-micro)]',
+                          active
+                            ? 'border-[var(--tone-ink)] font-medium text-[var(--tone-ink)]'
+                            : 'border-transparent font-normal text-[var(--tone-ink-secondary)] hover:border-[var(--tone-border-control)] hover:text-[var(--tone-ink)]',
+                        )}
+                      >
+                        {item.label}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
 
-          <FaqItem
-            q="批量拉黑遇到 429 提示休眠，我该怎么办？"
-            a="完全不用担心，这正是 429 智能装死熔断机制在保护你的大号！说明你在短时间内发起的推特写请求达到了官方阶段性限流阈值。此时扩展会自动停止出弹并休眠；你无需做任何额外操作，正常刷推即可，冷却倒计时结束后将自动恢复。"
-          />
-
-          <FaqItem
-            q="我的推特密码、Cookie 或私信会被上传吗？"
-            a="绝对不会！福滤娃 100% 遵守开源透明底线：检测规则在本地浏览器沙箱运行；拉黑直接借用浏览器中已有的正常会话向 X 发起请求，服务器完全接触不到你的账号密码。社区上报内容仅包含匿名的账号 handle、违规分类标签、话术特征哈希与外链域名，绝不包含推文正文或个人浏览足迹。"
-          />
-
-          <FaqItem
-            q="推特账号换了名字或马甲，还能识别出它吗？"
-            a="能！福滤娃不仅看账号名字，更核心的是比对「话术特征哈希指纹」和「引流外链根域名」。骗子和引流机器人哪怕一天换 10 个 @handle，只要话术模板或外链跳转域名命中，依然会被黄框秒级抓包锁定。"
-          />
-
-          <FaqItem
-            q="支持哪些浏览器？需要在插件里注册账号吗？"
-            a="完美支持 Chrome、Edge、Brave、Arc、Vivaldi 以及任何基于 Chromium 内核的现代浏览器。装好即用，完全不需要注册任何第三方平台账号或付费购买 API Key。"
-          />
-
-          <FaqItem
-            q="打开 x.com 只看到「Something went wrong」和隐私扩展红条，是福滤娃导致的吗？"
-            a={
-              <div className="space-y-1.5">
-                <p>
-                  不是福滤娃拦的。福滤娃没有网络拦截能力：权限只有 storage、unlimitedStorage 和
-                  sidePanel，站点权限只有 x.com，没有 webRequest 或 declarativeNetRequest，
-                  不拦任何请求；它在页面里只做本地只读识别，不改请求、也不改响应。
-                </p>
-                <p>
-                  那个页面是 X
-                  自己的兜底页：网页外壳里预埋了一块隐藏的报错面板（#ScriptLoadFailure），
-                  页尾内联脚本检查 window.__SCRIPTS_LOADED__ 里的 main 标记，只要 X 自己的 main.js /
-                  vendor.js 没加载成功、或 bundle
-                  没执行完，就会显示这块面板。红条那句「隐私类扩展可能导致问题」 是 X
-                  写死的通用文案，不是它检测到了福滤娃。
-                </p>
-                <p>
-                  常见真实原因：代理或节点、DNS 把 abs.twimg.com 的脚本挡住；其它广告或隐私扩展、
-                  浏览器严格跟踪保护；网络抖动，或杀毒软件、公司代理的 MITM；以及 X 的 Cloudflare
-                  边缘风控拦了当前会话。按下面顺序排查：
-                </p>
-                <p>
-                  ① 硬刷新（Cmd+Shift+R / Ctrl+F5）；换一个代理节点或改用手机热点；关掉其它广告 /
-                  隐私扩展，浏览器跟踪保护调回「标准」；
-                </p>
-                <p>
-                  ② 按 F12 打开 Network 和 Console，看 abs.twimg.com 下的 main.*.js、vendor.*.js
-                  是否加载失败（4xx / 5xx 或 net::ERR_*）；
-                </p>
-                <p>
-                  ③ 在 Console 输入 window.__SCRIPTS_LOADED__，缺 main 或 vendor， 就说明 X
-                  的核心脚本没跑起来；
-                </p>
-                <p>
-                  ④ 点一次页面上的「Try again」，看地址栏的 ?failedScript=（会写明哪个脚本失败），
-                  再清理 x.com 的站点数据重试；
-                </p>
-                <p>
-                  ⑤ 对照：无痕窗口里只留福滤娃再试；只有这个组合稳定复现时，把控制台报错发到{' '}
+            <div className="space-y-2 border-t border-[var(--tone-border-subtle)] pt-4">
+              <div className="text-[length:var(--tone-text-xs)] font-medium text-[var(--tone-ink-muted)]">
+                相关入口
+              </div>
+              <ul className="space-y-1.5 text-[length:var(--tone-text-sm)]">
+                <li>
+                  <Link
+                    to="/lists/blacklist"
+                    className="tone-focus inline-flex items-center gap-1 rounded-[var(--tone-radius-sm)] text-[var(--tone-ink-secondary)] no-underline transition-colors duration-[var(--tone-dur-micro)] hover:text-[var(--tone-ink)]"
+                  >
+                    <span>社区黑名单</span>
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/lists/apply"
+                    className="tone-focus inline-flex items-center gap-1 rounded-[var(--tone-radius-sm)] text-[var(--tone-ink-secondary)] no-underline transition-colors duration-[var(--tone-dur-micro)] hover:text-[var(--tone-ink)]"
+                  >
+                    <span>白名单申请与申诉</span>
+                  </Link>
+                </li>
+                <li>
                   <a
                     href={`${GITHUB_URL}/issues`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-medium text-ink underline underline-offset-4"
+                    className="tone-focus inline-flex items-center gap-1 rounded-[var(--tone-radius-sm)] text-[var(--tone-ink-secondary)] no-underline transition-colors duration-[var(--tone-dur-micro)] hover:text-[var(--tone-ink)]"
                   >
-                    GitHub Issues
+                    <span>问题反馈</span>
+                    <ArrowUpRight
+                      className="size-3.5 text-[var(--tone-ink-faint)]"
+                      strokeWidth={1.5}
+                      absoluteStrokeWidth
+                      aria-hidden="true"
+                    />
                   </a>
-                  。
-                </p>
-                <p>
-                  关掉某个扩展后刷新恰好恢复，多半只是巧合——那一下网络或风控状态变了。
-                  这个提示对所有人都一样，不代表 X 真的识别到了某个扩展。
-                </p>
-              </div>
-            }
-          />
-        </div>
-      </section>
-
-      {/* 底部引导 */}
-      <section className="mt-14 panel-card p-6 text-center sm:p-8">
-        <h3 className="text-xl font-semibold text-ink">开始体验清爽时间线</h3>
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-          <InstallButtons
-            size="sm"
-            chromeLabel="一键添加至 Chrome"
-            firefoxLabel="一键添加至 Firefox"
-          />
-          <Link
-            to="/lists/blacklist"
-            className="tone-pressable tone-focus inline-flex h-9 items-center rounded-full border border-[var(--tone-border-strong)] bg-surface px-5 text-[length:var(--tone-text-sm)] font-medium text-ink no-underline shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash"
-          >
-            查验社区黑名单
-          </Link>
-          <a
-            href={GITHUB_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="tone-pressable tone-focus inline-flex h-9 items-center rounded-full border border-[var(--tone-border-strong)] bg-surface px-5 text-[length:var(--tone-text-sm)] font-medium text-mist no-underline shadow-[var(--tone-shadow-xs)] transition-colors hover:border-[var(--tone-border-control)] hover:bg-wash hover:text-ink"
-          >
-            GitHub Issues 反馈
-          </a>
-        </div>
-      </section>
-    </main>
-  );
-}
-
-function GuideCard({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="space-y-2 panel-card p-5">
-      <h3 className="flex items-center gap-2 text-[length:var(--tone-text-caption)] font-semibold text-ink">
-        <CheckCircle2 className="size-4 text-[var(--tone-success)]" strokeWidth={1.5} />
-        {title}
-      </h3>
-      <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-mist">{children}</p>
-    </div>
-  );
-}
-
-function GuideRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <tr className="align-top">
-      <td className="w-1/3 px-4 py-4 text-[length:var(--tone-text-sm)] font-semibold text-ink sm:w-1/4">
-        {label}
-      </td>
-      <td className="px-4 py-4 text-[length:var(--tone-text-sm)] text-mist">{children}</td>
-    </tr>
-  );
-}
-
-function StepCard({ title, desc }: { title: string; desc: string }) {
-  return (
-    <div className="flex flex-col justify-between panel-card p-5">
-      <div>
-        <h3 className="text-[length:var(--tone-text-caption)] font-semibold text-ink">{title}</h3>
-        <p className="mt-2 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">{desc}</p>
+                </li>
+              </ul>
+            </div>
+          </nav>
+        </aside>
       </div>
     </div>
   );
 }
 
-function SettingItem({ title, desc }: { title: string; desc: ReactNode }) {
+function EditorialRow({
+  title,
+  tag,
+  children,
+}: {
+  title: string;
+  tag?: string;
+  children: ReactNode;
+}) {
   return (
-    <div className="panel-card p-5">
-      <h3 className="text-[length:var(--tone-text-caption)] font-semibold text-ink">{title}</h3>
-      <div className="mt-1.5 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
-        {desc}
+    <ToneHairlineRow interactive={false} className="px-0 py-4">
+      <div className="grid gap-1.5 sm:grid-cols-[168px_minmax(0,1fr)] sm:gap-6">
+        <div className="flex flex-wrap items-baseline gap-2 sm:block sm:space-y-1">
+          {tag && (
+            <div className="text-[length:var(--tone-text-xs)] font-medium text-[var(--tone-ink-muted)]">
+              {tag}
+            </div>
+          )}
+          <h3 className="text-[length:var(--tone-text-caption)] font-medium text-[var(--tone-ink)]">
+            {title}
+          </h3>
+        </div>
+        <div className="text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-secondary)]">
+          {children}
+        </div>
       </div>
-    </div>
+    </ToneHairlineRow>
   );
 }
 
 function FaqItem({ q, a }: { q: string; a: ReactNode }) {
   return (
-    <details className="group panel-card border-0 p-5 transition-colors">
-      <summary className="tone-focus flex cursor-pointer list-none items-center justify-between gap-4 rounded-[var(--tone-radius-sm)] text-[length:var(--tone-text-caption)] font-semibold text-ink select-none">
+    <details className="group py-4">
+      <summary className="tone-focus flex cursor-pointer list-none items-center justify-between gap-4 rounded-[var(--tone-radius-sm)] text-[length:var(--tone-text-caption)] font-medium text-[var(--tone-ink)] select-none [&::-webkit-details-marker]:hidden">
         <span>{q}</span>
         <ChevronDown
-          className="size-4 shrink-0 text-fog transition-transform duration-[var(--tone-dur-control)] group-open:rotate-180"
+          className="size-4 shrink-0 text-[var(--tone-ink-muted)] transition-transform duration-[var(--tone-dur-control)] ease-[var(--tone-ease-out)] group-open:rotate-180 motion-reduce:transition-none"
           strokeWidth={1.5}
+          absoluteStrokeWidth
+          aria-hidden="true"
         />
       </summary>
-      <div className="mt-3 border-t border-line pt-3 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
+      <div className="pt-3 text-[length:var(--tone-text-sm)] leading-[1.8] text-[var(--tone-ink-secondary)]">
         {a}
       </div>
     </details>

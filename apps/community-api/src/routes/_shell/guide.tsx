@@ -5,8 +5,9 @@ import { pageHead } from '@/site/seo';
 export const Route = createFileRoute('/_shell/guide')({
   head: () =>
     pageHead({
-      title: '使用教程',
-      description: 'FeedSieve 使用教程：安装、上手四步、设置项、批量拉黑安全边界与常见问题。',
+      title: '使用指南',
+      description:
+        'FeedSieve 福滤娃使用指南：Chrome 与 Firefox 安装、识别原则、批量拉黑风控、防误伤机制、热帖与主页洞察及故障排查。',
       path: '/guide',
     }),
   component: GuidePage,

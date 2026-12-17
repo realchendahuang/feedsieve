@@ -1,7 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { Button } from '@/site/components/ui/button';
+import { ArrowUpRight } from 'lucide-react';
+import { ToneButton } from '@/site/components/ui/button';
 import { getWhitelistData } from '@/site/data.functions';
-import { ListPageShell, HelpIcon } from '@/site/pages/lists/lists-common';
+import { HelpIcon, ListPageShell } from '@/site/pages/lists/lists-common';
 import { WhitelistPanel } from '@/site/pages/lists/WhitelistPanel';
 import { pageHead } from '@/site/seo';
 import { WHITELIST_ISSUE_URL } from '@/site/site';
@@ -27,21 +28,45 @@ function WhitelistRoute() {
   return (
     <ListPageShell
       title="推荐白名单"
-      meta={roster ? `快照 ${roster.snapshot_version}` : undefined}
+      help={
+        <HelpIcon ariaLabel="白名单说明">
+          推荐白名单为维护者入册账号：扩展在任何识别强度下都不会把该账号标出或拉黑。想加入？点「申请入册」提交
+          Issue。
+        </HelpIcon>
+      }
+      meta={
+        roster ? (
+          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="whitespace-nowrap">
+              共{' '}
+              <span className="tone-tabular font-medium text-[var(--tone-ink)]">
+                {roster.whitelist.maintained.length}
+              </span>{' '}
+              位
+            </span>
+            <span aria-hidden="true" className="text-[var(--tone-border-strong)]">
+              ·
+            </span>
+            <span className="font-mono text-[length:var(--tone-text-xs)] whitespace-nowrap">
+              快照 {roster.snapshot_version}
+            </span>
+          </span>
+        ) : undefined
+      }
       aside={
-        <>
-          <Button
-            variant="outline"
-            size="sm"
-            render={<a href={WHITELIST_ISSUE_URL} target="_blank" rel="noopener noreferrer" />}
-          >
-            申请入册
-          </Button>
-          <HelpIcon ariaLabel="白名单说明">
-            推荐白名单为维护者入册账号：扩展在任何识别强度下都不会把该账号标出或拉黑。想加入？点「申请入册」提交
-            Issue。
-          </HelpIcon>
-        </>
+        <ToneButton
+          variant="secondary"
+          size="sm"
+          render={<a href={WHITELIST_ISSUE_URL} target="_blank" rel="noopener noreferrer" />}
+        >
+          申请入册
+          <ArrowUpRight
+            className="size-3.5"
+            strokeWidth={1.5}
+            absoluteStrokeWidth
+            aria-hidden="true"
+          />
+        </ToneButton>
       }
       empty={roster ? undefined : '名单加载失败（快照暂不可用）'}
     >

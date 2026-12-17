@@ -1,7 +1,19 @@
 import { categoryLabel } from '@feedsieve/shared';
+import { ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { BlacklistPageData, RosterBlacklistEntry } from '../../../roster';
-import { Button } from '../../components/ui/button';
+import { ToneBadge, ToneSpinner } from '../../components/ui/badge';
+import { ToneButton } from '../../components/ui/button';
+import { ToneEmptyState } from '../../components/ui/empty-state';
+import { ToneInput } from '../../components/ui/input';
+import {
+  ToneTable,
+  ToneTableBody,
+  ToneTableCell,
+  ToneTableHead,
+  ToneTableHeader,
+  ToneTableRow,
+} from '../../components/ui/table';
 import { cn } from './../../lib/utils';
 import { HandleLink, fmtDate } from './lists-common';
 
@@ -13,7 +25,8 @@ export interface BlacklistServerPaging {
 }
 
 /**
- * 黑名单公示面板：搜索 + 100/页分页 + 行展开明细（维护者说明 / 证据帖 / 外链 / 历史名）。
+ * 黑名单公示面板（Router-free）：
+ * 搜索 + 100/页分页 + 显式行展开明细（维护者说明 / 证据帖 / 外链 / 历史名）。
  * 支持服务端按页拉取（SSR 首屏仅序列化第 1 页 100 条），也兼容直接传入全量 entries 的本地模式。
  */
 export function BlacklistPanel({
@@ -91,6 +104,10 @@ export function BlacklistPanel({
     setPage(0);
     if (!serverPaging) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (nextQuery === '') {
+      fetchServerPage(0, '');
+      return;
+    }
     debounceRef.current = setTimeout(() => {
       fetchServerPage(0, nextQuery);
     }, 200);
@@ -103,98 +120,156 @@ export function BlacklistPanel({
     }
   };
 
+  const toggleRow = (handle: string) => {
+    setOpen((prev) => ({ ...prev, [handle]: !prev[handle] }));
+  };
+
+  const hasQuery = query.trim().length > 0;
+
   return (
     <div>
-      <div className="mb-4 flex justify-end">
-        <input
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="tone-tabular flex items-center gap-2 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
+          <span>{hasQuery ? `匹配 ${totalFiltered} 条` : `共 ${totalFiltered} 条`}</span>
+          {loading && <ToneSpinner size="xs" label="加载名单中" />}
+        </div>
+        <ToneInput
           type="search"
+          size="sm"
           value={query}
           onChange={(e) => handleQueryChange(e.target.value)}
+          clearable
+          onClear={() => handleQueryChange('')}
+          leadingIcon={
+            <Search className="size-3.5" strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+          }
           placeholder="搜账号"
           aria-label="搜索黑名单账号"
           id="blacklist-search"
-          className="tone-field-surface h-9 w-56 rounded-full px-4 text-[length:var(--tone-text-caption)]"
+          wrapperClassName="w-full sm:w-64"
         />
       </div>
-      <div className={cn('overflow-x-auto panel-card transition-opacity', loading && 'opacity-60')}>
-        <table
-          className="w-full rounded-none border-0 bg-transparent text-sm shadow-none"
-          id="blacklist-table"
-        >
-          <thead>
-            <tr className="border-b border-line/70 text-left text-xs text-mist">
-              <th className="px-4 py-3 font-semibold">账号</th>
-              <th className="px-4 py-3 font-semibold">分类</th>
-              <th className="px-4 py-3 font-semibold">来源</th>
-              <th className="px-4 py-3 text-right font-semibold">拉黑</th>
-              <th className="px-4 py-3 text-right font-semibold">抢救</th>
-              <th className="px-4 py-3 text-right font-semibold">净票</th>
-              <th className="px-4 py-3 font-semibold">更新</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((entry) => {
-              const expandable = !!(
-                entry.maintainer_note ||
-                entry.aliases?.length ||
-                entry.evidence_post_ids?.length ||
-                entry.domains?.length
-              );
-              // key 挂在 fragment 上：行 + 展开行作为一个可调和单元
-              return (
-                <Fragment key={entry.handle}>
-                  <tr
-                    onClick={(e) => {
-                      const t = e.target as HTMLElement;
-                      if (t.closest('a')) return;
-                      if (!expandable) return;
-                      setOpen((prev) => ({ ...prev, [entry.handle]: !prev[entry.handle] }));
-                    }}
-                    className={cn(
-                      'border-b border-line/40',
-                      expandable && 'cursor-pointer hover:bg-wash',
-                    )}
-                  >
-                    <td className="px-4 py-2.5">
-                      <HandleLink handle={entry.handle} />
-                    </td>
-                    <td className="px-4 py-2.5 text-mist">{categoryLabel(entry.category)}</td>
-                    <td className="px-4 py-2.5">
-                      {entry.sources.map((src) => (
-                        <span
-                          key={src}
-                          className="mr-1 rounded-full bg-soft-surface px-2 py-0.5 text-xs font-medium text-ink"
+
+      <ToneTable
+        id="blacklist-table"
+        wrapperClassName={cn(
+          'transition-opacity duration-[var(--tone-dur-control)]',
+          loading && 'opacity-60',
+        )}
+      >
+        <ToneTableHeader>
+          <ToneTableRow className="hover:bg-transparent">
+            <ToneTableHead>账号</ToneTableHead>
+            <ToneTableHead>分类</ToneTableHead>
+            <ToneTableHead>来源</ToneTableHead>
+            <ToneTableHead className="text-right">拉黑</ToneTableHead>
+            <ToneTableHead className="text-right">抢救</ToneTableHead>
+            <ToneTableHead className="text-right">净票</ToneTableHead>
+            <ToneTableHead>更新</ToneTableHead>
+          </ToneTableRow>
+        </ToneTableHeader>
+        <ToneTableBody>
+          {rows.map((entry) => {
+            const expandable = Boolean(
+              entry.maintainer_note ||
+              entry.aliases?.length ||
+              entry.evidence_post_ids?.length ||
+              entry.domains?.length,
+            );
+            const isOpen = Boolean(open[entry.handle]) && expandable;
+
+            return (
+              <Fragment key={entry.handle}>
+                <ToneTableRow
+                  interactive={expandable}
+                  onClick={(e) => {
+                    const target = e.target as HTMLElement;
+                    if (target.closest('a, button')) return;
+                    if (!expandable) return;
+                    toggleRow(entry.handle);
+                  }}
+                >
+                  <ToneTableCell>
+                    <div className="flex items-center gap-1.5">
+                      {expandable ? (
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          aria-label={
+                            isOpen ? `收起 @${entry.handle} 详情` : `展开 @${entry.handle} 详情`
+                          }
+                          onClick={() => toggleRow(entry.handle)}
+                          className="tone-focus inline-flex size-5 min-h-0 shrink-0 cursor-pointer items-center justify-center rounded-[var(--tone-radius-sm)] border-0 bg-transparent p-0 text-[var(--tone-ink-muted)] shadow-none transition-colors duration-[var(--tone-dur-micro)] hover:bg-[var(--tone-bg-active)] hover:text-[var(--tone-ink)]"
                         >
+                          {isOpen ? (
+                            <ChevronDown
+                              className="size-3.5"
+                              strokeWidth={1.5}
+                              absoluteStrokeWidth
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <ChevronRight
+                              className="size-3.5"
+                              strokeWidth={1.5}
+                              absoluteStrokeWidth
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      ) : (
+                        <span className="inline-block size-5 shrink-0" aria-hidden="true" />
+                      )}
+                      <HandleLink handle={entry.handle} />
+                    </div>
+                  </ToneTableCell>
+                  <ToneTableCell className="whitespace-nowrap text-[var(--tone-ink-secondary)]">
+                    {categoryLabel(entry.category)}
+                  </ToneTableCell>
+                  <ToneTableCell>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {entry.sources.map((src) => (
+                        <ToneBadge key={src} tone="neutral" size="sm">
                           {src === 'maintainer' ? '维护者' : '社区'}
-                        </span>
+                        </ToneBadge>
                       ))}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{entry.report_count}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{entry.rescue_count}</td>
-                    <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
-                      {entry.net_votes}
-                    </td>
-                    <td className="px-4 py-2.5 text-mist tabular-nums">
-                      {fmtDate(entry.updated_at)}
-                    </td>
-                  </tr>
-                  {open[entry.handle] && expandable && (
-                    <tr className="border-b border-line/40 bg-soft-surface">
-                      <td colSpan={7} className="px-4 py-3 text-xs text-mist">
-                        <DetailLine label="自述与说明" value={entry.maintainer_note} />
+                    </div>
+                  </ToneTableCell>
+                  <ToneTableCell className="tone-tabular text-right text-[var(--tone-ink-secondary)]">
+                    {entry.report_count}
+                  </ToneTableCell>
+                  <ToneTableCell className="tone-tabular text-right text-[var(--tone-ink-secondary)]">
+                    {entry.rescue_count}
+                  </ToneTableCell>
+                  <ToneTableCell className="tone-tabular text-right font-medium text-[var(--tone-ink)]">
+                    {entry.net_votes}
+                  </ToneTableCell>
+                  <ToneTableCell className="tone-tabular whitespace-nowrap text-[var(--tone-ink-muted)]">
+                    {fmtDate(entry.updated_at)}
+                  </ToneTableCell>
+                </ToneTableRow>
+                {isOpen && (
+                  <ToneTableRow className="bg-[var(--tone-bg-subtle)] hover:bg-[var(--tone-bg-subtle)]">
+                    <ToneTableCell colSpan={7} className="px-4 py-3.5">
+                      <div className="space-y-1.5 pl-6 text-[length:var(--tone-text-sm)]">
+                        {entry.maintainer_note ? (
+                          <DetailLine label="自述与说明" value={entry.maintainer_note} />
+                        ) : null}
                         {entry.evidence_post_ids?.length ? (
                           <DetailLine label="证据帖">
-                            {entry.evidence_post_ids.map((id) => (
-                              <a
-                                key={id}
-                                href={`https://x.com/i/web/status/${encodeURIComponent(id)}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="mr-3 text-ink underline-offset-4 hover:underline"
-                              >
-                                {id}
-                              </a>
-                            ))}
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                              {entry.evidence_post_ids.map((id) => (
+                                <a
+                                  key={id}
+                                  href={`https://x.com/i/web/status/${encodeURIComponent(id)}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="tone-focus rounded-[var(--tone-radius-sm)] font-mono text-[length:var(--tone-text-xs)] text-[var(--tone-ink)] underline-offset-4 hover:underline"
+                                >
+                                  {id}
+                                </a>
+                              ))}
+                            </div>
                           </DetailLine>
                         ) : null}
                         {entry.domains?.length ? (
@@ -203,37 +278,71 @@ export function BlacklistPanel({
                         {entry.aliases?.length ? (
                           <DetailLine label="历史名" value={entry.aliases.join(' · ')} />
                         ) : null}
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-        {totalFiltered === 0 && <p className="px-4 py-10 text-center text-mist">无匹配</p>}
-      </div>
+                      </div>
+                    </ToneTableCell>
+                  </ToneTableRow>
+                )}
+              </Fragment>
+            );
+          })}
+          {totalFiltered === 0 && (
+            <ToneTableRow className="hover:bg-transparent">
+              <ToneTableCell colSpan={7} className="p-0">
+                <ToneEmptyState
+                  compact
+                  title={hasQuery ? '无匹配账号' : '暂无黑名单记录'}
+                  description={hasQuery ? '换个关键词试试' : undefined}
+                  action={
+                    hasQuery ? (
+                      <ToneButton
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => handleQueryChange('')}
+                      >
+                        清空搜索
+                      </ToneButton>
+                    ) : undefined
+                  }
+                />
+              </ToneTableCell>
+            </ToneTableRow>
+          )}
+        </ToneTableBody>
+      </ToneTable>
+
       {pages > 1 && (
-        <div className="mt-4 flex items-center justify-center gap-3 text-sm text-mist">
-          <Button
-            variant="outline"
+        <div className="mt-4 flex items-center justify-center gap-3 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
+          <ToneButton
+            variant="secondary"
             size="sm"
             disabled={safePage <= 0 || loading}
             onClick={() => handlePageChange(safePage - 1)}
           >
+            <ChevronLeft
+              className="size-3.5"
+              strokeWidth={1.5}
+              absoluteStrokeWidth
+              aria-hidden="true"
+            />
             上一页
-          </Button>
-          <span className="tabular-nums">
+          </ToneButton>
+          <span className="tone-tabular whitespace-nowrap">
             第 {safePage + 1} / {pages} 页 · {totalFiltered} 条
           </span>
-          <Button
-            variant="outline"
+          <ToneButton
+            variant="secondary"
             size="sm"
             disabled={safePage >= pages - 1 || loading}
             onClick={() => handlePageChange(safePage + 1)}
           >
             下一页
-          </Button>
+            <ChevronRight
+              className="size-3.5"
+              strokeWidth={1.5}
+              absoluteStrokeWidth
+              aria-hidden="true"
+            />
+          </ToneButton>
         </div>
       )}
     </div>
@@ -250,9 +359,11 @@ function DetailLine({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-start gap-2 py-0.5">
-      <span className="shrink-0 font-semibold text-mist">{label}</span>
-      <span className="min-w-0 break-all">{value ?? children}</span>
+    <div className="flex items-start gap-3 py-0.5">
+      <span className="w-20 shrink-0 font-medium text-[var(--tone-ink-muted)]">{label}</span>
+      <span className="min-w-0 flex-1 break-all text-[var(--tone-ink-secondary)]">
+        {value ?? children}
+      </span>
     </div>
   );
 }

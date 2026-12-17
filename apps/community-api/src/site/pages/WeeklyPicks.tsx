@@ -1,94 +1,141 @@
 import { getRouteApi } from '@tanstack/react-router';
 import { ArrowRight, BadgeCheck, ChevronUp, MessageCircle } from 'lucide-react';
+import { ToneHairlineList, ToneHairlineRow } from '../components/ui/table';
 
 const homeRoute = getRouteApi('/_shell/');
 
-const KIND_CLS: Record<string, string> = {
-  curate: 'bg-soft-surface text-ink',
-  self: 'bg-[var(--tone-ai-soft)] text-[var(--tone-ai-ink)]',
-  original: 'bg-soft-surface text-mist',
-};
-
 /**
- * 首页「本周 X 精选」：小筛子周刊社区的热帖（Tone UI v12.0 卡片与语义色阶）。
+ * 首页「本周 X 精选」：小筛子周刊社区热帖（独立 Worker，严格使用原生 `<a>`）。
+ * 采用 Tone UI v1.2 编辑式细线列表，无卡片墙与堆叠徽章。
  */
 export function WeeklyPicks() {
   const picks = homeRoute.useLoaderData();
   if (!picks || picks.length === 0) return null;
 
   return (
-    <section className="mt-20">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-2xl font-semibold text-ink sm:text-3xl">本周 X 精选</h2>
+    <section aria-labelledby="weekly-picks-heading" className="mx-auto max-w-[780px]">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2
+          id="weekly-picks-heading"
+          className="text-[18px] font-semibold tracking-[var(--tone-tracking-heading)] text-[var(--tone-ink)]"
+        >
+          本周 X 精选
+        </h2>
         <a
           href="/weekly/"
-          className="tone-pressable tone-bevel-cta tone-focus inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-[length:var(--tone-text-caption)] font-medium text-primary-foreground no-underline shadow-[var(--tone-bevel-primary)] transition-colors hover:bg-[var(--tone-primary-hover)]"
+          className="tone-focus inline-flex shrink-0 items-center gap-1 rounded-[var(--tone-radius-sm)] text-[length:var(--tone-text-sm)] font-medium whitespace-nowrap text-[var(--tone-ink-secondary)] no-underline transition-colors duration-[var(--tone-dur-micro)] hover:text-[var(--tone-ink)]"
         >
-          逛逛小筛子周刊 <ArrowRight className="size-4" strokeWidth={1.5} />
+          <span>查看全部周刊</span>
+          <ArrowRight
+            className="size-3.5"
+            strokeWidth={1.5}
+            absoluteStrokeWidth
+            aria-hidden="true"
+          />
         </a>
       </div>
 
-      <div className="mt-8 grid gap-3.5 md:grid-cols-2 lg:grid-cols-3">
-        {picks.map((p) => (
-          <a
-            key={p.id}
-            href={`/weekly/p/${p.id}`}
-            className="tone-pressable tone-press-card tone-focus flex flex-col panel-card p-5 no-underline transition-[box-shadow,transform]"
-          >
-            <div className="flex items-center gap-2 text-xs font-medium">
-              <span
-                className={`rounded-[var(--tone-radius-sm)] px-2 py-0.5 leading-5 ${KIND_CLS[p.kind] ?? KIND_CLS.original}`}
+      <ToneHairlineList className="mt-4">
+        {picks.map((p) => {
+          const previewText = p.source?.text || p.excerpt;
+          const metaParts = [
+            p.kindLabel,
+            p.board,
+            p.issueNumber ? `第 ${p.issueNumber} 期` : null,
+            p.author?.displayName ?? '访客投稿',
+          ].filter(Boolean);
+
+          return (
+            <ToneHairlineRow key={p.id} className="p-0">
+              <a
+                href={`/weekly/p/${p.id}`}
+                className="tone-focus flex flex-col gap-2 rounded-[var(--tone-radius-sm)] px-2 py-3.5 no-underline sm:flex-row sm:items-start sm:justify-between sm:gap-4"
               >
-                {p.kindLabel}
-              </span>
-              {p.board && <span className="text-fog">{p.board}</span>}
-              {p.issueNumber && (
-                <span className="rounded-[var(--tone-radius-sm)] bg-primary px-2 py-0.5 leading-5 text-primary-foreground">
-                  第 {p.issueNumber} 期
-                </span>
-              )}
-            </div>
-            <h3 className="mt-2.5 line-clamp-2 text-[length:var(--tone-text-base)] leading-snug font-semibold text-ink">
-              {p.title}
-            </h3>
-            {p.source ? (
-              <div className="mt-3 rounded-[var(--tone-radius-md)] bg-soft-surface px-3 py-2.5 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
-                <div className="flex items-center gap-1 font-medium text-ink">
-                  <span className="truncate">{p.source.authorName ?? p.source.authorHandle}</span>
-                  {p.source.whitelisted && (
-                    <BadgeCheck
-                      className="size-3.5 shrink-0 text-[var(--tone-success-ink)]"
-                      strokeWidth={1.5}
-                      aria-label="福滤娃白名单"
-                    />
+                <div className="min-w-0 flex-1">
+                  <div className="line-clamp-1 text-[length:var(--tone-text-caption)] font-medium text-[var(--tone-ink)]">
+                    {p.title}
+                  </div>
+
+                  {p.source ? (
+                    <div className="mt-1 flex items-center gap-1.5 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
+                      <span className="truncate text-[var(--tone-ink-secondary)]">
+                        {p.source.authorName ?? p.source.authorHandle}
+                      </span>
+                      {p.source.whitelisted && (
+                        <BadgeCheck
+                          className="size-3.5 shrink-0 text-[var(--tone-success-ink)]"
+                          strokeWidth={1.5}
+                          absoluteStrokeWidth
+                          aria-label="福滤娃白名单"
+                        />
+                      )}
+                      {p.source.authorHandle && (
+                        <span className="truncate text-[var(--tone-ink-faint)]">
+                          @{p.source.authorHandle}
+                        </span>
+                      )}
+                      {previewText && (
+                        <>
+                          <span aria-hidden="true" className="text-[var(--tone-ink-faint)]">
+                            ·
+                          </span>
+                          <span className="line-clamp-1 min-w-0 flex-1">{previewText}</span>
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    previewText && (
+                      <div className="mt-1 line-clamp-1 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
+                        {previewText}
+                      </div>
+                    )
                   )}
-                  {p.source.authorHandle && (
-                    <span className="truncate font-normal text-fog">@{p.source.authorHandle}</span>
-                  )}
+
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
+                    {metaParts.map((part, idx) => (
+                      <span key={`${p.id}-meta-${idx}`} className="inline-flex items-center gap-2">
+                        {idx > 0 && (
+                          <span aria-hidden="true" className="text-[var(--tone-ink-faint)]">
+                            ·
+                          </span>
+                        )}
+                        <span className="whitespace-nowrap">{part}</span>
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                {p.source.text && <p className="mt-1 line-clamp-2">{p.source.text}</p>}
-              </div>
-            ) : (
-              p.excerpt && (
-                <p className="mt-2 line-clamp-3 text-[length:var(--tone-text-sm)] leading-relaxed text-mist">
-                  {p.excerpt}
-                </p>
-              )
-            )}
-            <div className="mt-auto flex items-center gap-3 pt-4 text-[length:var(--tone-text-sm)] font-medium text-fog">
-              <span className="truncate">{p.author?.displayName ?? '访客投稿'}</span>
-              <span className="tone-tabular ml-auto inline-flex items-center gap-0.5 text-ink">
-                <ChevronUp className="size-3.5" strokeWidth={2} />
-                {p.voteCount}
-              </span>
-              <span className="tone-tabular inline-flex items-center gap-1">
-                <MessageCircle className="size-3.5" strokeWidth={1.5} />
-                {p.commentCount}
-              </span>
-            </div>
-          </a>
-        ))}
-      </div>
+
+                <div className="tone-tabular flex shrink-0 items-center gap-3 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)] sm:pt-0.5">
+                  <span
+                    className="inline-flex items-center gap-0.5 whitespace-nowrap text-[var(--tone-ink-secondary)]"
+                    aria-label={`${p.voteCount} 票`}
+                  >
+                    <ChevronUp
+                      className="size-3.5"
+                      strokeWidth={1.5}
+                      absoluteStrokeWidth
+                      aria-hidden="true"
+                    />
+                    <span>{p.voteCount}</span>
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1 whitespace-nowrap"
+                    aria-label={`${p.commentCount} 条评论`}
+                  >
+                    <MessageCircle
+                      className="size-3.5"
+                      strokeWidth={1.5}
+                      absoluteStrokeWidth
+                      aria-hidden="true"
+                    />
+                    <span>{p.commentCount}</span>
+                  </span>
+                </div>
+              </a>
+            </ToneHairlineRow>
+          );
+        })}
+      </ToneHairlineList>
     </section>
   );
 }
