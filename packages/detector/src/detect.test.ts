@@ -127,10 +127,10 @@ describe('detect: 指纹 v1（v0.8：NFKC 全角折叠 + 版本位）', () => {
   });
 
   it('全角规避：v0 模板不折叠全角，变体判定不命中（v0 盲区被 v1 取代）', () => {
-    // v1 查询指纹只与 v1 模板（0x3 开头）比距离；v0 模板是旧哈希族 -> 不命中
+    // v1 查询指纹只与 v1 模板（0x3 开头）比距离；v0 模板是旧哈希族 -> 不命中（关闭启发式以隔离测试 simhash 层）
     const result = detect(
       { handle: 'fullwidth_spam', text: FULLWIDTH_TWEET },
-      { simhashes: new Set([fingerprintText(HALFWIDTH_TEMPLATE)!]) },
+      { simhashes: new Set([fingerprintText(HALFWIDTH_TEMPLATE)!]), heuristics: [] },
     );
     expect(result).toBeNull();
   });

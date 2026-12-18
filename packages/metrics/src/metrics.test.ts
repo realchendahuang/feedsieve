@@ -16,9 +16,11 @@ import {
   heatScore,
   isColdStartWindow,
   postRatios,
+  preViralScoreDetail,
   projectedViews,
   TIER_NAMES,
   replyOpportunity,
+  replyOpportunityV2,
   viralScore,
   viralScoreDetail,
   shouldShowBreakout,
@@ -764,5 +766,194 @@ describe('engagementWeightBreakdown & viralScoreDetail', () => {
       detail.total,
     );
     expect(viralScoreDetail({ views: 0, ageHours: 1 })).toBeNull();
+  });
+});
+
+describe('preViralScoreDetail: 事前爆款预测', () => {
+  it('returns null for missing/zero views or posts past the 48h window', () => {
+    expect(preViralScoreDetail({ views: 0, ageHours: 1 })).toBeNull();
+    expect(preViralScoreDetail({ ageHours: 1 })).toBeNull();
+    expect(preViralScoreDetail({ views: 5_000, ageHours: 49 })).toBeNull();
+  });
+
+  it('computes second-order acceleration d²V/dt² from multi-point history and detects takeoff', () => {
+    // t=0: 400 -> t=30m: 1,000 (v1=1200/h) -> t=60m: 3,400 (v2=4800/h)
+    // midGap = 0.5h => d²V/dt² = (4800 - 1200) / 0.5 = 7200 views/h²
+    const takeoff = preViralScoreDetail({
+      views: 3_400,
+      ageHours: 1.5,
+      likes: 120,
+      bookmarks: 85,
+      replies: 24,
+      quotes: 8,
+      retweets: 35,
+      authorMedianViews: 1_500,
+      history: [
+        { views: 400, at: NOW - 60 * 60_000 },
+        { views: 1_000, at: NOW - 30 * 60_000 },
+      ],
+      observedAt: NOW,
+    })!;
+
+    expect(takeoff.accelerationPerHourSq).toBeCloseTo(7_200, 1);
+    expect(takeoff.accelerationScore).toBeGreaterThan(22);
+    expect(takeoff.scissorScore).toBeGreaterThan(25);
+    expect(takeoff.baselineMultiple).not.toBeNull();
+    expect(takeoff.baselineMultiple!).toBeGreaterThan(3);
+    expect(takeoff.total).toBeGreaterThanOrEqual(75);
+    expect(takeoff.stage).toBe('breakout');
+    expect(takeoff.label).toBe('加速起飞');
+  });
+
+  it('ignores noisy sub-5m points and cache-lag regressions in history', () => {
+    // 只有 2 个有效间隔点（中间点仅差 1 分钟，且含一次回退），不强行算出假加速度
+    const noisy = preViralScoreDetail({
+      views: 1_200,
+      ageHours: 2,
+      likes: 20,
+      history: [
+        { views: 1_500, at: NOW - 20 * 60_000 }, // 缓存回退高于当前 views
+        { views: 1_100, at: NOW - 2 * 60_000 }, // 间隔 < 5min
+      ],
+      observedAt: NOW,
+    })!;
+    expect(noisy.accelerationPerHourSq).toBeNull();
+    expect(noisy.accelerationScore).toBe(0);
+  });
+
+  it('rewards high bookmark/engagement-to-view scissor gap while views are still early, and tapers once post-viral', () => {
+    // 同等高藏赞率：早期 4,000 浏览（剪刀差拉满）vs 已放量 800,000 浏览（已进入事后爆款阶段）
+    const early = preViralScoreDetail({
+      views: 4_000,
+      ageHours: 1,
+      likes: 150,
+      bookmarks: 110,
+      replies: 20,
+      quotes: 6,
+      authorMedianViews: 2_000,
+    })!;
+    const postViral = preViralScoreDetail({
+      views: 800_000,
+      ageHours: 12,
+      likes: 30_000,
+      bookmarks: 22_000,
+      replies: 4_000,
+      quotes: 1_200,
+      authorMedianViews: 2_000,
+    })!;
+
+    expect(early.scissorGap).toBeGreaterThan(0.7);
+    expect(early.label).toBe('藏赞剪刀差');
+    expect(postViral.scissorGap).toBeLessThan(early.scissorGap * 0.5);
+  });
+
+  it('prevents tiny-view posts from getting inflated pre-viral scores', () => {
+    const tiny = preViralScoreDetail({
+      views: 12,
+      ageHours: 0.1,
+      likes: 3,
+      bookmarks: 2,
+      authorMedianViews: 1_000,
+    })!;
+    expect(tiny.total).toBeLessThan(15);
+    expect(tiny.stage).toBe('none');
+    expect(tiny.label).toBeNull();
+  });
+
+  it('falls back to followers breakout when authorMedianViews is unavailable and damps old posts', () => {
+    const fresh = preViralScoreDetail({
+      views: 8_000,
+      ageHours: 3,
+      likes: 140,
+      bookmarks: 90,
+      followers: 2_000,
+    })!;
+    const stale = preViralScoreDetail({
+      views: 8_000,
+      ageHours: 40,
+      likes: 140,
+      bookmarks: 90,
+      followers: 2_000,
+    })!;
+    expect(fresh.baselineMultiple).not.toBeNull();
+    expect(fresh.baselineScore).toBeGreaterThan(15);
+    expect(stale.total).toBeLessThan(fresh.total);
+  });
+});
+
+describe('replyOpportunityV2: 热评垄断度惩罚 + CRM 关系加权', () => {
+  const BASE_INPUT = {
+    velocityPerHour: 2_000,
+    ageHours: 2,
+    replies: 15,
+  };
+
+  it('degrades identically to replyOpportunity when optional v2 fields are omitted', () => {
+    const v1 = replyOpportunity(BASE_INPUT)!;
+    const v2 = replyOpportunityV2(BASE_INPUT)!;
+    expect(v2.baseScore).toBeCloseTo(v1.score);
+    expect(v2.score).toBeCloseTo(v1.score);
+    expect(v2.monopolyPenalty).toBe(1);
+    expect(v2.crmMultiplier).toBe(1);
+    expect(v2.cooldownMultiplier).toBe(1);
+    expect(v2.factors).toHaveLength(1);
+  });
+
+  it('returns null when base replyOpportunity is null (expired or missing velocity)', () => {
+    expect(replyOpportunityV2({ velocityPerHour: null, ageHours: 2 })).toBeNull();
+    expect(replyOpportunityV2({ velocityPerHour: 2_000, ageHours: 25 })).toBeNull();
+  });
+
+  it('penalizes threads monopolized by high-like top comments monotonically', () => {
+    const openField = replyOpportunityV2({ ...BASE_INPUT, topReplyLikes: 4, postLikes: 500 })!;
+    const moderate = replyOpportunityV2({ ...BASE_INPUT, topReplyLikes: 60, postLikes: 500 })!;
+    const monopolized = replyOpportunityV2({
+      ...BASE_INPUT,
+      topReplyLikes: 320,
+      postLikes: 500,
+      topReplyCount: 3,
+    })!;
+
+    expect(openField.monopolyPenalty).toBe(1);
+    expect(moderate.monopolyPenalty).toBeLessThan(1);
+    expect(monopolized.monopolyPenalty).toBeLessThan(moderate.monopolyPenalty);
+    expect(monopolized.monopolyPenalty).toBeGreaterThanOrEqual(0.25);
+    expect(monopolized.score).toBeLessThan(moderate.score);
+    expect(monopolized.factors.some((f) => f.key === 'monopoly_penalty')).toBe(true);
+  });
+
+  it('boosts core mutual / target contacts and applies interaction cooldown vs reconnect boost', () => {
+    const base = replyOpportunityV2(BASE_INPUT)!;
+    const coreFresh = replyOpportunityV2({
+      ...BASE_INPUT,
+      crm: { tier: 'core_mutual', isBlueVerified: true, daysSinceLastInteraction: 0 },
+    })!;
+    const coreNormal = replyOpportunityV2({
+      ...BASE_INPUT,
+      crm: { tier: 'core_mutual', isBlueVerified: true, daysSinceLastInteraction: 4 },
+    })!;
+    const coreReconnect = replyOpportunityV2({
+      ...BASE_INPUT,
+      crm: { tier: 'core_mutual', isBlueVerified: true, daysSinceLastInteraction: 21 },
+    })!;
+    const targetContact = replyOpportunityV2({
+      ...BASE_INPUT,
+      crm: { tier: 'target_contact', isBlueVerified: false, daysSinceLastInteraction: 5 },
+    })!;
+
+    expect(coreFresh.cooldownMultiplier).toBe(0.75);
+    expect(coreNormal.cooldownMultiplier).toBe(1);
+    expect(coreReconnect.cooldownMultiplier).toBe(1.25);
+
+    expect(coreReconnect.score).toBeGreaterThan(coreNormal.score);
+    expect(coreNormal.score).toBeGreaterThan(coreFresh.score);
+    expect(coreNormal.score).toBeGreaterThan(targetContact.score);
+    expect(targetContact.score).toBeGreaterThan(base.score);
+
+    expect(coreReconnect.factors.map((f) => f.key)).toEqual([
+      'base_window',
+      'crm_tier',
+      'crm_cooldown',
+    ]);
   });
 });

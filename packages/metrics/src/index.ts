@@ -5,3 +5,4 @@ export * from './format';
 export * from './profile';
 export * from './studio';
 export * from './heatmap';
+export * from './preflight';

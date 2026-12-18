@@ -514,6 +514,229 @@ export function viralScore(
   return viralScoreDetail(input, overrides)?.total ?? null;
 }
 
+export type PreViralStage = 'none' | 'warming' | 'rising' | 'breakout';
+
+export interface PreViralScoreInput extends EngagementInput {
+  ageHours: number | null;
+  bookmarks?: number;
+  followers?: number;
+  /** 作者常态中位浏览（来自主页洞察基线，优先于粉丝破圈口径）。 */
+  authorMedianViews?: number;
+  /** 多点观测历史（至少 3 个有效观测点时计算二阶加速度 d²V/dt²）。 */
+  history?: readonly ViewObservation[];
+  /** 本次 `views` 观测时刻（Unix 毫秒）；若晚于 history 末点会自动并入尾部。 */
+  observedAt?: number;
+}
+
+export interface PreViralScoreBreakdown {
+  /** 事前爆款领先分（0–100 整数）。 */
+  total: number;
+  /** 事前爆款阶段分档。 */
+  stage: PreViralStage;
+  /** 简明领先信号标签（克制短语；未达阈值时为 null）。 */
+  label: string | null;
+  /** 二阶加速度 d²V/dt²（浏览/小时²；不足 3 个有效观测点时为 null）。 */
+  accelerationPerHourSq: number | null;
+  accelerationScore: number;
+  accelerationMax: number;
+  /** 藏赞-曝光剪刀差强度（0–1）。 */
+  scissorGap: number;
+  scissorScore: number;
+  scissorMax: number;
+  /** 相对作者常态中位浏览的突破倍数（无基线时退回粉丝破圈估算，均缺为 null）。 */
+  baselineMultiple: number | null;
+  baselineScore: number;
+  baselineMax: number;
+}
+
+const PRE_VIRAL_MIN_ACCEL_GAP_MS = 5 * 60 * 1000;
+const PRE_VIRAL_PRIOR_VIEWS = 300;
+const PRE_VIRAL_WEIGHTS = { acceleration: 35, scissor: 40, baseline: 25 } as const;
+
+/**
+ * 从观测历史中提取尾部 3 个单调非降且相邻间隔 ≥ minGapMs 的有效观测点，
+ * 过滤短窗缓存抖动与计数回退后计算二阶加速度 d²V/dt²（views / h²）。
+ */
+function computeAccelerationFromHistory(
+  history: readonly ViewObservation[] | undefined,
+  currentViews: number,
+  observedAt: number | undefined,
+): { accelerationPerHourSq: number; v1: number; v2: number; midGapHours: number } | null {
+  const raw: ViewObservation[] = [];
+  if (history) {
+    for (const pt of history) {
+      if (isCount(pt.views) && isCount(pt.at)) {
+        raw.push({ views: pt.views, at: pt.at });
+      }
+    }
+  }
+  if (isCount(observedAt)) {
+    raw.push({ views: currentViews, at: observedAt });
+  }
+  if (raw.length < 3) return null;
+
+  raw.sort((a, b) => a.at - b.at);
+  // 同时间戳去重，取较大浏览量
+  const deduped: ViewObservation[] = [];
+  for (const pt of raw) {
+    const prev = deduped[deduped.length - 1];
+    if (prev && prev.at === pt.at) {
+      prev.views = Math.max(prev.views, pt.views);
+    } else {
+      deduped.push({ views: pt.views, at: pt.at });
+    }
+  }
+  if (deduped.length < 3) return null;
+
+  const p3 = deduped[deduped.length - 1]!;
+  let p2: ViewObservation | null = null;
+  let p2Index = -1;
+  for (let i = deduped.length - 2; i >= 0; i -= 1) {
+    const cand = deduped[i]!;
+    if (p3.at - cand.at >= PRE_VIRAL_MIN_ACCEL_GAP_MS && cand.views <= p3.views) {
+      p2 = cand;
+      p2Index = i;
+      break;
+    }
+  }
+  if (!p2 || p2Index <= 0) return null;
+
+  let p1: ViewObservation | null = null;
+  for (let i = p2Index - 1; i >= 0; i -= 1) {
+    const cand = deduped[i]!;
+    if (p2.at - cand.at >= PRE_VIRAL_MIN_ACCEL_GAP_MS && cand.views <= p2.views) {
+      p1 = cand;
+      break;
+    }
+  }
+  if (!p1) return null;
+
+  const dt1Hours = (p2.at - p1.at) / HOUR_MS;
+  const dt2Hours = (p3.at - p2.at) / HOUR_MS;
+  const midGapHours = (p3.at - p1.at) / (2 * HOUR_MS);
+  if (dt1Hours <= 0 || dt2Hours <= 0 || midGapHours <= 0) return null;
+
+  const v1 = (p2.views - p1.views) / dt1Hours;
+  const v2 = (p3.views - p2.views) / dt2Hours;
+  return {
+    accelerationPerHourSq: (v2 - v1) / midGapHours,
+    v1,
+    v2,
+    midGapHours,
+  };
+}
+
+/**
+ * 事前爆款预测领先分（0–100）：在帖子曝光全面放量前捕捉早期起飞信号。
+ * 三项可解释因子：
+ * 1. 二阶加速度 d²V/dt²（35 分）：基于多点观测历史衡量是否突破 8h 自然衰减并出现加速起飞；
+ * 2. 藏赞-曝光剪刀差（40 分）：高收藏/高 vm-ranker 加权互动但曝光尚未放量的早期干货信号；
+ * 3. 作者常态突破倍数（25 分）：相对作者常态中位浏览（缺省退回粉丝破圈）的置信收缩突破倍数。
+ */
+export function preViralScoreDetail(
+  input: PreViralScoreInput,
+  overrides?: Partial<MetricsConfig>,
+): PreViralScoreBreakdown | null {
+  if (!isCount(input.views) || input.views === 0) return null;
+  const config = resolveConfig(overrides);
+  if (input.ageHours !== null && input.ageHours > config.velocityMaxAgeHours) return null;
+
+  // 1. 二阶加速度 d²V/dt²（35 分）
+  const accel = computeAccelerationFromHistory(input.history, input.views, input.observedAt);
+  let accelerationPerHourSq: number | null = null;
+  let accelerationScore = 0;
+  if (accel !== null) {
+    accelerationPerHourSq = accel.accelerationPerHourSq;
+    const expectedV2 = accel.v1 * Math.exp(-lambda(config) * accel.midGapHours);
+    if (accel.accelerationPerHourSq > 0 && accel.v2 > expectedV2) {
+      const magPart = clamp01(Math.log10(1 + accel.accelerationPerHourSq / 200) / Math.log10(51));
+      const liftPart = clamp01((accel.v2 / Math.max(expectedV2, 50) - 1) / 1.5);
+      accelerationScore = (0.55 * magPart + 0.45 * liftPart) * PRE_VIRAL_WEIGHTS.acceleration;
+    } else if (accel.v2 > expectedV2 && accel.v1 > 0) {
+      // 增速对抗自然衰减保持高位，给温和动量分
+      accelerationScore = clamp01((accel.v2 / expectedV2 - 1) / 0.5) * 8;
+    }
+  }
+
+  // 2. 藏赞-曝光剪刀差（40 分）
+  const likes = countOrZero(input.likes);
+  const bookmarks = countOrZero(input.bookmarks);
+  const bmRatePart = clamp01(bookmarks / (input.views + PRE_VIRAL_PRIOR_VIEWS) / 0.02);
+  const bmLikePart = likes >= 5 ? clamp01(bookmarks / likes / 0.6) : 0;
+  const weightedRate = weightedEngagement(input, config) / (input.views + PRE_VIRAL_PRIOR_VIEWS);
+  const engPart = clamp01(weightedRate / 0.06);
+  const rawQuality = 0.45 * bmRatePart + 0.25 * bmLikePart + 0.3 * engPart;
+  // 曝光尚未放量时剪刀差权重拉满（≤5 万浏览 1.0），超高曝光已进入事后爆款阶段则平滑衰减至 0.25
+  const exposureHeadroom =
+    input.views <= 50_000
+      ? 1
+      : Math.max(0.25, 1 - 0.75 * clamp01(Math.log10(input.views / 50_000) / Math.log10(20)));
+  const sampleGate = clamp01(input.views / 100);
+  const scissorGap = clamp01(rawQuality * exposureHeadroom * sampleGate);
+  const scissorScore = scissorGap * PRE_VIRAL_WEIGHTS.scissor;
+
+  // 3. 作者常态突破倍数（25 分）
+  const projected = projectedViews(input.views, input.ageHours, config) ?? input.views;
+  const prior = Math.max(0, config.viralPriorViews);
+  const confidence = input.views / (input.views + prior);
+  const effectiveViews = input.views + (projected - input.views) * confidence;
+  let baselineMultiple: number | null = null;
+  if (isCount(input.authorMedianViews) && input.authorMedianViews > 0) {
+    baselineMultiple = effectiveViews / Math.max(input.authorMedianViews, 100);
+  } else if (isCount(input.followers)) {
+    baselineMultiple = breakoutRatio(effectiveViews, input.followers, config);
+  }
+  const baselineScore =
+    baselineMultiple !== null
+      ? clamp01(Math.log10(1 + Math.max(0, baselineMultiple - 1)) / Math.log10(6)) *
+        PRE_VIRAL_WEIGHTS.baseline
+      : 0;
+
+  // 超过 18 小时后事前领先意义平滑衰减（18h -> 1.0，48h -> 0.4）
+  const freshness =
+    input.ageHours !== null && input.ageHours > 18
+      ? Math.max(
+          0.4,
+          1 - 0.6 * clamp01((input.ageHours - 18) / Math.max(1, config.velocityMaxAgeHours - 18)),
+        )
+      : 1;
+
+  const total = Math.min(
+    100,
+    Math.round((accelerationScore + scissorScore + baselineScore) * freshness),
+  );
+  const stage: PreViralStage =
+    total >= 70 ? 'breakout' : total >= 45 ? 'rising' : total >= 25 ? 'warming' : 'none';
+
+  let label: string | null = null;
+  if (stage !== 'none') {
+    if (accelerationScore >= 18 && accelerationPerHourSq !== null && accelerationPerHourSq > 0) {
+      label = '加速起飞';
+    } else if (scissorScore >= 20) {
+      label = '藏赞剪刀差';
+    } else if (baselineScore >= 14) {
+      label = '突破常态';
+    } else {
+      label = '蓄势升温';
+    }
+  }
+
+  return {
+    total,
+    stage,
+    label,
+    accelerationPerHourSq,
+    accelerationScore,
+    accelerationMax: PRE_VIRAL_WEIGHTS.acceleration,
+    scissorGap,
+    scissorScore,
+    scissorMax: PRE_VIRAL_WEIGHTS.scissor,
+    baselineMultiple,
+    baselineScore,
+    baselineMax: PRE_VIRAL_WEIGHTS.baseline,
+  };
+}
+
 export interface ColdStartInput {
   followers?: number;
   ageHours: number | null;
@@ -656,6 +879,152 @@ export function replyOpportunity(
     remainingViews,
     competition,
     score: remainingViews / (competition + config.replyCompetitionSmoothing),
+  };
+}
+
+export type CrmRelationshipTier = 'core_mutual' | 'target_contact' | 'acquaintance' | 'none';
+
+export interface ReplyCrmContext {
+  /** 本地 CRM 关系层级：核心蓝 V 互关好友 / 目标人脉 / 泛熟人 / 普通。 */
+  tier?: CrmRelationshipTier;
+  /** 目标作者是否蓝 V 认证。 */
+  isBlueVerified?: boolean;
+  /** 距上次与该作者互动的天数（用于防刷屏冷却与久未联系召回加权）。 */
+  daysSinceLastInteraction?: number;
+}
+
+export interface ReplyOpportunityV2Input extends ReplyOpportunityInput {
+  /** 评论区已有最高赞热评的点赞数（用于计算热评垄断度惩罚）。 */
+  topReplyLikes?: number;
+  /** 主帖点赞数（配合 topReplyLikes 计算相对垄断占比）。 */
+  postLikes?: number;
+  /** 评论区已成气候的高赞热评条数（可选，≥2 条时轻微叠加拥挤惩罚）。 */
+  topReplyCount?: number;
+  /** 可选本地 CRM 关系上下文。 */
+  crm?: ReplyCrmContext;
+}
+
+export interface ReplyOpportunityFactor {
+  key: 'base_window' | 'monopoly_penalty' | 'crm_tier' | 'crm_cooldown';
+  label: string;
+  multiplier: number;
+}
+
+export interface ReplyOpportunityV2 extends ReplyOpportunity {
+  /** 未经热评垄断度与 CRM 加权的基础分（同 `replyOpportunity().score`）。 */
+  baseScore: number;
+  /** 热评垄断度惩罚系数（0.25–1.0；1.0 表示评论区尚未被垄断）。 */
+  monopolyPenalty: number;
+  /** 本地 CRM 综合关系加权系数（= 层级倍率 × 冷却/召回倍率；无 CRM 时为 1.0）。 */
+  crmMultiplier: number;
+  /** 互动冷却/召回系数（刚互动过 <2 天降权防打扰，>7 天未互动适度召回加权）。 */
+  cooldownMultiplier: number;
+  /** 可解释因子拆解。 */
+  factors: ReplyOpportunityFactor[];
+}
+
+const CRM_TIER_BASE: Record<
+  CrmRelationshipTier,
+  { mult: number; verifiedBonus: number; label: string }
+> = {
+  core_mutual: { mult: 1.6, verifiedBonus: 0.15, label: '核心互关' },
+  target_contact: { mult: 1.35, verifiedBonus: 0.1, label: '目标人脉' },
+  acquaintance: { mult: 1.15, verifiedBonus: 0.05, label: '熟人互动' },
+  none: { mult: 1, verifiedBonus: 0.05, label: '普通作者' },
+};
+
+/**
+ * 回复机会 2.0（CRM 加权回复狙击）：
+ * 在原有 `remainingViews / (replies + 20)` 基础上，叠加：
+ * 1. 热评垄断度惩罚（已有高赞热评抢占前排时按 0.25–1.0 平滑降权）；
+ * 2. 可选本地 CRM 关系加权（核心蓝 V 好友 / 目标人脉 + 互动冷却/召回天数加权）。
+ * 不传新增可选字段时与 `replyOpportunity` 数值 100% 一致。
+ */
+export function replyOpportunityV2(
+  input: ReplyOpportunityV2Input,
+  overrides?: Partial<MetricsConfig>,
+): ReplyOpportunityV2 | null {
+  const base = replyOpportunity(input, overrides);
+  if (base === null) return null;
+
+  const factors: ReplyOpportunityFactor[] = [
+    { key: 'base_window', label: '剩余流量窗口', multiplier: 1 },
+  ];
+
+  // 1. 热评垄断度惩罚（0.25–1.0）
+  let monopolyPenalty = 1;
+  if (isCount(input.topReplyLikes) && input.topReplyLikes >= 10) {
+    const absDom = clamp01(Math.log10(1 + input.topReplyLikes / 25) / Math.log10(21));
+    const hasPostLikes = isCount(input.postLikes) && input.postLikes > 0;
+    const relDom = hasPostLikes
+      ? clamp01(input.topReplyLikes / Math.max(input.postLikes!, 20) / 0.35)
+      : 0;
+    const crowdExtra =
+      isCount(input.topReplyCount) && input.topReplyCount >= 2
+        ? 0.08 * Math.min(3, input.topReplyCount - 1)
+        : 0;
+    const dominance = clamp01((hasPostLikes ? 0.55 * absDom + 0.45 * relDom : absDom) + crowdExtra);
+    monopolyPenalty = Math.round((1 - 0.75 * dominance) * 1000) / 1000;
+    if (monopolyPenalty < 0.99) {
+      factors.push({
+        key: 'monopoly_penalty',
+        label: monopolyPenalty <= 0.55 ? '热评高垄断降权' : '已有热评降权',
+        multiplier: monopolyPenalty,
+      });
+    }
+  }
+
+  // 2. 本地 CRM 关系层级加权 + 蓝 V 加成
+  let tierMultiplier = 1;
+  let cooldownMultiplier = 1;
+  if (input.crm) {
+    const tier: CrmRelationshipTier = input.crm.tier ?? 'none';
+    const meta = CRM_TIER_BASE[tier];
+    tierMultiplier = meta.mult + (input.crm.isBlueVerified ? meta.verifiedBonus : 0);
+    tierMultiplier = Math.round(tierMultiplier * 1000) / 1000;
+    if (tierMultiplier !== 1) {
+      factors.push({
+        key: 'crm_tier',
+        label:
+          input.crm.isBlueVerified && tier !== 'none'
+            ? `${meta.label} · 蓝V`
+            : input.crm.isBlueVerified
+              ? '蓝V认证'
+              : meta.label,
+        multiplier: tierMultiplier,
+      });
+    }
+
+    // 3. 互动冷却 / 久未联系召回加权
+    if (isCount(input.crm.daysSinceLastInteraction)) {
+      const days = input.crm.daysSinceLastInteraction;
+      if (days < 2) {
+        // 刚互动过（0–2 天）：0.75 -> 1.0 线性恢复，避免高频刷屏打扰同一人
+        cooldownMultiplier = 0.75 + 0.25 * (days / 2);
+      } else if (days > 7 && tier !== 'none') {
+        // 超过 7 天未互动的 CRM 联系人：平滑提升至 1.25（21 天达峰），提示维系关系
+        cooldownMultiplier = 1 + 0.25 * clamp01((days - 7) / 14);
+      }
+      cooldownMultiplier = Math.round(cooldownMultiplier * 1000) / 1000;
+      if (cooldownMultiplier !== 1) {
+        factors.push({
+          key: 'crm_cooldown',
+          label: cooldownMultiplier < 1 ? '近期互动冷却' : '久未联系加权',
+          multiplier: cooldownMultiplier,
+        });
+      }
+    }
+  }
+
+  const crmMultiplier = Math.round(tierMultiplier * cooldownMultiplier * 1000) / 1000;
+  return {
+    ...base,
+    baseScore: base.score,
+    score: base.score * monopolyPenalty * crmMultiplier,
+    monopolyPenalty,
+    crmMultiplier,
+    cooldownMultiplier,
+    factors,
   };
 }
 

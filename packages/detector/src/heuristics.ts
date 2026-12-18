@@ -9,6 +9,7 @@
 
 import { detectorConfig } from './config';
 import type { DetectInput } from './detect';
+import { normalizeForRuleMatch, normalizeText } from './normalize';
 
 /** 单条启发式的命中结论。null 表示未命中。 */
 export interface HeuristicRule {
@@ -22,7 +23,7 @@ const DEFAULT_NAME_RE = /^(?:user|用户)[\s\u00a0]*\d{5,}$/i;
 const defaultNameDigits: HeuristicRule = {
   id: 'default-name-digits',
   check(input) {
-    const displayName = input.displayName?.trim();
+    const displayName = normalizeText(input.displayName ?? '').trim();
     if (displayName && DEFAULT_NAME_RE.test(displayName)) {
       return '默认名 + 随机数字，疑似批量注册账号';
     }
@@ -52,8 +53,9 @@ const spamLinkHint: HeuristicRule = {
       if (!link.hostname) {
         continue;
       }
-      if (SPAM_HOST_HINT_RE.test(link.hostname)) {
-        return `链接指向可疑推广域名（${link.hostname}）`;
+      const hostname = normalizeText(link.hostname);
+      if (SPAM_HOST_HINT_RE.test(hostname)) {
+        return `链接指向可疑推广域名（${hostname}）`;
       }
     }
     return null;
@@ -88,7 +90,10 @@ const templatedText: HeuristicRule = {
   id: 'templated-text',
   check(input) {
     // 正文与简介一起查（PureTwitter 覆盖 full_text/description 的实证：垃圾号爱在 bio 埋引流）
-    const haystack = [input.text, input.bio].filter(Boolean).join('\n');
+    const haystack = [input.text, input.bio]
+      .filter((value): value is string => Boolean(value))
+      .map(normalizeForRuleMatch)
+      .join('\n');
     if (!haystack) {
       return null;
     }
@@ -148,7 +153,7 @@ export function isWordSaladShape(text: string): boolean {
 export type WordSaladStrength = 'strong' | 'weak';
 
 export function wordSaladShapeStrength(text: string): WordSaladStrength | null {
-  const trimmed = text?.trim();
+  const trimmed = normalizeText(text ?? '').trim();
   if (!trimmed) {
     return null;
   }
@@ -236,7 +241,10 @@ const wordSalad: HeuristicRule = {
     // 佐证双通道：① 官方词库佐证（DetectInput.keywordCorroborated，仅评测层
     // 手工注入——生产管线 keyword 命中即直接返回，不会走到 word-salad）；
     // ② 原硬编码隐语表，离线兜底。
-    const side = [input.displayName, input.bio].filter(Boolean).join(' ');
+    const side = [input.displayName, input.bio]
+      .filter((value): value is string => Boolean(value))
+      .map(normalizeForRuleMatch)
+      .join(' ');
     if (
       !WORD_SALAD_TRAFFIC_HINT_RE.test(side) &&
       !input.keywordCorroborated &&
@@ -275,7 +283,10 @@ const EROGENOUS_MARKERS: ReadonlyArray<readonly [RegExp, string]> = [
 const pornBaitZh: HeuristicRule = {
   id: 'porn-bait-zh',
   check(input) {
-    const text = [input.text, input.bio].filter(Boolean).join('\n');
+    const text = [input.text, input.bio]
+      .filter((value): value is string => Boolean(value))
+      .map(normalizeForRuleMatch)
+      .join('\n');
     if (!text) {
       return null;
     }
@@ -402,28 +413,30 @@ const weakSignalCombo: HeuristicRule = {
       (value): value is string => typeof value === 'string' && value.length > 0,
     );
     if (fields.length > 0) {
+      const normalizedTextFields = fields.map(normalizeText);
+      const ruleFields = fields.map(normalizeForRuleMatch);
       // 单个擦边 marker（≥2 条已由 porn-bait-zh 先行命中，这里只收尾）
       const marker = EROGENOUS_MARKERS.find(([pattern]) =>
-        fields.some((field) => pattern.test(field)),
+        ruleFields.some((field) => pattern.test(field)),
       );
       if (marker) {
         evidence.push(`擦边特征（${marker[1]}）`);
         hasStrongContentEvidence = true;
-      } else if (fields.some(isPureEmojiText)) {
+      } else if (normalizedTextFields.some(isPureEmojiText)) {
         evidence.push('纯 emoji 正文');
       }
-      if (fields.some(isWordSaladShape)) {
+      if (normalizedTextFields.some(isWordSaladShape)) {
         evidence.push('英文单词沙拉形状');
         hasStrongContentEvidence = true;
-      } else if (fields.some((field) => wordSaladShapeStrength(field) === 'weak')) {
+      } else if (normalizedTextFields.some((field) => wordSaladShapeStrength(field) === 'weak')) {
         // 弱形状（2–3 词 + ≥2 emoji）永不单独定案，仅在锚点成立时作为佐证之一
         evidence.push('英文单词沙拉弱形状');
       }
-      if (fields.some(hasRepeatedChars)) {
+      if (normalizedTextFields.some(hasRepeatedChars)) {
         evidence.push('重复灌水字符');
       }
     }
-    const nameEmoji = countEmoji(input.displayName?.trim() ?? '');
+    const nameEmoji = countEmoji(normalizeText(input.displayName ?? '').trim());
     // 装饰昵称只增强已有内容证据；正常用户昵称里的 emoji 不能独立定案。
     if (evidence.length > 0 && nameEmoji >= detectorConfig.combo.minNameEmoji) {
       evidence.push(`装饰昵称（${nameEmoji} 个 emoji）`);
@@ -484,13 +497,18 @@ const freshAccountCombo: HeuristicRule = {
     const fields = [input.text, input.bio].filter(
       (value): value is string => typeof value === 'string' && value.length > 0,
     );
+    const normalizedTextFields = fields.map(normalizeText);
+    const ruleFields = fields.map(normalizeForRuleMatch);
     const marker = EROGENOUS_MARKERS.find(([pattern]) =>
-      fields.some((field) => pattern.test(field)),
+      ruleFields.some((field) => pattern.test(field)),
     );
     if (marker) evidence.push(`擦边特征（${marker[1]}）`);
-    else if (fields.some(isPureEmojiText)) evidence.push('纯 emoji 正文');
-    if (fields.some(isWordSaladShape)) evidence.push('英文单词沙拉形状');
-    const profileText = [input.displayName, input.bio].filter(Boolean).join('\n');
+    else if (normalizedTextFields.some(isPureEmojiText)) evidence.push('纯 emoji 正文');
+    if (normalizedTextFields.some(isWordSaladShape)) evidence.push('英文单词沙拉形状');
+    const profileText = [input.displayName, input.bio]
+      .filter((value): value is string => Boolean(value))
+      .map(normalizeForRuleMatch)
+      .join('\n');
     if (profileText && WORD_SALAD_TRAFFIC_HINT_RE.test(profileText)) {
       evidence.push('昵称 / 简介引流隐语');
     }
@@ -516,9 +534,7 @@ const PAYLOAD_URL_STRIP_RE = /https?:\/\/\S+|\b[\w-]+(?:\.[\w-]+)+\/\S*/gi;
 
 function normalizedContactPayload(value: string): string {
   return (
-    value
-      .normalize('NFKC')
-      .replace(/\p{Cf}/gu, '')
+    normalizeText(value)
       .replace(PAYLOAD_URL_STRIP_RE, ' ')
       // 号码常被空格、点、横线和表情拆开；只有夹在数字之间的分隔符才移除。
       .replace(/(?<=\d)[\s\p{P}\p{S}]*(?=\d)/gu, '')
@@ -533,10 +549,9 @@ const contactNumberBait: HeuristicRule = {
       return null;
     }
     const hints = [input.text, input.bio, input.displayName]
-      .filter(Boolean)
-      .join('\n')
-      .normalize('NFKC')
-      .replace(/\p{Cf}/gu, '');
+      .filter((value): value is string => Boolean(value))
+      .map(normalizeForRuleMatch)
+      .join('\n');
     if (!CONTACT_HINT_RE.test(hints)) {
       return null;
     }

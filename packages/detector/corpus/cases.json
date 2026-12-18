@@ -133,13 +133,12 @@
     },
     {
       "id": "adversarial-zero-width",
-      "note": "零宽字符拆碎关键词：当前正则漏报（已知局限，规则层待修复）",
+      "note": "零宽字符拆碎关键词：经统一字符归一化剥离零宽字符后稳定命中",
       "input": {
         "handle": "zw_01",
         "text": "d​m​ me for crypto si​g​nals"
       },
-      "expected": null,
-      "known_limitation": true
+      "expected": "templated-text"
     },
     {
       "id": "legit-crypto-discussion",
@@ -257,13 +256,12 @@
     },
     {
       "id": "adversarial-fullwidth-bait",
-      "note": "全角字母/数字黄推引流：启发式 \\b 词边界不识别全角，漏报（已知局限；指纹 v1 NFKC 折叠后 exact 覆盖，见 detect.test v1 用例）",
+      "note": "全角字母/数字与汉字插空黄推引流：统一 NFKC + 汉字间干扰符清洗后由 porn-bait-zh 命中",
       "input": {
         "handle": "fw_01",
         "text": "ｄｍ　ｍｅ　ｆｏｒ　ｃｒｙｐｔｏ　ｓｉｇｎａｌｓ　福　利　在　主　页"
       },
-      "expected": null,
-      "known_limitation": true
+      "expected": "porn-bait-zh"
     },
     {
       "id": "zh-paraphrase-variant",
@@ -723,6 +721,80 @@
           "defaultAvatar": true
         },
         "observedAt": 1793404800000
+      },
+      "expected": null
+    },
+    {
+      "id": "adversarial-fullwidth-en-only",
+      "note": "纯全角英文引流变体（无中文词）：NFKC 折叠后命中 templated-text",
+      "input": {
+        "handle": "fw_en_01",
+        "text": "ｄｍ　ｍｅ　ｆｏｒ　ｃｒｙｐｔｏ　ｓｉｇｎａｌｓ"
+      },
+      "expected": "templated-text"
+    },
+    {
+      "id": "adversarial-noise-split-zh",
+      "note": "中点与星号拆字中文引流话术：干扰符清洗后命中 templated-text",
+      "input": {
+        "handle": "ns_zh_01",
+        "text": "加·我·微·信进内*部*群，稳-赚-不-赔"
+      },
+      "expected": "templated-text"
+    },
+    {
+      "id": "adversarial-zero-width-zh-porn",
+      "note": "零宽字符拆字黄推隐语：剥离零宽字符后命中 porn-bait-zh",
+      "input": {
+        "handle": "zw_zh_01",
+        "text": "我\u200b福\u200c不\u200d黑，不信你看"
+      },
+      "expected": "porn-bait-zh"
+    },
+    {
+      "id": "adversarial-noise-split-en",
+      "note": "星号与中点拆字英文模板：英文词内装饰符清洗后命中 templated-text",
+      "input": {
+        "handle": "ns_en_01",
+        "text": "500 USDT g·i·v·e·a·w·a·y claim now"
+      },
+      "expected": "templated-text"
+    },
+    {
+      "id": "adversarial-fullwidth-default-name",
+      "note": "全角默认数字昵称：NFKC 折叠后命中 default-name-digits",
+      "input": {
+        "handle": "fw_user_01",
+        "displayName": "Ｕｓｅｒ１２３４５６７８"
+      },
+      "expected": "default-name-digits"
+    },
+    {
+      "id": "adversarial-noise-contact-hook",
+      "note": "拆字钩子 + 分隔符手机号：命中 contact-number-bait（同时覆盖 runtime 层）",
+      "input": {
+        "handle": "ns_contact_01",
+        "bio": "看·我·简·介",
+        "text": "联系 １３８-００１３-８０００"
+      },
+      "expected": "contact-number-bait"
+    },
+    {
+      "id": "normalize-benign-cjk-punct-guard",
+      "note": "误伤守卫：正常中文带句读/中点/空格，不可跨句误拼触发误报",
+      "input": {
+        "handle": "normal_writer",
+        "displayName": "林·墨｜独立开发",
+        "text": "今天加了我妈，微信聊天聊了半小时；这杯茶有点涩，但回甘不错。"
+      },
+      "expected": null
+    },
+    {
+      "id": "normalize-benign-en-hyphen-guard",
+      "note": "误伤守卫：正常英文连字符/下划线/网址不得被错误拼接",
+      "input": {
+        "handle": "eng_dev",
+        "text": "Check out https://github.com/org/crypto-docs for open-source notes on web3_sdk."
       },
       "expected": null
     }

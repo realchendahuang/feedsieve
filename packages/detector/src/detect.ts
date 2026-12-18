@@ -6,11 +6,12 @@ import {
   normalizeForFingerprintV1,
 } from './fingerprint';
 import { DEFAULT_HEURISTICS, type HeuristicRule } from './heuristics';
+import { normalizeText } from './normalize';
 import { SIMHASH_HAMMING_THRESHOLD, hammingDistance, isSimhashV1, simhashFromHex } from './simhash';
 import type { Detection, DetectionSource } from './types';
 
 export function normalizeHandle(handle: string): string {
-  return handle.trim().replace(/^@+/, '').toLowerCase();
+  return normalizeText(handle).trim().replace(/^@+/, '').toLowerCase();
 }
 
 /** Detector 的最小输入（x-adapter 的 FeedItem 结构上天然满足）。 */
