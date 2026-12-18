@@ -129,10 +129,16 @@ export function ensureAiCheckStyles(): void {
       transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), border-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease);
     }
     .fs-ai-primary:focus-visible, .fs-ai-ghost:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
-    .fs-ai-primary:disabled, .fs-ai-ghost:disabled { opacity: .55; cursor: default; }
+    .fs-ai-primary:disabled, .fs-ai-ghost:disabled {
+      border: 1px solid var(--fs-tone-border);
+      background: var(--fs-tone-subtle);
+      color: var(--fs-tone-ink-muted);
+      opacity: 1;
+      cursor: default;
+    }
     .fs-ai-primary { border: 0; background: var(--fs-tone-primary); color: var(--fs-tone-on-primary); }
     .fs-ai-primary:hover:not(:disabled) { background: var(--fs-tone-primary-hover); }
-    .fs-ai-ghost { border: 1px solid var(--fs-tone-border); background: var(--fs-tone-surface); color: var(--fs-tone-ink); }
+    .fs-ai-ghost { border: 1px solid var(--fs-tone-border); background: var(--fs-tone-subtle); color: var(--fs-tone-ink); }
     .fs-ai-ghost:hover:not(:disabled) { background: var(--fs-tone-hover); border-color: var(--fs-tone-border-strong); }
     .fs-ai-row { display: flex; gap: 8px; margin-top: 10px; }
     .fs-ai-row > * { flex: 1; }
@@ -169,6 +175,7 @@ export function ensureAiCheckStyles(): void {
     .fs-ai-stats span { color: var(--fs-tone-ink-muted); font-size: 12px; }
     .fs-ai-stats b { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--fs-tone-ink); }
     .fs-ai-row.fs-ai-share > .fs-ai-ghost { flex: 0 0 auto; width: auto; padding: 0 14px; }
+    .fs-ai-row.fs-ai-share > :first-child { flex: 1 1 auto; width: auto; }
     .fs-ai-tally { margin-top: 10px; color: var(--fs-tone-ink-muted); font-size: 12px; text-align: center; }
     .fs-ai-toast { margin-top: 10px; padding: 6px 10px; border-radius: var(--fs-tone-radius-sm, 6px); background: var(--fs-tone-success-soft); border: 1px solid var(--fs-tone-success-border); text-align: center; font-size: 12px; font-weight: 500; color: var(--fs-tone-success-ink); }
     .fs-ai-voted { border-color: var(--fs-tone-accent-border) !important; background: var(--fs-tone-accent-soft) !important; color: var(--fs-tone-accent-ink) !important; }

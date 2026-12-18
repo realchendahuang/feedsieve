@@ -581,7 +581,7 @@ export function ensureStyles(): void {
     .fs-adv-body {
       overflow-x: hidden;
       overflow-y: auto;
-      padding: 2px 18px 8px;
+      padding: 2px 18px 20px;
       scrollbar-width: thin;
       scrollbar-color: var(--fs-tone-border-strong) transparent;
     }
@@ -676,10 +676,17 @@ export function ensureStyles(): void {
     .fs-adv-reset { padding-left: 0; border: 0; background: none; color: var(--fs-tone-ink-muted); font-weight: 500; }
     .fs-adv-reset:hover { color: var(--fs-tone-ink); }
     .fs-adv-google { border: 1px solid var(--fs-tone-border); background: var(--fs-tone-surface); color: var(--fs-tone-ink); }
-    .fs-adv-google:hover { background: var(--fs-tone-hover); }
+    .fs-adv-google:hover:not(:disabled) { background: var(--fs-tone-hover); }
     .fs-adv-go { border: 0; background: var(--fs-tone-primary); color: var(--fs-tone-on-primary); }
     .fs-adv-go:hover:not(:disabled) { background: var(--fs-tone-primary-hover); }
-    .fs-adv-foot button:disabled { opacity: 0.5; cursor: default; }
+    .fs-adv-foot button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .fs-adv-foot .fs-adv-go:disabled {
+      border: 1px solid var(--fs-tone-border);
+      background: var(--fs-tone-subtle);
+      color: var(--fs-tone-ink-muted);
+      opacity: 1;
+      cursor: not-allowed;
+    }
     .fs-adv-help {
       display: inline-flex;
       flex: none;
@@ -691,10 +698,12 @@ export function ensureStyles(): void {
       border-radius: 50%;
       color: var(--fs-tone-ink-muted);
       font-size: 12px;
+      font-weight: 600;
       line-height: 1;
       cursor: help;
       user-select: none;
     }
+    .fs-adv-help:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     /* 8 色克制色板：对齐 Tone UI 语义色阶，blue 复用钴蓝品牌强调色 */
     [data-fs-color='slate'] { --fs-ch-accent: var(--fs-tone-ink-muted); --fs-ch-tint: var(--fs-tone-hover); --fs-ch-ring: var(--fs-tone-border-strong); }
     [data-fs-color='blue'] { --fs-ch-accent: var(--fs-tone-accent-ink); --fs-ch-tint: var(--fs-tone-accent-soft); --fs-ch-ring: var(--fs-tone-accent-border); }
@@ -987,7 +996,13 @@ export function ensureStyles(): void {
       font-weight: 600;
       cursor: pointer;
     }
-    .fs-adv-save-bar button.fs-adv-save-confirm:disabled { opacity: 0.45; cursor: default; }
+    .fs-adv-save-bar button.fs-adv-save-confirm:disabled {
+      border: 1px solid var(--fs-tone-border);
+      background: var(--fs-tone-subtle);
+      color: var(--fs-tone-ink-muted);
+      opacity: 1;
+      cursor: not-allowed;
+    }
     .fs-adv-save-bar button.fs-adv-save-cancel {
       height: 28px;
       padding: 0 10px;
@@ -1347,7 +1362,10 @@ export function ensureStyles(): void {
     }
     .fs-block-confirm:hover:not(:disabled) { filter: brightness(0.94); }
     .fs-block-confirm:disabled {
-      opacity: 0.42;
+      border: 1px solid var(--fs-tone-border);
+      background: var(--fs-tone-subtle);
+      color: var(--fs-tone-ink-muted);
+      opacity: 1;
       cursor: not-allowed;
     }
 
@@ -1725,7 +1743,13 @@ export function ensureStyles(): void {
       color: var(--fs-tone-on-primary);
     }
     .fs-np-primary-btn:hover:not(:disabled) { background: var(--fs-tone-primary-hover); }
-    .fs-np-primary-btn:disabled { opacity: 0.5; cursor: default; }
+    .fs-np-primary-btn:disabled {
+      border: 1px solid var(--fs-tone-border);
+      background: var(--fs-tone-subtle);
+      color: var(--fs-tone-ink-muted);
+      opacity: 1;
+      cursor: not-allowed;
+    }
     .fs-np-ghost-btn {
       border: 1px solid var(--fs-tone-border);
       background: var(--fs-tone-surface);

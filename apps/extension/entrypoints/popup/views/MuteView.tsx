@@ -490,8 +490,11 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
         </div>
 
         {loadState.status === 'error' ? (
-          <div className="alert" role="status">
-            <span>
+          <div
+            className="alert flex items-center justify-between gap-2.5 rounded-[var(--tone-radius-md)]"
+            role="status"
+          >
+            <span className="min-w-0 flex-1 leading-snug">
               {loadState.code === 'no_tab'
                 ? t.noTab
                 : loadState.code === 'signer_unavailable'
@@ -500,18 +503,18 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
             </span>
             {loadState.code === 'signer_unavailable' ? (
               <ToneButton
-                variant="link"
+                variant="secondary"
                 size="xs"
-                className="text-button"
+                className="shrink-0"
                 render={<a href={X_MUTED_KEYWORDS_URL} target="_blank" rel="noreferrer noopener" />}
               >
                 {signerCopy.openSettings}
               </ToneButton>
             ) : (
               <ToneButton
-                variant="ghost"
+                variant="secondary"
                 size="xs"
-                className="text-button"
+                className="shrink-0"
                 onClick={() => void refresh(true)}
               >
                 {t.retry}

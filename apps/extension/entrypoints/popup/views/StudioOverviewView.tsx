@@ -843,22 +843,30 @@ export default function StudioOverviewView({
                   {c.syncRewards}
                 </ToneButton>
               </div>
-              <div className="studio-diag-strip tone-tabular">
+              <div className="studio-diag-strip tone-tabular flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[var(--tone-ink-secondary)]">
                 <ToneBadge tone="success">
                   {c.rpmRange(calibration.rpmLow.toFixed(2), calibration.rpmHigh.toFixed(2))}
                 </ToneBadge>
                 {calibration.estimatedLowUsd !== null && calibration.estimatedHighUsd !== null ? (
-                  <ToneBadge tone="neutral">
+                  <span className="whitespace-nowrap">
                     {c.cycleEst(
                       calibration.estimatedLowUsd.toFixed(0),
                       calibration.estimatedHighUsd.toFixed(0),
                     )}
-                  </ToneBadge>
+                  </span>
                 ) : null}
                 {data?.rewards?.totalEarnedUsd !== undefined ? (
-                  <ToneBadge tone="neutral">
-                    {c.totalEarned(data.rewards.totalEarnedUsd.toLocaleString('en-US'))}
-                  </ToneBadge>
+                  <>
+                    {calibration.estimatedLowUsd !== null &&
+                    calibration.estimatedHighUsd !== null ? (
+                      <span aria-hidden="true" className="text-[var(--tone-ink-faint)]">
+                        ·
+                      </span>
+                    ) : null}
+                    <span className="whitespace-nowrap">
+                      {c.totalEarned(data.rewards.totalEarnedUsd.toLocaleString('en-US'))}
+                    </span>
+                  </>
                 ) : null}
               </div>
               {data?.rewards?.nextPayoutDate ? (
@@ -867,7 +875,10 @@ export default function StudioOverviewView({
                 </div>
               ) : null}
               {recentPayoutBars.length > 0 ? (
-                <div className="studio-bars tone-tabular" aria-label={c.payoutHistory}>
+                <div
+                  className="studio-bars tone-tabular mt-2 h-auto min-h-[84px] pt-3"
+                  aria-label={c.payoutHistory}
+                >
                   {recentPayoutBars.map((bar) => (
                     <div key={bar.label} className="studio-bar-col">
                       <span className="studio-bar-amt">${Math.round(bar.amount)}</span>

@@ -69,7 +69,7 @@ export function ToneSelect<T extends string = string>({
         data-slot="select-trigger"
         aria-label={ariaLabel ?? ariaLabelAttr}
         className={cn(
-          'tone-focus inline-flex min-h-0 cursor-pointer items-center justify-between gap-2 rounded-[var(--tone-radius-md)] border border-[var(--tone-border-control)] bg-[var(--tone-bg-input)] text-[var(--tone-ink)] shadow-[var(--tone-input-trough)] transition-[border-color,box-shadow] duration-[var(--tone-dur-micro,120ms)] ease-[var(--tone-ease-out)] motion-reduce:transition-none hover:not-disabled:border-[var(--tone-border-hover)] focus-visible:border-[var(--tone-control-accent)] disabled:cursor-not-allowed disabled:opacity-45 [corner-shape:var(--tone-corner-shape)]',
+          'tone-focus inline-flex min-h-0 cursor-pointer items-center justify-between gap-2 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-input)] text-[var(--tone-ink)] shadow-[var(--tone-input-trough)] transition-[border-color,box-shadow] duration-[var(--tone-dur-micro,120ms)] ease-[var(--tone-ease-out)] motion-reduce:transition-none hover:not-disabled:border-[var(--tone-border-strong)] focus-visible:border-[var(--tone-accent)] disabled:cursor-not-allowed disabled:opacity-45 [corner-shape:var(--tone-corner-shape)]',
           size === 'sm'
             ? 'h-[var(--tone-control-h-sm,30px)] px-2.5 text-[12px]'
             : 'h-[var(--tone-control-h-md,32px)] px-3 text-[13px]',

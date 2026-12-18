@@ -253,7 +253,7 @@ export function createSearchChannelsBar(deps: SearchChannelsBarDeps): SearchChan
 
     const help = document.createElement('span');
     help.className = 'fs-adv-help';
-    help.textContent = '?';
+    help.textContent = '!';
     help.setAttribute('role', 'img');
     help.setAttribute('tabindex', '0');
     help.setAttribute('aria-label', c.channelsHelp);

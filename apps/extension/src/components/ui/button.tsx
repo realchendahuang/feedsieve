@@ -10,15 +10,15 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          'tone-bevel-cta border-transparent bg-[var(--tone-primary)] text-[var(--tone-ink-on-primary)] shadow-[var(--tone-bevel-primary)] hover:bg-[var(--tone-primary-hover)] active:bg-[var(--tone-primary-active,var(--tone-primary-hover))] active:shadow-[var(--tone-bevel-pressed)]',
+          'tone-bevel-cta border-transparent bg-[var(--tone-primary)] text-[var(--tone-ink-on-primary)] shadow-[var(--tone-bevel-primary)] hover:bg-[var(--tone-primary-hover)] active:bg-[var(--tone-primary-active,var(--tone-primary-hover))] active:shadow-[var(--tone-bevel-pressed)] disabled:border-[var(--tone-border)] disabled:bg-[var(--tone-bg-subtle)] disabled:text-[var(--tone-ink-muted)] disabled:opacity-100 disabled:shadow-none',
         accent:
-          'tone-bevel-cta border-transparent bg-[var(--tone-accent-solid)] text-[var(--tone-ink-on-accent)] shadow-[var(--tone-bevel-solid)] hover:bg-[var(--tone-accent-solid-hover)] active:bg-[var(--tone-accent-active)] active:shadow-[var(--tone-bevel-pressed)]',
+          'tone-bevel-cta border-transparent bg-[var(--tone-accent-solid)] text-[var(--tone-ink-on-accent)] shadow-[var(--tone-bevel-solid)] hover:bg-[var(--tone-accent-solid-hover)] active:bg-[var(--tone-accent-active)] active:shadow-[var(--tone-bevel-pressed)] disabled:border-[var(--tone-border)] disabled:bg-[var(--tone-bg-subtle)] disabled:text-[var(--tone-ink-muted)] disabled:opacity-100 disabled:shadow-none',
         secondary:
-          'border-[var(--tone-border)] bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)] hover:border-[var(--tone-border-control)] hover:bg-[var(--tone-bg-hover)] active:bg-[var(--tone-bg-active)]',
+          'border-[var(--tone-border)] bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)] hover:border-[var(--tone-border-strong)] hover:bg-[var(--tone-bg-hover)] active:bg-[var(--tone-bg-active)]',
         ghost:
           'border-transparent bg-transparent text-[var(--tone-ink-secondary)] shadow-none hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)] active:bg-[var(--tone-bg-active)]',
         destructive:
-          'tone-bevel-cta border-transparent bg-[var(--tone-danger-solid)] text-[var(--tone-ink-on-danger)] shadow-[var(--tone-bevel-solid)] hover:bg-[var(--tone-danger-solid-hover)] active:shadow-[var(--tone-bevel-pressed)]',
+          'tone-bevel-cta border-transparent bg-[var(--tone-danger-solid)] text-[var(--tone-ink-on-danger)] shadow-[var(--tone-bevel-solid)] hover:bg-[var(--tone-danger-solid-hover)] active:shadow-[var(--tone-bevel-pressed)] disabled:border-[var(--tone-border)] disabled:bg-[var(--tone-bg-subtle)] disabled:text-[var(--tone-ink-muted)] disabled:opacity-100 disabled:shadow-none',
         link: 'h-auto border-transparent bg-transparent px-0 text-[var(--tone-accent-ink)] shadow-none underline-offset-4 hover:underline',
       },
       size: {

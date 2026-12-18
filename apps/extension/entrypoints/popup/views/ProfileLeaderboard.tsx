@@ -357,10 +357,14 @@ export default function ProfileLeaderboard({
         />
         <HelpIcon text={isGlobal ? t.profileBoardHintGlobal : t.profileBoardHintLocal} />
         <ToneButton
-          variant={langFilter === 'zh' ? 'secondary' : 'ghost'}
+          variant="secondary"
           size="xs"
           pill
-          className={`chip toolbar-end${langFilter === 'zh' ? ' is-on' : ''}`}
+          className={`chip toolbar-end${
+            langFilter === 'zh'
+              ? ' is-on border-[var(--tone-accent)] bg-[var(--tone-accent-soft)] font-semibold text-[var(--tone-accent-ink)] hover:border-[var(--tone-accent)] hover:bg-[var(--tone-accent-soft)]'
+              : ' text-[var(--tone-ink-secondary)]'
+          }`}
           aria-pressed={langFilter === 'zh'}
           onClick={toggleLang}
         >

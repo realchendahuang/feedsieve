@@ -962,12 +962,12 @@
     box-shadow: var(--shadow-float);
   }
 
-  input[type='text'],
-  input:not([type]),
-  .number-input {
+  input[type='text']:not([data-slot='input']),
+  input:not([type]):not([data-slot='input']),
+  .number-input:not([data-slot='input']) {
     height: var(--control-input);
     padding: 0 10px;
-    border: 1px solid var(--tone-border-control-soft);
+    border: 1px solid var(--tone-border);
     border-radius: var(--tone-radius-sm);
     corner-shape: var(--tone-corner-shape);
     background: var(--tone-bg-input);
@@ -979,20 +979,20 @@
       box-shadow var(--tone-dur-micro) var(--tone-ease-out);
   }
 
-  input[type='text']:hover:not(:disabled),
-  input:not([type]):hover:not(:disabled),
-  .number-input:hover:not(:disabled) {
-    border-color: var(--tone-border-control);
+  input[type='text']:not([data-slot='input']):hover:not(:disabled),
+  input:not([type]):not([data-slot='input']):hover:not(:disabled),
+  .number-input:not([data-slot='input']):hover:not(:disabled) {
+    border-color: var(--tone-border-strong);
   }
 
   input::placeholder {
     color: var(--faint);
   }
 
-  input[type='text']:focus-visible,
-  input:not([type]):focus-visible,
-  .number-input:focus-visible {
-    border-color: var(--tone-control-accent);
+  input[type='text']:not([data-slot='input']):focus-visible,
+  input:not([type]):not([data-slot='input']):focus-visible,
+  .number-input:not([data-slot='input']):focus-visible {
+    border-color: var(--tone-accent);
     outline: none;
     box-shadow: var(--tone-shadow-input-focus);
   }
@@ -1443,10 +1443,10 @@
     gap: 4px;
     height: 24px;
     padding: 0 9px;
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--tone-border);
     border-radius: var(--tone-radius-pill);
     corner-shape: round;
-    background: var(--surface);
+    background: var(--surface-card);
     color: var(--tone-ink-muted);
     font-size: var(--fs-sm);
     white-space: nowrap;
@@ -1454,13 +1454,14 @@
   }
 
   .chip:hover {
+    border-color: var(--tone-border-strong);
     background: var(--hover);
   }
 
   .chip.is-on {
-    border-color: transparent;
-    background: var(--fill);
-    color: var(--ink);
+    border-color: var(--tone-accent);
+    background: var(--tone-accent-soft);
+    color: var(--tone-accent-ink);
     font-weight: 600;
   }
 
@@ -4731,7 +4732,7 @@
     height: 28px;
     min-height: 0;
     padding: 0 8px;
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--tone-border);
     border-radius: var(--tone-radius-sm);
     background: var(--surface-card);
     color: var(--ink);

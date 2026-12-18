@@ -924,7 +924,7 @@ export function createSearchAssistDialog(
   function helpIcon(note: string): HTMLElement {
     const icon = document.createElement('span');
     icon.className = 'fs-adv-help';
-    icon.textContent = '?';
+    icon.textContent = '!';
     icon.setAttribute('role', 'img');
     icon.setAttribute('tabindex', '0');
     icon.setAttribute('aria-label', note);

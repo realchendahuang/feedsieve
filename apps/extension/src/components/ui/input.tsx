@@ -67,7 +67,7 @@ export function ToneInput({
       data-invalid={invalid ? 'true' : undefined}
       data-disabled={disabled ? 'true' : undefined}
       className={cn(
-        'tone-field-surface relative flex w-full items-center gap-2 rounded-[var(--tone-radius-md)] border border-[var(--tone-border-control)] bg-[var(--tone-bg-input)] shadow-[var(--tone-input-trough)] transition-[border-color,box-shadow] duration-[var(--tone-dur-micro,120ms)] ease-[var(--tone-ease-out)] motion-reduce:transition-none focus-within:border-[var(--tone-control-accent)] focus-within:shadow-[var(--tone-shadow-focus)] [corner-shape:var(--tone-corner-shape)]',
+        'tone-field-surface relative flex w-full items-center gap-2 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-input)] shadow-[var(--tone-input-trough)] transition-[border-color,box-shadow] duration-[var(--tone-dur-micro,120ms)] ease-[var(--tone-ease-out)] motion-reduce:transition-none hover:border-[var(--tone-border-strong)] focus-within:border-[var(--tone-accent)] focus-within:shadow-[var(--tone-shadow-focus)] [corner-shape:var(--tone-corner-shape)]',
         invalid && 'border-[var(--tone-danger)]',
         disabled && 'opacity-50',
         INPUT_HEIGHT[size],
@@ -147,7 +147,7 @@ export function ToneTextarea({
       disabled={disabled}
       onKeyDown={handleKeyDown}
       className={cn(
-        'tone-field-surface tone-focus w-full min-w-0 resize-y rounded-[var(--tone-radius-md)] border border-[var(--tone-border-control)] bg-[var(--tone-bg-input)] px-3 py-2 text-[13px] leading-relaxed font-normal text-[var(--tone-ink)] shadow-[var(--tone-input-trough)] transition-[border-color,box-shadow] duration-[var(--tone-dur-micro,120ms)] ease-[var(--tone-ease-out)] motion-reduce:transition-none placeholder:text-[var(--tone-ink-faint)] focus-visible:border-[var(--tone-control-accent)] disabled:cursor-not-allowed disabled:opacity-50 [corner-shape:var(--tone-corner-shape)]',
+        'tone-field-surface tone-focus w-full min-w-0 resize-y rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-input)] px-3 py-2 text-[13px] leading-relaxed font-normal text-[var(--tone-ink)] shadow-[var(--tone-input-trough)] transition-[border-color,box-shadow] duration-[var(--tone-dur-micro,120ms)] ease-[var(--tone-ease-out)] motion-reduce:transition-none placeholder:text-[var(--tone-ink-faint)] hover:not-disabled:border-[var(--tone-border-strong)] focus-visible:border-[var(--tone-accent)] disabled:cursor-not-allowed disabled:opacity-50 [corner-shape:var(--tone-corner-shape)]',
         invalid && 'border-[var(--tone-danger)]',
         className,
       )}

@@ -618,11 +618,18 @@ describe('createPostInsightPopover', () => {
     expect(algoPanel.id).toBe('fs-pi-panel-algorithm');
     expect(algoPanel.getAttribute('aria-labelledby')).toBe('fs-pi-tab-algorithm');
 
-    // 帮助图标为原生 <button>，键盘 focusin 即可弹出浮签
+    // 帮助图标为原生 <button>（使用统一 `!` 图标），键盘 focusin 即可弹出浮签
     const helpBtn = panel.querySelector<HTMLButtonElement>('button.fs-pi-help')!;
     expect(helpBtn).not.toBeNull();
+    expect(helpBtn.innerHTML).toContain('M12 8v4');
     helpBtn.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
     expect(document.querySelector('.fs-pi-tip')?.textContent).toContain('回复 5 分');
+
+    // 互动图色相区分且条形图无 delayed-backwards 隐藏态
+    const styleText = document.getElementById('feedsieve-post-insight-styles')?.textContent ?? '';
+    expect(styleText).toContain('--fs-pi-chart-sky: var(--fs-tone-warning)');
+    expect(styleText).toContain('--fs-pi-info: var(--fs-tone-accent)');
+    expect(styleText).not.toContain('fs-pi-bar-grow 540ms');
 
     // Escape 关闭后焦点回到触发按钮
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));

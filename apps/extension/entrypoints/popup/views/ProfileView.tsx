@@ -1255,10 +1255,14 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
           className="sort-select"
         />
         <ToneButton
-          variant={includeReplies ? 'secondary' : 'ghost'}
+          variant="secondary"
           size="xs"
           pill
-          className={`chip${includeReplies ? ' is-on' : ''}`}
+          className={`chip${
+            includeReplies
+              ? ' is-on border-[var(--tone-accent)] bg-[var(--tone-accent-soft)] font-semibold text-[var(--tone-accent-ink)] hover:border-[var(--tone-accent)] hover:bg-[var(--tone-accent-soft)]'
+              : ' text-[var(--tone-ink-secondary)]'
+          }`}
           aria-pressed={includeReplies}
           onClick={() => {
             setIncludeReplies(!includeReplies);

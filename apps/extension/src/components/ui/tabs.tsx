@@ -143,12 +143,22 @@ export type ToneSegmentedControlProps<T extends string = string> = Omit<
   'children'
 >;
 
-/** Compact zero-track segmented control backed by `ToneTabs` for single-choice inline options. */
+/** Compact recessed-track segmented control backed by `ToneTabs` for single-choice inline options. */
 export function ToneSegmentedControl<T extends string = string>({
   size = 'sm',
+  className,
   ...props
 }: ToneSegmentedControlProps<T>) {
-  return <ToneTabs size={size} {...props} />;
+  return (
+    <ToneTabs
+      size={size}
+      className={cn(
+        'rounded-full border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5 [corner-shape:round]',
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 export { ToneSegmentedControl as SegmentedControl, ToneTabPanel as TabPanel, ToneTabs as Tabs };

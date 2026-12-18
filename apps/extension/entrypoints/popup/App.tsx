@@ -774,18 +774,6 @@ export default function App() {
                     </ToneButton>
                   </ToneTooltip>
                 ) : null}
-                <ToneTooltip content={t.globalTabTitle} side="bottom">
-                  <ToneButton
-                    variant="ghost"
-                    size="icon-xs"
-                    className="icon-button masthead-tool nav-settings is-active"
-                    aria-label={t.settings}
-                    aria-current="page"
-                    onClick={toggleSettings}
-                  >
-                    <AppIcon name="settings" size={16} />
-                  </ToneButton>
-                </ToneTooltip>
               </div>
             </div>
           ) : (

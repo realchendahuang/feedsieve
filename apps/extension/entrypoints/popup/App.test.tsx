@@ -127,14 +127,17 @@ function isSwitchDisabled(el: HTMLElement | null): boolean {
 
 /** 点顶栏齿轮进入一级设置菜单（iOS 分组目录）。 */
 async function openSettingsRoot(root: HTMLElement): Promise<void> {
+  if (root.querySelector('.settings-ios-root') !== null) {
+    if (root.querySelector('.settings-ios-list') === null) {
+      // 已在二级设置页时，点左上角「< 设置」回一级目录
+      await act(async () => root.querySelector<HTMLButtonElement>('.masthead-back')!.click());
+    }
+    await waitForLazy(() => root.querySelector('.settings-ios-list') !== null);
+    return;
+  }
   await waitForLazy(() => root.querySelector('.masthead .nav-settings') !== null, 400);
   const gear = root.querySelector<HTMLButtonElement>('.masthead .nav-settings')!;
-  if (!gear.classList.contains('is-active')) {
-    await act(async () => gear.click());
-  } else if (root.querySelector('.settings-ios-list') === null) {
-    // 已在二级设置页时，点左上角「< 设置」回一级目录
-    await act(async () => root.querySelector<HTMLButtonElement>('.masthead-back')!.click());
-  }
+  await act(async () => gear.click());
   await waitForLazy(() => root.querySelector('.settings-ios-list') !== null);
 }
 
@@ -328,6 +331,8 @@ describe('popup App 渲染冒烟', () => {
     // 点顶栏唯一齿轮先进入一级分组目录（iOS 设置页范式）
     await openSettingsRoot(rootEl);
     expect(rootEl.querySelector('.masthead-settings-title')?.textContent).toBe('设置');
+    // 进入设置页后隐藏右上角冗余齿轮，避免重复入口
+    expect(rootEl.querySelector('.masthead .nav-settings')).toBeNull();
     expect(rootEl.querySelector('.masthead-back')?.textContent).toBe('黑名单');
     expect(
       [...rootEl.querySelectorAll('.settings-ios-cell-label')].map((el) => el.textContent?.trim()),
@@ -474,9 +479,7 @@ describe('popup App 渲染冒烟', () => {
       hotSwitch.click();
       await new Promise((r) => setTimeout(r, 0));
     });
-    expect(rootEl.querySelector('.masthead .nav-settings')?.classList.contains('is-active')).toBe(
-      true,
-    );
+    expect(rootEl.querySelector('.masthead .nav-settings')).toBeNull();
 
     await openSettingsSection(rootEl, '博主与备注');
     const profileSwitch = findSwitch(rootEl, '博主')!;
@@ -487,12 +490,10 @@ describe('popup App 渲染冒烟', () => {
 
     // 设置页打开期间底部浮岛隐藏（避免遮挡底部设置项），退出设置后核验「发现」分组已消失
     expect(rootEl.querySelector('.floating-dock')).toBeNull();
-    expect(rootEl.querySelector('.masthead .nav-settings')?.classList.contains('is-active')).toBe(
-      true,
-    );
-    await act(async () =>
-      rootEl.querySelector<HTMLButtonElement>('.masthead .nav-settings')!.click(),
-    );
+    expect(rootEl.querySelector('.masthead .nav-settings')).toBeNull();
+    await act(async () => rootEl.querySelector<HTMLButtonElement>('.masthead-back')!.click());
+    await waitForLazy(() => rootEl.querySelector('.settings-ios-list') !== null);
+    await act(async () => rootEl.querySelector<HTMLButtonElement>('.masthead-back')!.click());
     const dock = [...rootEl.querySelectorAll('.floating-dock button')].map((button) =>
       visibleButtonText(button),
     );
@@ -1264,9 +1265,7 @@ describe('popup App 渲染冒烟', () => {
     await waitForLazy(() => rootEl.querySelector('.settings-lists-tabs') !== null);
     expect(rootEl.querySelector('.masthead-settings-title')?.textContent).toBe('名单管理');
     expect(rootEl.querySelector('.masthead-back')?.textContent).toBe('设置');
-    expect(rootEl.querySelector('.masthead .nav-settings')?.classList.contains('is-active')).toBe(
-      true,
-    );
+    expect(rootEl.querySelector('.masthead .nav-settings')).toBeNull();
 
     // 只需一次返回即回到一级设置菜单，再一次返回回到业务页
     await act(async () => rootEl.querySelector<HTMLButtonElement>('.masthead-back')!.click());

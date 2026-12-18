@@ -487,8 +487,8 @@ export function AiView({
   const myVote = lookup && lookup !== 'loading' ? lookup.myVote : null;
   const remote = lookup && lookup !== 'loading' ? lookup.remote : null;
 
-  // 社区伪人名单行：未同步过（总数为 0）先显示省略号，同步由 App 触发
-  const aiMeta = aiListCount === 0 ? '…' : c.aiListMeta(aiListCount, aiEligible.length);
+  // 社区伪人名单行：未同步过（总数为 0）时不展示占位符号，同步由 App 触发
+  const aiMeta = aiListCount === 0 ? null : c.aiListMeta(aiListCount, aiEligible.length);
   const queueSummary = blockQueueProgress(queue);
   const queueDone = queueSummary.success + queueSummary.failed;
   const queueActive = Boolean(
@@ -597,7 +597,7 @@ export function AiView({
         <div className="row community-row">
           <div className="row-label">
             <strong className="font-medium">{c.aiListTitle}</strong>
-            <span className="row-meta">{aiMeta}</span>
+            {aiMeta ? <span className="row-meta">{aiMeta}</span> : null}
           </div>
           <ToneHelpIcon text={c.aiListHint} />
           <OfficialLinkIcon target="ai" label={c.aiViewSite} />

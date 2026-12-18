@@ -488,6 +488,8 @@ describe('从帖子点开的卡片：填入回复框', () => {
       (b) => b.textContent === '填入回复框',
     );
     expect(fill).not.toBeUndefined();
+    expect(document.querySelectorAll('#fs-ai-panel .fs-ai-primary')).toHaveLength(1);
+    expect(fill!.classList.contains('fs-ai-primary')).toBe(true);
     // 面板上必须明确写着发送仍由用户点，不能让人以为扩展会替发
     expect((fill as HTMLButtonElement).title).toContain('你点「回复」');
     ai.stop();

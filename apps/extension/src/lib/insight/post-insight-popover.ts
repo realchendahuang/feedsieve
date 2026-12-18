@@ -97,7 +97,7 @@ const POST_INSIGHT_CSS = `
     --fs-pi-accent-soft: var(--fs-tone-accent-soft);
     --fs-pi-accent-border: var(--fs-tone-accent-border);
     --fs-pi-chart-warm: var(--fs-tone-blaze);
-    --fs-pi-chart-sky: var(--fs-tone-accent);
+    --fs-pi-chart-sky: var(--fs-tone-warning);
     --fs-pi-chart-slate: var(--fs-tone-ink-faint);
     --fs-pi-danger: var(--fs-tone-danger);
     --fs-pi-danger-ink: var(--fs-tone-danger-ink);
@@ -208,7 +208,7 @@ const POST_INSIGHT_CSS = `
     to { opacity: 1; transform: scale(1); }
   }
   @keyframes fs-pi-bar-grow {
-    from { transform: scaleX(0); }
+    from { transform: scaleX(0.35); }
     to { transform: scaleX(1); }
   }
   @keyframes fs-pi-tip-in {
@@ -422,15 +422,15 @@ const POST_INSIGHT_CSS = `
   .fs-pi-body::-webkit-scrollbar-thumb { border-radius: 999px; background: transparent; }
   .fs-pi-body:hover::-webkit-scrollbar-thumb { background: var(--fs-pi-border-strong); }
 
-  /* 图表条形统一 GPU scaleX 生长动画（仅入场/切 Tab 触发，静默刷新不重播） */
+  /* 图表条形统一 GPU scaleX 生长动画（仅入场/切 Tab 触发，静默刷新不重播，<=200ms 零隐藏延迟） */
   .fs-pi-body.is-anim .fs-pi-meter-fill,
   .fs-pi-body.is-anim .fs-pi-cap-fill,
   .fs-pi-body.is-anim .fs-pi-bar-seg {
     transform-origin: left center;
-    animation: fs-pi-bar-grow 540ms var(--fs-pi-ease-out) var(--fs-pi-delay, 70ms) backwards;
+    animation: fs-pi-bar-grow 180ms var(--fs-pi-ease-out);
   }
   .fs-pi-body.is-anim .fs-pi-cell {
-    animation: fs-pi-fade-up 260ms var(--fs-pi-ease-out) var(--fs-pi-delay, 0ms) backwards;
+    animation: fs-pi-fade-up 180ms var(--fs-pi-ease-out) both;
   }
 
   /* 概览 6 项图标主导数字条 */

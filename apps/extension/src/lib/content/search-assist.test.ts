@@ -326,6 +326,7 @@ describe('搜索框高级搜索弹窗', () => {
     const root = dialog().querySelector('.fs-adv-dialog')!;
     const first = dialog().querySelector<HTMLElement>('.fs-adv-help')!;
     const last = dialog().querySelector<HTMLButtonElement>('.fs-adv-go')!;
+    expect(first.textContent).toBe('!');
 
     last.focus();
     root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));

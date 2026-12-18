@@ -563,7 +563,7 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
       toast(body, text.downloaded);
     };
     const share = el('div', 'fs-ai-row fs-ai-share');
-    const copy = el('button', 'fs-ai-primary', text.copy);
+    const copy = el('button', postId ? 'fs-ai-ghost' : 'fs-ai-primary', text.copy);
     copy.type = 'button';
     copy.addEventListener('click', async () => {
       try {

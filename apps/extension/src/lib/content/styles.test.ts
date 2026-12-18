@@ -166,4 +166,23 @@ describe('ensureStyles hovercard layout', () => {
     expect(valueRule).toContain('overflow-wrap: anywhere;');
     expect(valueRule).not.toContain('white-space: nowrap');
   });
+
+  it('禁用态主按钮走浅底弱字描边而非亮色降透明，高级搜索滚动体底部留白 20px', () => {
+    ensureStyles();
+    const css = document.getElementById('feedsieve-mark-styles')?.textContent ?? '';
+    for (const selector of [
+      /\.fs-adv-foot\s+\.fs-adv-go:disabled\s*\{([^}]+)\}/,
+      /\.fs-adv-save-bar\s+button\.fs-adv-save-confirm:disabled\s*\{([^}]+)\}/,
+      /\.fs-block-confirm:disabled\s*\{([^}]+)\}/,
+      /\.fs-np-primary-btn:disabled\s*\{([^}]+)\}/,
+    ]) {
+      const block = selector.exec(css)?.[1] ?? '';
+      expect(block).toContain('background: var(--fs-tone-subtle);');
+      expect(block).toContain('color: var(--fs-tone-ink-muted);');
+      expect(block).toContain('border: 1px solid var(--fs-tone-border);');
+      expect(block).toContain('opacity: 1;');
+    }
+    const bodyRule = /\.fs-adv-body\s*\{([^}]+)\}/.exec(css)?.[1] ?? '';
+    expect(bodyRule).toContain('padding: 2px 18px 20px;');
+  });
 });
