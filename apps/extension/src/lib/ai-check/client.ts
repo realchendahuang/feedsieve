@@ -1,10 +1,18 @@
+import {
+  evaluatePassiveAiRadar,
+  type PassiveAiRadarResult,
+  type PassiveAiSample,
+  type PassiveAiVerdict,
+} from '@feedsieve/detector';
 import type { AiVerdict } from '@feedsieve/shared';
 /**
  * AI 味检测的后台端：转发判定 / 投票 / 查询到福滤娃服务器，同步社区 AI 号名单，
  * 并在本机记下查过谁、自己测出的结果和投过的票。
  *
  * 判定模型的 key 只在服务端，扩展只和自己的服务器说话；换模型供应商不需要发版。
- * 判定只在用户点了「检测」之后才发请求；「仅本地运行」时什么都不发。
+ * 采样后先在本地跑纯 CPU 端侧被动 AI 雷达初筛：
+ * - 「仅本地运行」模式下直接给出高透明度的本地初筛结论（零网络请求）；
+ * - 在线模式下对高置信明显真人直接本地快速放行（省云端 L3 费用与日配额，保留强制云端复核逃生口）。
  *
  * 一个人测出来的结论服务端不公开（证据可以伪造），只有本人能看：所以本机要存一份完整结果，
  * 关掉检测卡以后还能从主页 Tab、评论区标记、面板回来看、继续投票。
@@ -12,7 +20,13 @@ import type { AiVerdict } from '@feedsieve/shared';
 import { COMMUNITY_API_BASE, getCommunitySettings } from '../community/community-settings';
 import { getInstallationId } from '../community/contribute';
 import { enqueueStorageWrite } from '../platform/storage-mutex';
-import type { ReplyEvidence } from './evidence';
+import {
+  medianGap,
+  repliesToPassiveSamples,
+  replySpan,
+  rhythmOf,
+  type ReplyEvidence,
+} from './evidence';
 
 export const AI_JUDGE_MESSAGE = 'feedsieve:ai-judge';
 export const AI_VOTE_MESSAGE = 'feedsieve:ai-vote';
@@ -35,6 +49,14 @@ export interface AiRhythm {
   rounds?: number;
 }
 
+export interface AiLocalRadarMeta {
+  /** local_only = 仅本地运行模式初筛；local_fast_pass = 在线模式高置信真人本地快速放行 */
+  mode: 'local_only' | 'local_fast_pass';
+  verdict: PassiveAiVerdict;
+  confidence: number;
+  reasons: string[];
+}
+
 export interface AiJudgeValue {
   handle: string;
   verdict: AiVerdict;
@@ -46,6 +68,8 @@ export interface AiJudgeValue {
   rhythm?: AiRhythm | null;
   comment?: string | null;
   cached: boolean;
+  /** 非空表示由端侧被动 AI 雷达在本地给出结论，未调用云端模型。 */
+  localRadar?: AiLocalRadarMeta | null;
 }
 
 export type AiJudgeOutcome =
@@ -98,6 +122,8 @@ export interface AiCheckRecord {
   confirmed?: boolean;
   /** 判定模型给的一句话锐评 */
   comment?: string | null;
+  /** 若为端侧被动 AI 雷达初筛结论，记录模式与简明依据 */
+  localRadar?: AiLocalRadarMeta | null;
   vote?: 'ai' | 'human';
 }
 
@@ -202,13 +228,135 @@ export interface AiJudgeRequest {
   authorCount?: number | null;
   displayName?: string | null;
   avatarUrl?: string | null;
+  /** 仅本地端侧雷达初筛用的丰富样本（含回复延迟与目标作者），绝不上传云端。 */
+  passiveSamples?: PassiveAiSample[];
+  /** 用户主动点击「强制云端复核」时为 true，跳过端侧真人短路直达云端 L3。 */
+  forceCloud?: boolean;
+}
+
+const LOCAL_RADAR_TTL_SECONDS = 7 * 24 * 60 * 60;
+const LOCAL_RADAR_MIN_SAMPLES = 5;
+
+function sanitizePassiveSamples(raw: unknown): PassiveAiSample[] | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const out: PassiveAiSample[] = [];
+  for (const item of raw.slice(0, 60)) {
+    if (!item || typeof item !== 'object') continue;
+    const sample = item as Record<string, unknown>;
+    if (
+      typeof sample.createdAt !== 'number' ||
+      !Number.isFinite(sample.createdAt) ||
+      typeof sample.text !== 'string'
+    ) {
+      continue;
+    }
+    out.push({
+      createdAt: sample.createdAt,
+      text: sample.text,
+      ...(typeof sample.isReply === 'boolean' ? { isReply: sample.isReply } : {}),
+      ...(typeof sample.replyDelayMs === 'number' &&
+      Number.isFinite(sample.replyDelayMs) &&
+      sample.replyDelayMs >= 0
+        ? { replyDelayMs: sample.replyDelayMs }
+        : {}),
+      ...(typeof sample.targetAuthor === 'string' && sample.targetAuthor
+        ? { targetAuthor: sample.targetAuthor }
+        : {}),
+    });
+  }
+  return out.length > 0 ? out : null;
+}
+
+/** 将端侧被动 AI 雷达初筛结果映射为与云端同构的 AiJudgeValue（纯函数，便于测试）。 */
+export function buildLocalRadarJudgeValue(
+  request: Pick<AiJudgeRequest, 'handle' | 'replies' | 'gaps' | 'authorCount'>,
+  radar: PassiveAiRadarResult,
+  mode: AiLocalRadarMeta['mode'],
+  now = Date.now(),
+): AiJudgeValue {
+  const verdict: AiVerdict =
+    radar.verdict === 'suspect_ai'
+      ? radar.confidence >= 0.72 || radar.score >= 78
+        ? 'ai'
+        : 'suspect'
+      : radar.verdict === 'likely_human'
+        ? 'human'
+        : 'suspect';
+  const score = Math.max(0, Math.min(1, Math.round(radar.score) / 100));
+  const judgedAtSec = Math.floor(now / 1000);
+  const rhythm: AiRhythm = {
+    ...rhythmOf(request.replies, request.gaps),
+    median_gap: medianGap(request.gaps),
+    authors: request.authorCount ?? null,
+    span: replySpan(request.replies),
+  };
+  return {
+    handle: request.handle.toLowerCase(),
+    verdict,
+    score,
+    reply_count: request.replies.length,
+    judged_at: judgedAtSec,
+    expires_at: judgedAtSec + LOCAL_RADAR_TTL_SECONDS,
+    confirmed: false,
+    rhythm,
+    comment: radar.reasons.length > 0 ? radar.reasons.slice(0, 2).join(' · ') : null,
+    cached: false,
+    localRadar: {
+      mode,
+      verdict: radar.verdict,
+      confidence: radar.confidence,
+      reasons: [...radar.reasons],
+    },
+  };
 }
 
 export async function judgeAiAccount(
   request: AiJudgeRequest,
   fetchImpl: Fetch = fetch,
 ): Promise<AiJudgeOutcome> {
-  if (!(await getCommunitySettings()).autoContribute) return { ok: false, error: 'local_only' };
+  const samples =
+    sanitizePassiveSamples(request.passiveSamples) ?? repliesToPassiveSamples(request.replies);
+  const radar = evaluatePassiveAiRadar(samples);
+  const online = (await getCommunitySettings()).autoContribute;
+
+  // 1. 仅本地运行模式：完全不发起网络请求，用纯 CPU 端侧被动雷达给出本地初筛结论
+  if (!online) {
+    if (radar.features.sampleCount < LOCAL_RADAR_MIN_SAMPLES) {
+      return { ok: false, error: 'insufficient' };
+    }
+    const localValue = buildLocalRadarJudgeValue(request, radar, 'local_only');
+    await writeRecord(localValue.handle, {
+      verdict: localValue.verdict,
+      score: localValue.score,
+      judgedAt: Date.now(),
+      expiresAt: localValue.expires_at,
+      replyCount: localValue.reply_count,
+      rhythm: localValue.rhythm ?? null,
+      confirmed: false,
+      comment: localValue.comment ?? null,
+      localRadar: localValue.localRadar ?? null,
+    });
+    return { ok: true, value: localValue };
+  }
+
+  // 2. 在线模式端侧短路：高置信明显真人直接本地零延迟放行，省去云端 L3 费用与日配额；
+  //    用户点击「强制云端复核」（forceCloud: true）时绕过短路直达云端仲裁。
+  if (!request.forceCloud && radar.shouldSkipCloudJudge) {
+    const localValue = buildLocalRadarJudgeValue(request, radar, 'local_fast_pass');
+    await writeRecord(localValue.handle, {
+      verdict: localValue.verdict,
+      score: localValue.score,
+      judgedAt: Date.now(),
+      expiresAt: localValue.expires_at,
+      replyCount: localValue.reply_count,
+      rhythm: localValue.rhythm ?? null,
+      confirmed: false,
+      comment: localValue.comment ?? null,
+      localRadar: localValue.localRadar ?? null,
+    });
+    return { ok: true, value: localValue };
+  }
+
   const installationId = await getInstallationId();
   const body = JSON.stringify({
     installation_id: installationId,
@@ -250,6 +398,7 @@ export async function judgeAiAccount(
         rhythm: json.rhythm ?? null,
         confirmed: json.confirmed === true,
         comment: json.comment ?? null,
+        localRadar: null,
       });
       return { ok: true, value: json };
     }
@@ -376,12 +525,15 @@ export function handleAiCheckMessage(message: unknown): Promise<unknown> | undef
     authorCount?: unknown;
     displayName?: unknown;
     avatarUrl?: unknown;
+    passiveSamples?: unknown;
+    forceCloud?: unknown;
     vote?: unknown;
     outcome?: unknown;
     force?: unknown;
   } | null;
   if (msg?.type === AI_JUDGE_MESSAGE) {
     if (typeof msg.handle !== 'string' || !Array.isArray(msg.replies)) return Promise.resolve(null);
+    const passiveSamples = sanitizePassiveSamples(msg.passiveSamples);
     return judgeAiAccount({
       handle: msg.handle,
       replies: msg.replies as ReplyEvidence[],
@@ -389,6 +541,8 @@ export function handleAiCheckMessage(message: unknown): Promise<unknown> | undef
       authorCount: typeof msg.authorCount === 'number' ? msg.authorCount : null,
       displayName: typeof msg.displayName === 'string' ? msg.displayName : null,
       avatarUrl: typeof msg.avatarUrl === 'string' ? msg.avatarUrl : null,
+      ...(passiveSamples ? { passiveSamples } : {}),
+      ...(msg.forceCloud === true ? { forceCloud: true } : {}),
     });
   }
   if (msg?.type === AI_VOTE_MESSAGE) {

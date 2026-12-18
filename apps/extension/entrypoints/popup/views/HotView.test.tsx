@@ -1072,4 +1072,34 @@ describe('smoother reading', () => {
     });
     expect(handles(root)).toEqual(['@user_703']);
   });
+
+  it('展示事前爆款微标并在回复机会排序下渲染 CRM 关系加权短标', async () => {
+    const crmPost = {
+      ...HOT,
+      postId: '1850000000000000799',
+      handle: 'core_vip',
+      preViral: { total: 81, stage: 'breakout', label: '加速起飞' },
+      opportunity: {
+        hoursLeft: 20,
+        remainingViews: 420_000,
+        competition: 12,
+        score: 26_000,
+        crmMultiplier: 1.97,
+        cooldownMultiplier: 1.125,
+        factors: [
+          { key: 'base_window', label: '剩余流量窗口', multiplier: 1 },
+          { key: 'crm_tier', label: '核心互关 · 蓝V', multiplier: 1.75 },
+          { key: 'crm_cooldown', label: '久未联系加权', multiplier: 1.125 },
+        ],
+      },
+    };
+    const root = await renderHotView(async (message) =>
+      message.type === 'feedsieve:hot-posts' ? [crmPost] : null,
+    );
+    expect(root.querySelector('.previral-tag')?.textContent).toBe('加速起飞');
+    expect(root.querySelector('.crm-reply-tag')).toBeNull();
+
+    await chooseSort(root, 'opportunity');
+    expect(root.querySelector('.crm-reply-tag')?.textContent).toBe('核心互关 · 蓝V');
+  });
 });

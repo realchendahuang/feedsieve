@@ -30,6 +30,7 @@ import {
   AI_OUTCOME_MESSAGE,
   AI_VOTE_MESSAGE,
   type AiJudgeOutcome,
+  type AiLocalRadarMeta,
   type AiRhythm,
   type AiVoteOutcome,
 } from './client';
@@ -105,6 +106,9 @@ const RUNNER_TEXT = {
     stopped: '已停止',
     noData: '页面上没读到这个人的回复，刷新页面再试',
     mineOnly: '只有你能看到 · 再有一人测到同样结果才公开',
+    localOnlyNote: '本地初筛 · 仅本地运行未联网',
+    localFastPassNote: '本地快速判定 · 明显真人，未消耗云端配额',
+    forceCloud: '强制云端复核',
     underReview: '社区争议中，投票还没分出结果',
     shareLink: '分享到 X',
     shareText: (name: string, pct: number, level: string) =>
@@ -163,6 +167,9 @@ const RUNNER_TEXT = {
     stopped: 'Stopped',
     noData: 'No replies from this account were found. Reload and try again',
     mineOnly: 'Only you can see this until someone else gets the same result',
+    localOnlyNote: 'Local pre-screen · Offline, no cloud request',
+    localFastPassNote: 'Local fast-pass · Clear human, no cloud quota used',
+    forceCloud: 'Force cloud check',
     underReview: 'Community vote is tied',
     shareLink: 'Share on X',
     shareText: (name: string, pct: number, level: string) =>
@@ -272,6 +279,7 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
   let stopRequested = false;
   let pending: string | null = null;
   let pendingForce = false;
+  let pendingForceCloud = false;
   let pendingTimer: ReturnType<typeof setTimeout> | null = null;
   let activeCollector: ReplyCollector | null = null;
   let judgingTimers: ReturnType<typeof setTimeout>[] = [];
@@ -362,6 +370,7 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
       mineOnly: k.mineOnly,
       underReview: k.underReview,
       comment: k.comment,
+      localRadar: k.localRadar ?? null,
       postId,
     });
   }
@@ -512,6 +521,8 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     mineOnly?: boolean;
     underReview?: boolean;
     comment?: string | null;
+    localRadar?: AiLocalRadarMeta | null;
+    onForceCloud?: () => void;
     postId?: string;
   }): void {
     const lang = host.getLanguage();
@@ -564,42 +575,49 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     }
     body.appendChild(stats);
     if (input.underReview) body.appendChild(el('div', 'fs-ai-note', text.underReview));
+    else if (input.localRadar?.mode === 'local_only')
+      body.appendChild(el('div', 'fs-ai-note', text.localOnlyNote));
+    else if (input.localRadar?.mode === 'local_fast_pass')
+      body.appendChild(el('div', 'fs-ai-note', text.localFastPassNote));
     else if (input.mineOnly) body.appendChild(el('div', 'fs-ai-note', text.mineOnly));
     else if (input.expired) body.appendChild(el('div', 'fs-ai-tally', text.expired));
     else if (input.cached) body.appendChild(el('div', 'fs-ai-tally', text.cached));
 
-    const votes = el('div', 'fs-ai-row');
-    const tally = el('div', 'fs-ai-tally', input.votes ? tallyText(input.votes) : '');
-    const voteButtons: HTMLButtonElement[] = [];
-    for (const [vote, label] of [
-      ['ai', text.voteAi],
-      ['human', text.voteHuman],
-    ] as const) {
-      const button = el('button', 'fs-ai-ghost', label);
-      button.type = 'button';
-      if (input.myVote === vote) button.classList.add('fs-ai-voted');
-      button.addEventListener('click', async () => {
-        voteButtons.forEach((b) => (b.disabled = true));
-        const outcome = (await host
-          .send({ type: AI_VOTE_MESSAGE, handle: input.handle, vote })
-          .catch(() => null)) as AiVoteOutcome | null;
-        voteButtons.forEach((b) => (b.disabled = false));
-        if (!outcome?.ok) {
-          toast(body, text.voteFailed, 'error');
-          return;
-        }
-        voteButtons.forEach((b) => b.classList.toggle('fs-ai-voted', b === button));
-        tally.textContent = tallyText(outcome.tally);
-        const k = host.getKnown(input.handle);
-        if (k) {
-          k.votes = { ...outcome.tally };
-          k.myVote = vote;
-        }
-      });
-      voteButtons.push(button);
-      votes.appendChild(button);
+    const isLocalOnly = input.localRadar?.mode === 'local_only';
+    if (!isLocalOnly) {
+      const votes = el('div', 'fs-ai-row');
+      const tally = el('div', 'fs-ai-tally', input.votes ? tallyText(input.votes) : '');
+      const voteButtons: HTMLButtonElement[] = [];
+      for (const [vote, label] of [
+        ['ai', text.voteAi],
+        ['human', text.voteHuman],
+      ] as const) {
+        const button = el('button', 'fs-ai-ghost', label);
+        button.type = 'button';
+        if (input.myVote === vote) button.classList.add('fs-ai-voted');
+        button.addEventListener('click', async () => {
+          voteButtons.forEach((b) => (b.disabled = true));
+          const outcome = (await host
+            .send({ type: AI_VOTE_MESSAGE, handle: input.handle, vote })
+            .catch(() => null)) as AiVoteOutcome | null;
+          voteButtons.forEach((b) => (b.disabled = false));
+          if (!outcome?.ok) {
+            toast(body, text.voteFailed, 'error');
+            return;
+          }
+          voteButtons.forEach((b) => b.classList.toggle('fs-ai-voted', b === button));
+          tally.textContent = tallyText(outcome.tally);
+          const k = host.getKnown(input.handle);
+          if (k) {
+            k.votes = { ...outcome.tally };
+            k.myVote = vote;
+          }
+        });
+        voteButtons.push(button);
+        votes.appendChild(button);
+      }
+      body.append(votes, tally);
     }
-    body.append(votes, tally);
 
     let avatar: Promise<ImageBitmap | null> | null = null;
     const card = async () =>
@@ -669,17 +687,21 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
         dl.disabled = false;
       }
     });
-    const link = el('button', 'fs-ai-ghost', text.shareLink);
-    link.type = 'button';
-    link.addEventListener('click', () => {
-      const name = input.displayName || input.handle;
-      const url = `${SITE_BASE}/ai/${input.handle}`;
-      const intent = new URL('https://x.com/intent/post');
-      intent.searchParams.set('text', text.shareText(name, flavor.percent, flavor.level));
-      intent.searchParams.set('url', url);
-      window.open(intent.toString(), '_blank', 'noopener');
-    });
-    share.append(copy, dl, link);
+    if (!isLocalOnly) {
+      const link = el('button', 'fs-ai-ghost', text.shareLink);
+      link.type = 'button';
+      link.addEventListener('click', () => {
+        const name = input.displayName || input.handle;
+        const url = `${SITE_BASE}/ai/${input.handle}`;
+        const intent = new URL('https://x.com/intent/post');
+        intent.searchParams.set('text', text.shareText(name, flavor.percent, flavor.level));
+        intent.searchParams.set('url', url);
+        window.open(intent.toString(), '_blank', 'noopener');
+      });
+      share.append(copy, dl, link);
+    } else {
+      share.append(copy, dl);
+    }
     body.appendChild(share);
 
     if (postId) {
@@ -711,6 +733,15 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
       });
       body.appendChild(fill);
     }
+    if (input.localRadar?.mode === 'local_fast_pass') {
+      const forceCloudBtn = el('button', 'fs-ai-ghost fs-ai-stack-gap', text.forceCloud);
+      forceCloudBtn.type = 'button';
+      forceCloudBtn.addEventListener('click', () => {
+        if (input.onForceCloud) input.onForceCloud();
+        else openFromTab(input.handle, true, true);
+      });
+      body.appendChild(forceCloudBtn);
+    }
     if (input.expired) {
       const again = el('button', 'fs-ai-ghost fs-ai-stack-gap', text.retest);
       again.type = 'button';
@@ -723,7 +754,12 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     void host.send({ type: AI_OUTCOME_MESSAGE, outcome }).catch(() => undefined);
   }
 
-  async function run(handle: string, force = false, postId?: string): Promise<void> {
+  async function run(
+    handle: string,
+    force = false,
+    postId?: string,
+    forceCloud = false,
+  ): Promise<void> {
     if (running?.handle === handle) return;
     const my = ++token;
     running = { handle, token: my };
@@ -735,7 +771,7 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     showProgress(handle, 0, false);
     const existing = await host.lookup(handle, force);
     if (!alive()) return;
-    if (!force && judged(existing) && !existing.expired) {
+    if (!force && !forceCloud && judged(existing) && !existing.expired) {
       running = null;
       showKnown(handle, existing);
       return;
@@ -799,88 +835,112 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
       showError(handle, t().narrow(collector.authorCount(firstIds)));
       return;
     }
-    showProgress(handle, replies.length, true);
     const gaps = replyGaps(replies);
-    const [outcome] = (await Promise.all([
-      host
-        .send({
-          type: AI_JUDGE_MESSAGE,
-          handle,
-          replies,
-          gaps,
-          authorCount: collector.authorCount(),
-          displayName: displayName ?? displayNameOn(handle) ?? null,
-          avatarUrl: avatarOnPage(handle),
-        })
-        .catch(() => null),
-      sleep(300),
-    ])) as [AiJudgeOutcome | null, unknown];
-    if (!alive()) return;
-    running = null;
-    if (!outcome) {
-      showError(handle, t().error.unavailable);
-      return;
-    }
-    if (!outcome.ok) {
-      showError(handle, t().error[outcome.error]);
-      return;
-    }
-    const { value } = outcome;
-    if (value.verdict === 'insufficient' || value.score === null) {
-      showError(handle, t().error.insufficient);
-      return;
-    }
-    const used = replies.slice(0, value.reply_count || MAX_REPLIES);
-    const usedGaps = replyGaps(used);
-    const rhythm: AiRhythm = {
-      ...rhythmOf(used, usedGaps),
-      median_gap: medianGap(usedGaps),
-      authors: collector.authorCount(used.map((r) => r.id)),
-      span: replySpan(used),
+    const passiveSamples = collector.passiveSamples();
+    const authorCount = collector.authorCount();
+    const resolvedDisplayName = displayName ?? displayNameOn(handle) ?? null;
+    const avatarUrl = avatarOnPage(handle);
+
+    const submitJudge = async (useForceCloud: boolean): Promise<void> => {
+      showProgress(handle, replies.length, true);
+      const [outcome] = (await Promise.all([
+        host
+          .send({
+            type: AI_JUDGE_MESSAGE,
+            handle,
+            replies,
+            gaps,
+            authorCount,
+            displayName: resolvedDisplayName,
+            avatarUrl,
+            passiveSamples,
+            ...(useForceCloud ? { forceCloud: true } : {}),
+          })
+          .catch(() => null),
+        sleep(300),
+      ])) as [AiJudgeOutcome | null, unknown];
+      if (!alive()) return;
+      running = null;
+      if (!outcome) {
+        showError(handle, t().error.unavailable);
+        return;
+      }
+      if (!outcome.ok) {
+        showError(handle, t().error[outcome.error]);
+        return;
+      }
+      const { value } = outcome;
+      if (value.verdict === 'insufficient' || value.score === null) {
+        showError(handle, t().error.insufficient);
+        return;
+      }
+      const used = replies.slice(0, value.reply_count || MAX_REPLIES);
+      const usedGaps = replyGaps(used);
+      const rhythm: AiRhythm = {
+        ...rhythmOf(used, usedGaps),
+        median_gap: medianGap(usedGaps),
+        authors: collector.authorCount(used.map((r) => r.id)),
+        span: replySpan(used),
+      };
+      const prev = host.getKnown(handle);
+      const entry: Known = {
+        verdict: value.verdict,
+        score: value.score,
+        replyCount: used.length,
+        rhythm: value.rhythm ? { ...rhythm, ...value.rhythm, authors: rhythm.authors } : rhythm,
+        expired: false,
+        votes: prev?.votes ?? null,
+        myVote: prev?.myVote ?? null,
+        mineOnly: value.confirmed !== true,
+        underReview: false,
+        comment: value.comment ?? null,
+        localRadar: value.localRadar ?? null,
+      };
+      host.setKnown(handle, entry);
+      host.ensureTab();
+      showResult({
+        handle,
+        displayName: resolvedDisplayName ?? undefined,
+        score: value.score,
+        verdict: value.verdict,
+        replyCount: entry.replyCount,
+        medianGapS: entry.rhythm?.median_gap ?? null,
+        authors: entry.rhythm?.authors ?? null,
+        spanS: entry.rhythm?.span ?? null,
+        rhythm: entry.rhythm,
+        cached: value.cached,
+        votes: entry.votes,
+        myVote: entry.myVote,
+        mineOnly: entry.mineOnly,
+        comment: value.comment ?? null,
+        localRadar: value.localRadar ?? null,
+        ...(value.localRadar?.mode === 'local_fast_pass'
+          ? {
+              onForceCloud: () => {
+                if (running?.handle === handle) return;
+                running = { handle, token: my };
+                void submitJudge(true);
+              },
+            }
+          : {}),
+      });
     };
-    const prev = host.getKnown(handle);
-    const entry: Known = {
-      verdict: value.verdict,
-      score: value.score,
-      replyCount: used.length,
-      rhythm: value.rhythm ? { ...rhythm, ...value.rhythm, authors: rhythm.authors } : rhythm,
-      expired: false,
-      votes: prev?.votes ?? null,
-      myVote: prev?.myVote ?? null,
-      mineOnly: value.confirmed !== true,
-      underReview: false,
-      comment: value.comment ?? null,
-    };
-    host.setKnown(handle, entry);
-    host.ensureTab();
-    showResult({
-      handle,
-      displayName: displayName ?? displayNameOn(handle),
-      score: value.score,
-      verdict: value.verdict,
-      replyCount: entry.replyCount,
-      medianGapS: entry.rhythm?.median_gap ?? null,
-      authors: entry.rhythm?.authors ?? null,
-      spanS: entry.rhythm?.span ?? null,
-      rhythm: entry.rhythm,
-      cached: value.cached,
-      votes: entry.votes,
-      myVote: entry.myVote,
-      mineOnly: entry.mineOnly,
-      comment: value.comment ?? null,
-    });
+
+    await submitJudge(forceCloud);
   }
 
-  function armPendingNavigation(handle: string, force: boolean): void {
+  function armPendingNavigation(handle: string, force: boolean, forceCloud = false): void {
     clearPendingTimer();
     pending = handle;
     pendingForce = force;
+    pendingForceCloud = forceCloud;
     showProgress(handle, 0, false);
     pendingTimer = setTimeout(() => {
       pendingTimer = null;
       if (pending !== handle || host.isStopped()) return;
       pending = null;
       pendingForce = false;
+      pendingForceCloud = false;
       showError(handle, t().navTimeout, {
         label: t().openRepliesTab,
         onClick: () => {
@@ -891,24 +951,25 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     }, PENDING_NAV_TIMEOUT_MS);
   }
 
-  function openFromTab(handle: string, force = false): void {
+  function openFromTab(handle: string, force = false, forceCloud = false): void {
     const k = host.getKnown(handle);
-    if (!force && judged(k) && !k.expired) {
+    if (!force && !forceCloud && judged(k) && !k.expired) {
       showKnown(handle, k);
       return;
     }
     if (profileFromPath(location.pathname)?.tab === 'replies') {
-      void run(handle, force);
+      void run(handle, force, undefined, forceCloud);
       return;
     }
     const replies = host.repliesTab(handle);
     if (replies) {
-      armPendingNavigation(handle, force);
+      armPendingNavigation(handle, force, forceCloud);
       replies.click();
     } else {
       clearPendingTimer();
       pending = null;
       pendingForce = false;
+      pendingForceCloud = false;
       closePanel();
       host.openInNewTab(handle, force);
     }
@@ -948,10 +1009,12 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
       }
       if (profile?.tab === 'replies' && pending === profile.handle) {
         const force = pendingForce;
+        const forceCloud = pendingForceCloud;
         clearPendingTimer();
         pending = null;
         pendingForce = false;
-        void run(profile.handle, force);
+        pendingForceCloud = false;
+        void run(profile.handle, force, undefined, forceCloud);
       }
     },
     hasPendingFor(handle: string): boolean {
@@ -961,6 +1024,7 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     stop(): void {
       pending = null;
       pendingForce = false;
+      pendingForceCloud = false;
       closePanel();
     },
   };

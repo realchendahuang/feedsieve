@@ -651,7 +651,20 @@ export interface HotPostItem {
   breakout: number | null;
   tier: number | null;
   viral: number | null;
-  opportunity: { hoursLeft: number; remainingViews: number; competition: number } | null;
+  preViral?: {
+    total: number;
+    stage: 'warming' | 'rising' | 'breakout';
+    label: string | null;
+  };
+  opportunity: {
+    hoursLeft: number;
+    remainingViews: number;
+    competition: number;
+    score?: number;
+    crmMultiplier?: number;
+    cooldownMultiplier?: number;
+    factors?: Array<{ key: string; label: string; multiplier: number }>;
+  } | null;
   /** 全站热榜：榜内名次（从 1 开始） */
   rank?: number;
   /** 全站热榜：比约半小时前上升的名次（负数是下降）；null = 新上榜 */
@@ -660,15 +673,80 @@ export interface HotPostItem {
   listedAt?: number;
 }
 
+const PRE_VIRAL_STAGES = new Set(['warming', 'rising', 'breakout']);
+const OPPORTUNITY_FACTOR_KEYS = new Set([
+  'base_window',
+  'monopoly_penalty',
+  'crm_tier',
+  'crm_cooldown',
+]);
+
+function asPreViral(value: unknown): HotPostItem['preViral'] {
+  if (!value || typeof value !== 'object') return undefined;
+  const raw = value as Record<string, unknown>;
+  const total = optionalCount(raw.total);
+  const stage =
+    typeof raw.stage === 'string' && PRE_VIRAL_STAGES.has(raw.stage)
+      ? (raw.stage as 'warming' | 'rising' | 'breakout')
+      : null;
+  if (total === undefined || total > 100 || !stage) return undefined;
+  const label =
+    typeof raw.label === 'string' && raw.label.trim().length > 0
+      ? raw.label.trim().slice(0, 24)
+      : null;
+  return { total: Math.round(total), stage, label };
+}
+
+function asOpportunityFactors(
+  value: unknown,
+): NonNullable<HotPostItem['opportunity']>['factors'] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  const factors: Array<{ key: string; label: string; multiplier: number }> = [];
+  for (const entry of value.slice(0, 6)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const raw = entry as Record<string, unknown>;
+    if (
+      typeof raw.key !== 'string' ||
+      !OPPORTUNITY_FACTOR_KEYS.has(raw.key) ||
+      typeof raw.label !== 'string' ||
+      !raw.label.trim() ||
+      typeof raw.multiplier !== 'number' ||
+      !Number.isFinite(raw.multiplier) ||
+      raw.multiplier <= 0
+    ) {
+      continue;
+    }
+    factors.push({
+      key: raw.key,
+      label: raw.label.trim().slice(0, 32),
+      multiplier: raw.multiplier,
+    });
+  }
+  return factors.length > 0 ? factors : undefined;
+}
+
 function asOpportunity(value: unknown): HotPostItem['opportunity'] {
   if (!value || typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
   const hoursLeft = optionalCount(raw.hoursLeft);
   const remainingViews = optionalCount(raw.remainingViews);
   const competition = optionalCount(raw.competition);
-  return hoursLeft !== undefined && remainingViews !== undefined && competition !== undefined
-    ? { hoursLeft, remainingViews, competition }
-    : null;
+  if (hoursLeft === undefined || remainingViews === undefined || competition === undefined) {
+    return null;
+  }
+  const score = optionalCount(raw.score);
+  const crmMultiplier = optionalCount(raw.crmMultiplier);
+  const cooldownMultiplier = optionalCount(raw.cooldownMultiplier);
+  const factors = asOpportunityFactors(raw.factors);
+  return {
+    hoursLeft,
+    remainingViews,
+    competition,
+    ...(score !== undefined ? { score } : {}),
+    ...(crmMultiplier !== undefined && crmMultiplier > 0 ? { crmMultiplier } : {}),
+    ...(cooldownMultiplier !== undefined && cooldownMultiplier > 0 ? { cooldownMultiplier } : {}),
+    ...(factors ? { factors } : {}),
+  };
 }
 
 /** 弹窗只加载 X 图床上的图片（内容脚本已经过滤过一次，这里再守一道）。 */
@@ -738,6 +816,7 @@ export function asHotPostList(value: unknown): HotPostItem[] {
       breakout: nullableNumber(raw.breakout),
       tier: tier !== null && Number.isInteger(tier) && tier >= 1 && tier <= TIER_MAX ? tier : null,
       viral: viral !== null && viral >= 0 && viral <= 100 ? Math.round(viral) : null,
+      ...(asPreViral(raw.preViral) ? { preViral: asPreViral(raw.preViral) } : {}),
       opportunity: asOpportunity(raw.opportunity),
       ...(typeof raw.rank === 'number' && Number.isInteger(raw.rank) && raw.rank >= 1
         ? { rank: raw.rank }

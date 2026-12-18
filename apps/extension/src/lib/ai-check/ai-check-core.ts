@@ -85,6 +85,7 @@ function fromRecord(record: AiCheckRecord, myVote: 'ai' | 'human' | null): Known
     mineOnly: record.confirmed !== true,
     underReview: false,
     comment: record.comment ?? null,
+    localRadar: record.localRadar ?? null,
   };
 }
 

@@ -15,8 +15,9 @@ import {
   engagementRate,
   heatScore,
   isColdStartWindow,
+  preViralScoreDetail,
   projectedViews,
-  replyOpportunity,
+  replyOpportunityV2,
   resolveConfig,
   TIER_LEVELS,
   velocityDetail,
@@ -24,7 +25,9 @@ import {
   type AccountTier,
   type BreakoutDetail,
   type MetricsConfig,
-  type ReplyOpportunity,
+  type PreViralScoreBreakdown,
+  type ReplyCrmContext,
+  type ReplyOpportunityV2,
   type VelocityDetail,
   type ViewObservation,
 } from '@feedsieve/metrics';
@@ -104,6 +107,12 @@ export interface AuthorEntry {
   createdAt?: number;
 }
 
+/** 可选本地上下文：CRM 关系加权 + 已建档作者常态中位浏览（全部纯本地只读）。 */
+export interface TweetInsightContext {
+  getCrmContext?: (handle: string, verified?: boolean) => ReplyCrmContext | undefined;
+  getAuthorMedianViews?: (handle: string) => number | undefined;
+}
+
 export interface TweetInsight {
   postId: string;
   handle: string;
@@ -147,8 +156,10 @@ export interface TweetInsight {
   coldStartRemainingMs: number | null;
   /** 爆帖指数 0–100。 */
   viral: number | null;
-  /** 回复机会；窗口已过为 null。 */
-  opportunity: ReplyOpportunity | null;
+  /** 事前爆款 2.0 领先分与信号拆解；无法计算时为 null。 */
+  preViral?: PreViralScoreBreakdown | null;
+  /** 回复机会 2.0（含热评垄断度与本地 CRM 加权）；窗口已过为 null。 */
+  opportunity: ReplyOpportunityV2 | null;
 }
 
 /**
@@ -427,7 +438,11 @@ export function createTweetStatsStore(
     return authors.get(handle.toLowerCase());
   }
 
-  function insight(postId: string, now: number): TweetInsight | null {
+  function insight(
+    postId: string,
+    now: number,
+    context?: TweetInsightContext,
+  ): TweetInsight | null {
     const entry = tweets.get(postId);
     if (!entry) return null;
     const { stat } = entry;
@@ -435,10 +450,11 @@ export function createTweetStatsStore(
     const age = ageHours(stat.createdAt, now);
     const obsTime = entry.latest?.at ?? now;
     const obsAge = ageHours(stat.createdAt, obsTime);
+    const history = entryHistory(entry);
     let vDetail: VelocityDetail | null = null;
     if (entry.latest && age !== null && age <= config.velocityMaxAgeHours) {
       const baseline = selectBaseline(
-        entryHistory(entry),
+        history,
         entry.latest,
         config.velocityMinGapMs,
         stat.createdAt,
@@ -479,6 +495,19 @@ export function createTweetStatsStore(
       ...(followers !== undefined ? { followers } : {}),
       ...(stat.views !== undefined ? { views: stat.views } : {}),
     };
+    const authorMedianViews = context?.getAuthorMedianViews?.(stat.handle);
+    const preViral = preViralScoreDetail(
+      {
+        ageHours: obsAge,
+        ...counts,
+        ...(followers !== undefined ? { followers } : {}),
+        ...(authorMedianViews !== undefined ? { authorMedianViews } : {}),
+        ...(history.length > 0 ? { history } : {}),
+        ...(entry.latest ? { observedAt: entry.latest.at } : {}),
+      },
+      config,
+    );
+    const crm = context?.getCrmContext?.(stat.handle, stat.verified);
     return {
       postId,
       handle: stat.handle,
@@ -508,11 +537,14 @@ export function createTweetStatsStore(
         { ageHours: obsAge, ...counts, ...(followers !== undefined ? { followers } : {}) },
         config,
       ),
-      opportunity: replyOpportunity(
+      ...(preViral ? { preViral } : {}),
+      opportunity: replyOpportunityV2(
         {
           velocityPerHour: velocity,
           ageHours: age,
           ...(stat.replies !== undefined ? { replies: stat.replies } : {}),
+          ...(stat.likes !== undefined ? { postLikes: stat.likes } : {}),
+          ...(crm ? { crm } : {}),
         },
         config,
       ),
@@ -520,11 +552,14 @@ export function createTweetStatsStore(
   }
 
   /** 窗口内所有推文的指标，以及按这批数据算出的热帖门槛。 */
-  function windowInsights(now: number): { items: TweetInsight[]; threshold: number } {
+  function windowInsights(
+    now: number,
+    context?: TweetInsightContext,
+  ): { items: TweetInsight[]; threshold: number } {
     const items: TweetInsight[] = [];
     for (const [postId, entry] of tweets) {
       if (now - entry.lastSeenAt > hotWindowMs) continue;
-      const item = insight(postId, now);
+      const item = insight(postId, now, context);
       if (item) items.push(item);
     }
     const velocities = items.flatMap((item) => (item.velocity === null ? [] : [item.velocity]));
@@ -535,6 +570,10 @@ export function createTweetStatsStore(
     if (item.heat === null || item.velocity === null) return false;
     if (isExcluded(item.postId)) return false;
     if (item.velocity >= threshold) return true;
+    // 事前爆款 2.0 捕捉：流速尚在爬坡期但已出现强烈加速/藏赞剪刀差信号的新帖可提前进热帖
+    if (item.preViral?.stage === 'breakout' && item.velocity >= ADAPTIVE_FLOOR_PER_HOUR) {
+      return true;
+    }
     return hotMembers.has(item.postId) && item.velocity >= threshold * HOT_EXIT_RATIO;
   }
 
@@ -543,8 +582,13 @@ export function createTweetStatsStore(
    * 不够热的不进列表；排序方式只决定顺序。回复机会排序另外去掉窗口已过的帖子，
    * 最近刷到另外去掉没上过屏的帖子。同分时按热度。
    */
-  function hotList(now: number, sort: HotSort = 'heat', limit = HOT_LIST_LIMIT): TweetInsight[] {
-    const { items, threshold } = windowInsights(now);
+  function hotList(
+    now: number,
+    sort: HotSort = 'heat',
+    limit = HOT_LIST_LIMIT,
+    context?: TweetInsightContext,
+  ): TweetInsight[] {
+    const { items, threshold } = windowInsights(now, context);
     const hot = items.filter((item) => isHot(item, threshold));
     hotMembers = new Set(hot.map((item) => item.postId));
     const out = hot.filter(

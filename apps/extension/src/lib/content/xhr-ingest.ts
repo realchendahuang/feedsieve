@@ -4,7 +4,7 @@
  * 缓存、following 增量入保护名单、selfHandle 同步、Following 分页转交同步器。
  */
 
-import { profileFromPath } from '@feedsieve/x-adapter';
+import { observeGraphqlRequest, profileFromPath } from '@feedsieve/x-adapter';
 import { setSelfHandle, upsertFollowingAccounts } from '../community/following-allowlist';
 import type { FollowingSync } from '../community/following-sync';
 import { saveUserIds } from '../community/user-ids';
@@ -31,11 +31,18 @@ export function createXhrIngest(deps: {
   onTweets?: (tweets: SanitizedBridgeData['tweetStats']) => void;
   /** 账号身份观测（rest_id / 昵称 / 头像），用于同步本地私密备注的改名追踪与 ID 锚定。 */
   onIdentityObserved?: (entries: AccountIdentityObservation[]) => void;
+  /** 被动观测到的 X GraphQL 请求 URL 回调；缺省直接喂给共享 defaultGraphqlQueryRegistry。 */
+  onGraphqlUrl?: (url: string) => void;
   now?: () => number;
 }) {
   const { state, controller, followingSync, resetPageDecorationsForHandles } = deps;
   const { insightStore, insight } = deps;
   const now = deps.now ?? (() => Date.now());
+  const observeGraphqlUrl =
+    deps.onGraphqlUrl ??
+    ((url: string) => {
+      observeGraphqlRequest(url);
+    });
 
   const onItems = (event: Event): void => {
     try {
@@ -44,6 +51,10 @@ export function createXhrIngest(deps: {
       const sanitized = sanitizeBridgePayload(JSON.parse((event as CustomEvent<string>).detail));
       if (!sanitized) {
         return;
+      }
+      // 动态捕获 X GraphQL 持久化查询的 queryId / features（含首屏 replay，结构未变时不写盘）
+      if (sanitized.sourceUrl) {
+        observeGraphqlUrl(sanitized.sourceUrl);
       }
       if (sanitized.tweetStats.length > 0) deps.onTweets?.(sanitized.tweetStats);
       // 补发的旧数据只给 AI 味检测：流速、热帖、名单缓存都已经处理过或会被重复计

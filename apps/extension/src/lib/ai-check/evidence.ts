@@ -1,3 +1,5 @@
+import type { PassiveAiSample } from '@feedsieve/detector';
+
 /**
  * AI 味检测的证据收集（纯函数，可单测）。
  *
@@ -71,6 +73,8 @@ export class ReplyCollector {
   private parents = new Set<string>();
   private perAuthor = new Map<string, number>();
   private authorOf = new Map<string, string>();
+  /** 回复对应的原帖 ID（仅本地端侧雷达计算回复延迟用，不上传云端）。 */
+  private parentIdOf = new Map<string, string>();
   /** 收集上限：灰色地带补判时调高，继续往下读 */
   limit = MAX_REPLIES;
 
@@ -115,6 +119,7 @@ export class ReplyCollector {
       if (parentKey) this.parents.add(parentKey);
       this.perAuthor.set(author, (this.perAuthor.get(author) ?? 0) + 1);
       this.authorOf.set(tweet.postId, author);
+      if (prev.postId) this.parentIdOf.set(tweet.postId, prev.postId);
       this.replies.set(tweet.postId, { id: tweet.postId, parent, text });
       added += 1;
     }
@@ -154,6 +159,7 @@ export class ReplyCollector {
       this.parents.add(t.inReplyToId!);
       this.perAuthor.set(author, (this.perAuthor.get(author) ?? 0) + 1);
       this.authorOf.set(t.postId!, author);
+      this.parentIdOf.set(t.postId!, t.inReplyToId!);
       this.replies.set(t.postId!, {
         id: t.postId!,
         parent: parentText ? cut(parentText, MAX_PARENT) || null : null,
@@ -170,6 +176,49 @@ export class ReplyCollector {
       (a, b) => (snowflakeMs(b.id) ?? 0) - (snowflakeMs(a.id) ?? 0),
     );
   }
+
+  /**
+   * 构造供 `@feedsieve/detector` 端侧被动 AI 雷达初筛用的本地样本（零网络上传）：
+   * 利用 snowflake 推算发帖时间戳与回复延迟，并附带目标作者 handle。
+   */
+  passiveSamples(ids?: readonly string[]): PassiveAiSample[] {
+    const items = ids
+      ? ids.map((id) => this.replies.get(id)).filter((r): r is ReplyEvidence => Boolean(r))
+      : this.list();
+    const out: PassiveAiSample[] = [];
+    for (const item of items) {
+      const createdAt = snowflakeMs(item.id);
+      if (createdAt === null) continue;
+      const parentId = this.parentIdOf.get(item.id);
+      const parentAt = parentId ? snowflakeMs(parentId) : null;
+      const replyDelayMs =
+        parentAt !== null && createdAt >= parentAt ? createdAt - parentAt : undefined;
+      const targetAuthor = this.authorOf.get(item.id);
+      out.push({
+        createdAt,
+        text: item.text,
+        isReply: true,
+        ...(replyDelayMs !== undefined ? { replyDelayMs } : {}),
+        ...(targetAuthor ? { targetAuthor } : {}),
+      });
+    }
+    return out;
+  }
+}
+
+/** 仅由 ReplyEvidence 兜底构造端侧被动 AI 雷达样本（缺原帖 ID 与目标作者时降级使用）。 */
+export function repliesToPassiveSamples(replies: readonly ReplyEvidence[]): PassiveAiSample[] {
+  const out: PassiveAiSample[] = [];
+  for (const item of replies) {
+    const createdAt = snowflakeMs(item.id);
+    if (createdAt === null) continue;
+    out.push({
+      createdAt,
+      text: item.text,
+      isReply: true,
+    });
+  }
+  return out;
 }
 
 /** 回复间隔（秒，按时间先后）。 */

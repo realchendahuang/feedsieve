@@ -22,6 +22,7 @@ import {
   INTERACTION_UPDATED_MESSAGE,
 } from '../src/lib/crm/interaction-memory';
 import { syncKeywordPackCatalog } from '../src/lib/detection/keyword-packs';
+import { loadCrmReplyLookup } from '../src/lib/insight/crm-reply-context';
 import { createHotUplink } from '../src/lib/insight/hot-uplink';
 import { PROFILE_BASELINES_MESSAGE } from '../src/lib/insight/insight-sync';
 import { createProfileCatalog, PROFILE_UPDATED_MESSAGE } from '../src/lib/insight/profile-catalog';
@@ -397,7 +398,14 @@ export default defineBackground(() => {
     }
     if (msg?.type === 'feedsieve:hot-posts') {
       if (!modules.hot) return Promise.resolve([]);
-      return sharedInsight.hotList(isHotSort(msg.sort) ? msg.sort : 'heat');
+      const sort = isHotSort(msg.sort) ? msg.sort : 'heat';
+      return loadCrmReplyLookup().then((getCrmContext) =>
+        sharedInsight.hotList(sort, {
+          getCrmContext,
+          getAuthorMedianViews: (authorHandle) =>
+            profileBaselineCache.get(authorHandle)?.medianViews,
+        }),
+      );
     }
     if (msg?.type === 'feedsieve:hot-brief') {
       if (!modules.hot) return Promise.resolve(null);

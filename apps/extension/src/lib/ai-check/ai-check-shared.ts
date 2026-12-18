@@ -1,6 +1,6 @@
 import type { Lang } from '@feedsieve/shared';
 import { CONTENT_TONE_TOKENS_CSS, CONTENT_Z_INDEX } from '../content/tone-tokens';
-import type { AiRhythm } from './client';
+import type { AiLocalRadarMeta, AiRhythm } from './client';
 import type { ApiTweet } from './evidence';
 
 export const SITE_BASE = 'https://feedsieve.win';
@@ -33,6 +33,8 @@ export interface Known {
   underReview: boolean;
   /** 判定模型给的一句话锐评（服务端判的或自己测出来的） */
   comment: string | null;
+  /** 端侧被动 AI 雷达初筛元信息（本地初筛 / 在线真人快速放行） */
+  localRadar?: AiLocalRadarMeta | null;
 }
 
 export type Judged = Known & { score: number; verdict: 'ai' | 'suspect' | 'human' };

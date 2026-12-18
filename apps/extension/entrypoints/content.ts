@@ -6,6 +6,7 @@ import { createFollowingSync } from '../src/lib/community/following-sync';
 import { createRuleHitQueue, RULE_HIT_MESSAGE } from '../src/lib/community/rule-hit-uplink';
 import { getUserIds } from '../src/lib/community/user-ids';
 import type { createArticleHelper } from '../src/lib/compose/article-editor';
+import { createComposePreFlight } from '../src/lib/compose/compose-preflight';
 import { createComposeSchedule } from '../src/lib/compose/compose-schedule';
 import { getScheduleSettings, subscribeScheduleSettings } from '../src/lib/compose/schedule-store';
 import { createAuthorNotes, createLazyNoteEditor } from '../src/lib/content/author-notes';
@@ -14,6 +15,7 @@ import { createBlockOne } from '../src/lib/content/block-core';
 import { createBlockQueueRunner } from '../src/lib/content/block-queue';
 import { createBlockedFold } from '../src/lib/content/blocked-fold';
 import { createCleanUi } from '../src/lib/content/clean-ui';
+import { createGraphqlQueryBridge } from '../src/lib/content/graphql-query-store';
 import { loadLazyModule } from '../src/lib/content/lazy-chunk';
 import { createManualActions } from '../src/lib/content/manual-actions';
 import { registerContentMessageHandlers } from '../src/lib/content/messages';
@@ -339,6 +341,12 @@ export default defineContentScript({
       getAccount: () => state.selfHandle ?? null,
     });
     composeSchedule.start();
+    // 发帖前确定性 Pre-Flight 算法自检（零问题 0 像素隐藏，零网络请求）
+    const composePreFlight = createComposePreFlight({
+      getLanguage: () => state.uiLanguage,
+      getAccount: () => state.selfHandle ?? null,
+    });
+    composePreFlight.start();
     // 文章编辑器：仅在 /compose/articles* 路径按需加载 lazy-article-editor.js
     let articleHelper: ReturnType<typeof createArticleHelper> | null = null;
     let articleHelperPromise: Promise<void> | null = null;
@@ -524,6 +532,10 @@ export default defineContentScript({
     const insightUplink = createInsightUplink({
       send: (observations) => send({ type: INSIGHT_OBSERVE_MESSAGE, observations }),
     });
+    // X GraphQL queryId 动态自愈注册表：水合持久化快照 + 防抖落盘 + 跨标签页同步
+    const graphqlQueryBridge = createGraphqlQueryBridge();
+    void graphqlQueryBridge.start();
+    track(() => graphqlQueryBridge.dispose());
     const xhrIngest = createXhrIngest({
       state,
       controller,
@@ -711,6 +723,7 @@ export default defineContentScript({
       pushLinkCleanConfig(true);
       shareMenu.dispose();
       composeSchedule.stop();
+      composePreFlight.stop();
       articleHelper?.stop();
       cleanUi.stop();
       // 扩展被重载/停用后别再继续滚页面
@@ -781,6 +794,7 @@ export default defineContentScript({
         profileInsight.ensureLine();
         profileCrm.ensureBar();
         authorNotes.refreshAll();
+        composePreFlight.scan();
         controller.fullRescan();
       }),
     );
@@ -879,9 +893,11 @@ export default defineContentScript({
       if (previous.write !== next.write) {
         if (next.write) {
           composeSchedule.start();
+          composePreFlight.start();
           applyArticleHelper();
         } else {
           composeSchedule.stop();
+          composePreFlight.stop();
           articleHelper?.stop();
         }
       }

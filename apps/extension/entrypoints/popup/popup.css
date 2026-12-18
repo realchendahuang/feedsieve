@@ -1620,6 +1620,34 @@
     margin-top: 0;
   }
 
+  .previral-tag,
+  .crm-reply-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .previral-tag {
+    background: var(--tone-warning-soft);
+    color: var(--tone-warning-ink);
+  }
+
+  .previral-tag[data-stage='breakout'] {
+    background: var(--tone-danger-soft);
+    color: var(--tone-danger-ink);
+  }
+
+  .crm-reply-tag {
+    background: var(--tone-accent-soft);
+    color: var(--tone-accent-ink);
+  }
+
   .reply-button {
     flex: none;
     display: inline-flex;
