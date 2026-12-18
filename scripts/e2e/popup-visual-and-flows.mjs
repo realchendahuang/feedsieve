@@ -437,6 +437,8 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
     await popup.locator('button:has-text("EN")').first().click();
     await popup.waitForTimeout(250);
     await popup.reload();
+    await popup.waitForSelector('.masthead-title', { timeout: 10_000 });
+    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=hot`);
     await popup.waitForSelector('.floating-dock button', { timeout: 10_000 });
     await popup.waitForTimeout(200);
     const storedLang = await worker.evaluate(
