@@ -70,6 +70,7 @@ describe('studio-share-card', () => {
     expect(wide.height).toBe(900);
     expect(drawnTexts.some((t) => t.includes('365 天创作与爆款足迹'))).toBe(true);
     expect(drawnTexts.some((t) => t.includes('@alice'))).toBe(true);
+    expect(drawnTexts.some((t) => t.includes('feedsieve.win/creators'))).toBe(true);
 
     const tall = await drawYearHeatmapPoster({
       handle: 'alice',
@@ -104,6 +105,7 @@ describe('studio-share-card', () => {
       lang: 'zh',
     });
     expect(first.drawnTexts.some((t) => t.includes('$'))).toBe(false);
+    expect(first.drawnTexts.some((t) => t.includes('feedsieve.win/creators'))).toBe(true);
 
     const second = mockCanvasContext();
     await drawStudioReportPoster({

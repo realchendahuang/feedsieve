@@ -162,4 +162,11 @@ describe('drawProfileShareCard', () => {
     const badgeRight = arcRight![1];
     expect(badgeRight).toBeLessThanOrEqual(1080 - 80);
   });
+
+  it('页脚统一展示克制的 creators PLG 品牌签', async () => {
+    const fake = installFakeCanvas();
+    await drawProfileShareCard(input());
+    expect(fake.fillCalls.some((call) => call.text === 'FeedSieve')).toBe(true);
+    expect(fake.fillCalls.some((call) => call.text.includes('feedsieve.win/creators'))).toBe(true);
+  });
 });

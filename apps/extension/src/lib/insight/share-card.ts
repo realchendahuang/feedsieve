@@ -6,14 +6,17 @@
 import { OUTLIER_MULTIPLE, TIER_NAMES, type AccountTier } from '@feedsieve/metrics';
 import { BRAND_COBALT } from '../content/tone-tokens';
 import type { UiLanguage } from '../platform/i18n';
+import { CARD_FONT, loadAvatar, measureTextWithFont } from '../share/canvas-kit';
 import {
-  CARD_FONT,
-  drawAvatar,
-  loadAvatar,
-  measureTextWithFont,
-  roundRect,
-  wrapText,
-} from '../share/canvas-kit';
+  buildPlgFooterMeta,
+  createHiDpiCanvas,
+  drawAccountIdentity,
+  drawBrandFooter,
+  drawCardBackdrop,
+  drawCardTopBar,
+  drawRoundedRect,
+  wrapTextLines,
+} from '../share/card-kernel';
 import { cleanText, formatCount, formatMultipleText } from './format';
 import type { CatalogPost } from './profile-catalog';
 
@@ -41,7 +44,6 @@ const TEXT = {
     noText: '（没有正文）',
     imageOnly: '（图片）',
     videoOnly: '（视频）',
-    footer: '福滤娃 FeedSieve · feedsieve.win',
   },
   en: {
     title: 'Profile insight',
@@ -55,7 +57,6 @@ const TEXT = {
     noText: '(no text)',
     imageOnly: '(photo)',
     videoOnly: '(video)',
-    footer: 'FeedSieve · feedsieve.win',
   },
 } as const;
 
@@ -104,83 +105,81 @@ export interface ProfileShareInput {
 }
 
 export async function drawProfileShareCard(input: ProfileShareInput): Promise<HTMLCanvasElement> {
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
+  const { canvas, ctx } = createHiDpiCanvas(W, H, 1);
   const t = TEXT[input.lang];
   const avatar = await loadAvatar(input.avatarUrl);
 
-  // 背景：Radix Sand 深色底 + 右上角一点金光 + 左下角品牌钴蓝角辉
-  ctx.fillStyle = BRAND_COBALT.darkBg;
-  ctx.fillRect(0, 0, W, H);
-  const glow = ctx.createRadialGradient(W * 0.78, 150, 40, W * 0.78, 150, 720);
-  glow.addColorStop(0, 'rgba(255, 212, 0, 0.16)');
-  glow.addColorStop(1, 'rgba(255, 212, 0, 0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, H);
-  const brandGlow = ctx.createRadialGradient(140, H - 140, 20, 140, H - 140, 520);
-  brandGlow.addColorStop(0, 'rgba(24, 86, 206, 0.16)');
-  brandGlow.addColorStop(1, 'rgba(24, 86, 206, 0)');
-  ctx.fillStyle = brandGlow;
-  ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = 'rgba(255,255,255,0.035)';
-  ctx.lineWidth = 1;
-  for (let x = 0; x <= W; x += 54) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, H);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= H; y += 54) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(W, y);
-    ctx.stroke();
-  }
-
-  ctx.textBaseline = 'alphabetic';
-  ctx.textAlign = 'left';
+  // 背景：Radix Sand 深色底 + 右上角金光 + 左下角品牌钴蓝角辉 + 精细网格
+  drawCardBackdrop(ctx, W, H, {
+    baseColor: BRAND_COBALT.darkBg,
+    glows: [
+      {
+        x: W * 0.78,
+        y: 150,
+        r0: 40,
+        r1: 720,
+        color: 'rgba(255, 212, 0, 0.16)',
+        fadeTo: 'rgba(255, 212, 0, 0)',
+      },
+      {
+        x: 140,
+        y: H - 140,
+        r0: 20,
+        r1: 520,
+        color: 'rgba(24, 86, 206, 0.16)',
+        fadeTo: 'rgba(24, 86, 206, 0)',
+      },
+    ],
+    grid: { step: 54, color: 'rgba(255,255,255,0.035)' },
+  });
 
   // 抬头
-  ctx.fillStyle = GOLD;
-  ctx.font = `700 34px ${CARD_FONT}`;
-  ctx.fillText(t.title, PAD, 104);
-  ctx.fillStyle = DIM;
-  ctx.font = `500 28px ${CARD_FONT}`;
-  ctx.textAlign = 'right';
-  ctx.fillText(input.date.toISOString().slice(0, 10), W - PAD, 104);
-  ctx.textAlign = 'left';
+  drawCardTopBar(ctx, {
+    x: PAD,
+    width: W - PAD * 2,
+    baselineY: 104,
+    title: t.title,
+    titleFont: `700 34px ${CARD_FONT}`,
+    titleColor: GOLD,
+    meta: input.date.toISOString().slice(0, 10),
+    metaFont: `500 28px ${CARD_FONT}`,
+    metaColor: DIM,
+  });
 
   // 账号：头像 + 名字 + @id + 量级
-  const avatarSize = 112;
-  const initial = Array.from(input.displayName?.trim() || input.handle)[0]?.toUpperCase() ?? '?';
-  drawAvatar(ctx, avatar, PAD, 146, avatarSize, initial, 'rgba(255, 212, 0, 0.7)');
-
-  const nameX = PAD + avatarSize + 32;
-  const name = input.displayName?.trim() || `@${input.handle}`;
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `800 54px ${CARD_FONT}`;
-  ctx.fillText(wrapText(ctx, name, W - PAD - nameX, 1)[0] ?? name, nameX, 206);
-
-  const HANDLE_FONT = `600 32px ${CARD_FONT}`;
-  ctx.fillStyle = 'rgba(255,255,255,0.58)';
-  ctx.font = HANDLE_FONT;
-  const handleText = `@${input.handle}`;
-  ctx.fillText(handleText, nameX, 252);
+  const {
+    textX: nameX,
+    handleText,
+    handleFont,
+  } = drawAccountIdentity(ctx, {
+    avatar,
+    x: PAD,
+    y: 146,
+    width: W - PAD * 2,
+    avatarSize: 112,
+    handle: input.handle,
+    ...(input.displayName ? { displayName: input.displayName } : {}),
+    ring: 'rgba(255, 212, 0, 0.7)',
+    nameFont: `800 54px ${CARD_FONT}`,
+    nameColor: '#ffffff',
+    nameOffsetY: 60,
+    handleFont: `600 32px ${CARD_FONT}`,
+    handleColor: 'rgba(255,255,255,0.58)',
+    handleOffsetY: 106,
+  });
 
   const tierName = input.tier === null ? null : TIER_NAMES[input.tier][input.lang];
   if (tierName) {
     const TAG_FONT = `600 26px ${CARD_FONT}`;
     // 两个宽度各量各的字体：用徽章字号去量 32px 的 handle 会让徽章压到 handle 上
-    const handleWidth = measureTextWithFont(ctx, handleText, HANDLE_FONT);
+    const handleWidth = measureTextWithFont(ctx, handleText, handleFont);
     const tagW = measureTextWithFont(ctx, tierName, TAG_FONT) + 36;
     const tagX = nameX + handleWidth + 20;
     ctx.font = TAG_FONT;
-    roundRect(ctx, tagX, 220, tagW, 44, 22);
-    ctx.strokeStyle = 'rgba(255, 212, 0, 0.45)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    drawRoundedRect(ctx, tagX, 220, tagW, 44, 22, {
+      stroke: 'rgba(255, 212, 0, 0.45)',
+      lineWidth: 1.5,
+    });
     ctx.fillStyle = GOLD;
     ctx.fillText(tierName, tagX + 18, 251);
   }
@@ -231,17 +230,17 @@ export async function drawProfileShareCard(input: ProfileShareInput): Promise<HT
   for (const item of input.posts.slice(0, 3)) {
     // 先量正文行数：内容（正文或左列，取高的那个）在块内垂直居中，短帖不会空在下面
     const textX = 300;
-    ctx.font = `400 36px ${CARD_FONT}`;
-    const lines = wrapText(ctx, snippetText(item.post, input.lang), W - PAD - 30 - textX, 4);
+    const lines = wrapTextLines(ctx, snippetText(item.post, input.lang), W - PAD - 30 - textX, 4, {
+      font: `400 36px ${CARD_FONT}`,
+    });
     const contentH = Math.max(LEFT_COLUMN_H, lines.length * 42);
     const top = y + (BLOCK_H - contentH) / 2;
 
-    roundRect(ctx, PAD, y, W - PAD * 2, BLOCK_H, 20);
-    ctx.fillStyle = 'rgba(255,255,255,0.045)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    drawRoundedRect(ctx, PAD, y, W - PAD * 2, BLOCK_H, 20, {
+      fill: 'rgba(255,255,255,0.045)',
+      stroke: 'rgba(255,255,255,0.07)',
+      lineWidth: 1,
+    });
 
     // 左列：倍数（爆款金色、低于中位压暗）、浏览、赞
     const multiple = item.multiple;
@@ -278,13 +277,20 @@ export async function drawProfileShareCard(input: ProfileShareInput): Promise<HT
     y += BLOCK_H + BLOCK_GAP;
   }
 
-  ctx.fillStyle = BRAND_COBALT.darkAccent;
-  ctx.beginPath();
-  ctx.arc(PAD + 5, 1288, 5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(240,240,236,0.45)';
-  ctx.font = `500 24px ${CARD_FONT}`;
-  ctx.fillText(t.footer, PAD + 18, 1296);
+  drawBrandFooter(ctx, {
+    x: PAD,
+    width: W - PAD * 2,
+    baselineY: 1296,
+    meta: buildPlgFooterMeta({ kind: 'insight', lang: input.lang }),
+    align: 'left',
+    fontSize: 24,
+    brandColor: 'rgba(240,240,236,0.72)',
+    urlColor: 'rgba(240,240,236,0.46)',
+    dotColor: BRAND_COBALT.darkAccent,
+    dotSize: 10,
+    brandWeight: 600,
+    urlWeight: 500,
+  });
 
   return canvas;
 }

@@ -25,20 +25,29 @@ import type { TweetInsight } from '../insight/tweet-stats';
 import type { UiLanguage } from '../platform/i18n';
 import {
   CARD_FONT,
-  drawAvatar,
   drawCoverImage,
   loadAvatar,
   loadCorsImage,
   measureTextWithFont,
   roundRect,
   wrapRichParagraphs,
-  wrapText,
   type RichWrappedLine,
 } from './canvas-kit';
+import {
+  buildPlgFooterMeta,
+  CARD_RETINA_SCALE,
+  createHiDpiCanvas,
+  drawAvatarCircle,
+  drawBrandFooter,
+  drawCardBackdrop,
+  drawRoundedRect,
+  truncateTextLine,
+  wrapTextLines,
+} from './card-kernel';
 import type { CardAspectRatio, CardBackdropId, ShareCardPrefs } from './tweet-card-prefs';
 
 export const CARD_LOGICAL_WIDTH = 720;
-export const CARD_EXPORT_SCALE = 2;
+export const CARD_EXPORT_SCALE = CARD_RETINA_SCALE;
 export const CARD_MAX_LOGICAL_HEIGHT = 3200;
 
 const MAX_HYDRATED_TWEMOJI = 24;
@@ -226,6 +235,8 @@ export interface TweetCardInput {
   quote?: RichQuotedTweet | null;
   metrics?: RichTweetMetrics;
   lang: UiLanguage;
+  /** 开启水印时是否附带原帖紧凑短标识（如 `#000000`），默认 false 保持极简品牌签 */
+  watermarkPostRef?: boolean;
 }
 
 export interface HydratedMediaItem {
@@ -526,14 +537,14 @@ function measureCardLayout(
   if (!prefs.hideMedia && visibleMedia.length === 0 && input.linkCard) {
     const innerW = contentW - 32;
     const imageH = assets.linkImage ? 176 : 0;
-    const prevFont = ctx.font;
-    ctx.font = `600 15px ${CARD_FONT}`;
-    const titleLines = input.linkCard.title ? wrapText(ctx, input.linkCard.title, innerW, 2) : [];
-    ctx.font = `400 13.5px ${CARD_FONT}`;
-    const descLines = input.linkCard.description
-      ? wrapText(ctx, input.linkCard.description, innerW, 2)
+    const titleLines = input.linkCard.title
+      ? wrapTextLines(ctx, input.linkCard.title, innerW, 2, { font: `600 15px ${CARD_FONT}` })
       : [];
-    ctx.font = prevFont;
+    const descLines = input.linkCard.description
+      ? wrapTextLines(ctx, input.linkCard.description, innerW, 2, {
+          font: `400 13.5px ${CARD_FONT}`,
+        })
+      : [];
     let textH = 14 + 18; // top pad + domain line
     if (titleLines.length > 0) textH += 4 + titleLines.length * 21;
     if (descLines.length > 0) textH += 4 + descLines.length * 19;
@@ -669,83 +680,6 @@ function resolveCanvasPlan(
   return { layout, logicalH: targetH, scale, truncated: layout.bodyTruncated };
 }
 
-let cachedNoiseCanvas: HTMLCanvasElement | null | undefined;
-
-function getNoisePattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
-  if (typeof ctx.createPattern !== 'function') return null;
-  if (cachedNoiseCanvas === undefined) {
-    try {
-      const tile = document.createElement('canvas');
-      tile.width = 128;
-      tile.height = 128;
-      const nctx = tile.getContext('2d');
-      if (!nctx || typeof nctx.createImageData !== 'function') {
-        cachedNoiseCanvas = null;
-      } else {
-        const img = nctx.createImageData(128, 128);
-        let seed = 0x51a7c3d1;
-        for (let i = 0; i < img.data.length; i += 4) {
-          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-          const v = seed >>> 24;
-          img.data[i] = v;
-          img.data[i + 1] = v;
-          img.data[i + 2] = v;
-          img.data[i + 3] = 255;
-        }
-        nctx.putImageData(img, 0, 0);
-        cachedNoiseCanvas = tile;
-      }
-    } catch {
-      cachedNoiseCanvas = null;
-    }
-  }
-  if (!cachedNoiseCanvas) return null;
-  try {
-    return ctx.createPattern(cachedNoiseCanvas, 'repeat');
-  } catch {
-    return null;
-  }
-}
-
-function drawBackdrop(
-  ctx: CanvasRenderingContext2D,
-  theme: CardBackdropSpec,
-  width: number,
-  height: number,
-): void {
-  if (theme.stops && theme.stops.length >= 2) {
-    const grad = ctx.createLinearGradient(0, 0, width, height);
-    for (const [offset, color] of theme.stops) grad.addColorStop(offset, color);
-    ctx.fillStyle = grad;
-  } else {
-    ctx.fillStyle = theme.outerColor;
-  }
-  ctx.fillRect(0, 0, width, height);
-
-  if (theme.glow) {
-    const gx = width * theme.glow.x;
-    const gy = height * theme.glow.y;
-    const gr = Math.max(width, height) * theme.glow.r;
-    const glow = ctx.createRadialGradient(gx, gy, 10, gx, gy, gr);
-    glow.addColorStop(0, theme.glow.color);
-    glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, width, height);
-  }
-
-  // 渐变与暗色衬底叠一层 2.8% 微噪点，消除 8-bit 渐变色带
-  if (theme.stops || theme.dark) {
-    const pattern = getNoisePattern(ctx);
-    if (pattern) {
-      ctx.save();
-      ctx.globalAlpha = 0.028;
-      ctx.fillStyle = pattern;
-      ctx.fillRect(0, 0, width, height);
-      ctx.restore();
-    }
-  }
-}
-
 function drawCardShell(
   ctx: CanvasRenderingContext2D,
   theme: CardBackdropSpec,
@@ -754,51 +688,20 @@ function drawCardShell(
   w: number,
   h: number,
 ): void {
-  // 1) 底层大弥散柔光阴影
-  ctx.save();
-  ctx.shadowColor = theme.shadowDeep;
-  ctx.shadowBlur = 44;
-  ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 18;
-  roundRect(ctx, x, y, w, h, CARD_RADIUS);
-  ctx.fillStyle = theme.cardBg;
-  ctx.fill();
-  ctx.restore();
-
-  // 2) 顶层贴边接触阴影
-  ctx.save();
-  ctx.shadowColor = theme.shadowContact;
-  ctx.shadowBlur = 10;
-  ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 3;
-  roundRect(ctx, x, y, w, h, CARD_RADIUS);
-  ctx.fillStyle = theme.cardBg;
-  ctx.fill();
-  ctx.restore();
-
-  // 3) 1px 高光细边
-  ctx.save();
-  roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, CARD_RADIUS);
-  ctx.strokeStyle = theme.cardBorder;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.restore();
-}
-
-function truncateSingleLine(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  font: string,
-  maxWidth: number,
-): string {
-  if (measureTextWithFont(ctx, text, font) <= maxWidth) return text;
-  const chars = Array.from(text);
-  while (chars.length > 1) {
-    chars.pop();
-    const candidate = `${chars.join('')}…`;
-    if (measureTextWithFont(ctx, candidate, font) <= maxWidth) return candidate;
-  }
-  return `${chars[0] ?? ''}…`;
+  // 1) 底层大弥散柔光阴影 + 2) 顶层贴边接触阴影 + 3) 1px 高光细边
+  drawRoundedRect(ctx, x, y, w, h, CARD_RADIUS, {
+    fill: theme.cardBg,
+    shadow: { color: theme.shadowDeep, blur: 44, offsetY: 18 },
+  });
+  drawRoundedRect(ctx, x, y, w, h, CARD_RADIUS, {
+    fill: theme.cardBg,
+    shadow: { color: theme.shadowContact, blur: 10, offsetY: 3 },
+  });
+  drawRoundedRect(ctx, x, y, w, h, CARD_RADIUS, {
+    stroke: theme.cardBorder,
+    lineWidth: 1,
+    insetHalfPixel: true,
+  });
 }
 
 function drawVerifiedBadge(
@@ -987,12 +890,11 @@ function drawMediaGrid(
   }
   ctx.restore();
 
-  ctx.save();
-  roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, radius);
-  ctx.strokeStyle = borderColor;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.restore();
+  drawRoundedRect(ctx, x, y, w, h, radius, {
+    stroke: borderColor,
+    lineWidth: 1,
+    insetHalfPixel: true,
+  });
 }
 
 function drawLinkCard(
@@ -1022,7 +924,7 @@ function drawLinkCard(
 
   ctx.font = `400 13px ${CARD_FONT}`;
   ctx.fillStyle = theme.textSecondary;
-  ctx.fillText(truncateSingleLine(ctx, card.domain, ctx.font, w - 32), x + 16, cursorY + 13);
+  ctx.fillText(truncateTextLine(ctx, card.domain, ctx.font, w - 32), x + 16, cursorY + 13);
   cursorY += 18;
 
   if (titleLines.length > 0) {
@@ -1045,12 +947,11 @@ function drawLinkCard(
     }
   }
 
-  ctx.save();
-  roundRect(ctx, x + 0.5, y + 0.5, w - 1, totalH - 1, SUB_CARD_RADIUS);
-  ctx.strokeStyle = theme.subCardBorder;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.restore();
+  drawRoundedRect(ctx, x, y, w, totalH, SUB_CARD_RADIUS, {
+    stroke: theme.subCardBorder,
+    lineWidth: 1,
+    insetHalfPixel: true,
+  });
 }
 
 function drawQuoteCard(
@@ -1065,14 +966,11 @@ function drawQuoteCard(
 ): void {
   const { quote, bodyLines, mediaH, totalH } = layout;
 
-  ctx.save();
-  roundRect(ctx, x, y, w, totalH, SUB_CARD_RADIUS);
-  ctx.fillStyle = theme.subCardBg;
-  ctx.fill();
-  ctx.strokeStyle = theme.subCardBorder;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.restore();
+  drawRoundedRect(ctx, x, y, w, totalH, SUB_CARD_RADIUS, {
+    fill: theme.subCardBg,
+    stroke: theme.subCardBorder,
+    lineWidth: 1,
+  });
 
   const innerX = x + 18;
   const innerW = w - 36;
@@ -1080,8 +978,13 @@ function drawQuoteCard(
 
   // 迷你头部：24px 头像 + 昵称 + @handle
   const qName = quote.displayName?.trim() || `@${quote.handle}`;
-  const initial = (quote.displayName?.trim() || quote.handle || '?').slice(0, 1).toUpperCase();
-  drawAvatar(ctx, assets.quoteAvatar, innerX, cursorY, 24, initial);
+  drawAvatarCircle(ctx, {
+    avatar: assets.quoteAvatar,
+    x: innerX,
+    y: cursorY,
+    size: 24,
+    label: quote.displayName?.trim() || quote.handle,
+  });
 
   const nameFont = `600 14.5px ${CARD_FONT}`;
   const handleFont = `400 13.5px ${CARD_FONT}`;
@@ -1091,7 +994,7 @@ function drawQuoteCard(
   const tailText = `${metaSuffix}${datePart}`;
   const maxHeaderW = innerW - 32;
   const maxNameW = tailText ? maxHeaderW * 0.58 : maxHeaderW;
-  const fittedName = truncateSingleLine(ctx, qName, nameFont, maxNameW);
+  const fittedName = truncateTextLine(ctx, qName, nameFont, maxNameW);
   const nameW = measureTextWithFont(ctx, fittedName, nameFont);
 
   ctx.textBaseline = 'alphabetic';
@@ -1102,7 +1005,7 @@ function drawQuoteCard(
 
   if (tailText) {
     const restW = Math.max(40, maxHeaderW - nameW - 6);
-    const fittedTail = truncateSingleLine(ctx, tailText, handleFont, restW);
+    const fittedTail = truncateTextLine(ctx, tailText, handleFont, restW);
     ctx.font = handleFont;
     ctx.fillStyle = theme.textSecondary;
     ctx.fillText(fittedTail, innerX + 32 + nameW + 6, cursorY + 17);
@@ -1170,19 +1073,30 @@ export function drawTweetCard(
   assets: HydratedCardAssets,
 ): DrawTweetCardResult {
   const theme = CARD_BACKDROPS[prefs.backdrop] ?? CARD_BACKDROPS['grad-peach'];
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d')!;
-
-  const plan = resolveCanvasPlan(ctx, input, prefs, assets, theme);
+  const measureCtx = createHiDpiCanvas(1, 1, 1).ctx;
+  const plan = resolveCanvasPlan(measureCtx, input, prefs, assets, theme);
   const { layout, logicalH, scale, truncated } = plan;
 
-  canvas.width = CARD_LOGICAL_WIDTH * CARD_EXPORT_SCALE;
-  canvas.height = Math.round(logicalH * CARD_EXPORT_SCALE);
+  const { canvas, ctx } = createHiDpiCanvas(CARD_LOGICAL_WIDTH, logicalH, CARD_EXPORT_SCALE);
 
-  ctx.save();
-  ctx.scale?.(CARD_EXPORT_SCALE, CARD_EXPORT_SCALE);
-
-  drawBackdrop(ctx, theme, CARD_LOGICAL_WIDTH, logicalH);
+  drawCardBackdrop(ctx, CARD_LOGICAL_WIDTH, logicalH, {
+    baseColor: theme.outerColor,
+    ...(theme.stops ? { stops: theme.stops } : {}),
+    ...(theme.glow
+      ? {
+          glows: [
+            {
+              x: CARD_LOGICAL_WIDTH * theme.glow.x,
+              y: logicalH * theme.glow.y,
+              r0: 10,
+              r1: Math.max(CARD_LOGICAL_WIDTH, logicalH) * theme.glow.r,
+              color: theme.glow.color,
+            },
+          ],
+        }
+      : {}),
+    ...(theme.stops || theme.dark ? { noiseAlpha: 0.028 } : {}),
+  });
 
   // 卡片在画布内水平 + 垂直居中
   const scaledW = layout.cardW * scale;
@@ -1202,15 +1116,20 @@ export function drawTweetCard(
 
   // 1) Header：头像 + 昵称 + 认证标 + @handle + 极简 X 标
   const displayName = input.displayName?.trim() || `@${input.handle}`;
-  const initial = (input.displayName?.trim() || input.handle || '?').slice(0, 1).toUpperCase();
-  drawAvatar(ctx, assets.avatar, innerX, y, HEADER_H, initial);
+  drawAvatarCircle(ctx, {
+    avatar: assets.avatar,
+    x: innerX,
+    y,
+    size: HEADER_H,
+    label: input.displayName?.trim() || input.handle,
+  });
 
   const nameX = innerX + HEADER_H + 14;
   const badgeReserve = input.verifiedKind ? 24 : 0;
   const logoReserve = 30;
   const maxNameW = innerW - HEADER_H - 14 - badgeReserve - logoReserve;
   const nameFont = `700 19px ${CARD_FONT}`;
-  const fittedName = truncateSingleLine(ctx, displayName, nameFont, maxNameW);
+  const fittedName = truncateTextLine(ctx, displayName, nameFont, maxNameW);
   const nameW = measureTextWithFont(ctx, fittedName, nameFont);
 
   ctx.textBaseline = 'alphabetic';
@@ -1228,7 +1147,7 @@ export function drawTweetCard(
   ctx.font = handleFont;
   ctx.fillStyle = theme.textSecondary;
   ctx.fillText(
-    truncateSingleLine(ctx, handleText, handleFont, innerW - HEADER_H - 14 - logoReserve),
+    truncateTextLine(ctx, handleText, handleFont, innerW - HEADER_H - 14 - logoReserve),
     nameX,
     y + 44,
   );
@@ -1308,25 +1227,39 @@ export function drawTweetCard(
       if (layout.timeText || layout.showWatermark) y += 12;
     }
 
-    if (layout.timeText) {
+    if (layout.showWatermark) {
+      drawBrandFooter(ctx, {
+        x: innerX,
+        width: innerW,
+        baselineY: y + 14,
+        meta: buildPlgFooterMeta({
+          kind: 'tweet',
+          lang: input.lang,
+          ...(input.postId ? { postId: input.postId } : {}),
+          ...(input.watermarkPostRef ? { includePostRef: true } : {}),
+        }),
+        align: 'right',
+        fontSize: 13,
+        brandColor: theme.textSecondary,
+        urlColor: theme.textSecondary,
+        secondaryText: layout.timeText || null,
+        secondaryFontSize: 13.5,
+        secondaryColor: theme.textSecondary,
+        secondaryWeight: 400,
+        dotColor: theme.accent,
+        dotSize: 5,
+        brandAlpha: 0.72,
+        brandWeight: 600,
+        urlWeight: 400,
+      });
+    } else if (layout.timeText) {
       ctx.font = `400 13.5px ${CARD_FONT}`;
       ctx.fillStyle = theme.textSecondary;
       ctx.textAlign = 'left';
       ctx.fillText(layout.timeText, innerX, y + 14);
     }
-
-    if (layout.showWatermark) {
-      ctx.save();
-      ctx.globalAlpha = 0.65;
-      ctx.font = `600 13px ${CARD_FONT}`;
-      ctx.fillStyle = theme.textSecondary;
-      ctx.textAlign = 'right';
-      ctx.fillText('FeedSieve', innerX + innerW, y + 14);
-      ctx.restore();
-    }
   }
 
-  ctx.restore();
   ctx.restore();
 
   return {

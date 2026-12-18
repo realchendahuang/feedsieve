@@ -9,7 +9,17 @@
  */
 import type { Flavor, Lang } from '@feedsieve/shared';
 import { BRAND_COBALT } from '../content/tone-tokens';
-import { CARD_FONT as FONT, roundRect, wrapText as wrap } from '../share/canvas-kit';
+import { CARD_FONT as FONT } from '../share/canvas-kit';
+import {
+  buildPlgFooterMeta,
+  createHiDpiCanvas,
+  drawAccountIdentity,
+  drawBrandFooter,
+  drawCardBackdrop,
+  drawCardTopBar,
+  drawRoundedRect,
+  wrapTextLines,
+} from '../share/card-kernel';
 
 export interface ShareCardInput {
   handle: string;
@@ -28,6 +38,8 @@ export interface ShareCardInput {
   cv: number;
   lang: Lang;
   date: Date;
+  /** 是否为社区已公开确认的账号；true 时页脚展示精准查证短链 `feedsieve.win/ai/@{handle}` */
+  confirmedPublic?: boolean;
 }
 
 const W = 1080;
@@ -52,8 +64,6 @@ const TEXT = {
     spreadHigh: '大',
     spreadMid: '中',
     spreadLow: '小',
-    footer: '福滤娃 FeedSieve · feedsieve.win',
-    note: '判定与锐评可能有误差 · 仅供娱乐参考',
     human: '人味',
     samplesWithin: (span: string) => `回复样本（${span}内）`,
     sampleValue: (n: number, authors: number | null) =>
@@ -68,8 +78,6 @@ const TEXT = {
     spreadHigh: 'High',
     spreadMid: 'Mid',
     spreadLow: 'Low',
-    footer: 'FeedSieve · feedsieve.win',
-    note: 'Model-judged, may be wrong. For fun only.',
     human: 'Human',
     samplesWithin: (span: string) => `Replies (last ${span})`,
     sampleValue: (n: number, authors: number | null) =>
@@ -154,8 +162,7 @@ function fitRoast(
 ): { size: number; lineH: number; lines: string[] } {
   const innerH = LAYOUT.quoteH - LAYOUT.quotePadV * 2;
   const measured = ROAST_SIZES.map(([size, lineH]) => {
-    ctx.font = `600 ${size}px ${FONT}`;
-    const lines = wrap(ctx, text, width, 99);
+    const lines = wrapTextLines(ctx, text, width, 99, { font: `600 ${size}px ${FONT}` });
     return { size, lineH, lines, blockH: (lines.length - 1) * lineH + size };
   });
   const fits = measured.find((c) => {
@@ -168,100 +175,60 @@ function fitRoast(
   if (fits) return fits;
   // 兜底：挑折行最少的档位再截断三行，尽量少丢字
   const fewest = measured.reduce((a, b) => (b.lines.length < a.lines.length ? b : a));
-  ctx.font = `600 ${fewest.size}px ${FONT}`;
-  return { ...fewest, lines: wrap(ctx, text, width, 3) };
+  return {
+    ...fewest,
+    lines: wrapTextLines(ctx, text, width, 3, { font: `600 ${fewest.size}px ${FONT}` }),
+  };
 }
 
 export function drawShareCard(input: ShareCardInput): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
+  const { canvas, ctx } = createHiDpiCanvas(W, H, 1);
   const t = TEXT[input.lang];
   const tone = TONE[input.flavor.tone];
   const pad = PAD;
 
-  // 背景：Radix Sand 深色底 + 档位色光晕 + 克制的品牌钴蓝角辉
-  ctx.fillStyle = BRAND_COBALT.darkBg;
-  ctx.fillRect(0, 0, W, H);
-  const glow = ctx.createRadialGradient(W * 0.78, 300, 40, W * 0.78, 300, 760);
-  glow.addColorStop(0, tone.glow);
-  glow.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, H);
-  const brandGlow = ctx.createRadialGradient(140, H - 120, 20, 140, H - 120, 520);
-  brandGlow.addColorStop(0, 'rgba(24, 86, 206, 0.16)');
-  brandGlow.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = brandGlow;
-  ctx.fillRect(0, 0, W, H);
-  // 细网格，像检测仪
-  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
-  ctx.lineWidth = 1;
-  for (let x = 0; x <= W; x += 54) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, H);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= H; y += 54) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(W, y);
-    ctx.stroke();
-  }
-
-  ctx.textBaseline = 'alphabetic';
+  // 背景：Radix Sand 深色底 + 档位色光晕 + 克制的品牌钴蓝角辉 + 检测仪细网格
+  drawCardBackdrop(ctx, W, H, {
+    baseColor: BRAND_COBALT.darkBg,
+    glows: [
+      { x: W * 0.78, y: 300, r0: 40, r1: 760, color: tone.glow },
+      { x: 140, y: H - 120, r0: 20, r1: 520, color: 'rgba(24, 86, 206, 0.16)' },
+    ],
+    grid: { step: 54, color: 'rgba(255,255,255,0.04)', lineWidth: 1 },
+  });
 
   // 抬头：标题 + 日期
-  ctx.fillStyle = tone.accent;
-  ctx.font = `700 34px ${FONT}`;
-  ctx.fillText(t.title, pad, LAYOUT.titleBase);
-  ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  ctx.font = `500 30px ${FONT}`;
-  const date = input.date.toISOString().slice(0, 10);
-  ctx.textAlign = 'right';
-  ctx.fillText(date, W - pad, LAYOUT.titleBase);
-  ctx.textAlign = 'left';
+  drawCardTopBar(ctx, {
+    x: pad,
+    width: CONTENT_W,
+    baselineY: LAYOUT.titleBase,
+    title: t.title,
+    titleFont: `700 34px ${FONT}`,
+    titleColor: tone.accent,
+    meta: input.date.toISOString().slice(0, 10),
+    metaFont: `500 30px ${FONT}`,
+    metaColor: 'rgba(255,255,255,0.45)',
+  });
 
   // 账号：头像 + 名字 + @id
-  const avatarSize = LAYOUT.avatarSize;
-  const avatarX = pad;
-  const avatarY = LAYOUT.avatarY;
-  const cx = avatarX + avatarSize / 2;
-  const cy = avatarY + avatarSize / 2;
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, avatarSize / 2, 0, Math.PI * 2);
-  ctx.closePath();
-  ctx.clip();
-  if (input.avatar) {
-    ctx.drawImage(input.avatar, avatarX, avatarY, avatarSize, avatarSize);
-  } else {
-    ctx.fillStyle = BRAND_COBALT.darkSurface;
-    ctx.fillRect(avatarX, avatarY, avatarSize, avatarSize);
-    ctx.fillStyle = BRAND_COBALT.darkPrimary;
-    ctx.font = `800 48px ${FONT}`;
-    ctx.textAlign = 'center';
-    const initial = Array.from(input.displayName?.trim() || input.handle)[0]?.toUpperCase() ?? '?';
-    ctx.fillText(initial, cx, cy + 17);
-    ctx.textAlign = 'left';
-  }
-  ctx.restore();
-  ctx.strokeStyle = tone.accent;
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.arc(cx, cy, avatarSize / 2 + 6, 0, Math.PI * 2);
-  ctx.stroke();
-
-  const textX = avatarX + avatarSize + 32;
-  const textW = W - pad - textX;
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `800 54px ${FONT}`;
-  const name = input.displayName?.trim() || `@${input.handle}`;
-  ctx.fillText(wrap(ctx, name, textW, 1)[0] ?? name, textX, avatarY + 52);
-  ctx.fillStyle = 'rgba(255,255,255,0.6)';
-  ctx.font = `600 34px ${FONT}`;
-  ctx.fillText(`@${input.handle}`, textX, avatarY + 96);
+  drawAccountIdentity(ctx, {
+    avatar: input.avatar,
+    x: pad,
+    y: LAYOUT.avatarY,
+    width: CONTENT_W,
+    avatarSize: LAYOUT.avatarSize,
+    handle: input.handle,
+    ...(input.displayName ? { displayName: input.displayName } : {}),
+    fallbackBg: BRAND_COBALT.darkSurface,
+    fallbackInk: BRAND_COBALT.darkPrimary,
+    ring: { color: tone.accent, width: 5, offset: 6 },
+    nameFont: `800 54px ${FONT}`,
+    nameColor: '#ffffff',
+    nameOffsetY: 52,
+    handleFont: `600 34px ${FONT}`,
+    handleColor: 'rgba(255,255,255,0.6)',
+    handleOffsetY: 96,
+  });
 
   // 大百分比：不再配「AI 味」小标签——标题、刻度条两端、档位徽章已经在说同一件事，
   // 删掉这一行省下的 70px 直接还给下半区。
@@ -292,9 +259,7 @@ export function drawShareCard(input: ShareCardInput): HTMLCanvasElement {
     const chipH = Math.round(chipSize * 1.7);
     const chipX = numberRight + GAP.lg;
     const chipY = LAYOUT.numberBase - chipH;
-    ctx.fillStyle = tone.accent;
-    roundRect(ctx, chipX, chipY, chipW, chipH, chipH / 2);
-    ctx.fill();
+    drawRoundedRect(ctx, chipX, chipY, chipW, chipH, chipH / 2, { fill: tone.accent });
     ctx.fillStyle = BRAND_COBALT.darkBg;
     ctx.font = `800 ${chipSize}px ${FONT}`;
     ctx.fillText(input.flavor.level, chipX + chipSize * 0.6, chipY + chipH * 0.69);
@@ -311,9 +276,7 @@ export function drawShareCard(input: ShareCardInput): HTMLCanvasElement {
   grad.addColorStop(0, TONE.human.accent);
   grad.addColorStop(0.5, TONE.mixed.accent);
   grad.addColorStop(1, TONE.ai.accent);
-  ctx.fillStyle = grad;
-  roundRect(ctx, pad, barY, barW, LAYOUT.barH, LAYOUT.barH / 2);
-  ctx.fill();
+  drawRoundedRect(ctx, pad, barY, barW, LAYOUT.barH, LAYOUT.barH / 2, { fill: grad });
   const markerX = pad + (barW * input.flavor.percent) / 100;
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
@@ -337,12 +300,10 @@ export function drawShareCard(input: ShareCardInput): HTMLCanvasElement {
     // 矮盒在常规高度里居中，单行锐评不会贴住刻度条、也不至于在下半区挖个洞
     const quoteY = LAYOUT.quoteY + (LAYOUT.quoteH - quoteH) / 2;
 
-    ctx.fillStyle = 'rgba(255,255,255,0.045)';
-    roundRect(ctx, pad, quoteY, CONTENT_W, quoteH, 26);
-    ctx.fill();
-    ctx.fillStyle = tone.accent;
-    roundRect(ctx, pad + 18, quoteY + 24, 4, quoteH - 48, 2);
-    ctx.fill();
+    drawRoundedRect(ctx, pad, quoteY, CONTENT_W, quoteH, 26, {
+      fill: 'rgba(255,255,255,0.045)',
+    });
+    drawRoundedRect(ctx, pad + 18, quoteY + 24, 4, quoteH - 48, 2, { fill: tone.accent });
 
     const blockH = (roast.lines.length - 1) * roast.lineH + roast.size;
     const blockTop = quoteY + (quoteH - blockH) / 2;
@@ -373,19 +334,33 @@ export function drawShareCard(input: ShareCardInput): HTMLCanvasElement {
     ctx.fillText(value, x, LAYOUT.statsValueBase);
   });
 
-  // 页脚
-  ctx.fillStyle = 'rgba(240,240,236,0.09)';
-  ctx.fillRect(pad, LAYOUT.ruleY, CONTENT_W, 2);
-  ctx.fillStyle = BRAND_COBALT.darkAccent;
-  roundRect(ctx, pad, LAYOUT.footerBase - 16, 10, 10, 5);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(240,240,236,0.78)';
-  ctx.font = `700 27px ${FONT}`;
-  ctx.fillText(t.footer, pad + 20, LAYOUT.footerBase);
-  ctx.fillStyle = 'rgba(240,240,236,0.44)';
-  ctx.font = `500 22px ${FONT}`;
-  ctx.textAlign = 'right';
-  ctx.fillText(t.note, W - pad, LAYOUT.footerBase);
-  ctx.textAlign = 'left';
+  // 页脚：统一 PLG 品牌签（公开确认展示精准查证链，低 AI 味展示人味自测传播引导）
+  const footerMeta = buildPlgFooterMeta({
+    kind: 'ai-check',
+    lang: input.lang,
+    handle: input.handle,
+    ...(input.confirmedPublic !== undefined ? { publicConfirmed: input.confirmedPublic } : {}),
+    flavorTone: input.flavor.tone,
+    flavorPercent: input.flavor.percent,
+  });
+  drawBrandFooter(ctx, {
+    x: pad,
+    width: CONTENT_W,
+    baselineY: LAYOUT.footerBase,
+    meta: footerMeta,
+    align: 'left',
+    fontSize: footerMeta.variant === 'public-verify' ? 24 : 26,
+    brandColor: 'rgba(240,240,236,0.84)',
+    urlColor: 'rgba(240,240,236,0.62)',
+    secondaryText: footerMeta.cta ?? null,
+    secondaryFontSize: 21,
+    secondaryColor: 'rgba(240,240,236,0.44)',
+    dotColor: BRAND_COBALT.darkAccent,
+    dotSize: 10,
+    divider: { y: LAYOUT.ruleY, color: 'rgba(240,240,236,0.09)', height: 2 },
+    brandWeight: 700,
+    urlWeight: 500,
+    secondaryWeight: 500,
+  });
   return canvas;
 }

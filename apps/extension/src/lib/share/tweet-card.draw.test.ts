@@ -202,6 +202,21 @@ describe('drawTweetCard', () => {
     expect(withoutAll.drawImages.some((d) => d.image === bitmap)).toBe(false);
     expect(withoutAll.fillCalls.some((c) => c.text.includes('被引用的原推正文'))).toBe(false);
     expect(withoutAll.fillCalls.some((c) => c.text === 'FeedSieve')).toBe(false);
+    expect(withoutAll.fillCalls.some((c) => c.text.includes('feedsieve.win'))).toBe(false);
+  });
+
+  it('开启水印时绘制高质感品牌签 FeedSieve · feedsieve.win，并支持可选原帖短标识', () => {
+    const plain = installFakeCanvas();
+    drawTweetCard(sampleInput(), samplePrefs({ showWatermark: true }), createEmptyCardAssets());
+    expect(plain.fillCalls.some((c) => c.text === ' · feedsieve.win')).toBe(true);
+
+    const withRef = installFakeCanvas();
+    drawTweetCard(
+      sampleInput({ postId: '2020000000000123456', watermarkPostRef: true }),
+      samplePrefs({ showWatermark: true }),
+      createEmptyCardAssets(),
+    );
+    expect(withRef.fillCalls.some((c) => c.text === ' · feedsieve.win · #123456')).toBe(true);
   });
 
   it('3:4 / 4:5 / 1:1 定比精确输出尺寸，超长帖强选 1:1 触发防蚂蚁字截断', () => {

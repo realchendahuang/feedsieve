@@ -11,14 +11,19 @@ import type { YearHeatmapData } from '@feedsieve/metrics';
 import { BRAND_COBALT } from '../content/tone-tokens';
 import { formatCount } from '../insight/format';
 import type { UiLanguage } from '../platform/i18n';
+import { CARD_FONT, loadAvatar } from '../share/canvas-kit';
 import {
-  CARD_FONT,
-  canvasToBlob,
-  drawAvatar,
-  loadAvatar,
-  roundRect,
-  wrapText,
-} from '../share/canvas-kit';
+  buildPlgFooterMeta,
+  copyOrDownloadCanvasPng,
+  createHiDpiCanvas,
+  downloadPngBlob,
+  drawAccountIdentity,
+  drawBrandFooter,
+  drawCardBackdrop,
+  drawCardTopBar,
+  drawRoundedRect,
+  wrapTextLines,
+} from '../share/card-kernel';
 
 export type StudioCardTheme = 'paper' | 'carbon' | 'obsidian-gold';
 export type StudioCardRatio = '16:9' | '4:5';
@@ -128,7 +133,6 @@ const COPY = {
     followsGain: (n: string) => `+${n} 涨粉`,
     bookmarksGain: (n: string) => `${n} 收藏`,
     articleBadge: '长文章',
-    footer: '福滤娃 FeedSieve · feedsieve.win',
     months: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
   },
   en: {
@@ -159,7 +163,6 @@ const COPY = {
     followsGain: (n: string) => `+${n} follows`,
     bookmarksGain: (n: string) => `${n} saves`,
     articleBadge: 'Article',
-    footer: 'FeedSieve · feedsieve.win',
     months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
   },
 } as const;
@@ -171,38 +174,21 @@ export function canvasDimensionsForRatio(ratio: StudioCardRatio): {
   return ratio === '16:9' ? { width: 1600, height: 900 } : { width: 1080, height: 1350 };
 }
 
-function paintBackdrop(
+function paintStudioBackdrop(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   palette: ThemePalette,
 ): void {
-  ctx.fillStyle = palette.bg;
-  ctx.fillRect(0, 0, w, h);
-
-  if (palette.glow) {
-    const glow = ctx.createRadialGradient(w * 0.82, 120, 30, w * 0.82, 120, Math.max(w, h) * 0.55);
-    glow.addColorStop(0, palette.glow);
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, w, h);
-  }
-
-  ctx.strokeStyle = palette.gridLine;
-  ctx.lineWidth = 1;
-  const step = 64;
-  for (let x = 0; x <= w; x += step) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, h);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= h; y += step) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(w, y);
-    ctx.stroke();
-  }
+  drawCardBackdrop(ctx, w, h, {
+    baseColor: palette.bg,
+    ...(palette.glow
+      ? {
+          glows: [{ x: w * 0.82, y: 120, r0: 30, r1: Math.max(w, h) * 0.55, color: palette.glow }],
+        }
+      : {}),
+    grid: { step: 64, color: palette.gridLine, lineWidth: 1 },
+  });
 }
 
 function drawHeader(
@@ -222,55 +208,126 @@ function drawHeader(
   const { pad, w, title, dateLabel, handle, displayName, avatar, palette, compact } = opts;
   const topY = compact ? 64 : 84;
 
-  ctx.textBaseline = 'alphabetic';
-  ctx.textAlign = 'left';
-  ctx.fillStyle = palette.accent;
-  ctx.font = `600 ${compact ? 26 : 30}px ${CARD_FONT}`;
-  ctx.fillText(title, pad, topY);
-
-  ctx.textAlign = 'right';
-  ctx.fillStyle = palette.muted;
-  ctx.font = `500 ${compact ? 22 : 26}px ${CARD_FONT}`;
-  ctx.fillText(dateLabel, w - pad, topY);
-  ctx.textAlign = 'left';
+  drawCardTopBar(ctx, {
+    x: pad,
+    width: w - pad * 2,
+    baselineY: topY,
+    title,
+    titleFont: `600 ${compact ? 26 : 30}px ${CARD_FONT}`,
+    titleColor: palette.accent,
+    meta: dateLabel,
+    metaFont: `500 ${compact ? 22 : 26}px ${CARD_FONT}`,
+    metaColor: palette.muted,
+  });
 
   const avatarY = topY + (compact ? 26 : 36);
   const avatarSize = compact ? 76 : 92;
-  const cleanHandle = handle.replace(/^@/, '');
-  const initial = Array.from(displayName?.trim() || cleanHandle)[0]?.toUpperCase() ?? '?';
-  drawAvatar(ctx, avatar, pad, avatarY, avatarSize, initial, palette.avatarRing);
-
-  const nameX = pad + avatarSize + 24;
-  const name = displayName?.trim() || `@${cleanHandle}`;
-  ctx.fillStyle = palette.ink;
-  ctx.font = `600 ${compact ? 38 : 46}px ${CARD_FONT}`;
-  const nameText = wrapText(ctx, name, w - pad - nameX, 1)[0] ?? name;
-  ctx.fillText(nameText, nameX, avatarY + (compact ? 36 : 44));
-
-  ctx.fillStyle = palette.sub;
-  ctx.font = `500 ${compact ? 24 : 28}px ${CARD_FONT}`;
-  ctx.fillText(`@${cleanHandle}`, nameX, avatarY + (compact ? 68 : 80));
+  drawAccountIdentity(ctx, {
+    avatar,
+    x: pad,
+    y: avatarY,
+    width: w - pad * 2,
+    avatarSize,
+    gap: 24,
+    handle,
+    ...(displayName ? { displayName } : {}),
+    ring: palette.avatarRing,
+    nameFont: `600 ${compact ? 38 : 46}px ${CARD_FONT}`,
+    nameColor: palette.ink,
+    nameOffsetY: compact ? 36 : 44,
+    handleFont: `500 ${compact ? 24 : 28}px ${CARD_FONT}`,
+    handleColor: palette.sub,
+    handleOffsetY: compact ? 68 : 80,
+  });
 
   return avatarY + avatarSize + (compact ? 32 : 42);
 }
 
-function drawFooter(
+interface StudioKpiItem {
+  label: string;
+  value: string;
+  sub?: string;
+  valueColor: string;
+}
+
+function drawStudioKpiGrid(
+  ctx: CanvasRenderingContext2D,
+  opts: {
+    items: readonly StudioKpiItem[];
+    x: number;
+    y: number;
+    width: number;
+    isWide: boolean;
+    cardH: number;
+    labelSize: number;
+    labelY: number;
+    valueSize: number;
+    valueY: number;
+    subY?: number;
+    palette: ThemePalette;
+  },
+): number {
+  const { items, x: startX, y, width, isWide, cardH, palette } = opts;
+  const gap = 18;
+  const cols = isWide ? 4 : 2;
+  const rows = isWide ? 1 : 2;
+  const cardW = (width - gap * (cols - 1)) / cols;
+
+  items.forEach((kpi, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const x = startX + col * (cardW + gap);
+    const ky = y + row * (cardH + gap);
+    drawRoundedRect(ctx, x, ky, cardW, cardH, 18, {
+      fill: palette.cardBg,
+      stroke: palette.cardStroke,
+      lineWidth: 1.5,
+    });
+
+    ctx.fillStyle = palette.muted;
+    ctx.font = `600 ${opts.labelSize}px ${CARD_FONT}`;
+    ctx.fillText(kpi.label, x + 24, ky + opts.labelY);
+
+    ctx.fillStyle = kpi.valueColor;
+    ctx.font = `600 ${opts.valueSize}px ${CARD_FONT}`;
+    ctx.fillText(kpi.value, x + 24, ky + opts.valueY);
+
+    if (kpi.sub && opts.subY !== undefined) {
+      ctx.fillStyle = palette.sub;
+      ctx.font = `500 22px ${CARD_FONT}`;
+      ctx.fillText(kpi.sub, x + 24, ky + opts.subY);
+    }
+  });
+
+  return y + rows * cardH + (rows - 1) * gap;
+}
+
+function drawStudioFooter(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   pad: number,
+  kind: 'studio-heatmap' | 'studio-report',
+  lang: UiLanguage,
   leftNote: string | null,
-  footer: string,
   palette: ThemePalette,
 ): void {
-  const y = h - Math.round(pad * 0.56);
-  ctx.font = `500 24px ${CARD_FONT}`;
-  ctx.fillStyle = palette.muted;
-  ctx.textAlign = 'left';
-  if (leftNote) ctx.fillText(leftNote, pad, y);
-  ctx.textAlign = 'right';
-  ctx.fillText(footer, w - pad, y);
-  ctx.textAlign = 'left';
+  drawBrandFooter(ctx, {
+    x: pad,
+    width: w - pad * 2,
+    baselineY: h - Math.round(pad * 0.56),
+    meta: buildPlgFooterMeta({ kind, lang }),
+    align: 'right',
+    fontSize: 24,
+    brandColor: palette.sub,
+    urlColor: palette.muted,
+    secondaryText: leftNote,
+    secondaryColor: palette.muted,
+    dotColor: palette.accent,
+    dotSize: 9,
+    brandWeight: 600,
+    urlWeight: 500,
+  });
 }
 
 export interface YearHeatmapPosterInput {
@@ -287,17 +344,14 @@ export async function drawYearHeatmapPoster(
   input: YearHeatmapPosterInput,
 ): Promise<HTMLCanvasElement> {
   const { width: W, height: H } = canvasDimensionsForRatio(input.ratio);
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
+  const { canvas, ctx } = createHiDpiCanvas(W, H, 1);
   const palette = PALETTES[input.theme];
   const t = COPY[input.lang];
   const avatar = await loadAvatar(input.avatarUrl);
   const isWide = input.ratio === '16:9';
   const pad = isWide ? 72 : 68;
 
-  paintBackdrop(ctx, W, H, palette);
+  paintStudioBackdrop(ctx, W, H, palette);
 
   let y = drawHeader(ctx, {
     pad,
@@ -312,63 +366,50 @@ export async function drawYearHeatmapPoster(
   });
 
   // 4 格 KPI 卡片
-  const kpis: Array<{ label: string; value: string; accent?: boolean }> = [
-    {
-      label: t.totalPosts,
-      value: `${formatCount(input.heatmap.totalPosts, input.lang) || '0'}${t.postsUnit ? ` ${t.postsUnit}` : ''}`,
-    },
-    {
-      label: t.currentStreak,
-      value: `${input.heatmap.currentStreak} ${t.daysUnit}`,
-    },
-    {
-      label: t.longestStreak,
-      value: `${input.heatmap.longestStreak} ${t.daysUnit}`,
-    },
-    {
-      label: t.outlierDays,
-      value: `${input.heatmap.outlierDays} ${t.daysUnit}`,
-      accent: input.heatmap.outlierDays > 0,
-    },
-  ];
-  const kpiGap = 18;
-  const kpiCols = isWide ? 4 : 2;
-  const kpiRows = isWide ? 1 : 2;
-  const kpiW = (W - pad * 2 - kpiGap * (kpiCols - 1)) / kpiCols;
-  const kpiH = isWide ? 116 : 138;
-
-  kpis.forEach((kpi, idx) => {
-    const col = idx % kpiCols;
-    const row = Math.floor(idx / kpiCols);
-    const x = pad + col * (kpiW + kpiGap);
-    const ky = y + row * (kpiH + kpiGap);
-    roundRect(ctx, x, ky, kpiW, kpiH, 18);
-    ctx.fillStyle = palette.cardBg;
-    ctx.fill();
-    ctx.strokeStyle = palette.cardStroke;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    ctx.fillStyle = palette.muted;
-    ctx.font = `600 ${isWide ? 22 : 24}px ${CARD_FONT}`;
-    ctx.fillText(kpi.label, x + 24, ky + (isWide ? 40 : 46));
-
-    ctx.fillStyle = kpi.accent ? palette.heatOutlier : palette.ink;
-    ctx.font = `600 ${isWide ? 42 : 50}px ${CARD_FONT}`;
-    ctx.fillText(kpi.value, x + 24, ky + (isWide ? 94 : 112));
-  });
-
-  y += kpiRows * kpiH + (kpiRows - 1) * kpiGap + (isWide ? 28 : 42);
+  y =
+    drawStudioKpiGrid(ctx, {
+      items: [
+        {
+          label: t.totalPosts,
+          value: `${formatCount(input.heatmap.totalPosts, input.lang) || '0'}${t.postsUnit ? ` ${t.postsUnit}` : ''}`,
+          valueColor: palette.ink,
+        },
+        {
+          label: t.currentStreak,
+          value: `${input.heatmap.currentStreak} ${t.daysUnit}`,
+          valueColor: palette.ink,
+        },
+        {
+          label: t.longestStreak,
+          value: `${input.heatmap.longestStreak} ${t.daysUnit}`,
+          valueColor: palette.ink,
+        },
+        {
+          label: t.outlierDays,
+          value: `${input.heatmap.outlierDays} ${t.daysUnit}`,
+          valueColor: input.heatmap.outlierDays > 0 ? palette.heatOutlier : palette.ink,
+        },
+      ],
+      x: pad,
+      y,
+      width: W - pad * 2,
+      isWide,
+      cardH: isWide ? 116 : 138,
+      labelSize: isWide ? 22 : 24,
+      labelY: isWide ? 40 : 46,
+      valueSize: isWide ? 42 : 50,
+      valueY: isWide ? 94 : 112,
+      palette,
+    }) + (isWide ? 28 : 42);
 
   // 53×7 热力图主容器
   const cardW = W - pad * 2;
   const cardH = isWide ? 344 : 520;
-  roundRect(ctx, pad, y, cardW, cardH, 24);
-  ctx.fillStyle = palette.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = palette.cardStroke;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawRoundedRect(ctx, pad, y, cardW, cardH, 24, {
+    fill: palette.cardBg,
+    stroke: palette.cardStroke,
+    lineWidth: 1.5,
+  });
 
   const innerPadX = isWide ? 36 : 32;
   const weeks = input.heatmap.weeks;
@@ -401,36 +442,34 @@ export async function drawYearHeatmapPoster(
   });
 
   // 逐格绘制 53×7
+  const cellRadius = Math.max(3, Math.round(cellSize * 0.22));
   weeks.forEach((week, colIdx) => {
     const cx = gridX + colIdx * (cellSize + gap);
     week.forEach((cell, rowIdx) => {
       const cy = gridY + rowIdx * (cellSize + gap);
       ctx.save();
       if (cell.future) ctx.globalAlpha = 0.22;
-      roundRect(ctx, cx, cy, cellSize, cellSize, Math.max(3, Math.round(cellSize * 0.22)));
       if (cell.hasSuperOutlier) {
-        ctx.fillStyle = palette.heatSuper;
-        ctx.fill();
-        ctx.strokeStyle = palette.heatOutlierStroke;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
+        drawRoundedRect(ctx, cx, cy, cellSize, cellSize, cellRadius, {
+          fill: palette.heatSuper,
+          stroke: palette.heatOutlierStroke,
+          lineWidth: 1.5,
+        });
         // ≥10× 中心微星点
         ctx.fillStyle = palette.bg;
         ctx.beginPath();
         ctx.arc(cx + cellSize / 2, cy + cellSize / 2, Math.max(2, cellSize * 0.16), 0, Math.PI * 2);
         ctx.fill();
       } else if (cell.hasOutlier) {
-        ctx.fillStyle = palette.heatOutlier;
-        ctx.fill();
-        ctx.strokeStyle = palette.heatOutlierStroke;
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-      } else if (cell.level > 0) {
-        ctx.fillStyle = palette.heatLevels[cell.level - 1]!;
-        ctx.fill();
+        drawRoundedRect(ctx, cx, cy, cellSize, cellSize, cellRadius, {
+          fill: palette.heatOutlier,
+          stroke: palette.heatOutlierStroke,
+          lineWidth: 1.2,
+        });
       } else {
-        ctx.fillStyle = palette.heatEmpty;
-        ctx.fill();
+        drawRoundedRect(ctx, cx, cy, cellSize, cellSize, cellRadius, {
+          fill: cell.level > 0 ? palette.heatLevels[cell.level - 1]! : palette.heatEmpty,
+        });
       }
       ctx.restore();
     });
@@ -445,11 +484,8 @@ export async function drawYearHeatmapPoster(
   ctx.fillText(t.legendLess, lx, legendY + swatch - 2);
   lx += ctx.measureText(t.legendLess).width + 12;
 
-  const swatches = [palette.heatEmpty, ...palette.heatLevels];
-  for (const color of swatches) {
-    roundRect(ctx, lx, legendY, swatch, swatch, 4);
-    ctx.fillStyle = color;
-    ctx.fill();
+  for (const color of [palette.heatEmpty, ...palette.heatLevels]) {
+    drawRoundedRect(ctx, lx, legendY, swatch, swatch, 4, { fill: color });
     lx += swatch + 6;
   }
   ctx.fillStyle = palette.muted;
@@ -457,17 +493,13 @@ export async function drawYearHeatmapPoster(
   lx += ctx.measureText(t.legendMore).width + 32;
 
   // 爆款图例
-  roundRect(ctx, lx, legendY, swatch, swatch, 4);
-  ctx.fillStyle = palette.heatOutlier;
-  ctx.fill();
+  drawRoundedRect(ctx, lx, legendY, swatch, swatch, 4, { fill: palette.heatOutlier });
   lx += swatch + 8;
   ctx.fillStyle = palette.sub;
   ctx.fillText(t.legendOutlier, lx, legendY + swatch - 2);
   lx += ctx.measureText(t.legendOutlier).width + 24;
 
-  roundRect(ctx, lx, legendY, swatch, swatch, 4);
-  ctx.fillStyle = palette.heatSuper;
-  ctx.fill();
+  drawRoundedRect(ctx, lx, legendY, swatch, swatch, 4, { fill: palette.heatSuper });
   ctx.fillStyle = palette.bg;
   ctx.beginPath();
   ctx.arc(lx + swatch / 2, legendY + swatch / 2, 2.5, 0, Math.PI * 2);
@@ -479,7 +511,7 @@ export async function drawYearHeatmapPoster(
   const coverageNote = input.heatmap.earliestPostDate
     ? t.coverageFrom(input.heatmap.earliestPostDate)
     : null;
-  drawFooter(ctx, W, H, pad, coverageNote, t.footer, palette);
+  drawStudioFooter(ctx, W, H, pad, 'studio-heatmap', input.lang, coverageNote, palette);
 
   return canvas;
 }
@@ -523,18 +555,15 @@ export async function drawStudioReportPoster(
   input: StudioReportPosterInput,
 ): Promise<HTMLCanvasElement> {
   const { width: W, height: H } = canvasDimensionsForRatio(input.ratio);
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
+  const { canvas, ctx } = createHiDpiCanvas(W, H, 1);
   const palette = PALETTES[input.theme];
   const t = COPY[input.lang];
   const avatar = await loadAvatar(input.avatarUrl);
   const isWide = input.ratio === '16:9';
-  const pad = isWide ? 68 : 68;
+  const pad = 68;
   const dateStr = (input.date ?? new Date()).toISOString().slice(0, 10);
 
-  paintBackdrop(ctx, W, H, palette);
+  paintStudioBackdrop(ctx, W, H, palette);
 
   let y = drawHeader(ctx, {
     pad,
@@ -549,78 +578,64 @@ export async function drawStudioReportPoster(
   });
 
   // 4 格核心 KPI
-  const kpis: Array<{ label: string; value: string; sub: string; accent?: boolean }> = [
-    {
-      label: t.views,
-      value: formatCount(input.impressions, input.lang) || '0',
-      sub:
-        input.verifiedShare !== null
-          ? t.verifiedShare(`${Math.round(input.verifiedShare * 100)}%`)
-          : '—',
-      accent: true,
-    },
-    {
-      label: t.netFollows,
-      value:
-        input.netFollows >= 0
-          ? `+${formatCount(input.netFollows, input.lang) || '0'}`
-          : `-${formatCount(Math.abs(input.netFollows), input.lang)}`,
-      sub:
-        input.totalFollowers !== undefined
-          ? t.followersSub(formatCount(input.totalFollowers, input.lang))
-          : '—',
-    },
-    {
-      label: t.contentFollows,
-      value: `+${formatCount(input.contentFollows, input.lang) || '0'}`,
-      sub:
-        input.replyImpressionShare !== null
-          ? t.replyWater(`${Math.round(input.replyImpressionShare * 100)}%`)
-          : '—',
-    },
-    {
-      label: t.activeFollowers,
-      value:
-        input.activeFollowers !== undefined ? formatCount(input.activeFollowers, input.lang) : '—',
-      sub:
-        input.activeFollowers !== undefined && input.totalFollowers && input.totalFollowers > 0
-          ? `${Math.round((input.activeFollowers / input.totalFollowers) * 100)}%`
-          : '—',
-    },
-  ];
-
-  const kpiGap = 18;
-  const kpiCols = isWide ? 4 : 2;
-  const kpiRows = isWide ? 1 : 2;
-  const kpiW = (W - pad * 2 - kpiGap * (kpiCols - 1)) / kpiCols;
-  const kpiH = isWide ? 142 : 156;
-
-  kpis.forEach((kpi, idx) => {
-    const col = idx % kpiCols;
-    const row = Math.floor(idx / kpiCols);
-    const x = pad + col * (kpiW + kpiGap);
-    const ky = y + row * (kpiH + kpiGap);
-    roundRect(ctx, x, ky, kpiW, kpiH, 18);
-    ctx.fillStyle = palette.cardBg;
-    ctx.fill();
-    ctx.strokeStyle = palette.cardStroke;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    ctx.fillStyle = palette.muted;
-    ctx.font = `600 22px ${CARD_FONT}`;
-    ctx.fillText(kpi.label, x + 24, ky + 38);
-
-    ctx.fillStyle = kpi.accent ? palette.accent : palette.ink;
-    ctx.font = `600 ${isWide ? 44 : 50}px ${CARD_FONT}`;
-    ctx.fillText(kpi.value, x + 24, ky + (isWide ? 94 : 104));
-
-    ctx.fillStyle = palette.sub;
-    ctx.font = `500 22px ${CARD_FONT}`;
-    ctx.fillText(kpi.sub, x + 24, ky + (isWide ? 124 : 138));
-  });
-
-  y += kpiRows * kpiH + (kpiRows - 1) * kpiGap + 22;
+  y =
+    drawStudioKpiGrid(ctx, {
+      items: [
+        {
+          label: t.views,
+          value: formatCount(input.impressions, input.lang) || '0',
+          sub:
+            input.verifiedShare !== null
+              ? t.verifiedShare(`${Math.round(input.verifiedShare * 100)}%`)
+              : '—',
+          valueColor: palette.accent,
+        },
+        {
+          label: t.netFollows,
+          value:
+            input.netFollows >= 0
+              ? `+${formatCount(input.netFollows, input.lang) || '0'}`
+              : `-${formatCount(Math.abs(input.netFollows), input.lang)}`,
+          sub:
+            input.totalFollowers !== undefined
+              ? t.followersSub(formatCount(input.totalFollowers, input.lang))
+              : '—',
+          valueColor: palette.ink,
+        },
+        {
+          label: t.contentFollows,
+          value: `+${formatCount(input.contentFollows, input.lang) || '0'}`,
+          sub:
+            input.replyImpressionShare !== null
+              ? t.replyWater(`${Math.round(input.replyImpressionShare * 100)}%`)
+              : '—',
+          valueColor: palette.ink,
+        },
+        {
+          label: t.activeFollowers,
+          value:
+            input.activeFollowers !== undefined
+              ? formatCount(input.activeFollowers, input.lang)
+              : '—',
+          sub:
+            input.activeFollowers !== undefined && input.totalFollowers && input.totalFollowers > 0
+              ? `${Math.round((input.activeFollowers / input.totalFollowers) * 100)}%`
+              : '—',
+          valueColor: palette.ink,
+        },
+      ],
+      x: pad,
+      y,
+      width: W - pad * 2,
+      isWide,
+      cardH: isWide ? 142 : 156,
+      labelSize: 22,
+      labelY: 38,
+      valueSize: isWide ? 44 : 50,
+      valueY: isWide ? 94 : 104,
+      subY: isWide ? 124 : 138,
+      palette,
+    }) + 22;
 
   // 可选收益条：严格受 includeDollars === true 控制，默认绝不渲染金额
   const showDollars =
@@ -629,12 +644,11 @@ export async function drawStudioReportPoster(
 
   if (showDollars) {
     const stripH = 66;
-    roundRect(ctx, pad, y, W - pad * 2, stripH, 16);
-    ctx.fillStyle = palette.accentSoft;
-    ctx.fill();
-    ctx.strokeStyle = palette.cardStroke;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    drawRoundedRect(ctx, pad, y, W - pad * 2, stripH, 16, {
+      fill: palette.accentSoft,
+      stroke: palette.cardStroke,
+      lineWidth: 1.5,
+    });
 
     const parts: string[] = [];
     if (input.rpmRange) {
@@ -653,7 +667,7 @@ export async function drawStudioReportPoster(
     ctx.fillStyle = palette.ink;
     ctx.font = `600 ${isWide ? 24 : 22}px ${CARD_FONT}`;
     ctx.fillText(
-      wrapText(ctx, parts.join('   ·   '), W - pad * 2 - 48, 1)[0] ?? '',
+      wrapTextLines(ctx, parts.join('   ·   '), W - pad * 2 - 48, 1)[0] ?? '',
       pad + 24,
       y + 42,
     );
@@ -678,12 +692,11 @@ export async function drawStudioReportPoster(
       const cardH = Math.min(280, availH);
       posts.forEach((post, idx) => {
         const cx = pad + idx * (colW + colGap);
-        roundRect(ctx, cx, y, colW, cardH, 18);
-        ctx.fillStyle = palette.cardBg;
-        ctx.fill();
-        ctx.strokeStyle = palette.cardStroke;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
+        drawRoundedRect(ctx, cx, y, colW, cardH, 18, {
+          fill: palette.cardBg,
+          stroke: palette.cardStroke,
+          lineWidth: 1.5,
+        });
 
         ctx.fillStyle = palette.accent;
         ctx.font = `600 32px ${CARD_FONT}`;
@@ -702,7 +715,12 @@ export async function drawStudioReportPoster(
 
         ctx.fillStyle = palette.ink;
         ctx.font = `400 24px ${CARD_FONT}`;
-        const lines = wrapText(ctx, post.text.replace(/\s+/g, ' ').trim() || '—', colW - 44, 4);
+        const lines = wrapTextLines(
+          ctx,
+          post.text.replace(/\s+/g, ' ').trim() || '—',
+          colW - 44,
+          4,
+        );
         lines.forEach((line, li) => {
           ctx.fillText(line, cx + 22, y + 126 + li * 34);
         });
@@ -713,12 +731,11 @@ export async function drawStudioReportPoster(
       const rowH = Math.min(182, Math.floor((availH - rowGap * (posts.length - 1)) / posts.length));
       posts.forEach((post, idx) => {
         const ry = y + idx * (rowH + rowGap);
-        roundRect(ctx, pad, ry, W - pad * 2, rowH, 18);
-        ctx.fillStyle = palette.cardBg;
-        ctx.fill();
-        ctx.strokeStyle = palette.cardStroke;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
+        drawRoundedRect(ctx, pad, ry, W - pad * 2, rowH, 18, {
+          fill: palette.cardBg,
+          stroke: palette.cardStroke,
+          lineWidth: 1.5,
+        });
 
         ctx.fillStyle = palette.accent;
         ctx.font = `600 36px ${CARD_FONT}`;
@@ -740,7 +757,7 @@ export async function drawStudioReportPoster(
         const textX = pad + 240;
         ctx.fillStyle = palette.ink;
         ctx.font = `400 26px ${CARD_FONT}`;
-        const lines = wrapText(
+        const lines = wrapTextLines(
           ctx,
           post.text.replace(/\s+/g, ' ').trim() || '—',
           W - pad - 26 - textX,
@@ -753,17 +770,12 @@ export async function drawStudioReportPoster(
     }
   }
 
-  drawFooter(ctx, W, H, pad, null, t.footer, palette);
+  drawStudioFooter(ctx, W, H, pad, 'studio-report', input.lang, null, palette);
   return canvas;
 }
 
 export function downloadCanvasPng(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  downloadPngBlob(blob, filename);
 }
 
 /** 优先把 PNG 写入系统剪贴板，受浏览器权限限制时自动降级为直接下载 PNG。 */
@@ -771,15 +783,5 @@ export async function copyOrDownloadCanvas(
   canvas: HTMLCanvasElement,
   filename: string,
 ): Promise<'copied' | 'downloaded'> {
-  const blob = await canvasToBlob(canvas);
-  try {
-    if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-      return 'copied';
-    }
-  } catch {
-    // 剪贴板权限或环境受限时回落下载
-  }
-  downloadCanvasPng(blob, filename);
-  return 'downloaded';
+  return copyOrDownloadCanvasPng(canvas, filename);
 }
