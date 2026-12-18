@@ -559,20 +559,28 @@ export async function runAdminAppSuite({ screenshotsDir = null, baseUrl = null }
       await page.goto(`${url}/`, { waitUntil: 'networkidle' });
       await page.waitForSelector('main h1', { timeout: 10_000 });
 
-      // Switch theme explicitly via sidebar radio if present
-      const themeBtn = page.getByRole('radio', { name: theme === 'dark' ? '深色' : '浅色' });
-      if ((await themeBtn.count()) > 0) {
-        await themeBtn.click();
-        await page.waitForTimeout(120);
-      }
-      const hasDarkClass = await page.evaluate(() =>
-        globalThis.document.documentElement.classList.contains('dark'),
-      );
+      // Switch theme explicitly via sidebar 3-state radio group (system/light/dark)
+      const switcher = page.getByTestId('sidebar-theme-switcher');
+      await switcher.waitFor({ state: 'visible', timeout: 5_000 });
+      const themeBtn = switcher.getByRole('radio', { name: theme === 'dark' ? '深色' : '浅色' });
+      await themeBtn.click();
+      await page.waitForTimeout(140);
+      const themeState = await page.evaluate(() => ({
+        hasDark: globalThis.document.documentElement.classList.contains('dark'),
+        bodyBg: globalThis.getComputedStyle(globalThis.document.body).backgroundColor,
+      }));
       assert.equal(
-        hasDarkClass,
+        themeState.hasDark,
         theme === 'dark',
         `[admin:${theme}] Expected <html class="dark"> to be ${theme === 'dark'}`,
       );
+      if (theme === 'dark') {
+        assert.equal(
+          themeState.bodyBg,
+          'rgb(17, 17, 16)',
+          `[admin:dark] Expected Radix Sand #111110 (rgb(17, 17, 16)), not pure black; got ${themeState.bodyBg}`,
+        );
+      }
 
       for (const routeDef of ROUTES) {
         const label = `admin:${routeDef.path}:${theme}`;
@@ -704,12 +712,78 @@ export async function runAdminAppSuite({ screenshotsDir = null, baseUrl = null }
       await assertWebNoHorizontalOverflow(page, `admin:/feedback:tab-${i}`);
     }
 
-    // 2e. Mobile responsive check @ 390×844
+    // 2d-extra. Empty state SVG + CTA recovery on /community search zero-match & sidebar theme sync with /settings
+    await page.goto(`${url}/community`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('main h1', { timeout: 10_000 });
+    const commSearch = page
+      .locator('main input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])')
+      .first();
+    await commSearch.waitFor({ state: 'visible', timeout: 8_000 });
+    await commSearch.fill('___nonexistent_admin_e2e_999___');
+    await page.waitForTimeout(450);
+    const emptyGlyph = page.locator('main [data-slot="empty-state"] svg[data-slot="empty-glyph"]');
+    await emptyGlyph.first().waitFor({ state: 'visible', timeout: 8_000 });
+    const emptyShot = await captureScreenshot(page, screenshotsDir, 'e2e-admin-empty-search.png');
+    if (emptyShot) screenshots.push(emptyShot);
+    const resetEmptyBtn = page
+      .locator('main [data-slot="empty-state"] button', { hasText: /清除|清空|重置/ })
+      .first();
+    await resetEmptyBtn.waitFor({ state: 'visible', timeout: 5_000 });
+    await resetEmptyBtn.click();
+    await emptyGlyph.first().waitFor({ state: 'detached', timeout: 5_000 });
+    assert.equal(
+      await emptyGlyph.count(),
+      0,
+      '[admin:/community] Clicking empty-state reset CTA must restore rows',
+    );
+
+    // Verify sidebar 3-state switcher syncs with SettingsPage
+    await page.goto(`${url}/settings`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('main h1', { timeout: 10_000 });
+    const sidebarDarkRadio = page
+      .getByTestId('sidebar-theme-switcher')
+      .getByRole('radio', { name: '深色' });
+    await sidebarDarkRadio.click();
+    await page.waitForTimeout(160);
+    assert.equal(
+      await sidebarDarkRadio.getAttribute('aria-checked'),
+      'true',
+      '[admin:/settings] Sidebar dark radio must reflect active state',
+    );
+    assert.equal(
+      await page.evaluate(() => globalThis.document.documentElement.classList.contains('dark')),
+      true,
+      '[admin:/settings] Clicking sidebar dark radio must apply html.dark',
+    );
+    const sidebarSystemRadio = page
+      .getByTestId('sidebar-theme-switcher')
+      .getByRole('radio', { name: '跟随系统' });
+    await sidebarSystemRadio.click();
+    await page.waitForTimeout(160);
+    assert.equal(
+      await sidebarSystemRadio.getAttribute('aria-checked'),
+      'true',
+      '[admin:/settings] Sidebar system radio must switch cleanly',
+    );
+
+    // 2e. Mobile responsive check @ 390×844 + mobile sidebar theme cycle button
     await page.setViewportSize({ width: 390, height: 844 });
     for (const mobilePath of ['/', '/accounts', '/applications', '/feedback']) {
       await page.goto(`${url}${mobilePath}`, { waitUntil: 'networkidle' });
       await page.waitForTimeout(200);
       await assertWebNoHorizontalOverflow(page, `admin-mobile:${mobilePath}`);
+    }
+    const mobileThemeCycle = page.getByTestId('sidebar-theme-cycle');
+    if ((await mobileThemeCycle.count()) > 0 && (await mobileThemeCycle.isVisible())) {
+      const ariaBefore = await mobileThemeCycle.getAttribute('aria-label');
+      await mobileThemeCycle.click();
+      await page.waitForTimeout(150);
+      const ariaAfter = await mobileThemeCycle.getAttribute('aria-label');
+      assert.notEqual(
+        ariaAfter,
+        ariaBefore,
+        '[admin-mobile] Clicking sidebar-theme-cycle must cycle theme mode',
+      );
     }
 
     // Assert zero errors up to before intentional error-state injection

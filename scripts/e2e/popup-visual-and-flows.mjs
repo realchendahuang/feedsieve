@@ -540,7 +540,7 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
       await assertNoHorizontalOverflow(popup, 'mute:after-add');
     }
 
-    // 4h. StudioContent filter/search & ProfileView heatmap focus check
+    // 4h. StudioContent filter/search -> empty SVG state -> reset CTA & ProfileView heatmap focus check
     await popup.goto(`chrome-extension://${extensionId}/popup.html?view=studioContent`);
     await waitForViewSettled(popup);
     const studioSearch = popup
@@ -550,6 +550,26 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
       await studioSearch.fill('Tone UI');
       await popup.waitForTimeout(200);
       await assertNoHorizontalOverflow(popup, 'studioContent:filtered');
+
+      // Filter to zero results -> verify search SVG illustration + reset CTA recovery
+      await studioSearch.fill('___nonexistent_e2e_query_999___');
+      await popup.waitForTimeout(240);
+      const studioEmptySvg = popup.locator(
+        '.popup-content [data-slot="empty-state"] svg[data-slot="empty-illustration"]',
+      );
+      await studioEmptySvg.first().waitFor({ state: 'visible', timeout: 5_000 });
+      const studioResetBtn = popup
+        .locator('.popup-content [data-slot="empty-actions"] button')
+        .first();
+      if ((await studioResetBtn.count()) > 0) {
+        await studioResetBtn.click();
+        await popup.waitForTimeout(200);
+        assert.equal(
+          await studioEmptySvg.count(),
+          0,
+          'Clicking StudioContent empty-state reset CTA must restore content list',
+        );
+      }
     }
     await popup.goto(`chrome-extension://${extensionId}/popup.html?view=profile`);
     await waitForViewSettled(popup);
@@ -561,6 +581,315 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
       await popup.waitForTimeout(150);
       await assertNoHorizontalOverflow(popup, 'profile:heatmap-hover');
     }
+
+    // 4i. Manual Light / Dark / System 3-state theme toggle (masthead button + Settings General) & reload persistence
+    await popup.emulateMedia({ colorScheme: 'light' });
+    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=hot`);
+    await waitForViewSettled(popup);
+    const mastheadThemeBtn = popup.locator('.masthead .nav-theme').first();
+    await mastheadThemeBtn.waitFor({ state: 'visible', timeout: 5_000 });
+
+    // Cycle system -> light -> dark via masthead button
+    await mastheadThemeBtn.click();
+    await popup.waitForTimeout(180);
+    assert.equal(
+      await popup.evaluate(() => globalThis.document.documentElement.dataset.toneThemePref),
+      'light',
+      'First click from system must switch theme pref to light',
+    );
+    const lightThemeShot = await captureScreenshot(popup, screenshotsDir, 'e2e-theme-light.png');
+    if (lightThemeShot) screenshots.push(lightThemeShot);
+
+    await mastheadThemeBtn.click();
+    await popup.waitForTimeout(200);
+    const darkThemeState = await popup.evaluate(() => {
+      const doc = globalThis.document;
+      return {
+        hasDark: doc.documentElement.classList.contains('dark'),
+        toneMode: doc.documentElement.dataset.toneMode,
+        toneThemePref: doc.documentElement.dataset.toneThemePref,
+        bodyBg: globalThis.getComputedStyle(doc.body).backgroundColor,
+      };
+    });
+    assert.equal(darkThemeState.hasDark, true, 'Switching to dark must set html.dark');
+    assert.equal(darkThemeState.toneMode, 'dark', 'Switching to dark must set data-tone-mode=dark');
+    assert.equal(
+      darkThemeState.toneThemePref,
+      'dark',
+      'Switching to dark must set data-tone-theme-pref=dark',
+    );
+    assert.equal(
+      darkThemeState.bodyBg,
+      'rgb(17, 17, 16)',
+      `Dark canvas must be Radix Sand #111110 (rgb(17, 17, 16)), not pure black; got ${darkThemeState.bodyBg}`,
+    );
+    const darkThemeShot = await captureScreenshot(popup, screenshotsDir, 'e2e-theme-dark.png');
+    if (darkThemeShot) screenshots.push(darkThemeShot);
+
+    // Reload popup and verify dark theme persists even when OS media is light
+    await popup.reload();
+    await waitForViewSettled(popup);
+    const darkAfterReload = await popup.evaluate(() => ({
+      hasDark: globalThis.document.documentElement.classList.contains('dark'),
+      toneMode: globalThis.document.documentElement.dataset.toneMode,
+      toneThemePref: globalThis.document.documentElement.dataset.toneThemePref,
+      bodyBg: globalThis.getComputedStyle(globalThis.document.body).backgroundColor,
+    }));
+    assert.equal(darkAfterReload.hasDark, true, 'Dark theme must persist across reload');
+    assert.equal(
+      darkAfterReload.toneMode,
+      'dark',
+      'data-tone-mode=dark must persist across reload',
+    );
+    assert.equal(
+      darkAfterReload.toneThemePref,
+      'dark',
+      'themePref=dark must persist across reload',
+    );
+    assert.equal(
+      darkAfterReload.bodyBg,
+      'rgb(17, 17, 16)',
+      'Dark canvas after reload must remain Radix Sand #111110',
+    );
+
+    // Verify Settings -> General theme segmented control syncs and can switch to light & back to system
+    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=settings`);
+    await popup.waitForSelector('.popup-content button', { timeout: 10_000 });
+    await popup.locator('.popup-content button', { hasText: '通用' }).first().click();
+    await popup.waitForTimeout(220);
+    const lightSegBtn = popup.getByRole('tab', { name: '浅色' }).first();
+    await lightSegBtn.waitFor({ state: 'visible', timeout: 5_000 });
+    await lightSegBtn.click();
+    await popup.waitForTimeout(200);
+    assert.equal(
+      await popup.evaluate(() => globalThis.document.documentElement.classList.contains('dark')),
+      false,
+      'Selecting 浅色 in Settings General must immediately remove html.dark',
+    );
+    const sysSegBtn = popup.getByRole('tab', { name: '跟随系统' }).first();
+    await sysSegBtn.click();
+    await popup.waitForTimeout(180);
+    assert.equal(
+      await popup.evaluate(() => globalThis.document.documentElement.dataset.toneThemePref),
+      'system',
+      'Selecting 跟随系统 in Settings General must restore system theme pref',
+    );
+
+    // 4j. New MuteView dual-segmented workbench + signer_unavailable seamless fallback to local keyword filter
+    const mutePage = await context.newPage();
+    await mutePage.addInitScript(() => {
+      const api = globalThis.chrome?.tabs;
+      if (!api) return;
+      const origQuery = api.query.bind(api);
+      api.query = (queryInfo, callback) => {
+        const wantsActive = Boolean(queryInfo && queryInfo.active && queryInfo.currentWindow);
+        const run = async () => {
+          const tabs = await origQuery(wantsActive ? { url: 'https://x.com/*' } : queryInfo);
+          if (!wantsActive) return tabs;
+          return tabs.map((tab, idx) => (idx === 0 ? { ...tab, active: true } : tab));
+        };
+        if (typeof callback === 'function') {
+          void run().then(callback);
+          return undefined;
+        }
+        return run();
+      };
+      const origSend = api.sendMessage.bind(api);
+      api.sendMessage = (tabId, message, callback) => {
+        if (
+          message &&
+          typeof message.type === 'string' &&
+          message.type.startsWith('feedsieve:mute-')
+        ) {
+          const reply = { ok: false, code: 'signer_unavailable' };
+          if (typeof callback === 'function') {
+            callback(reply);
+            return undefined;
+          }
+          return Promise.resolve(reply);
+        }
+        return origSend(tabId, message, callback);
+      };
+    });
+    await mutePage.setViewportSize({ width: 420, height: 600 });
+    await mutePage.emulateMedia({ colorScheme: 'light' });
+    const muteCollector = attachErrorCollectors(mutePage, 'mute-fallback');
+
+    await mutePage.goto(`chrome-extension://${extensionId}/popup.html?view=mute`);
+    await waitForViewSettled(mutePage);
+    await mutePage.locator('.mute-bridge').waitFor({ state: 'visible', timeout: 8_000 });
+    await assertNoHorizontalOverflow(mutePage, 'mute:signer-bridge');
+    await assertNoMinFontViolation(mutePage, 'mute:signer-bridge', 12);
+
+    const bridgeShot = await captureScreenshot(
+      mutePage,
+      screenshotsDir,
+      'e2e-mute-bridge-fallback.png',
+    );
+    if (bridgeShot) screenshots.push(bridgeShot);
+
+    // Add a phrase directly to local keyword filter via the signer_unavailable fallback button
+    await mutePage.locator('.mute-add-form input').first().fill('降级转本地测试词E2E');
+    const addLocallyBtn = mutePage.locator('.mute-add-form button[type="submit"]').first();
+    assert.match(
+      (await addLocallyBtn.innerText()).trim(),
+      /添加到本地|Add locally/,
+      'Under signer_unavailable, MuteView submit CTA must switch to local keyword fallback',
+    );
+    await addLocallyBtn.click();
+    await mutePage.waitForTimeout(300);
+
+    // Switch in-place to 推荐词包 segmented tab (no disjoint subpage jump)
+    const packsTabBtn = mutePage.locator('.popup-content button', { hasText: /推荐词包/ }).first();
+    await packsTabBtn.waitFor({ state: 'visible', timeout: 5_000 });
+    await packsTabBtn.click();
+    await mutePage.waitForTimeout(220);
+    await mutePage.locator('.mute-pack').first().waitFor({ state: 'visible', timeout: 5_000 });
+    await assertNoHorizontalOverflow(mutePage, 'mute:packs-tab');
+    const packsShot = await captureScreenshot(mutePage, screenshotsDir, 'e2e-mute-packs-tab.png');
+    if (packsShot) screenshots.push(packsShot);
+
+    // Import first pack locally and verify custom keyword rules persisted
+    const importPackBtn = mutePage.locator('.mute-pack button', { hasText: /导入本地/ }).first();
+    await importPackBtn.click();
+    await mutePage.waitForTimeout(300);
+    await mutePage.goto(`chrome-extension://${extensionId}/popup.html?view=keywords`);
+    await waitForViewSettled(mutePage);
+    await mutePage
+      .locator('.keyword-chips', { hasText: '降级转本地测试词E2E' })
+      .waitFor({ state: 'visible', timeout: 8_000 });
+    assertZeroConsoleErrors(muteCollector, 'mute-fallback', { allowOfflineNetworkErrors: true });
+    await mutePage.close();
+
+    // 4k. Settings subpage empty states (SVG illustrations + CTA flow): Blocked / Allowlist / Cadence
+    await worker.evaluate(async () => {
+      const cur = await globalThis.chrome.storage.local.get('composeScheduleV1');
+      await globalThis.chrome.storage.local.set({
+        blockedAccounts: [],
+        allowlist: [],
+        composeScheduleV1: {
+          ...cur.composeScheduleV1,
+          windows: [],
+        },
+      });
+    });
+
+    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=settings`);
+    await popup.waitForSelector('.popup-content button', { timeout: 10_000 });
+    await popup.locator('.popup-content button', { hasText: '名单管理' }).first().click();
+    await popup.waitForTimeout(260);
+    const blockedEmptySvg = popup.locator(
+      '.popup-content [data-slot="empty-state"] svg[data-slot="empty-illustration"][data-kind="shield"]',
+    );
+    await blockedEmptySvg.first().waitFor({ state: 'visible', timeout: 5_000 });
+    assert(
+      (await popup.locator('.popup-content [data-slot="empty-actions"] button').count()) >= 1,
+      'BlockedPage empty state must render actionable CTA',
+    );
+    const blockedEmptyShot = await captureScreenshot(
+      popup,
+      screenshotsDir,
+      'e2e-empty-blocked.png',
+    );
+    if (blockedEmptyShot) screenshots.push(blockedEmptyShot);
+
+    // Allowlist tab empty state -> clicking CTA focuses #allowlist-handle
+    await popup
+      .locator('.popup-content button, .popup-content [role="tab"]', { hasText: '白名单' })
+      .first()
+      .click();
+    await popup.waitForTimeout(220);
+    await popup
+      .locator(
+        '.popup-content [data-slot="empty-state"] svg[data-slot="empty-illustration"][data-kind="shield"]',
+      )
+      .first()
+      .waitFor({ state: 'visible', timeout: 5_000 });
+    await popup.locator('.popup-content [data-slot="empty-actions"] button').first().click();
+    await popup.waitForTimeout(150);
+    const focusedAllowlist = await popup.evaluate(
+      () => globalThis.document.activeElement?.id === 'allowlist-handle',
+    );
+    assert.equal(
+      focusedAllowlist,
+      true,
+      'Allowlist empty-state CTA must focus #allowlist-handle input',
+    );
+
+    // CadencePage empty state -> clicking 套用默认节奏 restores cadence windows
+    await popup.locator('.masthead-back').click();
+    await popup.waitForTimeout(180);
+    await popup
+      .locator('.popup-content button', { hasText: /发帖与排期/ })
+      .first()
+      .click();
+    await popup.waitForTimeout(240);
+    await popup
+      .locator(
+        '.popup-content [data-slot="empty-state"] svg[data-slot="empty-illustration"][data-kind="schedule"]',
+      )
+      .first()
+      .waitFor({ state: 'visible', timeout: 5_000 });
+    const cadenceEmptyShot = await captureScreenshot(
+      popup,
+      screenshotsDir,
+      'e2e-empty-cadence.png',
+    );
+    if (cadenceEmptyShot) screenshots.push(cadenceEmptyShot);
+
+    await popup
+      .locator('.popup-content [data-slot="empty-actions"] button', { hasText: /套用默认节奏/ })
+      .first()
+      .click();
+    await popup.waitForTimeout(260);
+    assert(
+      (await popup.locator('.cadence-window').count()) >= 1,
+      'Clicking 套用默认节奏 CTA on CadencePage empty state must restore default windows',
+    );
+
+    // 4l. prefers-reduced-motion: reduce safety check
+    await popup.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
+    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=settings`);
+    await popup.waitForSelector('.popup-content button', { timeout: 10_000 });
+    await popup.locator('.popup-content button', { hasText: '名单管理' }).first().click();
+    await popup.waitForTimeout(220);
+    const motionMetrics = await popup.evaluate(() => {
+      const doc = globalThis.document;
+      const getStyle = globalThis.getComputedStyle;
+      const emptyState = doc.querySelector('[data-slot="empty-state"]');
+      const emptyVisual = doc.querySelector('[data-slot="empty-visual"]');
+      const view = doc.querySelector('.view');
+      const secBtn = doc.querySelector('.secondary-button');
+      return {
+        matchesReduced: globalThis.window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        emptyAnim: emptyState ? getStyle(emptyState).animationName : 'none',
+        visualAnim: emptyVisual ? getStyle(emptyVisual).animationName : 'none',
+        viewAnim: view ? getStyle(view).animationName : 'none',
+        secBtnTransProp: secBtn ? getStyle(secBtn).transitionProperty : 'none',
+        secBtnTransDur: secBtn ? getStyle(secBtn).transitionDuration : '0s',
+      };
+    });
+    assert.equal(motionMetrics.matchesReduced, true, 'Expected reducedMotion media query active');
+    assert.equal(
+      motionMetrics.emptyAnim,
+      'none',
+      `Expected empty-state animation none under reduced-motion, got ${motionMetrics.emptyAnim}`,
+    );
+    assert.equal(
+      motionMetrics.visualAnim,
+      'none',
+      `Expected empty-visual animation none under reduced-motion, got ${motionMetrics.visualAnim}`,
+    );
+    assert.equal(
+      motionMetrics.viewAnim,
+      'none',
+      `Expected .view animation none under reduced-motion, got ${motionMetrics.viewAnim}`,
+    );
+    assert(
+      motionMetrics.secBtnTransProp === 'none' || motionMetrics.secBtnTransDur === '0s',
+      `Expected button transition disabled under reduced-motion, got ${JSON.stringify(motionMetrics)}`,
+    );
+    await popup.emulateMedia({ reducedMotion: 'no-preference' });
 
     // === 5. Zero Console / Page Errors & Zero MV3 ModulePreload Warnings ===
     assertZeroConsoleErrors(collector, 'popup-suite', { allowOfflineNetworkErrors: true });

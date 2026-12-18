@@ -146,14 +146,22 @@ export async function runCommunitySiteSuite({ screenshotsDir = null, baseUrl = n
         await page.waitForSelector('main', { timeout: 15_000 });
         await page.waitForTimeout(240);
 
-        const isDark = await page.evaluate(() =>
-          globalThis.document.documentElement.classList.contains('dark'),
-        );
+        const themeCheck = await page.evaluate(() => ({
+          isDark: globalThis.document.documentElement.classList.contains('dark'),
+          bodyBg: globalThis.getComputedStyle(globalThis.document.body).backgroundColor,
+        }));
         assert.equal(
-          isDark,
+          themeCheck.isDark,
           theme === 'dark',
           `[${label}] Expected <html class="dark"> to be ${theme === 'dark'}`,
         );
+        if (theme === 'dark') {
+          assert.equal(
+            themeCheck.bodyBg,
+            'rgb(17, 17, 16)',
+            `[${label}] Expected dark Radix Sand ground #111110 (rgb(17, 17, 16)), got ${themeCheck.bodyBg}`,
+          );
+        }
 
         await assertWebNoHorizontalOverflow(page, label);
         await checkPrimaryHeadingContrast(page, theme, label);
@@ -201,12 +209,65 @@ export async function runCommunitySiteSuite({ screenshotsDir = null, baseUrl = n
     }
 
     await page.goto(`${url}/lists/keywords`, { waitUntil: 'networkidle' });
-    const kwSearch = page.locator('main input[type="search"], main input[type="text"]').first();
-    if ((await kwSearch.count()) > 0) {
+    const kwSearch = page
+      .locator('main input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])')
+      .first();
+    if ((await kwSearch.count()) > 0 && (await kwSearch.isVisible())) {
       await kwSearch.fill('福利');
       await page.waitForTimeout(250);
       await assertWebNoHorizontalOverflow(page, 'site:/lists/keywords:filtered');
+
+      // Zero-match empty state SVG + reset/next-step CTA check
+      await kwSearch.fill('___nonexistent_site_e2e_999___');
+      await page.waitForTimeout(300);
+      const siteEmptyGlyph = page.locator(
+        'main [data-slot="empty-state"] svg[data-slot="empty-glyph"]',
+      );
+      await siteEmptyGlyph.first().waitFor({ state: 'visible', timeout: 8_000 });
+      const siteEmptyShot = await captureScreenshot(
+        page,
+        screenshotsDir,
+        'e2e-site-empty-state.png',
+      );
+      if (siteEmptyShot) screenshots.push(siteEmptyShot);
+      const clearEmptyBtn = page
+        .locator('main [data-slot="empty-state"] button', { hasText: /清除|清空|重置/ })
+        .first();
+      await clearEmptyBtn.waitFor({ state: 'visible', timeout: 5_000 });
+      await clearEmptyBtn.click();
+      await page.waitForTimeout(250);
+      assert.equal(
+        await kwSearch.inputValue(),
+        '',
+        '[site:/lists/keywords] Clicking empty-state clear CTA must reset search input',
+      );
+    } else {
+      const fallbackEmptyGlyph = page.locator(
+        'main [data-slot="empty-state"] svg[data-slot="empty-glyph"]',
+      );
+      await fallbackEmptyGlyph.first().waitFor({ state: 'visible', timeout: 8_000 });
+      const siteEmptyShot = await captureScreenshot(
+        page,
+        screenshotsDir,
+        'e2e-site-empty-state.png',
+      );
+      if (siteEmptyShot) screenshots.push(siteEmptyShot);
     }
+
+    // Check /ai/<nonexistent> empty state renders SVG glyph + next-step CTA
+    await page.goto(`${url}/ai/nonexistent_e2e_user_999`, { waitUntil: 'networkidle' });
+    await page
+      .locator('main [data-slot="empty-state"] svg[data-slot="empty-glyph"]')
+      .first()
+      .waitFor({ state: 'visible', timeout: 8_000 });
+    assert(
+      (await page
+        .locator('main [data-slot="empty-state"] a, main [data-slot="empty-state"] button')
+        .count()) >= 1,
+      '[site:/ai/nonexistent] Empty state must include next-step CTA link or button',
+    );
+    const aiEmptyShot = await captureScreenshot(page, screenshotsDir, 'e2e-site-ai-empty.png');
+    if (aiEmptyShot) screenshots.push(aiEmptyShot);
 
     // === 4. ApplyPage prefill + validation + error state + 2-step submission ===
     await page.goto(`${url}/lists/apply?kind=appeal&handle=demo_bot_99`, {
