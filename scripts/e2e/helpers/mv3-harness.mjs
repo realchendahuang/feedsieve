@@ -400,18 +400,13 @@ export function buildRealisticStorageFixture(nowMs = Date.now(), options = {}) {
       videoDaily: [],
       videoList: [],
       rewards: {
+        capturedAt: nowMs,
         enrolled: true,
+        totalEarnedUsd: 600,
+        nextPayoutDate: '2026-12-18',
         payouts: [
-          {
-            periodStart: '2026-11-01',
-            periodEnd: '2026-11-15',
-            amountUsd: 128.5,
-          },
-          {
-            periodStart: '2026-11-16',
-            periodEnd: '2026-11-30',
-            amountUsd: 164.2,
-          },
+          { payoutDate: '2026-12-04', amountUsd: 164.2 },
+          { payoutDate: '2026-11-20', amountUsd: 128.5 },
         ],
       },
     },
