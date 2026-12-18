@@ -11,7 +11,9 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as ShellRouteImport } from './routes/_shell'
 import { Route as ShellIndexRouteImport } from './routes/_shell/index'
+import { Route as ShellCreatorsRouteImport } from './routes/_shell/creators'
 import { Route as ShellGuideRouteImport } from './routes/_shell/guide'
+import { Route as ShellHotRouteImport } from './routes/_shell/hot'
 import { Route as ShellAiIndexRouteImport } from './routes/_shell/ai.index'
 import { Route as ShellAiHandleRouteImport } from './routes/_shell/ai.$handle'
 import { Route as ShellListsIndexRouteImport } from './routes/_shell/lists.index'
@@ -30,9 +32,19 @@ const ShellIndexRoute = ShellIndexRouteImport.update({
   path: '/',
   getParentRoute: () => ShellRoute,
 } as any)
+const ShellCreatorsRoute = ShellCreatorsRouteImport.update({
+  id: '/creators',
+  path: '/creators',
+  getParentRoute: () => ShellRoute,
+} as any)
 const ShellGuideRoute = ShellGuideRouteImport.update({
   id: '/guide',
   path: '/guide',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellHotRoute = ShellHotRouteImport.update({
+  id: '/hot',
+  path: '/hot',
   getParentRoute: () => ShellRoute,
 } as any)
 const ShellAiIndexRoute = ShellAiIndexRouteImport.update({
@@ -78,7 +90,9 @@ const ShellListsWhitelistRoute = ShellListsWhitelistRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof ShellIndexRoute
+  '/creators': typeof ShellCreatorsRoute
   '/guide': typeof ShellGuideRoute
+  '/hot': typeof ShellHotRoute
   '/ai/$handle': typeof ShellAiHandleRoute
   '/lists/apply': typeof ShellListsApplyRoute
   '/lists/blacklist': typeof ShellListsBlacklistRoute
@@ -89,7 +103,9 @@ export interface FileRoutesByFullPath {
   '/lists/': typeof ShellListsIndexRoute
 }
 export interface FileRoutesByTo {
+  '/creators': typeof ShellCreatorsRoute
   '/guide': typeof ShellGuideRoute
+  '/hot': typeof ShellHotRoute
   '/': typeof ShellIndexRoute
   '/ai/$handle': typeof ShellAiHandleRoute
   '/lists/apply': typeof ShellListsApplyRoute
@@ -103,7 +119,9 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_shell': typeof ShellRouteWithChildren
+  '/_shell/creators': typeof ShellCreatorsRoute
   '/_shell/guide': typeof ShellGuideRoute
+  '/_shell/hot': typeof ShellHotRoute
   '/_shell/': typeof ShellIndexRoute
   '/_shell/ai/$handle': typeof ShellAiHandleRoute
   '/_shell/lists/apply': typeof ShellListsApplyRoute
@@ -118,7 +136,9 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/creators'
     | '/guide'
+    | '/hot'
     | '/ai/$handle'
     | '/lists/apply'
     | '/lists/blacklist'
@@ -129,7 +149,9 @@ export interface FileRouteTypes {
     | '/lists/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/creators'
     | '/guide'
+    | '/hot'
     | '/'
     | '/ai/$handle'
     | '/lists/apply'
@@ -142,7 +164,9 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_shell'
+    | '/_shell/creators'
     | '/_shell/guide'
+    | '/_shell/hot'
     | '/_shell/'
     | '/_shell/ai/$handle'
     | '/_shell/lists/apply'
@@ -174,11 +198,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellIndexRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/_shell/creators': {
+      id: '/_shell/creators'
+      path: '/creators'
+      fullPath: '/creators'
+      preLoaderRoute: typeof ShellCreatorsRouteImport
+      parentRoute: typeof ShellRoute
+    }
     '/_shell/guide': {
       id: '/_shell/guide'
       path: '/guide'
       fullPath: '/guide'
       preLoaderRoute: typeof ShellGuideRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/hot': {
+      id: '/_shell/hot'
+      path: '/hot'
+      fullPath: '/hot'
+      preLoaderRoute: typeof ShellHotRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/ai/': {
@@ -241,7 +279,9 @@ declare module '@tanstack/react-router' {
 }
 
 interface ShellRouteChildren {
+  ShellCreatorsRoute: typeof ShellCreatorsRoute
   ShellGuideRoute: typeof ShellGuideRoute
+  ShellHotRoute: typeof ShellHotRoute
   ShellIndexRoute: typeof ShellIndexRoute
   ShellAiHandleRoute: typeof ShellAiHandleRoute
   ShellListsApplyRoute: typeof ShellListsApplyRoute
@@ -254,7 +294,9 @@ interface ShellRouteChildren {
 }
 
 const ShellRouteChildren: ShellRouteChildren = {
+  ShellCreatorsRoute: ShellCreatorsRoute,
   ShellGuideRoute: ShellGuideRoute,
+  ShellHotRoute: ShellHotRoute,
   ShellIndexRoute: ShellIndexRoute,
   ShellAiHandleRoute: ShellAiHandleRoute,
   ShellListsApplyRoute: ShellListsApplyRoute,

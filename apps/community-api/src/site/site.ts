@@ -17,5 +17,10 @@ export function xProfileUrl(handle: string): string {
   return `https://x.com/${encodeURIComponent(handle)}`;
 }
 
+/** X 原帖直达链接（热榜行跳转用） */
+export function xPostUrl(handle: string, postId: string): string {
+  return `https://x.com/${encodeURIComponent(handle)}/status/${encodeURIComponent(postId)}`;
+}
+
 /** 推荐白名单入册申请（GitHub Issue 表单，维护者手动拉取后入册） */
 export const WHITELIST_ISSUE_URL = `${GITHUB_URL}/issues/new?template=whitelist-request.yml`;

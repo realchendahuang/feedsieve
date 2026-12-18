@@ -9,6 +9,7 @@
 
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
+import { handleWorkerRoutes } from '../src/api';
 import worker from '../src/index';
 
 const SITE_ORIGIN = 'https://feedsieve.test';
@@ -60,5 +61,39 @@ describe('API host 不变', () => {
       );
       expect(res.status).toBe(404);
     }
+  });
+});
+
+describe('正向 SEO：sitemap.xml 与 robots.txt 红线守卫', () => {
+  it('sitemap.xml 包含 /hot 与 /creators 等正向公共页面，且绝不包含个案或内部路径', async () => {
+    const res = await handleWorkerRoutes(new Request(`${SITE_ORIGIN}/sitemap.xml`), env);
+    expect(res).not.toBeNull();
+    expect(res!.status).toBe(200);
+    expect(res!.headers.get('content-type')).toContain('application/xml');
+    const xml = await res!.text();
+
+    // 正向公共页面入榜
+    expect(xml).toContain('<loc>https://feedsieve.win/</loc>');
+    expect(xml).toContain('<loc>https://feedsieve.win/hot</loc>');
+    expect(xml).toContain('<loc>https://feedsieve.win/creators</loc>');
+    expect(xml).toContain('<loc>https://feedsieve.win/guide</loc>');
+    expect(xml).toContain('<loc>https://feedsieve.win/ai</loc>');
+    expect(xml).toContain('<loc>https://feedsieve.win/lists/whitelist</loc>');
+
+    // 严守红线：不收录个案账号页、未确认 AI 详情、管理后台或 API 端点
+    const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!);
+    expect(locs.every((loc) => !/\/ai\/[^/]+/.test(loc))).toBe(true);
+    expect(locs.every((loc) => !/\/lists\/blacklist\/.+/.test(loc))).toBe(true);
+    expect(locs.every((loc) => !/\/(api|v1|admin|maintainer)(\/|$)/.test(loc))).toBe(true);
+  });
+
+  it('robots.txt 屏蔽 /v1/ 与 /api/，允许公开页面抓取', async () => {
+    const res = await handleWorkerRoutes(new Request(`${SITE_ORIGIN}/robots.txt`), env);
+    expect(res).not.toBeNull();
+    expect(res!.status).toBe(200);
+    const body = await res!.text();
+    expect(body).toContain('Allow: /');
+    expect(body).toContain('Disallow: /v1/');
+    expect(body).toContain('Disallow: /api/');
   });
 });

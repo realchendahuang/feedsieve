@@ -7,6 +7,8 @@
 
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import type { HotBoards } from '../src/hot';
+import type { ProfileLeaderboard } from '../src/profile-leaderboard';
 import { sliceBlacklistPage, type RosterPayload } from '../src/roster';
 import { AccountAvatar } from '../src/site/components/AccountAvatar';
 import { InstallButtons, StoreLinks } from '../src/site/components/InstallButtons';
@@ -17,6 +19,12 @@ import {
   type ToneEmptyVariant,
 } from '../src/site/components/ui/empty-state';
 import { handlesToClipboard } from '../src/site/pages/AiSquarePage';
+import {
+  CreatorsPage,
+  filterAndSortCreators,
+  matchesCreatorLang,
+} from '../src/site/pages/CreatorsPage';
+import { HotPage, filterHotPosts, matchesHotLang } from '../src/site/pages/HotPage';
 import {
   ERROR_TEXT,
   extractHandleInput,
@@ -412,5 +420,275 @@ describe('1.5px 光学线稿 SVG 空态体系与下一步衔接', () => {
     expect(kwSearchEmpty).toContain('data-empty-glyph="search"');
     expect(kwSearchEmpty).toContain('清空搜索');
     expect(kwSearchEmpty).toContain('填入贡献框');
+  });
+});
+
+function hotBoardsSample(): HotBoards {
+  const generatedAt = Date.UTC(2026, 11, 18, 12, 0, 0);
+  return {
+    generated_at: generatedAt,
+    window_hours: 2,
+    min_reporters: 2,
+    posts: [
+      {
+        postId: '190001',
+        handle: 'alice_dev',
+        displayName: 'Alice Dev',
+        followers: 18_500,
+        createdAt: generatedAt - 2 * 3600_000,
+        snippet: '开源工具复盘：本地优先架构如何把渲染耗时压到 10ms 以内',
+        lang: 'zh-cn',
+        views: 84_000,
+        likes: 1_240,
+        retweets: 210,
+        replies: 68,
+        bookmarks: 950,
+        velocity: 24_000,
+        breakout: 4.5,
+        heat: 92,
+        rank: 1,
+        listedAt: generatedAt - 3600_000,
+        rankDelta: 3,
+      },
+      {
+        postId: '190002',
+        handle: 'bob_eng',
+        displayName: 'Bob Eng',
+        followers: 42_000,
+        createdAt: generatedAt - 3 * 3600_000,
+        snippet: 'Deep dive into Cloudflare Hyperdrive connection pooling latency',
+        lang: 'en',
+        views: 61_000,
+        likes: 820,
+        retweets: 140,
+        replies: 45,
+        bookmarks: 610,
+        velocity: 9_600,
+        breakout: 1.45,
+        heat: 78,
+        rank: 2,
+        listedAt: generatedAt - 1800_000,
+        rankDelta: null,
+      },
+    ],
+    day: [
+      {
+        postId: '190099',
+        handle: 'carol_day',
+        displayName: 'Carol Day',
+        followers: 50_000,
+        createdAt: generatedAt - 10 * 3600_000,
+        snippet: '24 小时热门技术长文汇总',
+        lang: 'zh',
+        views: 320_000,
+        likes: 4_500,
+        retweets: 800,
+        replies: 190,
+        bookmarks: 2_300,
+        velocity: 3_200,
+        breakout: 6.4,
+        heat: 85,
+        rank: 1,
+        listedAt: generatedAt - 6 * 3600_000,
+        rankDelta: 0,
+      },
+    ],
+  };
+}
+
+function creatorsSample(): ProfileLeaderboard {
+  const generatedAt = Date.UTC(2026, 11, 18, 12, 0, 0);
+  return {
+    generated_at: generatedAt,
+    window_days: 30,
+    min_sample: 10,
+    creators: [
+      {
+        handle: 'builder_zh',
+        displayName: '中文独立开发者',
+        followers: 24_000,
+        lang: 'zh',
+        sample: 28,
+        medianViews: 42_000,
+        medianLikes: 560,
+        outlierRate: 0.18,
+        breakout: 1.75,
+        saveRate: 0.032,
+        lastPostAt: generatedAt - 6 * 3600_000,
+      },
+      {
+        handle: 'viral_en',
+        displayName: 'Viral Writer',
+        followers: 12_000,
+        lang: 'en',
+        sample: 16,
+        medianViews: 26_000,
+        medianLikes: 310,
+        outlierRate: 0.3125,
+        breakout: 2.17,
+        saveRate: null,
+        lastPostAt: generatedAt - 2 * 86_400_000,
+      },
+      {
+        handle: 'steady_ja',
+        displayName: 'Steady Creator',
+        followers: 80_000,
+        lang: 'ja',
+        sample: 20,
+        medianViews: 65_000,
+        medianLikes: 900,
+        outlierRate: 0.05,
+        breakout: null,
+        saveRate: 0.015,
+        lastPostAt: generatedAt - 86_400_000,
+      },
+    ],
+  };
+}
+
+describe('X 热榜页（/hot）', () => {
+  it('matchesHotLang 与 filterHotPosts 正确按全部/中文/英文筛选', () => {
+    expect(matchesHotLang('zh-cn', 'zh')).toBe(true);
+    expect(matchesHotLang('zh', 'zh')).toBe(true);
+    expect(matchesHotLang('en-US', 'en')).toBe(true);
+    expect(matchesHotLang('ja', 'zh')).toBe(false);
+    expect(matchesHotLang(undefined, 'en')).toBe(false);
+    expect(matchesHotLang(undefined, 'all')).toBe(true);
+
+    const posts = hotBoardsSample().posts;
+    expect(filterHotPosts(posts, 'all').map((p) => p.postId)).toEqual(['190001', '190002']);
+    expect(filterHotPosts(posts, 'zh').map((p) => p.postId)).toEqual(['190001']);
+    expect(filterHotPosts(posts, 'en').map((p) => p.postId)).toEqual(['190002']);
+  });
+
+  it('渲染实时飙升榜：流速、破圈倍数、互动指标、X 原帖链接与匿名聚合标注', () => {
+    const html = renderToString(<HotPage data={hotBoardsSample()} />);
+    expect(html).toContain('X 热榜');
+    expect(html).toContain('实时飙升');
+    expect(html).toContain('24h 热帖');
+    expect(html).toContain('+2.4万/h');
+    expect(html).toContain('4.5× 破圈');
+    expect(html).toContain('8.4万');
+    expect(html).toContain('https://x.com/alice_dev/status/190001');
+    expect(html).toContain('匿名聚合公开指标');
+    expect(html).toContain('chromewebstore.google.com');
+  });
+
+  it('支持切换 24h 热帖与语言筛选', () => {
+    const dayHtml = renderToString(<HotPage data={hotBoardsSample()} initialTab="day" />);
+    expect(dayHtml).toContain('https://x.com/carol_day/status/190099');
+    expect(dayHtml).not.toContain('https://x.com/alice_dev/status/190001');
+
+    const enHtml = renderToString(
+      <HotPage data={hotBoardsSample()} initialTab="rising" initialLang="en" />,
+    );
+    expect(enHtml).toContain('https://x.com/bob_eng/status/190002');
+    expect(enHtml).not.toContain('https://x.com/alice_dev/status/190001');
+  });
+
+  it('加载失败、空榜单与语言筛空均有克制空态与衔接入口', () => {
+    const errHtml = renderToString(<HotPage data={null} />);
+    expect(errHtml).toContain('data-empty-glyph="error"');
+    expect(errHtml).toContain('热榜数据加载失败');
+    expect(errHtml).toContain('重新加载');
+
+    const emptyHtml = renderToString(
+      <HotPage
+        data={{
+          generated_at: Date.UTC(2026, 11, 18, 12, 0, 0),
+          window_hours: 2,
+          min_reporters: 1,
+          posts: [],
+          day: [],
+        }}
+      />,
+    );
+    expect(emptyHtml).toContain('data-empty-glyph="list"');
+    expect(emptyHtml).toContain('chromewebstore.google.com');
+    expect(emptyHtml).toContain('addons.mozilla.org');
+
+    const langEmptyHtml = renderToString(
+      <HotPage data={hotBoardsSample()} initialTab="day" initialLang="en" />,
+    );
+    expect(langEmptyHtml).toContain('data-empty-glyph="search"');
+    expect(langEmptyHtml).toContain('查看全部语言');
+  });
+});
+
+describe('创作者发现页（/creators）', () => {
+  it('matchesCreatorLang 与 filterAndSortCreators 按维度降序且 null 指标置底', () => {
+    expect(matchesCreatorLang('zh', 'zh')).toBe(true);
+    expect(matchesCreatorLang('en-GB', 'en')).toBe(true);
+    expect(matchesCreatorLang('ja', 'en')).toBe(false);
+
+    const list = creatorsSample().creators;
+    expect(
+      filterAndSortCreators(list, { sort: 'medianViews', lang: 'all', query: '' }).map(
+        (c) => c.handle,
+      ),
+    ).toEqual(['steady_ja', 'builder_zh', 'viral_en']);
+
+    expect(
+      filterAndSortCreators(list, { sort: 'breakout', lang: 'all', query: '' }).map(
+        (c) => c.handle,
+      ),
+    ).toEqual(['viral_en', 'builder_zh', 'steady_ja']);
+
+    expect(
+      filterAndSortCreators(list, { sort: 'outlierRate', lang: 'all', query: '' }).map(
+        (c) => c.handle,
+      ),
+    ).toEqual(['viral_en', 'builder_zh', 'steady_ja']);
+
+    expect(
+      filterAndSortCreators(list, { sort: 'saveRate', lang: 'all', query: '' }).map(
+        (c) => c.handle,
+      ),
+    ).toEqual(['builder_zh', 'steady_ja', 'viral_en']);
+
+    expect(
+      filterAndSortCreators(list, { sort: 'medianViews', lang: 'zh', query: '@BUILDER' }).map(
+        (c) => c.handle,
+      ),
+    ).toEqual(['builder_zh']);
+  });
+
+  it('渲染创作者数据卡片、X 主页链接与「不卖推荐、不做担保」底部声明及申请入口', () => {
+    const html = renderToString(<CreatorsPage data={creatorsSample()} />);
+    expect(html).toContain('创作者发现');
+    expect(html).toContain('中位浏览');
+    expect(html).toContain('3× 爆款率');
+    expect(html).toContain('高收藏率');
+    expect(html).toContain('https://x.com/builder_zh');
+    expect(html).toContain('4.2万');
+    expect(html).toContain('18.0%');
+    expect(html).toContain('3.20%');
+    expect(html).toContain('纯公开数据算法自动汇总，不卖推荐、不做担保。');
+    expect(html).toContain('href="/lists/apply"');
+  });
+
+  it('加载失败、空榜单与搜索无结果均展示对应空态', () => {
+    const errHtml = renderToString(<CreatorsPage data={null} />);
+    expect(errHtml).toContain('data-empty-glyph="error"');
+    expect(errHtml).toContain('创作者数据加载失败');
+
+    const emptyHtml = renderToString(
+      <CreatorsPage
+        data={{
+          generated_at: Date.UTC(2026, 11, 18, 12, 0, 0),
+          window_days: 30,
+          min_sample: 10,
+          creators: [],
+        }}
+      />,
+    );
+    expect(emptyHtml).toContain('data-empty-glyph="list"');
+    expect(emptyHtml).toContain('chromewebstore.google.com');
+
+    const noMatchHtml = renderToString(
+      <CreatorsPage data={creatorsSample()} initialQuery="nonexistent_creator" />,
+    );
+    expect(noMatchHtml).toContain('data-empty-glyph="search"');
+    expect(noMatchHtml).toContain('清除筛选');
   });
 });

@@ -64,6 +64,12 @@ export function SiteFooter() {
           >
             Firefox
           </a>
+          <Link to="/hot" className={LINK_CLS}>
+            热榜
+          </Link>
+          <Link to="/creators" className={LINK_CLS}>
+            创作者
+          </Link>
           <Link to="/ai" className={LINK_CLS}>
             AI 广场
           </Link>

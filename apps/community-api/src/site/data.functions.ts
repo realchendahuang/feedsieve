@@ -6,6 +6,8 @@
  */
 import { createServerFn } from '@tanstack/react-start';
 import { env } from 'cloudflare:workers';
+import type { HotBoards } from '../hot';
+import type { ProfileLeaderboard } from '../profile-leaderboard';
 import {
   getPublicRoster,
   sliceBlacklistPage,
@@ -177,3 +179,29 @@ export const getAiSquareDetail = createServerFn({ method: 'GET' })
     const { getAiSquareDetail: load } = await import('../ai-accounts/square');
     return load(env, data.handle);
   });
+
+/** 全站 X 热榜（/hot）：实时飙升与 24 小时热帖，与 GET /v1/hot 同源（见 hot.ts） */
+export const getHotBoardsData = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<HotBoards | null> => {
+    try {
+      const { getHotBoards } = await import('../hot');
+      return await getHotBoards(env);
+    } catch (error) {
+      console.error('[community-api] getHotBoardsData failed', error);
+      return null;
+    }
+  },
+);
+
+/** 创作者发现榜（/creators）：三段式净化预计算博主榜，与 GET /v1/profile-leaderboard 同源（见 profile-leaderboard.ts） */
+export const getCreatorsLeaderboardData = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<ProfileLeaderboard | null> => {
+    try {
+      const { getProfileLeaderboard } = await import('../profile-leaderboard');
+      return await getProfileLeaderboard(env);
+    } catch (error) {
+      console.error('[community-api] getCreatorsLeaderboardData failed', error);
+      return null;
+    }
+  },
+);

@@ -10,11 +10,17 @@ import { ToneButton } from './ui/button';
 /**
  * 全站单层吸顶顶栏（对齐 Tone UI v1.2 & tonenote.chendahuang.com/zh/ai）：
  * - 单行 `h-16` + `max-w-[1320px]` + 独立 `.tone-glass-bar` 背景层（避免与激活胶囊叠双模糊）
- * - 居中 4 项零轨道液滴玻璃导航（`data-tone-glass-host` + `.tone-glass-pill-active` + `inline-grid` 锁宽）
+ * - 居中零轨道液滴玻璃导航（`data-tone-glass-host` + `.tone-glass-pill-active` + `inline-grid` 锁宽）
  * - 右侧克制工具区（申请入册 + GitHub + 主题切换 + 移动端浮层菜单）
  */
 const NAV_ITEMS = [
   { label: '首页', to: '/', match: (p: string) => p === '/' },
+  { label: '热榜', to: '/hot', match: (p: string) => p === '/hot' || p.startsWith('/hot/') },
+  {
+    label: '创作者',
+    to: '/creators',
+    match: (p: string) => p === '/creators' || p.startsWith('/creators/'),
+  },
   { label: 'AI 广场', to: '/ai', match: (p: string) => p === '/ai' || p.startsWith('/ai/') },
   {
     label: '名单公示',
@@ -197,7 +203,7 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
           </span>
         </Link>
 
-        {/* 中间：4 项零轨道液滴玻璃导航（桌面端居中） */}
+        {/* 中间：零轨道液滴玻璃导航（桌面端居中） */}
         <nav
           aria-label="主导航"
           data-tone-glass-host="true"

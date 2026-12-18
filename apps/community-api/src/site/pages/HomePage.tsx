@@ -73,7 +73,14 @@ const CAPABILITIES: ReadonlyArray<{
   desc: string;
   links?: ReadonlyArray<{
     label: string;
-    to: '/ai' | '/lists/blacklist' | '/lists/whitelist' | '/lists/rescue' | '/lists/keywords';
+    to:
+      | '/hot'
+      | '/creators'
+      | '/ai'
+      | '/lists/blacklist'
+      | '/lists/whitelist'
+      | '/lists/rescue'
+      | '/lists/keywords';
   }>;
 }> = [
   {
@@ -112,6 +119,10 @@ const CAPABILITIES: ReadonlyArray<{
     ),
     title: '热帖与主页分析',
     desc: '展示推文每小时增速与博主中位浏览、爆款倍数及活跃时段。',
+    links: [
+      { label: '热榜', to: '/hot' },
+      { label: '创作者', to: '/creators' },
+    ],
   },
   {
     icon: (
