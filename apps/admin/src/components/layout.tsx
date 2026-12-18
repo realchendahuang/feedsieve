@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet } from '@tanstack/react-router';
 import {
   CircleAlert,
@@ -15,13 +16,15 @@ import {
   UserSearch,
 } from 'lucide-react';
 import React from 'react';
-import { useTheme } from '@/components/theme-provider';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { cycleTheme, type ThemeMode } from '@/lib/theme';
-import { cn } from '@/lib/utils';
-import { errorText } from '../lib/errors';
+import { getApplications } from '../lib/api';
+import { errorText, isAuthError } from '../lib/errors';
+import { useDocumentTitle } from '../lib/hooks';
+import { cycleTheme, type ThemeMode } from '../lib/theme';
+import { cn } from '../lib/utils';
+import { useTheme } from './theme-provider';
+import { Button } from './ui/button';
+import { Skeleton } from './ui/skeleton';
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 
 const navigation = [
   { to: '/', label: '概览', icon: LayoutDashboard },
@@ -102,15 +105,26 @@ function ThemeSwitcher() {
 }
 
 export function Layout() {
+  const pendingApps = useQuery({
+    queryKey: ['applications', { status: 'verified' }],
+    queryFn: ({ signal }) => getApplications({ status: 'verified' }, signal),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const pendingAppCount = pendingApps.data?.entries.length ?? 0;
+
   return (
     <div
       data-tone-density="default"
       className="relative flex min-h-svh flex-col bg-[var(--tone-bg)] md:flex-row"
     >
       {/* 实色暖灰侧边栏（Tone UI 严禁给侧边栏加玻璃模糊与装饰性光晕） */}
-      <aside className="tone-vt-persist-sidebar flex shrink-0 flex-row items-center gap-3 border-b border-[var(--tone-border)] bg-[var(--tone-bg-sidebar)] px-4 py-3 md:w-56 md:flex-col md:items-stretch md:gap-6 md:border-r md:border-b-0 md:px-3.5 md:py-6">
-        <div className="flex shrink-0 items-center gap-2.5 px-1.5 py-0.5">
-          <span className="inline-flex size-8 items-center justify-center rounded-[var(--tone-radius-md)] bg-[var(--tone-primary)] text-[var(--tone-ink-on-primary)] shadow-[var(--tone-bevel-primary)]">
+      <aside className="tone-vt-persist-sidebar tone-scrollbar sticky top-0 z-20 flex shrink-0 flex-row items-center gap-3 border-b border-[var(--tone-border)] bg-[var(--tone-bg-sidebar)] px-4 py-2.5 md:h-svh md:w-52 md:flex-col md:items-stretch md:gap-5 md:overflow-y-auto md:border-r md:border-b-0 md:px-3 md:py-5">
+        <Link
+          to="/"
+          className="tone-focus flex shrink-0 items-center gap-2 rounded-[var(--tone-radius-md)] px-1.5 py-0.5 no-underline"
+        >
+          <span className="inline-flex size-7 items-center justify-center rounded-[var(--tone-radius-md)] bg-[var(--tone-primary)] text-[var(--tone-ink-on-primary)] shadow-[var(--tone-bevel-primary)]">
             <svg
               aria-hidden="true"
               className="size-4"
@@ -129,29 +143,45 @@ export function Layout() {
             <span className="text-[length:var(--tone-text-base)] font-semibold text-[var(--tone-ink)]">
               FeedSieve
             </span>
-            <span className="rounded-full bg-[var(--tone-bg-stage)] px-2 py-0.5 text-xs font-medium text-[var(--tone-ink-secondary)]">
+            <span className="rounded-full bg-[var(--tone-bg-stage)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--tone-ink-secondary)]">
               Admin
             </span>
           </div>
-        </div>
+        </Link>
         <nav
           aria-label="管理导航"
           className="tone-no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto md:flex-none md:flex-col"
         >
-          {navigation.map(({ to, label, icon: Icon }) => (
-            <Link key={to} to={to} className={navItemClass}>
-              <Icon
-                className="size-4 shrink-0 text-[var(--tone-ink-muted)] transition-colors group-hover:text-[var(--tone-ink)] group-data-[status=active]:text-[var(--tone-ink)]"
-                strokeWidth={1.5}
-                absoluteStrokeWidth
-              />
-              {label}
-            </Link>
-          ))}
+          {navigation.map(({ to, label, icon: Icon }) => {
+            const badgeCount = to === '/applications' ? pendingAppCount : 0;
+            return (
+              <Link
+                key={to}
+                to={to}
+                activeOptions={to === '/' ? { exact: true } : undefined}
+                className={navItemClass}
+              >
+                <Icon
+                  className="size-4 shrink-0 text-[var(--tone-ink-muted)] transition-colors group-hover:text-[var(--tone-ink)] group-data-[status=active]:text-[var(--tone-ink)]"
+                  strokeWidth={1.5}
+                  absoluteStrokeWidth
+                />
+                <span className="flex-1">{label}</span>
+                {badgeCount > 0 ? (
+                  <span
+                    aria-label={`${badgeCount} 条待处理`}
+                    className="tone-tabular inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--tone-warning-soft)] px-1.5 text-[11px] font-semibold text-[var(--tone-warning-ink)]"
+                  >
+                    {badgeCount > 99 ? '99+' : badgeCount}
+                  </span>
+                ) : null}
+              </Link>
+            );
+          })}
         </nav>
         <ThemeSwitcher />
       </aside>
-      <main className="tone-vt-main relative min-w-0 flex-1 px-5 py-7 md:px-8 lg:px-12">
+      <main className="tone-vt-main relative min-w-0 flex-1 px-4 py-6 md:px-7 lg:px-10">
         <div className="mx-auto w-full max-w-6xl">
           <Outlet />
         </div>
@@ -160,10 +190,29 @@ export function Layout() {
   );
 }
 
-export function PageHeader({ title, children }: { title: string; children?: React.ReactNode }) {
+export function PageHeader({
+  title,
+  count,
+  hint,
+  children,
+}: {
+  title: string;
+  count?: number;
+  hint?: string;
+  children?: React.ReactNode;
+}) {
+  useDocumentTitle(title);
   return (
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--tone-border)] pb-3.5">
-      <h1 className="text-2xl font-semibold text-[var(--tone-ink)]">{title}</h1>
+      <div className="flex items-center gap-2">
+        <h1 className="text-2xl font-semibold text-[var(--tone-ink)]">{title}</h1>
+        {count !== undefined ? (
+          <span className="tone-tabular rounded-full bg-[var(--tone-bg-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--tone-ink-muted)]">
+            {count}
+          </span>
+        ) : null}
+        {hint ? <Hint text={hint} /> : null}
+      </div>
       {children ? <div className="flex flex-wrap items-center gap-2">{children}</div> : null}
     </header>
   );
@@ -186,9 +235,9 @@ export function Hint({ text }: { text: string }) {
 
 export function Loading({ rows = 3 }: { rows?: number }) {
   return (
-    <div className="mt-6 space-y-3">
+    <div aria-busy="true" aria-label="加载中" className="mt-5 space-y-2.5">
       {Array.from({ length: rows }, (_, index) => (
-        <Skeleton key={index} className="h-12 w-full rounded-[var(--tone-radius-lg)]" />
+        <Skeleton key={index} className="h-11 w-full rounded-[var(--tone-radius-lg)]" />
       ))}
     </div>
   );
@@ -197,9 +246,12 @@ export function Loading({ rows = 3 }: { rows?: number }) {
 export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   // Access 会话过期（401）后重试 API 永远失败，需要整页重载走边缘登录。
   const message = errorText(error);
-  const needsRelogin = message === 'access_required' || message === 'http_401';
+  const needsRelogin = isAuthError(error);
   return (
-    <div className="mt-6 flex flex-col items-start gap-3 rounded-[var(--tone-radius-lg)] border border-[var(--tone-danger-border)] bg-[var(--tone-danger-soft)] p-5 text-[length:var(--tone-text-caption)] text-[var(--tone-ink)]">
+    <div
+      role="alert"
+      className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[var(--tone-radius-lg)] border border-[var(--tone-danger-border)] bg-[var(--tone-danger-soft)] px-4 py-3.5 text-[length:var(--tone-text-caption)] text-[var(--tone-ink)]"
+    >
       <span className="font-medium text-[var(--tone-danger-ink)]">{message}</span>
       {needsRelogin ? (
         <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
@@ -211,5 +263,29 @@ export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => v
         </Button>
       )}
     </div>
+  );
+}
+
+export function NotFoundView() {
+  useDocumentTitle('页面不存在');
+  return (
+    <section className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
+      <div className="tone-tabular text-3xl font-semibold text-[var(--tone-ink)]">404</div>
+      <div className="text-[length:var(--tone-text-caption)] text-[var(--tone-ink-muted)]">
+        页面不存在
+      </div>
+      <Button variant="outline" size="sm" render={<Link to="/" />}>
+        返回概览
+      </Button>
+    </section>
+  );
+}
+
+export function RouteErrorView({ error, reset }: { error: unknown; reset: () => void }) {
+  return (
+    <section>
+      <PageHeader title="页面异常" />
+      <LoadError error={error} onRetry={reset} />
+    </section>
   );
 }

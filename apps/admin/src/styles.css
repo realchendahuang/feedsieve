@@ -57,3 +57,54 @@
     box-shadow: var(--tone-shadow-focus);
   }
 }
+
+@layer components {
+  /* 覆盖 tone.css 的 :where(.tone-app button) 默认大按钮边框/底色/高度，供内联图标、表头排序、分段 Tab 与语义标签复用。 */
+  .admin-bare-btn {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
+  .admin-bare-btn:hover:not(:disabled) {
+    border-color: transparent;
+  }
+
+  .admin-segment-btn {
+    min-height: 0;
+    height: 1.75rem;
+    padding: 0 0.625rem;
+    border: 0;
+    border-radius: var(--tone-radius-sm);
+    background-color: transparent;
+    color: var(--tone-ink-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    box-shadow: none;
+  }
+  .admin-segment-btn:hover:not(:disabled) {
+    border-color: transparent;
+    background-color: var(--tone-bg-hover);
+    color: var(--tone-ink);
+  }
+  .admin-segment-btn[data-active='true'] {
+    background-color: var(--tone-bg-surface);
+    color: var(--tone-ink);
+    box-shadow: var(--tone-shadow-xs);
+  }
+  .admin-segment-btn[data-active='true']:hover:not(:disabled) {
+    background-color: var(--tone-bg-surface);
+    color: var(--tone-ink);
+  }
+
+  .admin-chip-btn {
+    min-height: 0;
+    height: 1.75rem;
+    padding: 0 0.625rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    box-shadow: none;
+  }
+}

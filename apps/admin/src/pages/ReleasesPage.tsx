@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useSearch } from '@tanstack/react-router';
+import { History } from 'lucide-react';
 import React from 'react';
 import { toast } from 'sonner';
+import { EmptyState, RefreshButton, TableSkeleton } from '@/components/admin-primitives';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { LoadError, PageHeader } from '@/components/layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,14 +16,50 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { ConfirmDialog } from '../components/confirm-dialog';
-import { LoadError, Loading, PageHeader } from '../components/layout';
-import { getReleases, rollbackRelease, type Release } from '../lib/api';
-import { errorText } from '../lib/errors';
+import { getReleases, rollbackRelease, type Release } from '@/lib/api';
+import { errorText } from '@/lib/errors';
+import { formatAgo, formatDateTime } from '@/lib/format';
+import { cn } from '@/lib/utils';
+
+const KIND_OPTIONS = [
+  { value: 'all', label: '全部' },
+  { value: 'accounts', label: '名单' },
+  { value: 'keywords', label: '词库' },
+] as const;
+
+const DETAIL_KEY_LABELS: Record<string, string> = {
+  entries: '条目',
+  maintainer_entries: '维护',
+  community_entries: '社区',
+  packs: '分类',
+  rules: '规则',
+  rollback_from: '回退自',
+  version: '版本',
+};
+
+function summarizeDetail(detail: Record<string, unknown>): string {
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(detail)) {
+    if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+      continue;
+    }
+    const label = DETAIL_KEY_LABELS[key] ?? key;
+    parts.push(`${label} ${String(value)}`);
+    if (parts.length >= 4) break;
+  }
+  return parts.join(' · ');
+}
 
 export function ReleasesPage() {
   const queryClient = useQueryClient();
-  const releases = useQuery({ queryKey: ['releases'], queryFn: getReleases });
+  const navigate = useNavigate({ from: '/releases' });
+  const search = useSearch({ from: '/releases' });
+  const kind = search.kind ?? 'all';
+
+  const releases = useQuery({
+    queryKey: ['releases'],
+    queryFn: ({ signal }) => getReleases(signal),
+  });
   const [pending, setPending] = React.useState<Release | null>(null);
 
   const rollbackMutation = useMutation({
@@ -30,70 +71,162 @@ export function ReleasesPage() {
         queryClient.invalidateQueries({ queryKey: ['keywords'] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
       ]);
-      toast.success(`已回退 ${result.snapshot_version ?? result.version ?? ''}`);
+      toast.success(`已回退至 ${result.snapshot_version ?? result.version ?? ''}`);
       setPending(null);
     },
     onError: (error) => toast.error(errorText(error)),
   });
 
+  // 每种类型的最新一条即为线上当前版本，避免误回退当前版本。
+  const latestByKind = React.useMemo(() => {
+    const map = new Map<Release['kind'], number>();
+    for (const release of releases.data ?? []) {
+      if (!map.has(release.kind)) map.set(release.kind, release.id);
+    }
+    return map;
+  }, [releases.data]);
+
+  const visibleReleases = React.useMemo(() => {
+    const all = releases.data ?? [];
+    return kind === 'all' ? all : all.filter((item) => item.kind === kind);
+  }, [releases.data, kind]);
+
   return (
     <section>
-      <PageHeader title="发布记录" />
+      <PageHeader title="发布记录" count={releases.data ? visibleReleases.length : undefined}>
+        <RefreshButton fetching={releases.isFetching} onRefresh={() => void releases.refetch()} />
+      </PageHeader>
+      <div className="mt-5 flex items-center gap-2">
+        <div
+          role="tablist"
+          aria-label="按发布类型筛选"
+          className="inline-flex items-center gap-0.5 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5"
+        >
+          {KIND_OPTIONS.map((option) => {
+            const active = kind === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-active={active}
+                onClick={() =>
+                  void navigate({
+                    replace: true,
+                    search: { kind: option.value === 'all' ? undefined : option.value },
+                  })
+                }
+                className={cn(
+                  'admin-segment-btn tone-focus min-h-0 cursor-pointer border-0 px-3 shadow-none transition-colors',
+                  active &&
+                    'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
+                )}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {releases.isPending ? (
-        <Loading />
+        <TableSkeleton rows={6} cols={6} />
       ) : releases.isError ? (
         <LoadError error={releases.error} onRetry={() => void releases.refetch()} />
-      ) : releases.data.length === 0 ? (
-        <div className="mt-6 flex h-44 flex-col items-center justify-center gap-2 rounded-[var(--tone-radius-lg)] border border-dashed border-[var(--tone-border-strong)] bg-[var(--tone-bg-subtle)] text-[length:var(--tone-text-caption)] text-[var(--tone-ink-muted)]">
-          暂无记录
-        </div>
+      ) : visibleReleases.length === 0 ? (
+        <EmptyState icon={History} message="暂无发布记录" />
       ) : (
-        <Table containerClassName="mt-5">
+        <Table containerClassName="mt-4">
           <TableHeader>
             <TableRow>
-              <TableHead>类型</TableHead>
+              <TableHead className="w-20">类型</TableHead>
               <TableHead>版本</TableHead>
+              <TableHead>摘要</TableHead>
               <TableHead>维护者</TableHead>
-              <TableHead>时间</TableHead>
-              <TableHead className="w-20 text-right">操作</TableHead>
+              <TableHead className="w-32">时间</TableHead>
+              <TableHead className="w-24 text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {releases.data.map((release) => (
-              <TableRow key={release.id}>
-                <TableCell>
-                  <Badge
-                    variant={release.kind === 'accounts' ? 'default' : 'secondary'}
-                    className="text-xs"
+            {visibleReleases.map((release) => {
+              const isLatest = latestByKind.get(release.kind) === release.id;
+              const detailSummary = summarizeDetail(release.detail);
+              return (
+                <TableRow key={release.id}>
+                  <TableCell>
+                    <Badge
+                      variant={release.kind === 'accounts' ? 'default' : 'secondary'}
+                      className="text-xs"
+                    >
+                      {release.kind === 'accounts' ? '名单' : '词库'}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="tone-tabular font-mono text-xs font-semibold text-[var(--tone-ink)]">
+                    <span className="inline-flex items-center gap-1.5">
+                      {release.version}
+                      {isLatest ? (
+                        <span className="rounded-full bg-[var(--tone-success-soft)] px-1.5 py-0.5 font-sans text-[11px] font-medium text-[var(--tone-success-ink)]">
+                          当前
+                        </span>
+                      ) : null}
+                    </span>
+                  </TableCell>
+                  <TableCell
+                    className="max-w-xs truncate text-xs text-[var(--tone-ink-muted)]"
+                    title={detailSummary ? JSON.stringify(release.detail) : undefined}
                   >
-                    {release.kind === 'accounts' ? '名单' : '词库'}
-                  </Badge>
-                </TableCell>
-                <TableCell className="tone-tabular font-mono text-xs font-semibold text-[var(--tone-ink)]">
-                  {release.version}
-                </TableCell>
-                <TableCell className="text-[var(--tone-ink-muted)]">
-                  {release.actor_email}
-                </TableCell>
-                <TableCell className="tone-tabular text-xs text-[var(--tone-ink-muted)]">
-                  {new Date(release.created_at * 1000).toLocaleString('zh-CN')}
-                </TableCell>
-                <TableCell className="text-right">
-                  <Button variant="ghost" size="sm" onClick={() => setPending(release)}>
-                    回退
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
+                    {detailSummary || '—'}
+                  </TableCell>
+                  <TableCell
+                    className="max-w-44 truncate text-[var(--tone-ink-muted)]"
+                    title={release.actor_email}
+                  >
+                    {release.actor_email}
+                  </TableCell>
+                  <TableCell
+                    className="tone-tabular text-xs text-[var(--tone-ink-muted)]"
+                    title={formatDateTime(release.created_at)}
+                  >
+                    {formatAgo(release.created_at)}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {isLatest ? (
+                      <span className="text-xs text-[var(--tone-ink-faint)]">当前版本</span>
+                    ) : (
+                      <Button variant="ghost" size="sm" onClick={() => setPending(release)}>
+                        回退
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       )}
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => !open && setPending(null)}
-        title={`回退到 ${pending?.version ?? ''}？`}
-        description="恢复到该版本，并生成一条新记录。"
-        actionLabel="回退"
+        title={`回退${pending?.kind === 'accounts' ? '名单' : '词库'}到 ${pending?.version ?? ''}？`}
+        description="线上将立即恢复到该归档版本，并生成一条新的发布记录。"
+        detail={
+          pending ? (
+            <div className="space-y-0.5 text-xs">
+              <div>
+                目标版本：
+                <span className="font-mono font-semibold text-[var(--tone-ink)]">
+                  {pending.version}
+                </span>
+              </div>
+              <div>
+                发布时间：{formatDateTime(pending.created_at)}（{pending.actor_email}）
+              </div>
+            </div>
+          ) : undefined
+        }
+        actionLabel="确认回退"
+        pendingLabel="回退中…"
         pending={rollbackMutation.isPending}
         onAction={() => pending && rollbackMutation.mutate(pending)}
       />

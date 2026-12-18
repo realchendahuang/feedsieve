@@ -8,7 +8,7 @@ import {
   writeStoredThemeMode,
   type ResolvedTheme,
   type ThemeMode,
-} from '@/lib/theme';
+} from '../lib/theme';
 
 interface ThemeContextValue {
   mode: ThemeMode;

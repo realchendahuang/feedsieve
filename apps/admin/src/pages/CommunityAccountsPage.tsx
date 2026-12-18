@@ -1,10 +1,20 @@
-import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { categoryLabel } from '@feedsieve/shared';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useNavigate, useSearch } from '@tanstack/react-router';
+import { ChevronLeft, ChevronRight, UserSearch } from 'lucide-react';
 import React from 'react';
+import {
+  EmptyState,
+  HandleLink,
+  RefreshButton,
+  SearchInput,
+  SortableHead,
+  TableSkeleton,
+  type SortDir,
+} from '@/components/admin-primitives';
+import { Hint, LoadError, PageHeader } from '@/components/layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -20,12 +30,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { LoadError, Loading, PageHeader } from '../components/layout';
-import { getCommunityCandidates } from '../lib/api';
-import { formatAgo } from '../lib/format';
+import { getCommunityCandidates } from '@/lib/api';
+import { formatAgo, formatDateTime } from '@/lib/format';
+import { useDebouncedValue } from '@/lib/hooks';
+import { cn } from '@/lib/utils';
 
 const NET_OPTIONS = [
-  { value: 'all', label: '全部' },
+  { value: 'all', label: '全部票数' },
   { value: '0', label: '0 票' },
   { value: '1', label: '1 票' },
   { value: '2', label: '2 票' },
@@ -42,57 +53,106 @@ const SOURCE_LABELS: Record<string, string> = {
   ai: 'AI',
 };
 
-export function CommunityAccountsPage() {
-  const navigate = useNavigate();
-  const [net, setNet] = React.useState<(typeof NET_OPTIONS)[number]['value']>('all');
-  const [q, setQ] = React.useState('');
-  const [needle, setNeedle] = React.useState('');
-  const [category, setCategory] = React.useState('all');
-  const [cursors, setCursors] = React.useState<string[]>([]);
+type SortField = 'default' | 'net_votes' | 'blocked_installs' | 'allowed_installs' | 'updated_at';
 
+export function CommunityAccountsPage() {
+  const navigate = useNavigate({ from: '/community' });
+  const search = useSearch({ from: '/community' });
+  const [draftQ, setDraftQ] = React.useState<{ base: string; value: string } | null>(null);
+  const urlQ = search.q ?? '';
+  const inputQ = draftQ && draftQ.base === urlQ ? draftQ.value : urlQ;
+  const debouncedQ = useDebouncedValue(inputQ.trim(), 260);
+  const [sort, setSort] = React.useState<{ field: SortField; dir: SortDir }>({
+    field: 'default',
+    dir: 'desc',
+  });
+
+  // 防抖输入变化同步到 URL
+  React.useEffect(() => {
+    if (debouncedQ === urlQ) return;
+    void navigate({
+      replace: true,
+      search: (prev) => ({ ...prev, q: debouncedQ || undefined }),
+    });
+  }, [debouncedQ, urlQ, navigate]);
+
+  const net = search.net ?? 'all';
+  const category = search.category ?? 'all';
+  const needle = urlQ;
+  const filterKey = `${net}|${needle}|${category}`;
+  const [paging, setPaging] = React.useState<{ key: string; stack: string[] }>({
+    key: filterKey,
+    stack: [],
+  });
+  const cursors = paging.key === filterKey ? paging.stack : [];
+  const setCursors = (updater: (prev: string[]) => string[]) =>
+    setPaging((prev) => ({
+      key: filterKey,
+      stack: updater(prev.key === filterKey ? prev.stack : []),
+    }));
   const cursor = cursors.length > 0 ? cursors[cursors.length - 1] : undefined;
+
   const response = useQuery({
     queryKey: ['community-accounts', { net, needle, category, cursor, limit: 50 }],
-    queryFn: () =>
-      getCommunityCandidates({
-        net,
-        q: needle || undefined,
-        category: category === 'all' ? undefined : category,
-        cursor,
-        limit: 50,
-      }),
+    queryFn: ({ signal }) =>
+      getCommunityCandidates(
+        {
+          net,
+          q: needle || undefined,
+          category: category === 'all' ? undefined : category,
+          cursor,
+          limit: 50,
+        },
+        signal,
+      ),
+    placeholderData: keepPreviousData,
   });
-  const entries = response.data?.entries ?? [];
 
-  const resetPaging = () => setCursors([]);
+  const entries = React.useMemo(() => {
+    const raw = response.data?.entries ?? [];
+    if (sort.field === 'default') return raw;
+    const mult = sort.dir === 'asc' ? 1 : -1;
+    const key = sort.field;
+    return raw.toSorted((a, b) => (a[key] - b[key]) * mult);
+  }, [response.data, sort]);
 
-  const applyFilters = (event: React.FormEvent) => {
-    event.preventDefault();
-    setNeedle(q.trim());
-    resetPaging();
+  const toggleSort = (field: Exclude<SortField, 'default'>) => {
+    setSort((prev) =>
+      prev.field === field
+        ? { field, dir: prev.dir === 'desc' ? 'asc' : 'desc' }
+        : { field, dir: 'desc' },
+    );
   };
+
+  const setInputQ = (value: string) => setDraftQ({ base: urlQ, value });
+
+  const updateFilter = (patch: Partial<typeof search>) => {
+    setCursors(() => []);
+    void navigate({
+      replace: true,
+      search: (prev) => ({ ...prev, ...patch }),
+    });
+  };
+
+  const hasFilters = Boolean(needle || net !== 'all' || category !== 'all');
+  const pageNumber = cursors.length + 1;
 
   return (
     <section>
-      <PageHeader title="社区候选" />
-      <form className="mt-5 flex flex-wrap items-center gap-2" onSubmit={applyFilters}>
-        <div className="relative w-full max-w-xs">
-          <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-[var(--tone-ink-faint)]" />
-          <Input
-            value={q}
-            onChange={(event) => setQ(event.target.value)}
-            placeholder="搜账号"
-            className="pl-8"
-          />
-        </div>
+      <PageHeader title="社区候选">
+        <RefreshButton fetching={response.isFetching} onRefresh={() => void response.refetch()} />
+      </PageHeader>
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <SearchInput value={inputQ} onChange={setInputQ} placeholder="搜账号" />
         <Select
           value={net}
-          onValueChange={(value) => {
-            setNet(value as (typeof NET_OPTIONS)[number]['value']);
-            resetPaging();
-          }}
+          onValueChange={(value) =>
+            updateFilter({
+              net: value === 'all' ? undefined : (value as (typeof NET_OPTIONS)[number]['value']),
+            })
+          }
         >
-          <SelectTrigger className="w-32">
+          <SelectTrigger className="w-32" aria-label="按净票筛选">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -105,65 +165,138 @@ export function CommunityAccountsPage() {
         </Select>
         <Select
           value={category}
-          onValueChange={(value) => {
-            setCategory(value);
-            resetPaging();
-          }}
+          onValueChange={(value) => updateFilter({ category: value === 'all' ? undefined : value })}
         >
-          <SelectTrigger className="w-36">
+          <SelectTrigger className="w-36" aria-label="按分类筛选">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">全部分类</SelectItem>
             {(response.data?.categories ?? []).map((item) => (
               <SelectItem key={item} value={item}>
-                {item}
+                {categoryLabel(item, 'zh')}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-      </form>
+        {hasFilters ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setDraftQ(null);
+              updateFilter({ net: undefined, q: undefined, category: undefined });
+            }}
+          >
+            重置
+          </Button>
+        ) : null}
+      </div>
       {response.isPending ? (
-        <Loading />
+        <TableSkeleton rows={8} cols={8} />
       ) : response.isError ? (
         <LoadError error={response.error} onRetry={() => void response.refetch()} />
       ) : entries.length === 0 ? (
-        <div className="mt-6 flex h-44 flex-col items-center justify-center gap-2 rounded-[var(--tone-radius-lg)] border border-dashed border-[var(--tone-border-strong)] bg-[var(--tone-bg-subtle)] text-[length:var(--tone-text-caption)] text-[var(--tone-ink-muted)]">
-          {needle ? '无匹配' : '暂无社区候选'}
-        </div>
+        <EmptyState
+          icon={UserSearch}
+          message={hasFilters ? '没有匹配的社区候选' : '暂无社区候选'}
+          action={
+            hasFilters ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setDraftQ(null);
+                  updateFilter({ net: undefined, q: undefined, category: undefined });
+                }}
+              >
+                清除筛选
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <>
-          <Table containerClassName="mt-4">
+          <Table
+            containerClassName={cn(
+              'mt-4 transition-opacity duration-150',
+              response.isPlaceholderData && 'opacity-60',
+            )}
+          >
             <TableHeader>
               <TableRow>
                 <TableHead>账号</TableHead>
-                <TableHead>分类</TableHead>
-                <TableHead className="w-16 text-right">净票</TableHead>
-                <TableHead className="w-16 text-right">拉黑</TableHead>
-                <TableHead className="w-16 text-right">抢救</TableHead>
+                <TableHead className="w-24">分类</TableHead>
+                <SortableHead
+                  label="净票"
+                  align="right"
+                  active={sort.field === 'net_votes'}
+                  dir={sort.dir}
+                  className="w-24"
+                  onToggle={() => toggleSort('net_votes')}
+                />
+                <SortableHead
+                  label="拉黑"
+                  align="right"
+                  active={sort.field === 'blocked_installs'}
+                  dir={sort.dir}
+                  className="w-16"
+                  onToggle={() => toggleSort('blocked_installs')}
+                />
+                <SortableHead
+                  label="抢救"
+                  align="right"
+                  active={sort.field === 'allowed_installs'}
+                  dir={sort.dir}
+                  className="w-16"
+                  onToggle={() => toggleSort('allowed_installs')}
+                />
                 <TableHead className="w-20 text-right">指纹/域名</TableHead>
-                <TableHead className="w-20 text-right">命中网段</TableHead>
+                <TableHead className="w-24 text-right">
+                  <span className="inline-flex items-center justify-end gap-1">
+                    命中网段
+                    <Hint text="近 7 天被本地规则命中的不同网段数（≥3 且净票 ≥2、无误标时佐证上榜）" />
+                  </span>
+                </TableHead>
                 <TableHead>来源</TableHead>
-                <TableHead className="w-28">更新</TableHead>
-                <TableHead className="w-24 text-right">操作</TableHead>
+                <SortableHead
+                  label="更新"
+                  active={sort.field === 'updated_at'}
+                  dir={sort.dir}
+                  className="w-24"
+                  onToggle={() => toggleSort('updated_at')}
+                />
+                <TableHead className="w-20 text-right">操作</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {entries.map((entry) => (
                 <TableRow key={entry.handle}>
-                  <TableCell className="font-semibold text-[var(--tone-ink)]">
-                    @{entry.handle}
+                  <TableCell>
+                    <HandleLink handle={entry.handle} />
                   </TableCell>
-                  <TableCell className="text-[var(--tone-ink-muted)]">{entry.category}</TableCell>
+                  <TableCell>
+                    <Badge variant="secondary" className="text-xs font-normal">
+                      {categoryLabel(entry.category, 'zh')}
+                    </Badge>
+                  </TableCell>
                   <TableCell className="text-right">
-                    <span
-                      className={
-                        entry.listed
-                          ? 'tone-tabular font-semibold text-[var(--tone-success-ink)]'
-                          : 'tone-tabular font-semibold text-[var(--tone-ink)]'
-                      }
-                    >
-                      {entry.net_votes}
+                    <span className="inline-flex items-center justify-end gap-1.5">
+                      {entry.listed ? (
+                        <span className="rounded-full bg-[var(--tone-success-soft)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--tone-success-ink)]">
+                          已上榜
+                        </span>
+                      ) : null}
+                      <span
+                        className={cn(
+                          'tone-tabular font-semibold',
+                          entry.listed
+                            ? 'text-[var(--tone-success-ink)]'
+                            : 'text-[var(--tone-ink)]',
+                        )}
+                      >
+                        {entry.net_votes}
+                      </span>
                     </span>
                   </TableCell>
                   <TableCell className="tone-tabular text-right text-[var(--tone-ink-muted)]">
@@ -184,7 +317,7 @@ export function CommunityAccountsPage() {
                     {entry.sources.length > 0 ? (
                       <div className="flex flex-wrap gap-1">
                         {entry.sources.map((source) => (
-                          <Badge key={source} variant="secondary" className="text-xs">
+                          <Badge key={source} variant="outline" className="text-xs font-normal">
                             {SOURCE_LABELS[source] ?? source}
                           </Badge>
                         ))}
@@ -193,7 +326,10 @@ export function CommunityAccountsPage() {
                       <span className="text-[var(--tone-ink-faint)]">—</span>
                     )}
                   </TableCell>
-                  <TableCell className="text-xs text-[var(--tone-ink-muted)]">
+                  <TableCell
+                    className="tone-tabular text-xs text-[var(--tone-ink-muted)]"
+                    title={formatDateTime(entry.updated_at)}
+                  >
                     {formatAgo(entry.updated_at)}
                   </TableCell>
                   <TableCell className="text-right">
@@ -203,7 +339,10 @@ export function CommunityAccountsPage() {
                       onClick={() =>
                         void navigate({
                           to: '/accounts',
-                          search: { draft: entry.handle, category: entry.category },
+                          search: {
+                            draft: entry.handle,
+                            category: entry.category,
+                          },
                         })
                       }
                     >
@@ -214,29 +353,44 @@ export function CommunityAccountsPage() {
               ))}
             </TableBody>
           </Table>
-          <div className="mt-3 flex items-center justify-end gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={cursors.length === 0 || response.isFetching}
-              onClick={() => setCursors((prev) => prev.slice(0, -1))}
-            >
-              <ChevronLeft className="size-4" />
-              上一页
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!response.data?.next_cursor || response.isFetching}
-              onClick={() =>
-                setCursors((prev) =>
-                  response.data?.next_cursor ? [...prev, response.data.next_cursor] : prev,
-                )
-              }
-            >
-              下一页
-              <ChevronRight className="size-4" />
-            </Button>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--tone-ink-muted)]">
+            <span className="tone-tabular">
+              第 {pageNumber} 页 · 本页 {entries.length} 条
+            </span>
+            <div className="flex items-center gap-2">
+              {cursors.length > 1 ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={response.isFetching}
+                  onClick={() => setCursors(() => [])}
+                >
+                  首页
+                </Button>
+              ) : null}
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={cursors.length === 0 || response.isFetching}
+                onClick={() => setCursors((prev) => prev.slice(0, -1))}
+              >
+                <ChevronLeft className="size-4" />
+                上一页
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!response.data?.next_cursor || response.isFetching}
+                onClick={() =>
+                  setCursors((prev) =>
+                    response.data?.next_cursor ? [...prev, response.data.next_cursor] : prev,
+                  )
+                }
+              >
+                下一页
+                <ChevronRight className="size-4" />
+              </Button>
+            </div>
           </div>
         </>
       )}

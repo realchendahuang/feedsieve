@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '../../lib/utils';
 
 /** Tone UI v12.0 输入框：WCAG 1.4.11 控件边框 + 内凹槽质感 + 16px 移动端防缩放底线 */
 function Input({ className, type, ...props }: React.ComponentProps<'input'>) {

@@ -1,7 +1,18 @@
-import { useQuery } from '@tanstack/react-query';
-import { Search, ShieldCheck } from 'lucide-react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useNavigate, useSearch } from '@tanstack/react-router';
+import { ShieldCheck } from 'lucide-react';
 import React from 'react';
-import { Input } from '@/components/ui/input';
+import {
+  EmptyState,
+  HandleLink,
+  RefreshButton,
+  SearchInput,
+  SortableHead,
+  TableSkeleton,
+  type SortDir,
+} from '@/components/admin-primitives';
+import { LoadError, PageHeader } from '@/components/layout';
+import { Button } from '@/components/ui/button';
 import {
   Table,
   TableBody,
@@ -10,76 +21,139 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { LoadError, Loading, PageHeader } from '../components/layout';
-import { getVerified } from '../lib/api';
-import { formatAgo } from '../lib/format';
+import { getVerified } from '@/lib/api';
+import { formatAgo, formatDateTime } from '@/lib/format';
+import { useDebouncedValue } from '@/lib/hooks';
+import { cn } from '@/lib/utils';
+
+type SortField = 'net_votes' | 'rescue_count' | 'report_count' | 'updated_at';
 
 /** 社区白名单（verified）：被验证为「误标正常」的账号，随签名快照下发。只读。 */
 export function VerifiedPage() {
-  const [q, setQ] = React.useState('');
-  const [needle, setNeedle] = React.useState('');
+  const navigate = useNavigate({ from: '/verified' });
+  const search = useSearch({ from: '/verified' });
+  const urlQ = search.q ?? '';
+  const [draftQ, setDraftQ] = React.useState<{ base: string; value: string } | null>(null);
+  const inputQ = draftQ && draftQ.base === urlQ ? draftQ.value : urlQ;
+  const setInputQ = (value: string) => setDraftQ({ base: urlQ, value });
+  const debouncedQ = useDebouncedValue(inputQ.trim(), 240);
+  const [sort, setSort] = React.useState<{ field: SortField; dir: SortDir }>({
+    field: 'net_votes',
+    dir: 'desc',
+  });
+
+  React.useEffect(() => {
+    if (debouncedQ === urlQ) return;
+    void navigate({
+      replace: true,
+      search: { q: debouncedQ || undefined },
+    });
+  }, [debouncedQ, urlQ, navigate]);
+
+  const needle = urlQ;
   const response = useQuery({
     queryKey: ['verified', { needle }],
-    queryFn: () => getVerified({ q: needle || undefined }),
+    queryFn: ({ signal }) => getVerified({ q: needle || undefined }, signal),
+    placeholderData: keepPreviousData,
   });
-  const entries = response.data?.entries ?? [];
+
+  const entries = React.useMemo(() => {
+    const raw = response.data?.entries ?? [];
+    const mult = sort.dir === 'asc' ? 1 : -1;
+    return raw.toSorted((a, b) => (a[sort.field] - b[sort.field]) * mult);
+  }, [response.data, sort]);
+
+  const toggleSort = (field: SortField) => {
+    setSort((prev) =>
+      prev.field === field
+        ? { field, dir: prev.dir === 'desc' ? 'asc' : 'desc' }
+        : { field, dir: 'desc' },
+    );
+  };
 
   return (
     <section>
-      <PageHeader title="验证正常" />
-      <form
-        className="mt-5 flex max-w-xs items-center gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setNeedle(q.trim());
-        }}
-      >
-        <div className="relative w-full">
-          <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-[var(--tone-ink-faint)]" />
-          <Input
-            value={q}
-            onChange={(event) => setQ(event.target.value)}
-            placeholder="搜索 handle"
-            className="pl-9"
-            aria-label="搜索 handle"
-          />
-        </div>
-      </form>
+      <PageHeader title="验证正常" count={response.data ? entries.length : undefined}>
+        <RefreshButton fetching={response.isFetching} onRefresh={() => void response.refetch()} />
+      </PageHeader>
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <SearchInput value={inputQ} onChange={setInputQ} placeholder="搜账号" />
+      </div>
 
       {response.isPending ? (
-        <Loading />
+        <TableSkeleton rows={6} cols={5} />
       ) : response.isError ? (
         <LoadError error={response.error} onRetry={() => void response.refetch()} />
       ) : entries.length === 0 ? (
-        <div className="mt-6 flex h-44 flex-col items-center justify-center gap-2 rounded-[var(--tone-radius-lg)] border border-dashed border-[var(--tone-border-strong)] bg-[var(--tone-bg-subtle)] text-center text-[length:var(--tone-text-caption)] text-[var(--tone-ink-muted)]">
-          <ShieldCheck
-            className="size-7 text-[var(--tone-ink-faint)]"
-            strokeWidth={1.5}
-            absoluteStrokeWidth
-          />
-          <span>{needle ? '没有匹配的账号' : '还没有验证为正常的账号'}</span>
-        </div>
+        <EmptyState
+          icon={ShieldCheck}
+          message={needle ? '没有匹配的账号' : '还没有验证为正常的账号'}
+          action={
+            needle ? (
+              <Button variant="outline" size="sm" onClick={() => setInputQ('')}>
+                清除筛选
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
-        <Table containerClassName="mt-5">
+        <Table
+          containerClassName={cn(
+            'mt-4 transition-opacity duration-150',
+            response.isPlaceholderData && 'opacity-60',
+          )}
+        >
           <TableHeader>
             <TableRow>
               <TableHead>账号</TableHead>
-              <TableHead className="text-right">抢救净票</TableHead>
-              <TableHead className="text-right">抢救</TableHead>
-              <TableHead className="text-right">拉黑</TableHead>
-              <TableHead className="text-right">更新</TableHead>
+              <SortableHead
+                label="抢救净票"
+                align="right"
+                active={sort.field === 'net_votes'}
+                dir={sort.dir}
+                className="w-28"
+                onToggle={() => toggleSort('net_votes')}
+              />
+              <SortableHead
+                label="抢救"
+                align="right"
+                active={sort.field === 'rescue_count'}
+                dir={sort.dir}
+                className="w-20"
+                onToggle={() => toggleSort('rescue_count')}
+              />
+              <SortableHead
+                label="拉黑"
+                align="right"
+                active={sort.field === 'report_count'}
+                dir={sort.dir}
+                className="w-20"
+                onToggle={() => toggleSort('report_count')}
+              />
+              <SortableHead
+                label="更新"
+                align="right"
+                active={sort.field === 'updated_at'}
+                dir={sort.dir}
+                className="w-28"
+                onToggle={() => toggleSort('updated_at')}
+              />
             </TableRow>
           </TableHeader>
           <TableBody>
             {entries.map((entry) => (
               <TableRow key={entry.handle}>
                 <TableCell>
-                  <span className="font-medium text-[var(--tone-ink)]">@{entry.handle}</span>
-                  {entry.x_user_id ? (
-                    <span className="ml-2 font-mono text-xs text-[var(--tone-ink-muted)]">
-                      id {entry.x_user_id}
-                    </span>
-                  ) : null}
+                  <HandleLink
+                    handle={entry.handle}
+                    subtext={
+                      entry.x_user_id ? (
+                        <span className="font-mono text-xs text-[var(--tone-ink-faint)]">
+                          {entry.x_user_id}
+                        </span>
+                      ) : null
+                    }
+                  />
                 </TableCell>
                 <TableCell className="tone-tabular text-right font-semibold text-[var(--tone-success-ink)]">
                   {entry.net_votes}
@@ -90,7 +164,10 @@ export function VerifiedPage() {
                 <TableCell className="tone-tabular text-right text-[var(--tone-ink-muted)]">
                   {entry.report_count}
                 </TableCell>
-                <TableCell className="text-right text-xs text-[var(--tone-ink-muted)]">
+                <TableCell
+                  className="tone-tabular text-right text-xs text-[var(--tone-ink-muted)]"
+                  title={formatDateTime(entry.updated_at)}
+                >
                   {formatAgo(entry.updated_at)}
                 </TableCell>
               </TableRow>

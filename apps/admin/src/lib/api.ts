@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ApiError } from './errors';
 
 export interface Dashboard {
   /** 在当前公开名单里的社区账号（政策 v4 口径，快照发布写入） */
@@ -121,15 +122,17 @@ export interface Release {
   created_at: number;
 }
 
+export interface VerifiedEntry {
+  handle: string;
+  x_user_id: string | null;
+  report_count: number;
+  rescue_count: number;
+  net_votes: number;
+  updated_at: number;
+}
+
 export interface VerifiedResponse {
-  entries: Array<{
-    handle: string;
-    x_user_id: string | null;
-    report_count: number;
-    rescue_count: number;
-    net_votes: number;
-    updated_at: number;
-  }>;
+  entries: VerifiedEntry[];
 }
 
 export interface ApplicationEntry {
@@ -148,6 +151,8 @@ export interface ApplicationEntry {
 export interface ApplicationsResponse {
   entries: ApplicationEntry[];
 }
+
+const REQUEST_TIMEOUT_MS = 15_000;
 
 /**
  * 响应结构运行时校验：服务端字段漂移（改名/类型变化）应当在数据进 UI 之前
@@ -290,15 +295,67 @@ const applicationEntrySchema = z.object({
 });
 const applicationsSchema = z.object({ entries: z.array(applicationEntrySchema) });
 
+const meSchema = z.object({ email: z.string() });
+
+function buildRequestSignal(callerSignal?: AbortSignal | null): {
+  signal: AbortSignal;
+  cleanup: () => void;
+} {
+  const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  if (!callerSignal) {
+    return { signal: timeoutSignal, cleanup: () => {} };
+  }
+  if (typeof AbortSignal.any === 'function') {
+    return { signal: AbortSignal.any([callerSignal, timeoutSignal]), cleanup: () => {} };
+  }
+  const controller = new AbortController();
+  const onAbort = (source: AbortSignal) => controller.abort(source.reason);
+  const onCaller = () => onAbort(callerSignal);
+  const onTimeout = () => onAbort(timeoutSignal);
+  if (callerSignal.aborted) {
+    onCaller();
+    return { signal: controller.signal, cleanup: () => {} };
+  }
+  callerSignal.addEventListener('abort', onCaller, { once: true });
+  timeoutSignal.addEventListener('abort', onTimeout, { once: true });
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      callerSignal.removeEventListener('abort', onCaller);
+      timeoutSignal.removeEventListener('abort', onTimeout);
+    },
+  };
+}
+
 async function request<T>(path: string, init: RequestInit = {}, schema?: z.ZodType<T>): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body) headers.set('content-type', 'application/json');
-  const response = await fetch(`/api/admin${path}`, {
-    ...init,
-    headers,
-    credentials: 'same-origin',
-    signal: AbortSignal.timeout(15_000),
-  });
+  const { signal, cleanup } = buildRequestSignal(init.signal);
+  let response: Response;
+  try {
+    response = await fetch(`/api/admin${path}`, {
+      ...init,
+      headers,
+      credentials: 'same-origin',
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      throw new ApiError('timeout');
+    }
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      throw new ApiError('timeout');
+    }
+    if (init.signal?.aborted) {
+      throw error;
+    }
+    if (error instanceof TypeError) {
+      throw new ApiError('network_error');
+    }
+    throw error;
+  } finally {
+    cleanup();
+  }
   // Access and local SPA fallbacks may return HTML for both error and success
   // responses. Decode once and keep parser/proxy details out of the UI.
   const raw = await response.text().catch(() => '');
@@ -311,15 +368,15 @@ async function request<T>(path: string, init: RequestInit = {}, schema?: z.ZodTy
   }
   if (!response.ok) {
     const code = typeof body?.error === 'string' ? body.error : `http_${response.status}`;
-    throw new Error(code);
+    throw new ApiError(code, response.status);
   }
   if (!body) {
-    throw new Error('invalid_response');
+    throw new ApiError('invalid_response', response.status);
   }
   if (schema) {
     const parsed = schema.safeParse(body);
     if (!parsed.success) {
-      throw new Error('invalid_response');
+      throw new ApiError('invalid_response', response.status);
     }
     return parsed.data;
   }
@@ -354,21 +411,26 @@ export interface RuleInput {
   max_gap?: number;
 }
 
-export const getVerified = (params: { q?: string } = {}) =>
+export const getVerified = (params: { q?: string } = {}, signal?: AbortSignal) =>
   request<VerifiedResponse>(
     `/verified${params.q ? `?q=${encodeURIComponent(params.q)}` : ''}`,
-    {},
+    { signal },
     verifiedSchema,
   );
-export const getDashboard = () => request<Dashboard>('/dashboard', {}, dashboardSchema);
-export const getAccounts = () => request<AccountsResponse>('/accounts', {}, accountsSchema);
-export const getCommunityCandidates = (params: {
-  net?: string;
-  q?: string;
-  category?: string;
-  cursor?: string;
-  limit?: number;
-}) => {
+export const getDashboard = (signal?: AbortSignal) =>
+  request<Dashboard>('/dashboard', { signal }, dashboardSchema);
+export const getAccounts = (signal?: AbortSignal) =>
+  request<AccountsResponse>('/accounts', { signal }, accountsSchema);
+export const getCommunityCandidates = (
+  params: {
+    net?: string;
+    q?: string;
+    category?: string;
+    cursor?: string;
+    limit?: number;
+  },
+  signal?: AbortSignal,
+) => {
   const search = new URLSearchParams();
   if (params.net) search.set('net', params.net);
   if (params.q) search.set('q', params.q);
@@ -378,26 +440,39 @@ export const getCommunityCandidates = (params: {
   const query = search.toString();
   return request<CommunityCandidatesResponse>(
     `/community-accounts${query ? `?${query}` : ''}`,
-    {},
+    { signal },
     communityCandidatesSchema,
   );
 };
-export const getKeywords = () => request<KeywordsResponse>('/keywords', {}, keywordsSchema);
-export const getFeedback = () => request<FeedbackResponse>('/feedback', {}, feedbackSchema);
-export const getApplications = (params: { status?: string } = {}) =>
+export const getKeywords = (signal?: AbortSignal) =>
+  request<KeywordsResponse>('/keywords', { signal }, keywordsSchema);
+export const getFeedback = (signal?: AbortSignal) =>
+  request<FeedbackResponse>('/feedback', { signal }, feedbackSchema);
+export const getApplications = (params: { status?: string } = {}, signal?: AbortSignal) =>
   request<ApplicationsResponse>(
     `/applications${params.status ? `?status=${encodeURIComponent(params.status)}` : ''}`,
-    {},
+    { signal },
     applicationsSchema,
   );
-export const decideApplication = (id: number, decision: 'approved' | 'rejected', note?: string) =>
+export const decideApplication = (
+  id: number,
+  decision: 'approved' | 'rejected',
+  note?: string,
+  meta?: { handle?: string; kind?: string },
+) =>
   request<{ changed: boolean }>(`/applications/${id}/decide`, {
     method: 'POST',
-    body: JSON.stringify({ decision, note }),
+    body: JSON.stringify({
+      decision,
+      note: note?.trim() ? note.trim() : undefined,
+      handle: meta?.handle,
+      kind: meta?.kind,
+    }),
   });
-export const getReleases = async () =>
-  (await request<{ releases: Release[] }>('/releases', {}, releasesSchema)).releases;
-export const getMe = () => request<{ email: string }>('/me');
+export const getReleases = async (signal?: AbortSignal) =>
+  (await request<{ releases: Release[] }>('/releases', { signal }, releasesSchema)).releases;
+export const getMe = (signal?: AbortSignal) =>
+  request<{ email: string }>('/me', { signal }, meSchema);
 
 export const importKeywordCatalog = () =>
   request<{ imported: boolean; packs: number; rules: number }>('/keywords/import', {
@@ -405,8 +480,8 @@ export const importKeywordCatalog = () =>
   });
 
 /** GET/POST /keywords/detector-config：天级判定参数（对象或 null=清除）。 */
-export const getDetectorConfig = () =>
-  request<{ detector_config: unknown }>('/keywords/detector-config');
+export const getDetectorConfig = (signal?: AbortSignal) =>
+  request<{ detector_config: unknown }>('/keywords/detector-config', { signal });
 export const saveDetectorConfig = (detector_config: unknown) =>
   request<{ saved: boolean | null; version: string | null }>('/keywords/detector-config', {
     method: 'POST',
@@ -471,15 +546,19 @@ export interface SampleEntry {
   reviewed_at: number | null;
   sample: import('@feedsieve/shared').TrainingSample;
 }
-export const getSamples = (after = 0, until?: number, reviewUntil?: number) =>
-  request<{
-    schema_version: number;
-    until: number;
-    review_until: number;
-    entries: SampleEntry[];
-    next_cursor: number | null;
-  }>(
+
+export interface SamplesResponse {
+  schema_version: number;
+  until: number;
+  review_until: number;
+  entries: SampleEntry[];
+  next_cursor: number | null;
+}
+
+export const getSamples = (after = 0, until?: number, reviewUntil?: number, signal?: AbortSignal) =>
+  request<SamplesResponse>(
     `/samples?after=${after}${until === undefined ? '' : `&until=${until}`}${reviewUntil === undefined ? '' : `&review_until=${reviewUntil}`}`,
+    { signal },
   );
 export const reviewSample = (id: number, review: import('@feedsieve/shared').SampleReview) =>
   request<{ changed: boolean }>(`/samples/${id}/review`, {
@@ -504,7 +583,8 @@ const aiReviewsSchema = z.object({
 });
 export type AiReviewItem = z.infer<typeof aiReviewItemSchema>;
 export type AiReviews = z.infer<typeof aiReviewsSchema>;
-export const getAiReviews = () => request<AiReviews>('/ai-reviews', {}, aiReviewsSchema);
+export const getAiReviews = (signal?: AbortSignal) =>
+  request<AiReviews>('/ai-reviews', { signal }, aiReviewsSchema);
 export const decideAiReview = (handle: string, decision: 'human' | 'keep') =>
   request<{ ok: true }>(`/ai-reviews/${encodeURIComponent(handle)}`, {
     method: 'POST',
@@ -528,8 +608,8 @@ const ruleFeedbackSchema = z.object({
   policy: z.record(z.string(), z.unknown()),
 });
 export type RuleFeedback = z.infer<typeof ruleFeedbackSchema>;
-export const getRuleFeedback = () =>
-  request<RuleFeedback>('/rule-feedback', {}, ruleFeedbackSchema);
+export const getRuleFeedback = (signal?: AbortSignal) =>
+  request<RuleFeedback>('/rule-feedback', { signal }, ruleFeedbackSchema);
 export const setRuleMuted = (ruleId: string, muted: boolean) =>
   request<{ ok: true }>(`/rule-feedback/${encodeURIComponent(ruleId)}`, {
     method: 'POST',
