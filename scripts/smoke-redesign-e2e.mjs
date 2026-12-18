@@ -1441,12 +1441,24 @@ try {
   popup.on('pageerror', (err) => pageErrors.push(`popup: ${err.message}`));
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
   await popup.waitForSelector('button, [role="tab"]', { timeout: 10_000 });
-  const navButtons = popup.locator('nav button, header button, [role="tablist"] [role="tab"]');
-  const navCount = await navButtons.count();
-  assert(navCount >= 4, `Expected popup navigation items, got ${navCount}`);
-  for (let i = 0; i < navCount; i++) {
-    await navButtons.nth(i).click();
+  const dockButtons = popup.locator('.floating-dock button');
+  const dockCount = await dockButtons.count();
+  assert(dockCount >= 3, `Expected popup dock items, got ${dockCount}`);
+  let navCount = 0;
+  for (let g = 0; g < dockCount; g++) {
+    await dockButtons.nth(g).click();
+    navCount += 1;
+    const subButtons = popup.locator('.section-subnav button');
+    const subCount = await subButtons.count();
+    for (let s = 0; s < subCount; s++) {
+      await subButtons.nth(s).click();
+      navCount += 1;
+    }
   }
+  await popup.locator('.nav-settings').click();
+  await popup.waitForSelector('.masthead-back', { timeout: 5_000 });
+  navCount += 1;
+  await popup.locator('.masthead-back').click();
   assert.deepEqual(pageErrors, []);
 
   console.log(
