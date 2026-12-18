@@ -60,7 +60,7 @@ export interface AiCheckRunnerHost {
   send: (message: unknown) => Promise<unknown>;
   isStopped: () => boolean;
   getApiTweets: () => readonly ApiTweet[];
-  lookup: (handle: string) => Promise<Known | null>;
+  lookup: (handle: string, force?: boolean) => Promise<Known | null>;
   getKnown: (handle: string) => Known | null | undefined;
   setKnown: (handle: string, entry: Known) => void;
   repliesTab: (handle: string) => HTMLElement | null;
@@ -102,7 +102,10 @@ export function ensureAiCheckStyles(): void {
     [${TAB_ATTR}] .fs-ai-tab-pct[data-tone="human"] { color: var(--fs-tone-success-ink); }
     #${PANEL_ID} {
       --fs-ai-z-panel: var(--fs-z-popover, ${CONTENT_Z_INDEX.popover});
-      position: fixed; top: 72px; right: 24px; z-index: var(--fs-ai-z-panel); width: 324px; box-sizing: border-box;
+      position: fixed; top: 72px; right: min(24px, 3vw); z-index: var(--fs-ai-z-panel);
+      width: 324px; max-width: calc(100vw - 24px); max-height: calc(100vh - 96px);
+      overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--fs-tone-border-strong) transparent;
+      box-sizing: border-box;
       padding: 18px; border-radius: var(--fs-tone-radius-lg, 16px); corner-shape: var(--fs-tone-corner, superellipse(1.75));
       background: var(--fs-tone-glass-bg);
       backdrop-filter: blur(18px) saturate(165%);
@@ -116,8 +119,8 @@ export function ensureAiCheckStyles(): void {
     #${PANEL_ID}:focus { outline: none; }
     #${PANEL_ID} * { box-sizing: border-box; }
     @keyframes fs-ai-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
-    .fs-ai-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-    .fs-ai-title { font-weight: 600; font-size: 15px; letter-spacing: -.01em; color: var(--fs-tone-ink); }
+    .fs-ai-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+    .fs-ai-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 15px; letter-spacing: -.01em; color: var(--fs-tone-ink); }
     .fs-ai-handle { color: var(--fs-tone-ink-muted); font-size: 13px; margin-left: 6px; font-weight: 500; }
     .fs-ai-x { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: var(--fs-tone-radius-pill, 9999px); corner-shape: round; background: transparent; color: var(--fs-tone-ink-muted); font-size: 18px; cursor: pointer; line-height: 1; transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease); }
     .fs-ai-x:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
@@ -178,6 +181,7 @@ export function ensureAiCheckStyles(): void {
     .fs-ai-row.fs-ai-share > :first-child { flex: 1 1 auto; width: auto; }
     .fs-ai-tally { margin-top: 10px; color: var(--fs-tone-ink-muted); font-size: 12px; text-align: center; }
     .fs-ai-toast { margin-top: 10px; padding: 6px 10px; border-radius: var(--fs-tone-radius-sm, 6px); background: var(--fs-tone-success-soft); border: 1px solid var(--fs-tone-success-border); text-align: center; font-size: 12px; font-weight: 500; color: var(--fs-tone-success-ink); }
+    .fs-ai-toast[data-tone="error"] { background: var(--fs-tone-danger-soft); border-color: var(--fs-tone-danger-border); color: var(--fs-tone-danger-ink); }
     .fs-ai-voted { border-color: var(--fs-tone-accent-border) !important; background: var(--fs-tone-accent-soft) !important; color: var(--fs-tone-accent-ink) !important; }
     .fs-ai-error { color: var(--fs-tone-warning-ink); font-weight: 600; margin-bottom: 12px; }
     .fs-ai-note { margin-top: 10px; padding: 8px 10px; border-radius: var(--fs-tone-radius-md, 10px); corner-shape: var(--fs-tone-corner, superellipse(1.75)); background: var(--fs-tone-recessed);
@@ -224,5 +228,5 @@ export function ensureAiCheckStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = css;
-  document.head.appendChild(style);
+  (document.head ?? document.documentElement).appendChild(style);
 }

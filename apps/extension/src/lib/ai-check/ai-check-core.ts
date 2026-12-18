@@ -360,7 +360,11 @@ export function createAiCheckCore(deps: AiCheckCoreDeps) {
     return null;
   }
 
-  function lookup(handle: string): Promise<Known | null> {
+  function lookup(handle: string, force = false): Promise<Known | null> {
+    if (force) {
+      lookups.delete(handle);
+      known.delete(handle);
+    }
     const existing = lookups.get(handle);
     if (existing) return existing;
     const promise = deps
@@ -368,7 +372,13 @@ export function createAiCheckCore(deps: AiCheckCoreDeps) {
       .catch(() => null)
       .then((raw) => {
         const value = merge(handle, raw as AiLookupOutcome | null);
-        known.set(handle, value);
+        if (raw === null) {
+          // 瞬时网络/SW 失败不永久锁死缓存，允许下次重查
+          if (lookups.get(handle) === promise) lookups.delete(handle);
+          if (value !== null) known.set(handle, value);
+        } else {
+          known.set(handle, value);
+        }
         ensureTab();
         scheduleDecorate();
         return value;

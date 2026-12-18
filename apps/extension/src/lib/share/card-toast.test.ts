@@ -267,4 +267,39 @@ describe('createTweetCardController', () => {
     modal.remove();
     ctrl.dispose();
   });
+
+  it('渲染失败时展示重试按钮，点击重试可恢复生成卡片', async () => {
+    let failFirst = true;
+    HTMLCanvasElement.prototype.toBlob = function toBlob(cb) {
+      if (failFirst) {
+        failFirst = false;
+        cb(null);
+        return;
+      }
+      cb(new Blob(['recovered-png'], { type: 'image/png' }));
+    };
+
+    const ctrl = createTweetCardController();
+    await expect(
+      ctrl.open(sampleSnapshot(), null, {
+        lang: 'zh',
+        pageTheme: 'light',
+        calmMetrics: false,
+      }),
+    ).rejects.toThrow();
+
+    const shadow = document.querySelector<HTMLDivElement>('[data-fs-card-toast]')!.shadowRoot!;
+    expect(shadow.querySelector('[role="status"]')?.textContent).toContain('生成失败');
+    const retryBtn = [...shadow.querySelectorAll<HTMLButtonElement>('.actions .btn')].find(
+      (b) => b.textContent === '重试' && !b.classList.contains('hidden'),
+    )!;
+    expect(retryBtn).toBeDefined();
+
+    retryBtn.click();
+    await vi.waitFor(() =>
+      expect(shadow.querySelector('[role="status"]')?.textContent).toContain('卡片已就绪'),
+    );
+    expect(retryBtn.classList.contains('hidden')).toBe(true);
+    ctrl.dispose();
+  });
 });

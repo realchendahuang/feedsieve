@@ -1736,24 +1736,42 @@ export function formatPostInsightMarkdown(
 }
 
 function positionPopover(el: HTMLElement, anchor: Element | null | undefined): void {
-  const width = Math.min(456, window.innerWidth - 16);
+  const vw = Math.max(window.innerWidth, 280);
+  const vh = Math.max(window.innerHeight, 240);
+  const width = Math.max(264, Math.min(456, vw - 16));
   el.style.width = `${width}px`;
   const rect = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
-  const estHeight = Math.min(el.offsetHeight || 360, window.innerHeight - 16);
+  const estHeight = Math.min(el.offsetHeight || 360, vh - 16);
   let top: number;
   let left: number;
   if (rect && (rect.width > 0 || rect.height > 0)) {
     top = rect.bottom + 8;
-    if (top + estHeight > window.innerHeight - 8) {
-      top = Math.max(8, rect.top - estHeight - 8);
+    if (top + estHeight > vh - 8) {
+      top = rect.top - estHeight - 8;
     }
-    left = Math.min(Math.max(8, rect.right - width), window.innerWidth - width - 8);
+    top = Math.max(8, Math.min(top, vh - estHeight - 8));
+    left = Math.max(8, Math.min(rect.right - width, vw - width - 8));
   } else {
-    top = Math.max(24, (window.innerHeight - estHeight) / 2);
-    left = Math.max(8, (window.innerWidth - width) / 2);
+    top = Math.max(8, (vh - estHeight) / 2);
+    left = Math.max(8, (vw - width) / 2);
   }
   el.style.top = `${Math.round(top)}px`;
   el.style.left = `${Math.round(left)}px`;
+}
+
+function clampPopoverInViewport(el: HTMLElement): void {
+  const vw = Math.max(window.innerWidth, 280);
+  const vh = Math.max(window.innerHeight, 240);
+  const width = Math.max(264, Math.min(456, vw - 16));
+  el.style.width = `${width}px`;
+  const rect = el.getBoundingClientRect();
+  const h = Math.min(el.offsetHeight || rect.height || 360, vh - 16);
+  const currentTop = Number.parseFloat(el.style.top) || rect.top || 8;
+  const currentLeft = Number.parseFloat(el.style.left) || rect.left || 8;
+  const nextTop = Math.max(8, Math.min(currentTop, vh - h - 8));
+  const nextLeft = Math.max(8, Math.min(currentLeft, vw - width - 8));
+  el.style.top = `${Math.round(nextTop)}px`;
+  el.style.left = `${Math.round(nextLeft)}px`;
 }
 
 function makeHelpMark(tip: string): HTMLButtonElement {
@@ -2934,6 +2952,8 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
   let activeTab: PostInsightTab = 'overview';
   let onOutsideDown: ((event: MouseEvent) => void) | null = null;
   let onKeyDown: ((event: KeyboardEvent) => void) | null = null;
+  let onResize: (() => void) | null = null;
+  let onScroll: (() => void) | null = null;
   let copyTimer: number | undefined;
   let copySeq = 0;
   let copyFeedback: CopyFeedbackState = 'idle';
@@ -2954,15 +2974,15 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       document.body.appendChild(tipEl);
     }
     tipEl.textContent = text;
+    const vw = Math.max(window.innerWidth, 240);
+    const vh = Math.max(window.innerHeight, 240);
     const rect = anchor.getBoundingClientRect();
     const w = tipEl.offsetWidth || 180;
     const h = tipEl.offsetHeight || 34;
     let top = rect.top - h - 6;
     if (top < 8) top = rect.bottom + 6;
-    const left = Math.min(
-      Math.max(8, rect.left + rect.width / 2 - w / 2),
-      window.innerWidth - w - 8,
-    );
+    top = Math.max(8, Math.min(top, vh - h - 8));
+    const left = Math.max(8, Math.min(rect.left + rect.width / 2 - w / 2, vw - w - 8));
     tipEl.style.top = `${Math.round(top)}px`;
     tipEl.style.left = `${Math.round(left)}px`;
   }
@@ -2999,6 +3019,14 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     if (onKeyDown) {
       document.removeEventListener('keydown', onKeyDown, true);
       onKeyDown = null;
+    }
+    if (onResize) {
+      window.removeEventListener('resize', onResize);
+      onResize = null;
+    }
+    if (onScroll) {
+      window.removeEventListener('scroll', onScroll, true);
+      onScroll = null;
     }
     const closingPanel = shell?.panel ?? null;
     const focusToRestore =
@@ -3270,6 +3298,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     const latest = deps.getSnapshot(activePostId);
     if (!latest) return;
     updateShell(shell, latest, dir);
+    clampPopoverInViewport(shell.panel);
     if (focusButton) {
       shell.tabListEl
         .querySelector<HTMLButtonElement>(`.fs-pi-tab[data-fs-tab="${nextTab}"]`)
@@ -3499,12 +3528,46 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     };
     onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
+        event.preventDefault();
         event.stopPropagation();
         close();
+        return;
       }
+      if (event.key === 'Tab' && shell?.panel.isConnected) {
+        const focusables = [
+          ...shell.panel.querySelectorAll<HTMLElement>(
+            'button:not(:disabled), a[href], [tabindex="0"]',
+          ),
+        ].filter((el) => el.tabIndex >= 0);
+        if (focusables.length === 0) return;
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        } else if (
+          event.shiftKey &&
+          (document.activeElement === first || document.activeElement === shell.panel)
+        ) {
+          event.preventDefault();
+          last.focus();
+        }
+      }
+    };
+    onResize = (): void => {
+      hideTip();
+      if (shell?.panel.isConnected) {
+        positionPopover(shell.panel, activeAnchor);
+        measureAndMoveIndicator(shell.tabListEl, shell.tabIndicatorEl, activeTab, true);
+      }
+    };
+    onScroll = (): void => {
+      hideTip();
     };
     document.addEventListener('mousedown', onOutsideDown, true);
     document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('scroll', onScroll, true);
   }
 
   function refresh(): void {

@@ -1708,6 +1708,23 @@ export function ensureStyles(): void {
       cursor: pointer;
     }
     .fs-np-link-btn:hover { text-decoration: underline; }
+    .fs-np-feedback {
+      padding: 6px 9px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.35;
+    }
+    .fs-np-feedback[data-tone='error'] {
+      border: 1px solid var(--fs-tone-danger-border);
+      background: var(--fs-tone-danger-soft);
+      color: var(--fs-tone-danger-ink);
+    }
+    .fs-np-feedback[data-tone='warn'] {
+      border: 1px solid var(--fs-tone-warning-border);
+      background: var(--fs-tone-warning-soft);
+      color: var(--fs-tone-warning-ink);
+    }
     .fs-np-foot {
       display: flex;
       align-items: center;

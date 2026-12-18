@@ -44,8 +44,14 @@ export function createStateSync(deps: {
   const { state, controller, fold } = deps;
   let activeRuntime: LoadedCommunityRuntime | null = null;
   let communitySeq = 0;
+  let disposed = false;
+  let unsubBlocked: (() => void) | null = null;
+  let unsubSelf: (() => void) | null = null;
+  let unsubAllow: (() => void) | null = null;
+  let unsubFollowing: (() => void) | null = null;
 
   const applyBlockedCache = (items: Array<{ handle: string }>): void => {
+    if (disposed) return;
     const next = new Set(items.map((item) => item.handle.toLowerCase()));
     const added = new Set([...next].filter((handle) => !state.blockedCache.has(handle)));
     const removed = new Set([...state.blockedCache].filter((handle) => !next.has(handle)));
@@ -64,11 +70,11 @@ export function createStateSync(deps: {
       .catch(() => {
         // storage 异常保持旧缓存
       });
-    subscribeBlocked(applyBlockedCache);
+    unsubBlocked ??= subscribeBlocked(applyBlockedCache);
   }
 
   const applySelfCache = (handle: string | null): void => {
-    if (state.selfHandle === handle) return;
+    if (disposed || state.selfHandle === handle) return;
     state.selfHandle = handle;
     // selfHandle 首次解析或切换账号：清理自己帖子已有的标注装饰（若有）
     if (handle) resetPageDecorationsForHandles(new Set([handle]));
@@ -81,10 +87,11 @@ export function createStateSync(deps: {
         // storage 异常保持旧缓存（未知 = 不跳过，防御性）
       });
     // 切换账号发生在别的 tab 时，本 tab 靠 storage 订阅同步，不能只靠启动读一次
-    subscribeSelfHandle(applySelfCache);
+    unsubSelf ??= subscribeSelfHandle(applySelfCache);
   }
 
   const applyAllowCache = (items: Array<{ handle: string }>): void => {
+    if (disposed) return;
     const changed = replaceHandleCache(state.allowCache, items);
     // 逐账号 DOM 清理之外，再整表对账一遍：即使该账号推文已不在 DOM
     //（resetPageDecorationsForHandles 找不到 cell 空转），账本也必须清干净。
@@ -98,11 +105,12 @@ export function createStateSync(deps: {
       .catch(() => {
         // storage 异常保持旧缓存
       });
-    // 初始订阅：后续白名单变化实时生效（订阅保持到页面卸载）
-    subscribeAllowlist(applyAllowCache);
+    // 初始订阅：后续白名单变化实时生效（订阅保持到页面卸载或扩展重载）
+    unsubAllow ??= subscribeAllowlist(applyAllowCache);
   }
 
   const applyFollowingCache = (items: Array<{ handle: string }>): void => {
+    if (disposed) return;
     const changed = replaceHandleCache(state.followingCache, items);
     state.pruneProtectedPageMarked();
     if (changed.size > 0) resetPageDecorationsForHandles(changed);
@@ -114,17 +122,18 @@ export function createStateSync(deps: {
       .catch(() => {
         // storage 异常时保留旧缓存
       });
-    subscribeFollowingAllowlist(applyFollowingCache);
+    unsubFollowing ??= subscribeFollowingAllowlist(applyFollowingCache);
   }
 
   async function refreshCommunity(): Promise<void> {
+    if (disposed) return;
     const seq = ++communitySeq;
     try {
       const loaded = await loadSlimCommunityRuntime({
         send: deps.send,
         onEnriched: deps.onCommunityEnriched,
       });
-      if (seq !== communitySeq) {
+      if (disposed || seq !== communitySeq) {
         loaded.dispose();
         return;
       }
@@ -137,7 +146,7 @@ export function createStateSync(deps: {
       state.strength = loaded.settings.strength;
       state.autoContribute = loaded.settings.autoContribute;
     } catch (error) {
-      if (seq !== communitySeq) return;
+      if (disposed || seq !== communitySeq) return;
       console.error('[FeedSieve] 社区运行时名单加载失败，保留设置并清空社区索引:', error);
       activeRuntime?.dispose();
       activeRuntime = null;
@@ -145,12 +154,13 @@ export function createStateSync(deps: {
       state.builtinList = new Set<string>();
       state.requestCommunityEnrichment = undefined;
       const settings = await getCommunitySettings().catch(() => null);
-      if (settings && seq === communitySeq) {
+      if (settings && !disposed && seq === communitySeq) {
         state.detectionEnabled = settings.enabled && (deps.isFilterEnabled?.() ?? true);
         state.strength = settings.strength;
         state.autoContribute = settings.autoContribute;
       }
     }
+    if (disposed) return;
     controller.reset();
     controller.fullRescan();
   }
@@ -158,21 +168,24 @@ export function createStateSync(deps: {
   let keywordRetry: ReturnType<typeof setTimeout> | undefined;
   let keywordFailures = 0;
   function retryKeywords(): void {
-    if (keywordRetry || keywordFailures >= 3) return;
+    if (disposed || keywordRetry || keywordFailures >= 3) return;
     keywordFailures += 1;
     keywordRetry = setTimeout(() => {
       keywordRetry = undefined;
+      if (disposed) return;
       void refreshKeywordHeuristics();
     }, keywordFailures * 5_000);
   }
 
   async function refreshKeywordHeuristics(): Promise<void> {
+    if (disposed) return;
     // Start independently: normalization data cannot delay installation of official rules.
     const variants = ensureVariantTables()
       .then(() => {
-        if (state.keywordCatalog) {
+        if (!disposed && state.keywordCatalog) {
           void getKeywordRuleSettings()
             .then((settings) => {
+              if (disposed) return;
               state.keywordHeuristics = createKeywordHeuristics(settings, state.keywordCatalog);
               controller.reset();
               controller.fullRescan();
@@ -185,11 +198,11 @@ export function createStateSync(deps: {
         retryKeywords();
       });
     try {
-      state.keywordCatalog = await getKeywordPackCatalog();
-      state.keywordHeuristics = createKeywordHeuristics(
-        await getKeywordRuleSettings(),
-        state.keywordCatalog,
-      );
+      const catalog = await getKeywordPackCatalog();
+      const ruleSettings = await getKeywordRuleSettings();
+      if (disposed) return;
+      state.keywordCatalog = catalog;
+      state.keywordHeuristics = createKeywordHeuristics(ruleSettings, state.keywordCatalog);
       controller.reset();
       controller.fullRescan();
     } catch (error) {
@@ -265,6 +278,24 @@ export function createStateSync(deps: {
     controller.schedule();
   }
 
+  function dispose(): void {
+    disposed = true;
+    if (keywordRetry !== undefined) {
+      clearTimeout(keywordRetry);
+      keywordRetry = undefined;
+    }
+    unsubBlocked?.();
+    unsubBlocked = null;
+    unsubSelf?.();
+    unsubSelf = null;
+    unsubAllow?.();
+    unsubAllow = null;
+    unsubFollowing?.();
+    unsubFollowing = null;
+    activeRuntime?.dispose();
+    activeRuntime = null;
+  }
+
   return {
     refreshAllowCache,
     refreshFollowingCache,
@@ -274,6 +305,7 @@ export function createStateSync(deps: {
     refreshKeywordHeuristics,
     resetPageDecorations,
     resetPageDecorationsForHandles,
+    dispose,
   };
 }
 

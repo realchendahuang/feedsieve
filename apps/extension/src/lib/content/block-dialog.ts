@@ -195,11 +195,18 @@ export function openBlockDialog(
   dialog.append(header, body, footer);
   backdrop.appendChild(dialog);
 
+  const previousOverflow = document.body.style.overflow;
+  const scrollLocked = previousOverflow !== 'hidden';
+  if (scrollLocked) document.body.style.overflow = 'hidden';
+
   let closed = false;
   const cleanup = (restoreFocus = false): void => {
     if (closed) return;
     closed = true;
     document.removeEventListener('keydown', onDocumentKeyDown, true);
+    if (scrollLocked && document.body.style.overflow === 'hidden') {
+      document.body.style.overflow = previousOverflow;
+    }
     backdrop.remove();
     onClose?.();
     if (restoreFocus && anchor?.isConnected && !(anchor as HTMLButtonElement).disabled) {
@@ -218,6 +225,33 @@ export function openBlockDialog(
     event.stopPropagation();
   });
   dialog.addEventListener('keydown', (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && selected.picked) {
+      event.preventDefault();
+      event.stopPropagation();
+      const chosen = selected.reason;
+      cleanup(false);
+      onConfirm(chosen);
+      return;
+    }
+    if (
+      event.key === 'ArrowDown' ||
+      event.key === 'ArrowRight' ||
+      event.key === 'ArrowUp' ||
+      event.key === 'ArrowLeft'
+    ) {
+      const currentIdx = optionButtons.indexOf(document.activeElement as HTMLButtonElement);
+      if (currentIdx !== -1) {
+        event.preventDefault();
+        const delta = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1;
+        const nextIdx = (currentIdx + delta + optionButtons.length) % optionButtons.length;
+        const nextBtn = optionButtons[nextIdx]!;
+        const rawReason = nextBtn.dataset.fsReason;
+        const reason = rawReason === 'personal' ? null : (rawReason as ManualReportReason);
+        selectOption(nextBtn, reason);
+        nextBtn.focus();
+        return;
+      }
+    }
     if (event.key !== 'Tab') return;
     const focusables = [...dialog.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
     if (focusables.length === 0) return;

@@ -70,17 +70,24 @@ export function createLazyNoteEditor(deps: {
 }) {
   let controller: NoteEditorController | null = null;
   let inflight: Promise<NoteEditorController> | null = null;
+  let disposed = false;
+  let openSeq = 0;
 
   async function ensureController(): Promise<NoteEditorController> {
     if (controller) return controller;
     if (!inflight) {
       inflight = Promise.resolve(deps.loadFactory())
         .then((factory) => {
-          controller = factory({
+          const created = factory({
             getLanguage: deps.getLanguage,
             onChanged: deps.onChanged,
           });
-          return controller;
+          if (disposed) {
+            created.dispose();
+            throw new Error('note editor disposed');
+          }
+          controller = created;
+          return created;
         })
         .catch((error) => {
           inflight = null;
@@ -91,15 +98,21 @@ export function createLazyNoteEditor(deps: {
   }
 
   async function open(request: NoteEditorOpenRequest): Promise<void> {
+    if (disposed) return;
+    const seq = ++openSeq;
     const editor = await ensureController();
+    if (disposed || seq !== openSeq) return;
     await editor.open(request);
   }
 
   function close(): void {
+    openSeq += 1;
     controller?.close();
   }
 
   function dispose(): void {
+    disposed = true;
+    openSeq += 1;
     controller?.dispose();
     controller = null;
     inflight = null;

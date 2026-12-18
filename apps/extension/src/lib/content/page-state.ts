@@ -70,6 +70,8 @@ export interface ContentState {
   keywordCatalog: KeywordPackCatalog;
   /** 黄框集合变化后广播给扩展页；popup / 侧边栏开着时自动跟进，无需手动点刷新。 */
   notifyPageMarkedChanged(): void;
+  /** 扩展失效/卸载时清理防抖定时器，停止再发消息。 */
+  dispose(): void;
   /**
    * bio 写入缓存（含 BIO_CACHE_MAX 驱逐）；返回 true 表示相对缓存有变化，
    * 调用方需把该 handle 记入 dirtyHandles 作废对应卡片。
@@ -84,24 +86,41 @@ export interface ContentState {
   pruneProtectedPageMarked(): void;
 }
 
-export function createContentState(): ContentState {
+export function createContentState(options?: {
+  send?: (message: unknown) => Promise<unknown>;
+}): ContentState {
   /** pageMarked 变化通知的防抖句柄：一次批扫描只发一条消息。 */
   let notifyMarkedTimer: number | undefined;
+  let disposed = false;
   const pageMarked = new Map<string, PageMarkedAccount>();
   const bioCache = new Map<string, string>();
   const allowCache = new Set<string>();
   const followingCache = new Set<string>();
   /** 黄框集合变化后广播给扩展页；popup / 侧边栏开着时自动跟进，无需手动点刷新。 */
   const notifyPageMarkedChanged = (): void => {
+    if (disposed) return;
     window.clearTimeout(notifyMarkedTimer);
     notifyMarkedTimer = window.setTimeout(() => {
-      if (typeof browser === 'undefined' || !browser.runtime?.sendMessage) return;
-      void browser.runtime
-        .sendMessage({ type: 'feedsieve:page-marked-updated', count: pageMarked.size })
-        .catch(() => {
+      notifyMarkedTimer = undefined;
+      if (disposed) return;
+      const sendMessage =
+        options?.send ??
+        (typeof browser !== 'undefined' && browser.runtime?.sendMessage
+          ? (msg: unknown) => browser.runtime.sendMessage(msg)
+          : null);
+      if (!sendMessage) return;
+      void sendMessage({ type: 'feedsieve:page-marked-updated', count: pageMarked.size }).catch(
+        () => {
           // 扩展页没开着是常态，静默
-        });
+        },
+      );
     }, 100);
+  };
+
+  const dispose = (): void => {
+    disposed = true;
+    window.clearTimeout(notifyMarkedTimer);
+    notifyMarkedTimer = undefined;
   };
 
   return {
@@ -121,6 +140,7 @@ export function createContentState(): ContentState {
     keywordHeuristics: [],
     keywordCatalog: BUNDLED_KEYWORD_PACK_CATALOG,
     notifyPageMarkedChanged,
+    dispose,
     recordBio(handle, bio) {
       if (bioCache.get(handle) === bio) return false;
       bioCache.set(handle, bio);

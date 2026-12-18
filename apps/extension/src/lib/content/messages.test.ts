@@ -158,3 +158,41 @@ describe('feedsieve:ai-block-start', () => {
     expect(result).toMatchObject({ status: 'started', count: 2 });
   });
 });
+
+describe('消息监听注销与发送方校验', () => {
+  it('返回注销函数且注销后移除监听，并拒绝非本扩展 sender.id', async () => {
+    type SenderListener = (message: unknown, sender?: { id?: string }) => unknown;
+    const removed: SenderListener[] = [];
+    const active: SenderListener[] = [];
+    vi.stubGlobal('browser', {
+      runtime: {
+        id: 'own-ext-id',
+        onMessage: {
+          addListener: vi.fn((cb: SenderListener) => active.push(cb)),
+          removeListener: vi.fn((cb: SenderListener) => removed.push(cb)),
+        },
+        sendMessage: vi.fn(async () => undefined),
+        getManifest: () => ({ version: '0.0.0' }),
+      },
+      storage: {
+        local: { get: vi.fn(async () => ({})), set: vi.fn(async () => undefined) },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    });
+    const dispose = registerContentMessageHandlers({
+      state: createContentState(),
+      queueSupervisor: {} as never,
+      followingSync: {} as never,
+      startPersistentQueue: startPersistentQueue as never,
+      runManualSpamBlock: vi.fn() as never,
+      profileFill: profileFill as never,
+    });
+    expect(active).toHaveLength(2);
+    // 非本扩展 sender.id 被忽略
+    for (const cb of active) {
+      expect(cb({ type: 'feedsieve:page-marked-list' }, { id: 'evil-ext' })).toBeUndefined();
+    }
+    dispose();
+    expect(removed).toHaveLength(2);
+  });
+});

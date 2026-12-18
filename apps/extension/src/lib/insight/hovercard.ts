@@ -24,17 +24,17 @@ function place(element: HTMLElement, anchor: Element): void {
   const rect = anchor.getBoundingClientRect();
   element.style.visibility = 'hidden';
   element.setAttribute('data-open', '');
+  const vw = Math.max(window.innerWidth, 240);
+  const vh = Math.max(window.innerHeight, 240);
   const width = element.offsetWidth;
   const height = element.offsetHeight;
   const gap = 8;
   let top = rect.bottom + gap;
-  if (top + height > window.innerHeight - 8) top = rect.top - height - gap;
-  const left = Math.min(
-    Math.max(8, rect.left + rect.width / 2 - width / 2),
-    window.innerWidth - width - 8,
-  );
-  element.style.top = `${Math.max(8, top)}px`;
-  element.style.left = `${left}px`;
+  if (top + height > vh - 8) top = rect.top - height - gap;
+  top = Math.max(8, Math.min(top, vh - height - 8));
+  const left = Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, vw - width - 8));
+  element.style.top = `${Math.round(top)}px`;
+  element.style.left = `${Math.round(left)}px`;
   element.style.visibility = '';
 }
 
@@ -138,6 +138,10 @@ export function createHovercard(options: {
     hide();
   }
 
+  function onKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && current) hide();
+  }
+
   let listening = false;
 
   function listen(): void {
@@ -146,21 +150,27 @@ export function createHovercard(options: {
     document.addEventListener('mouseover', onOver, true);
     document.addEventListener('focusin', onFocusIn, true);
     document.addEventListener('focusout', onFocusOut, true);
+    document.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('scroll', hide, true);
+    window.addEventListener('resize', hide);
     window.addEventListener('blur', hide);
   }
 
-  /** 扩展停用/重载时摘掉监听：否则旧脚本会继续响应每一次悬停和滚动。 */
+  /** 扩展停用/重载时摘掉监听并撤掉节点：否则旧脚本会继续响应或在 DOM 留空壳。 */
   function unlisten(): void {
     if (!listening) return;
     listening = false;
     document.removeEventListener('mouseover', onOver, true);
     document.removeEventListener('focusin', onFocusIn, true);
     document.removeEventListener('focusout', onFocusOut, true);
+    document.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('scroll', hide, true);
+    window.removeEventListener('resize', hide);
     window.removeEventListener('blur', hide);
     window.clearTimeout(timer);
     hide();
+    card?.remove();
+    card = null;
   }
 
   return { listen, unlisten, hide, render };

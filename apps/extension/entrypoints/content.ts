@@ -25,7 +25,8 @@ import { createProfileFill, PROFILE_FILL_UPDATED_MESSAGE } from '../src/lib/cont
 import { createScan } from '../src/lib/content/scan';
 import { createSearchAssistTrigger } from '../src/lib/content/search-assist-trigger';
 import { createStateSync } from '../src/lib/content/state-sync';
-import { detectPageTheme, ensureStyles, unwatchPageTheme } from '../src/lib/content/styles';
+import { ensureStyles, unwatchPageTheme } from '../src/lib/content/styles';
+import { detectContentTheme } from '../src/lib/content/tone-tokens';
 import { createXhrIngest } from '../src/lib/content/xhr-ingest';
 import {
   buildAccountNoteIndex,
@@ -150,7 +151,11 @@ export default defineContentScript({
     // 刷新后由新版本接手。发消息统一走 send，失效后直接返回空，不再抛错。
     const send = (message: unknown): Promise<unknown> =>
       ctx.isValid ? browser.runtime.sendMessage(message) : Promise.resolve(undefined);
-    const state = createContentState();
+    const disposers: Array<() => void> = [];
+    const track = (disposer: () => void): void => {
+      disposers.push(disposer);
+    };
+    const state = createContentState({ send });
     // 模块总开关（默认全开，设置页可关）：hot / profile / write / aiCheck / filter / shareMenu
     let modules: ModuleSettings = DEFAULT_MODULE_SETTINGS;
     // 扫描调度 / 节点索引 / revision 快照 / MutationObserver 全部收敛到 PageScanController；
@@ -367,19 +372,27 @@ export default defineContentScript({
       syncArticleHelper();
     };
     void getScheduleSettings().then((settings) => {
+      if (contentInvalidated) return;
       articleHelperEnabled = settings.articleHelper;
       applyArticleHelper();
     });
-    subscribeScheduleSettings((settings) => {
-      articleHelperEnabled = settings.articleHelper;
-      applyArticleHelper();
-    });
+    track(
+      subscribeScheduleSettings((settings) => {
+        if (contentInvalidated) return;
+        articleHelperEnabled = settings.articleHelper;
+        applyArticleHelper();
+      }),
+    );
     if (modules.hot) readTracker.visit(location.pathname);
     // SPA 路由切换：上一条路由的黄框账本必须作废，否则「一键拉黑本页」会把
     // 首页刷过、已经不在屏幕上的账号一起提交。清空后重扫当前 DOM 重建。
     const resetPageLedger = (): void => {
       manual.closeDialog();
       lazyPostInsight.close();
+      lazyNoteEditor.close();
+      authorNotes.hideHover();
+      insight.hideHover();
+      shareMenu.closeCard();
       if (state.pageMarked.size === 0) return;
       state.pageMarked.clear();
       state.notifyPageMarkedChanged();
@@ -388,13 +401,17 @@ export default defineContentScript({
     // 全页统一巡检：地址轮询、AI 味面板巡检、主页洞察那一行、文章编辑器挂载检测
     // 共用一只每秒定时器；页面隐藏时整个停掉，切回来立即补一次（page-ticker.ts）。
     const ticker = createPageTicker();
-    // X 是单页应用：地址变化没有事件，借巡检跟踪详情页
+    // X 是单页应用：地址变化没有事件，借巡检跟踪详情页与 pushState 路由变化
     let lastPath = location.pathname;
     ticker.add(() => {
       if (location.pathname === lastPath) return;
       lastPath = location.pathname;
       if (modules.hot) readTracker.visit(lastPath);
       resetPageLedger();
+      studioIngest.onNavigate();
+      studioPageEnhance.tick();
+      studioSidebarCard.tick();
+      studioGuideUi.tick();
       controller.fullRescan();
     });
     ticker.add(() => {
@@ -454,7 +471,7 @@ export default defineContentScript({
       getPreviewProvider: () => shareSettings.previewProvider,
       getTweetInsight: (postId) => insightStore.insight(postId, Date.now()),
       isCalmMetrics: () => document.documentElement.hasAttribute('data-fs-clean-metrics'),
-      getPageTheme: detectPageTheme,
+      getPageTheme: detectContentTheme,
       loadTweetCard: () => loadLazyModule('lazy-tweet-card.js'),
     });
     shareMenu.listen();
@@ -661,8 +678,18 @@ export default defineContentScript({
     });
     ctx.onInvalidated(() => {
       contentInvalidated = true;
+      for (const dispose of disposers) {
+        try {
+          dispose();
+        } catch {
+          // 单个注销失败不阻断其余清理
+        }
+      }
+      disposers.length = 0;
       ticker.stop();
       controller.dispose();
+      sync.dispose();
+      state.dispose();
       profileInsight.stop();
       profileCrm.stop();
       authorNotes.dispose();
@@ -741,18 +768,22 @@ export default defineContentScript({
       .catch((error) => console.error('[FeedSieve] 社区名单加载失败:', error));
     void sync.refreshKeywordHeuristics();
     void getUiLanguage().then((language) => {
+      if (contentInvalidated) return;
       state.uiLanguage = language;
       profileCrm.ensureBar();
     });
-    subscribeUiLanguage((language) => {
-      state.uiLanguage = language;
-      sync.resetPageDecorations();
-      insight.refreshAll();
-      profileInsight.ensureLine();
-      profileCrm.ensureBar();
-      authorNotes.refreshAll();
-      controller.fullRescan();
-    });
+    track(
+      subscribeUiLanguage((language) => {
+        if (contentInvalidated) return;
+        state.uiLanguage = language;
+        sync.resetPageDecorations();
+        insight.refreshAll();
+        profileInsight.ensureLine();
+        profileCrm.ensureBar();
+        authorNotes.refreshAll();
+        controller.fullRescan();
+      }),
+    );
     // 「流速与量级」「时间线曝光量」各自独立控制；热帖模块关闭时整体不生效
     let badgesEnabled = true;
     let timelineViewsEnabled = true;
@@ -764,41 +795,52 @@ export default defineContentScript({
       if (!badgesActive && !viewsActive) lazyPostInsight.close();
     };
     const setBadgesEnabled = (enabled: boolean): void => {
+      if (contentInvalidated) return;
       badgesEnabled = enabled;
       applyInsightEnabled();
     };
     const setTimelineViewsEnabled = (enabled: boolean): void => {
+      if (contentInvalidated) return;
       timelineViewsEnabled = enabled;
       applyInsightEnabled();
     };
     void getInsightBadgesEnabled().then(setBadgesEnabled);
-    subscribeInsightBadges(setBadgesEnabled);
+    track(subscribeInsightBadges(setBadgesEnabled));
     void getTimelineViewsEnabled().then(setTimelineViewsEnabled);
-    subscribeTimelineViews(setTimelineViewsEnabled);
+    track(subscribeTimelineViews(setTimelineViewsEnabled));
     // 「主页人气行」：资料卡下那一行，默认关闭
     const setProfileLineEnabled = (enabled: boolean): void => {
+      if (contentInvalidated) return;
       profileLineEnabled = enabled;
       profileInsight.ensureLine();
       profileCrm.ensureBar();
     };
     void getProfileLineEnabled().then(setProfileLineEnabled);
-    subscribeProfileLineEnabled(setProfileLineEnabled);
+    track(subscribeProfileLineEnabled(setProfileLineEnabled));
     void getSearchAssistEnabled().then((enabled) => {
+      if (contentInvalidated) return;
       searchAssistEnabled = enabled;
       searchAssist.tick();
     });
-    subscribeSearchAssistEnabled((enabled) => {
-      searchAssistEnabled = enabled;
-      searchAssist.tick();
-    });
+    track(
+      subscribeSearchAssistEnabled((enabled) => {
+        if (contentInvalidated) return;
+        searchAssistEnabled = enabled;
+        searchAssist.tick();
+      }),
+    );
     void getSearchSidebarChannelsEnabled().then((enabled) => {
+      if (contentInvalidated) return;
       searchSidebarChannelsEnabled = enabled;
       searchAssist.tick();
     });
-    subscribeSearchSidebarChannelsEnabled((enabled) => {
-      searchSidebarChannelsEnabled = enabled;
-      searchAssist.tick();
-    });
+    track(
+      subscribeSearchSidebarChannelsEnabled((enabled) => {
+        if (contentInvalidated) return;
+        searchSidebarChannelsEnabled = enabled;
+        searchAssist.tick();
+      }),
+    );
     // 模块总开关：关掉 = 停止采集 / 注入 / 监听，并把已注入的元素撤掉；数据保留。
     // 各模块仍读 modules 闭包做兜底；这里负责开关切换时的启动 / 停止。
     function applyModules(next: ModuleSettings): void {
@@ -862,25 +904,45 @@ export default defineContentScript({
         // aiCheck.tick 内部按 isEnabled 决定补画还是清掉页面上的 AI 标签
         aiCheck.tick();
       }
+      if (previous.shareMenu !== next.shareMenu && !next.shareMenu) {
+        shareMenu.closeCard();
+      }
       pushLinkCleanConfig();
     }
     void getModuleSettings()
-      .then(applyModules)
-      .catch(() => applyModules(DEFAULT_MODULE_SETTINGS));
-    subscribeModuleSettings(applyModules);
+      .then((next) => {
+        if (!contentInvalidated) applyModules(next);
+      })
+      .catch(() => {
+        if (!contentInvalidated) applyModules(DEFAULT_MODULE_SETTINGS);
+      });
+    track(
+      subscribeModuleSettings((next) => {
+        if (!contentInvalidated) applyModules(next);
+      }),
+    );
     // 只有一次观测的流速 = 浏览量 / 帖子年龄，会随时间下降；前台时每分钟重算一次
     ctx.setInterval(() => {
       if (modules.hot && document.visibilityState === 'visible') insight.refreshAll();
     }, 60_000);
-    subscribeKeywordRules((settings) => {
-      state.keywordHeuristics = createKeywordHeuristics(settings, state.keywordCatalog);
-      sync.resetPageDecorations();
-    });
-    subscribeKeywordPackCatalog((catalog) => {
-      state.keywordCatalog = catalog;
-      void sync.refreshKeywordHeuristics().then(sync.resetPageDecorations);
-    });
+    track(
+      subscribeKeywordRules((settings) => {
+        if (contentInvalidated) return;
+        state.keywordHeuristics = createKeywordHeuristics(settings, state.keywordCatalog);
+        sync.resetPageDecorations();
+      }),
+    );
+    track(
+      subscribeKeywordPackCatalog((catalog) => {
+        if (contentInvalidated) return;
+        state.keywordCatalog = catalog;
+        void sync.refreshKeywordHeuristics().then(() => {
+          if (!contentInvalidated) sync.resetPageDecorations();
+        });
+      }),
+    );
     void getStudioSettings().then((next) => {
+      if (contentInvalidated) return;
       studioSettings = next;
       studioPageEnhance.tick();
       studioSidebarCard.tick();
@@ -911,26 +973,33 @@ export default defineContentScript({
       }
     });
     void queueSupervisor.pauseOrphaned(true);
-    registerMuteMessageHandlers();
-    registerContentMessageHandlers({
-      state,
-      queueSupervisor,
-      followingSync,
-      startPersistentQueue: queueRunner.startPersistentQueue,
-      runManualSpamBlock: manual.runManualSpamBlock,
-      profileFill,
-      isFilterEnabled: () => modules.filter,
-      isProfileEnabled: () => modules.profile,
-    });
+    track(registerMuteMessageHandlers());
+    track(
+      registerContentMessageHandlers({
+        state,
+        queueSupervisor,
+        followingSync,
+        startPersistentQueue: queueRunner.startPersistentQueue,
+        runManualSpamBlock: manual.runManualSpamBlock,
+        profileFill,
+        isFilterEnabled: () => modules.filter,
+        isProfileEnabled: () => modules.profile,
+      }),
+    );
     // 快照/设置变化（同步、换强度档）实时生效到下一次扫描；只订阅一次
-    subscribeCommunity(() => {
-      void sync
-        .refreshCommunity()
-        .then(sync.resetPageDecorations)
-        .catch(() => {
-          // 刷新失败保持旧索引
-        });
-    });
+    track(
+      subscribeCommunity(() => {
+        if (contentInvalidated) return;
+        void sync
+          .refreshCommunity()
+          .then(() => {
+            if (!contentInvalidated) sync.resetPageDecorations();
+          })
+          .catch(() => {
+            // 刷新失败保持旧索引
+          });
+      }),
+    );
 
     // 页面变化监听 + 扫描调度：收敛在 PageScanController（有脏才调度，反馈环由
     // .fs-badge/.fs-manual-mark 过滤；无关 mutation 直接忽略）

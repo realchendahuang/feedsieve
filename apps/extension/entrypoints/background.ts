@@ -99,9 +99,18 @@ export default defineBackground(() => {
       });
     },
   });
-  // 已建档博主的常态基线与目录行内存缓存：零网络请求；帖子库变化时失效对应 handle
+  // 已建档博主的常态基线与目录行内存缓存：零网络请求；帖子库变化时失效对应 handle，设上限防 SW 长期驻留内存膨胀
+  const PROFILE_CACHE_MAX = 500;
   const profileBaselineCache = new Map<string, ProfileBaseline | null>();
   const profileListCache = new Map<string, CreatorListItem>();
+  function setBoundedCache<V>(cache: Map<string, V>, key: string, value: V): void {
+    cache.delete(key);
+    cache.set(key, value);
+    if (cache.size > PROFILE_CACHE_MAX) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+  }
   // 主页洞察：打开过的博主主页各建一份本地帖子库（storage.local），和服务端的众包帖子库双向增量同步
   const profileCatalog = createProfileCatalog({
     storage: {
@@ -278,7 +287,7 @@ export default defineBackground(() => {
               const entry = await profileCatalog.get(itemHandle);
               if (!entry) return null;
               const row = summarizeCreatorListItem(entry, now, lastVisitAt);
-              profileListCache.set(itemHandle, row);
+              setBoundedCache(profileListCache, itemHandle, row);
               return row;
             },
           ),
@@ -307,7 +316,7 @@ export default defineBackground(() => {
           if (!(await profileCatalog.has(h))) return null;
           const entry = await profileCatalog.get(h);
           const baseline = entry ? profileBaseline(Object.values(entry.posts), Date.now()) : null;
-          profileBaselineCache.set(h, baseline);
+          setBoundedCache(profileBaselineCache, h, baseline);
           return baseline ? { handle: h, baseline } : null;
         }),
       ).then((items) =>
@@ -423,10 +432,11 @@ export default defineBackground(() => {
   // 无需浏览器级定时唤醒（也避免 CWS 多解释一个 alarms 权限）。
 
   /**
-   * 官方暂停开关实时检查，带 30s 内存 TTL：批量队列突发（每任务一问）
+   * 官方暂停开关实时检查，带 30s 内存 TTL 与并发合并：批量队列突发（每任务一问）
    * 只产生一次请求；网络失败回退本地验签快照（只会更保守）。
    */
   let officialPauseCheck: { at: number; state: OfficialPauseState } | null = null;
+  let officialPauseInflight: Promise<OfficialPauseState> | null = null;
   const OFFICIAL_PAUSE_CHECK_TTL_MS = 30_000;
 
   async function checkOfficialPauseNow(): Promise<OfficialPauseState> {
@@ -434,37 +444,43 @@ export default defineBackground(() => {
     if (officialPauseCheck && now - officialPauseCheck.at < OFFICIAL_PAUSE_CHECK_TTL_MS) {
       return officialPauseCheck.state;
     }
+    if (officialPauseInflight) return officialPauseInflight;
     officialPauseCheck = null;
-    try {
-      const res = await fetch(`${COMMUNITY_API_BASE}/v1/kill-switch`, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(5_000),
-      });
-      if (res.ok) {
-        const body = (await res.json()) as {
-          destructive_actions_disabled?: unknown;
-          reason?: string;
-          disabled_since?: string;
-        };
-        const state: OfficialPauseState =
-          body?.destructive_actions_disabled === true
-            ? {
-                destructive_actions_disabled: true,
-                reason: body.reason,
-                disabled_since: body.disabled_since,
-              }
-            : { destructive_actions_disabled: false };
-        officialPauseCheck = { at: now, state };
-        return state;
+    officialPauseInflight = (async () => {
+      try {
+        const res = await fetch(`${COMMUNITY_API_BASE}/v1/kill-switch`, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(5_000),
+        });
+        if (res.ok) {
+          const body = (await res.json()) as {
+            destructive_actions_disabled?: unknown;
+            reason?: string;
+            disabled_since?: string;
+          };
+          const state: OfficialPauseState =
+            body?.destructive_actions_disabled === true
+              ? {
+                  destructive_actions_disabled: true,
+                  reason: body.reason,
+                  disabled_since: body.disabled_since,
+                }
+              : { destructive_actions_disabled: false };
+          officialPauseCheck = { at: Date.now(), state };
+          return state;
+        }
+      } catch {
+        // 网络不可达：回退本地快照
       }
-    } catch {
-      // 网络不可达：回退本地快照
-    }
-    const state: OfficialPauseState = (await getCommunityKillSwitch()) ?? {
-      destructive_actions_disabled: false,
-    };
-    officialPauseCheck = { at: now, state };
-    return state;
+      const state: OfficialPauseState = (await getCommunityKillSwitch()) ?? {
+        destructive_actions_disabled: false,
+      };
+      officialPauseCheck = { at: Date.now(), state };
+      return state;
+    })().finally(() => {
+      officialPauseInflight = null;
+    });
+    return officialPauseInflight;
   }
 
   browser.runtime.onInstalled.addListener((details) => {
@@ -492,7 +508,8 @@ export default defineBackground(() => {
   });
 
   // 内容脚本启动/每 15 分钟/重新回到前台时请求关键词同步；popup 手动同步带 force。
-  browser.runtime.onMessage.addListener((message: unknown) => {
+  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+    if (sender.id !== browser.runtime.id) return undefined;
     const msg = message as { type?: string; force?: boolean } | null;
     if (msg?.type === 'feedsieve:samples-flush')
       return flushTrainingSamples().then(() => ({ ok: true }));

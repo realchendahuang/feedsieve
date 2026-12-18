@@ -1002,3 +1002,58 @@ it('AI 检测报告面板具备 region ARIA、Escape 关闭、关闭按钮无障
   expect(document.querySelector('#fs-ai-panel')).toBeNull();
   ai.stop();
 });
+
+it('瞬时 lookup 网络失败不永久锁死缓存，下一次重查可正常拉到结论', async () => {
+  history.replaceState(null, '', '/op/status/700');
+  document.body.innerHTML = [tweet('op', '700'), tweet('flaky', '701')].join('');
+  let calls = 0;
+  const send = vi.fn(async (msg: unknown) => {
+    if ((msg as { type?: string }).type !== 'feedsieve:ai-lookup') return null;
+    calls += 1;
+    if (calls === 1) throw new Error('network down');
+    return {
+      remote: {
+        handle: 'flaky',
+        verdict: 'ai',
+        score: 0.9,
+        reply_count: 10,
+        rhythm: null,
+        judged_at: 1,
+        expires_at: 9e12,
+        expired: false,
+        public: true,
+        votes: { ai_count: 2, human_count: 0, listed: false },
+      },
+      myVote: null,
+      mine: null,
+    };
+  });
+  (globalThis as unknown as { browser: unknown }).browser = {
+    runtime: { onMessage: { addListener: vi.fn(), removeListener: vi.fn() } },
+    storage: {
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      local: { get: vi.fn(async () => ({})) },
+    },
+  };
+  const ai = createAiCheck({
+    getLanguage: () => 'zh',
+    getSelfHandle: () => 'me',
+    send,
+  });
+  ai.start();
+  const btn = document
+    .querySelectorAll('article')[1]!
+    .querySelector<HTMLButtonElement>('[data-fs-action="ai"]')!;
+  // 第一次点击：lookup 网络失败后回退打开回复页（缓存随之释放）
+  btn.click();
+  await vi.waitFor(() =>
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'feedsieve:open-tab' })),
+  );
+  // 第二次点击：缓存已释放，重新查询并直接弹出报告卡
+  btn.click();
+  await vi.waitFor(() =>
+    expect(document.querySelector('#fs-ai-panel .fs-ai-level')).not.toBeNull(),
+  );
+  expect(calls).toBe(2);
+  ai.stop();
+});

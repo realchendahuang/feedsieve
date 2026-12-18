@@ -1005,6 +1005,7 @@ export function createInsightDecorations(deps: {
     setViewsEnabled,
     dispose,
     listenHover,
+    hideHover: hovercard.hide,
   };
 }
 

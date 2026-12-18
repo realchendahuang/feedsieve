@@ -49,6 +49,7 @@ import { drawShareCard, formatGap, spreadLabel } from './share-card';
 
 const MAX_SCROLL_STEPS = 20;
 const MAX_UPLOAD = MAX_REPLIES * 2;
+const PENDING_NAV_TIMEOUT_MS = 8_000;
 
 const RUNNER_TEXT = {
   zh: {
@@ -97,6 +98,9 @@ const RUNNER_TEXT = {
       network: '网络不通，稍后再试',
     },
     voteFailed: '投票没成功，稍后再试',
+    exportFailed: '生成报告图失败，稍后再试',
+    navTimeout: '未能切到回复页，可在新标签页继续检测',
+    openRepliesTab: '在新标签页检测',
     stop: '停止',
     stopped: '已停止',
     noData: '页面上没读到这个人的回复，刷新页面再试',
@@ -152,6 +156,9 @@ const RUNNER_TEXT = {
       network: 'Network error. Try later',
     },
     voteFailed: 'Vote failed. Try later',
+    exportFailed: 'Failed to export card. Try later',
+    navTimeout: 'Could not switch to Replies. Open in a new tab instead',
+    openRepliesTab: 'Open in new tab',
     stop: 'Stop',
     stopped: 'Stopped',
     noData: 'No replies from this account were found. Reload and try again',
@@ -238,15 +245,6 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-function toast(container: HTMLElement, message: string): void {
-  container.querySelector('.fs-ai-toast')?.remove();
-  const node = el('div', 'fs-ai-toast', message);
-  node.setAttribute('role', 'status');
-  node.setAttribute('aria-live', 'polite');
-  container.appendChild(node);
-  setTimeout(() => node.remove(), 2_000);
-}
-
 function countUp(node: HTMLElement, to: number): void {
   const unit = el('small', undefined, '%');
   if (prefersReducedMotion()) {
@@ -255,9 +253,10 @@ function countUp(node: HTMLElement, to: number): void {
   }
   const startAt = performance.now();
   const frame = (now: number) => {
+    if (!node.isConnected) return;
     const p = Math.min(1, (now - startAt) / 900);
     const eased = 1 - (1 - p) ** 3;
-    node.firstChild!.textContent = String(Math.round(to * eased));
+    if (node.firstChild) node.firstChild.textContent = String(Math.round(to * eased));
     if (p < 1) requestAnimationFrame(frame);
   };
   node.replaceChildren(document.createTextNode('0'), unit);
@@ -273,11 +272,51 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
   let stopRequested = false;
   let pending: string | null = null;
   let pendingForce = false;
+  let pendingTimer: ReturnType<typeof setTimeout> | null = null;
   let activeCollector: ReplyCollector | null = null;
   let judgingTimers: ReturnType<typeof setTimeout>[] = [];
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
+  let progressView: {
+    handle: string;
+    judging: boolean;
+    statusEl: HTMLElement;
+    fillEl: HTMLElement;
+  } | null = null;
   let prevFocused: HTMLElement | null = null;
   let keydownBound = false;
   const t = () => RUNNER_TEXT[host.getLanguage()];
+
+  function clearToastTimer(): void {
+    if (toastTimer !== null) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+  }
+
+  function clearPendingTimer(): void {
+    if (pendingTimer !== null) {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+  }
+
+  function toast(
+    container: HTMLElement,
+    message: string,
+    tone: 'success' | 'error' = 'success',
+  ): void {
+    clearToastTimer();
+    container.querySelector('.fs-ai-toast')?.remove();
+    const node = el('div', 'fs-ai-toast', message);
+    node.setAttribute('data-tone', tone);
+    node.setAttribute('role', 'status');
+    node.setAttribute('aria-live', 'polite');
+    container.appendChild(node);
+    toastTimer = setTimeout(() => {
+      toastTimer = null;
+      node.remove();
+    }, 2_200);
+  }
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape') return;
@@ -329,12 +368,15 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
 
   function closePanel(): void {
     clearJudgingTimers();
+    clearToastTimer();
+    clearPendingTimer();
     unbindKeyDown();
     token += 1;
     running = null;
     panelHandle = null;
     panelPost = null;
     panelPath = null;
+    progressView = null;
     activeCollector = null;
     const root = panel();
     const shouldRestoreFocus = !!(root && root.contains(document.activeElement));
@@ -347,6 +389,8 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
 
   function shell(handle: string): HTMLElement {
     clearJudgingTimers();
+    clearToastTimer();
+    progressView = null;
     ensureAiCheckStyles();
     panelHandle = handle;
     panelPath = location.pathname;
@@ -386,14 +430,28 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
   }
 
   function showProgress(handle: string, n: number, judging: boolean): void {
+    const pctWidth = `${judging ? 100 : Math.min(100, Math.max(6, (n / MAX_REPLIES) * 100))}%`;
+    // 同一进度阶段原地更新文案与进度条，不整卡重建（避免每 1.1s 闪烁并丢失「停止」按钮焦点）
+    if (
+      progressView &&
+      progressView.handle === handle &&
+      progressView.judging === judging &&
+      progressView.statusEl.isConnected &&
+      progressView.fillEl.isConnected
+    ) {
+      progressView.statusEl.textContent = judging ? t().judging(n) : t().collecting(n);
+      progressView.fillEl.style.width = pctWidth;
+      return;
+    }
     const body = shell(handle);
     const status = el('div', `fs-ai-status${judging ? ' fs-ai-pulse' : ''}`);
     status.textContent = judging ? t().judging(n) : t().collecting(n);
     const track = el('div', 'fs-ai-track fs-ai-sweep');
     const fill = el('div', 'fs-ai-fill');
-    fill.style.width = `${judging ? 100 : Math.max(6, (n / MAX_REPLIES) * 100)}%`;
+    fill.style.width = pctWidth;
     track.appendChild(fill);
     body.append(status, track);
+    progressView = { handle, judging, statusEl: status, fillEl: fill };
     if (judging) {
       // 模型判定通常需要 3–7 秒，分阶段更新提示避免界面静止让用户误以为卡死
       judgingTimers.push(
@@ -415,12 +473,19 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     }
   }
 
-  function showError(handle: string, message: string): void {
+  function showError(
+    handle: string,
+    message: string,
+    action?: { label: string; onClick: () => void },
+  ): void {
     const body = shell(handle);
     body.appendChild(el('div', 'fs-ai-error', message));
-    const retry = el('button', 'fs-ai-ghost', t().retry);
+    const retry = el('button', 'fs-ai-ghost', action?.label ?? t().retry);
     retry.type = 'button';
-    retry.addEventListener('click', () => void run(handle, true));
+    retry.addEventListener('click', () => {
+      if (action) action.onClick();
+      else void run(handle, true);
+    });
     body.appendChild(retry);
   }
 
@@ -520,7 +585,7 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
           .catch(() => null)) as AiVoteOutcome | null;
         voteButtons.forEach((b) => (b.disabled = false));
         if (!outcome?.ok) {
-          toast(body, text.voteFailed);
+          toast(body, text.voteFailed, 'error');
           return;
         }
         voteButtons.forEach((b) => b.classList.toggle('fs-ai-voted', b === button));
@@ -552,6 +617,7 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
         lang,
         date: new Date(),
       });
+    let exporting = false;
     const download = async () => {
       const blob = await canvasToBlob(await card());
       const url = URL.createObjectURL(blob);
@@ -565,18 +631,44 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     const share = el('div', 'fs-ai-row fs-ai-share');
     const copy = el('button', postId ? 'fs-ai-ghost' : 'fs-ai-primary', text.copy);
     copy.type = 'button';
+    const dl = el('button', 'fs-ai-ghost', text.download);
+    dl.type = 'button';
     copy.addEventListener('click', async () => {
+      if (exporting) return;
+      exporting = true;
+      copy.disabled = true;
+      dl.disabled = true;
       try {
         const blob = await canvasToBlob(await card());
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         toast(body, text.copied);
       } catch {
-        await download();
+        try {
+          await download();
+        } catch {
+          toast(body, text.exportFailed, 'error');
+        }
+      } finally {
+        exporting = false;
+        copy.disabled = false;
+        dl.disabled = false;
       }
     });
-    const dl = el('button', 'fs-ai-ghost', text.download);
-    dl.type = 'button';
-    dl.addEventListener('click', () => void download());
+    dl.addEventListener('click', async () => {
+      if (exporting) return;
+      exporting = true;
+      copy.disabled = true;
+      dl.disabled = true;
+      try {
+        await download();
+      } catch {
+        toast(body, text.exportFailed, 'error');
+      } finally {
+        exporting = false;
+        copy.disabled = false;
+        dl.disabled = false;
+      }
+    });
     const link = el('button', 'fs-ai-ghost', text.shareLink);
     link.type = 'button';
     link.addEventListener('click', () => {
@@ -605,9 +697,13 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
             blob,
             filename: `ai-flavor-${input.handle}.png`,
           });
-          toast(body, outcome.ok ? text.filled : text.fillFailed[outcome.reason]);
+          toast(
+            body,
+            outcome.ok ? text.filled : text.fillFailed[outcome.reason],
+            outcome.ok ? 'success' : 'error',
+          );
         } catch {
-          toast(body, text.fillFailed.upload_timeout);
+          toast(body, text.fillFailed.upload_timeout, 'error');
         } finally {
           fill.disabled = false;
           fill.textContent = text.fillReply;
@@ -637,7 +733,7 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
       !host.isStopped() && token === my && profileFromPath(location.pathname)?.handle === handle;
 
     showProgress(handle, 0, false);
-    const existing = await host.lookup(handle);
+    const existing = await host.lookup(handle, force);
     if (!alive()) return;
     if (!force && judged(existing) && !existing.expired) {
       running = null;
@@ -775,6 +871,26 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     });
   }
 
+  function armPendingNavigation(handle: string, force: boolean): void {
+    clearPendingTimer();
+    pending = handle;
+    pendingForce = force;
+    showProgress(handle, 0, false);
+    pendingTimer = setTimeout(() => {
+      pendingTimer = null;
+      if (pending !== handle || host.isStopped()) return;
+      pending = null;
+      pendingForce = false;
+      showError(handle, t().navTimeout, {
+        label: t().openRepliesTab,
+        onClick: () => {
+          closePanel();
+          host.openInNewTab(handle, force);
+        },
+      });
+    }, PENDING_NAV_TIMEOUT_MS);
+  }
+
   function openFromTab(handle: string, force = false): void {
     const k = host.getKnown(handle);
     if (!force && judged(k) && !k.expired) {
@@ -785,12 +901,12 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
       void run(handle, force);
       return;
     }
-    pending = handle;
-    pendingForce = force;
-    showProgress(handle, 0, false);
     const replies = host.repliesTab(handle);
-    if (replies) replies.click();
-    else {
+    if (replies) {
+      armPendingNavigation(handle, force);
+      replies.click();
+    } else {
+      clearPendingTimer();
       pending = null;
       pendingForce = false;
       closePanel();
@@ -807,9 +923,7 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
       }
       const replies = host.repliesTab(handle);
       if (replies) {
-        pending = handle;
-        pendingForce = force;
-        showProgress(handle, 0, false);
+        armPendingNavigation(handle, force);
         replies.click();
         return;
       }
@@ -828,11 +942,13 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     },
     tick(profile): void {
       if (panelHandle && panelPath !== location.pathname && !(pending && pending === panelHandle)) {
+        clearPendingTimer();
         pending = null;
         closePanel();
       }
       if (profile?.tab === 'replies' && pending === profile.handle) {
         const force = pendingForce;
+        clearPendingTimer();
         pending = null;
         pendingForce = false;
         void run(profile.handle, force);

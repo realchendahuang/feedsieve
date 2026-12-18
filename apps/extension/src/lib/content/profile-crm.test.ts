@@ -247,4 +247,70 @@ describe('profile-crm, author-notes, and note-editor-popover DOM behavior', () =
     expect(editor.isOpen()).toBe(false);
     expect(onChanged).toHaveBeenCalled();
   });
+
+  it('guards async open races, shows inline retry feedback on save error, and auto-disarms delete', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveFirst!: (store: AccountNotesStore) => void;
+      const firstLoad = new Promise<AccountNotesStore>((resolve) => {
+        resolveFirst = resolve;
+      });
+      const existingNote = {
+        id: 'h:bob',
+        handle: 'bob',
+        alias: '老鲍',
+        tagIds: [],
+        note: '旧备注',
+        createdAt: 1,
+        updatedAt: 2,
+      };
+      const loadStore = vi
+        .fn()
+        .mockReturnValueOnce(firstLoad)
+        .mockResolvedValueOnce({ notes: { 'h:bob': existingNote }, tags: {} });
+      const saveNote = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('quota'))
+        .mockResolvedValueOnce(existingNote);
+
+      const editor = createNoteEditorPopover({
+        getLanguage: () => 'zh',
+        loadStore,
+        saveNote: saveNote as never,
+      });
+
+      const firstOpen = editor.open({ handle: 'alice' });
+      const secondOpen = editor.open({ handle: 'bob' });
+      await secondOpen;
+      resolveFirst({ notes: {}, tags: {} });
+      await firstOpen;
+
+      // 只有最后一次 open 生效，不出现重复浮层
+      const panels = document.querySelectorAll(`.${NOTE_POPOVER_CLASS}`);
+      expect(panels).toHaveLength(1);
+      expect(panels[0]!.textContent).toContain('@bob');
+
+      // 删除二次确认 3 秒自动撤防
+      const delBtn = panels[0]!.querySelector<HTMLButtonElement>('.fs-np-danger-btn')!;
+      delBtn.click();
+      expect(delBtn.classList.contains('is-armed')).toBe(true);
+      vi.advanceTimersByTime(3_000);
+      expect(delBtn.classList.contains('is-armed')).toBe(false);
+
+      // 保存失败显示内联错误且保留面板，再次点击可重试成功
+      const saveBtn = panels[0]!.querySelector<HTMLButtonElement>('.fs-np-primary-btn')!;
+      saveBtn.click();
+      await vi.waitFor(() =>
+        expect(panels[0]!.querySelector<HTMLElement>('.fs-np-feedback')?.hidden).toBe(false),
+      );
+      expect(panels[0]!.querySelector('.fs-np-feedback')?.textContent).toContain('保存失败');
+      expect(editor.isOpen()).toBe(true);
+
+      saveBtn.click();
+      await vi.waitFor(() => expect(editor.isOpen()).toBe(false));
+      expect(saveNote).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

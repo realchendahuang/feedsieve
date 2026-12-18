@@ -82,13 +82,15 @@ export function createLazyPostInsight(
 ) {
   let controller: PostInsightController | null = null;
   let inflight: Promise<PostInsightController> | null = null;
+  let disposed = false;
+  let openSeq = 0;
 
   async function ensureController(): Promise<PostInsightController> {
     if (controller) return controller;
     if (!inflight) {
       inflight = Promise.resolve(deps.loadFactory())
         .then((factory) => {
-          controller = factory({
+          const created = factory({
             getLanguage: deps.getLanguage,
             getSnapshot: deps.getSnapshot,
             getAuthor: deps.getAuthor,
@@ -99,7 +101,12 @@ export function createLazyPostInsight(
             ...(deps.getTheme ? { getTheme: deps.getTheme } : {}),
             ...(deps.locatePost ? { locatePost: deps.locatePost } : {}),
           });
-          return controller;
+          if (disposed) {
+            created.dispose();
+            throw new Error('post insight disposed');
+          }
+          controller = created;
+          return created;
         })
         .catch((error) => {
           inflight = null;
@@ -110,23 +117,31 @@ export function createLazyPostInsight(
   }
 
   async function open(request: PostInsightOpenRequest): Promise<void> {
+    if (disposed) return;
     if (controller?.isOpen() && controller.openPostId() === request.postId) {
+      openSeq += 1;
       controller.close();
       return;
     }
+    const seq = ++openSeq;
     const panel = await ensureController();
+    if (disposed || seq !== openSeq) return;
     panel.open(request);
   }
 
   function refresh(): void {
+    if (disposed) return;
     controller?.refresh();
   }
 
   function close(): void {
+    openSeq += 1;
     controller?.close();
   }
 
   function dispose(): void {
+    disposed = true;
+    openSeq += 1;
     controller?.dispose();
     controller = null;
     inflight = null;

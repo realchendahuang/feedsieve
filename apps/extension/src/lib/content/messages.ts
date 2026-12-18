@@ -25,6 +25,10 @@ import type { ManualActions } from './manual-actions';
 import type { ContentState } from './page-state';
 import type { ProfileFill } from './profile-fill';
 
+function isForeignSender(sender?: { id?: string }): boolean {
+  return Boolean(sender?.id && browser.runtime?.id && sender.id !== browser.runtime.id);
+}
+
 export function registerContentMessageHandlers(deps: {
   state: ContentState;
   queueSupervisor: QueueSupervisor;
@@ -36,7 +40,7 @@ export function registerContentMessageHandlers(deps: {
   isFilterEnabled?: () => boolean;
   /** 主页模块关闭后，补全入口直接拒绝 */
   isProfileEnabled?: () => boolean;
-}): void {
+}): () => void {
   const {
     state,
     queueSupervisor,
@@ -52,7 +56,8 @@ export function registerContentMessageHandlers(deps: {
    * popup「一键拉黑 / 一键撤销」入口：这里执行需要页面会话的原生操作，
    * 返回 Promise 作为 sendMessage 的响应（批量汇总见 run-block/run-unblock-batch.ts）。
    */
-  browser.runtime.onMessage.addListener((message: unknown) => {
+  const onActionMessage = (message: unknown, sender?: { id?: string }) => {
+    if (isForeignSender(sender)) return undefined;
     const msg = message as {
       type?: string;
       handle?: string;
@@ -181,10 +186,11 @@ export function registerContentMessageHandlers(deps: {
       });
     }
     return undefined;
-  });
+  };
 
   /** popup「一键拉黑」需要的页面黄框快照与热帖定位（发往活动 tab 实时查询）。 */
-  browser.runtime.onMessage.addListener((message: unknown) => {
+  const onQueryMessage = (message: unknown, sender?: { id?: string }) => {
+    if (isForeignSender(sender)) return undefined;
     const type = (message as { type?: string } | null)?.type;
     if (type === 'feedsieve:scroll-to-post') {
       const postId = (message as { postId?: unknown }).postId;
@@ -208,5 +214,13 @@ export function registerContentMessageHandlers(deps: {
       );
     }
     return undefined;
-  });
+  };
+
+  browser.runtime.onMessage.addListener(onActionMessage);
+  browser.runtime.onMessage.addListener(onQueryMessage);
+
+  return () => {
+    browser.runtime.onMessage.removeListener?.(onActionMessage);
+    browser.runtime.onMessage.removeListener?.(onQueryMessage);
+  };
 }

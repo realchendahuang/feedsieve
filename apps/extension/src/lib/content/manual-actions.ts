@@ -236,14 +236,16 @@ export function createManualActions(deps: {
         button.textContent = `${state.uiLanguage === 'zh' ? '失败' : 'Failed'} ${outcome.code}`;
         console.warn(`[FeedSieve] block @${handle} failed:`, outcome.code);
         setTimeout(() => {
+          if (!button.isConnected) return;
           button.textContent = original;
           button.disabled = false;
         }, 3000);
       }
     } catch (error) {
-      button.textContent = '失败 未知';
+      button.textContent = state.uiLanguage === 'zh' ? '失败 未知' : 'Failed';
       console.error(`[FeedSieve] block @${handle} threw:`, error);
       setTimeout(() => {
+        if (!button.isConnected) return;
         button.textContent = original;
         button.disabled = false;
       }, 3000);

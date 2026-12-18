@@ -11,6 +11,7 @@ import type { AiVerdict } from '@feedsieve/shared';
  */
 import { COMMUNITY_API_BASE, getCommunitySettings } from '../community/community-settings';
 import { getInstallationId } from '../community/contribute';
+import { enqueueStorageWrite } from '../platform/storage-mutex';
 import type { ReplyEvidence } from './evidence';
 
 export const AI_JUDGE_MESSAGE = 'feedsieve:ai-judge';
@@ -146,28 +147,46 @@ export async function getAiSettings(): Promise<AiCheckSettings> {
 }
 
 export async function setAiSettings(patch: Partial<AiCheckSettings>): Promise<AiCheckSettings> {
-  const next = normalizeAiSettings({ ...(await getAiSettings()), ...patch });
-  await browser.storage.local.set({ [AI_SETTINGS_KEY]: next });
-  return next;
+  return enqueueStorageWrite(async () => {
+    const next = normalizeAiSettings({ ...(await getAiSettings()), ...patch });
+    await browser.storage.local.set({ [AI_SETTINGS_KEY]: next });
+    return next;
+  });
 }
 
 type Fetch = typeof fetch;
+
+const MAX_STORED_RECORDS = 500;
 
 async function readRecords(): Promise<Record<string, AiCheckRecord>> {
   const raw = (await browser.storage.local.get(AI_RECORDS_KEY))[AI_RECORDS_KEY];
   return raw && typeof raw === 'object' ? (raw as Record<string, AiCheckRecord>) : {};
 }
 
-async function writeRecord(handle: string, patch: Partial<AiCheckRecord>): Promise<void> {
-  const key = handle.toLowerCase();
-  const records = await readRecords();
-  const prev = records[key];
-  records[key] = {
-    ...(prev ?? { handle: key, verdict: 'insufficient', score: null, judgedAt: 0 }),
-    ...patch,
-    handle: key,
-  };
-  await browser.storage.local.set({ [AI_RECORDS_KEY]: records });
+async function writeRecord(
+  handle: string,
+  patch: Partial<AiCheckRecord> | ((prev: AiCheckRecord | undefined) => Partial<AiCheckRecord>),
+): Promise<void> {
+  await enqueueStorageWrite(async () => {
+    const key = handle.toLowerCase();
+    const records = await readRecords();
+    const prev = records[key];
+    const resolved = typeof patch === 'function' ? patch(prev) : patch;
+    records[key] = {
+      ...(prev ?? { handle: key, verdict: 'insufficient', score: null, judgedAt: 0 }),
+      ...resolved,
+      handle: key,
+    };
+    const entries = Object.entries(records);
+    if (entries.length > MAX_STORED_RECORDS) {
+      entries.sort((a, b) => b[1].judgedAt - a[1].judgedAt);
+      const trimmed: Record<string, AiCheckRecord> = {};
+      for (const [k, v] of entries.slice(0, MAX_STORED_RECORDS)) trimmed[k] = v;
+      await browser.storage.local.set({ [AI_RECORDS_KEY]: trimmed });
+      return;
+    }
+    await browser.storage.local.set({ [AI_RECORDS_KEY]: records });
+  });
 }
 
 export async function listAiChecks(): Promise<AiCheckRecord[]> {
@@ -260,12 +279,11 @@ export async function voteAiAccount(
     if (!response.ok || !json || typeof json.ai_count !== 'number') {
       return { ok: false, error: json?.error ?? 'unavailable' };
     }
-    const records = await readRecords();
-    await writeRecord(handle, {
+    await writeRecord(handle, (prev) => ({
       vote,
       // 只投了票、没测过：也记一行，面板「我测过的」里能看到、能改票
-      ...(records[handle.toLowerCase()] ? {} : { judgedAt: Date.now() }),
-    });
+      ...(prev ? {} : { judgedAt: Date.now() }),
+    }));
     return { ok: true, tally: json };
   } catch {
     return { ok: false, error: 'network' };

@@ -632,8 +632,40 @@ describe('createPostInsightPopover', () => {
     expect(styleText).not.toContain('fs-pi-bar-grow 540ms');
 
     // Escape 关闭后焦点回到触发按钮
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(trigger);
     popover.dispose();
+  });
+
+  it('懒加载包装器在模块加载期间被 close/dispose 后不再把过期浮层挂到页面上', async () => {
+    let resolveFactory!: (factory: typeof createPostInsightPopover) => void;
+    const lazy = createLazyPostInsight({
+      getLanguage: () => 'zh',
+      getSnapshot: () => null,
+      getAuthor: () => undefined,
+      loadFactory: () =>
+        new Promise((resolve) => {
+          resolveFactory = resolve;
+        }),
+    });
+
+    const openSpy = vi.fn();
+    const disposeSpy = vi.fn();
+    const pending = lazy.open({ postId: '1800000000000000999' });
+    lazy.close();
+    resolveFactory(() => ({
+      open: openSpy,
+      refresh: vi.fn(),
+      close: vi.fn(),
+      isOpen: () => false,
+      openPostId: () => null,
+      dispose: disposeSpy,
+    }));
+    await pending;
+    expect(openSpy).not.toHaveBeenCalled();
+    lazy.dispose();
+    expect(disposeSpy).toHaveBeenCalledTimes(1);
   });
 });

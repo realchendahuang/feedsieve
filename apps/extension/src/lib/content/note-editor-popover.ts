@@ -72,6 +72,10 @@ const COPY = {
     confirmDelete: '确认删除',
     cancel: '取消',
     save: '保存',
+    saving: '保存中…',
+    saveFailed: '保存失败，请重试',
+    deleteFailed: '删除失败，请重试',
+    addTagFailed: '标签添加失败，请重试',
     close: '关闭',
     maxTags: `最多选 ${MAX_TAGS_PER_NOTE} 个标签`,
     colorLabels: {
@@ -102,6 +106,10 @@ const COPY = {
     confirmDelete: 'Confirm delete',
     cancel: 'Cancel',
     save: 'Save',
+    saving: 'Saving…',
+    saveFailed: 'Save failed. Retry',
+    deleteFailed: 'Delete failed. Retry',
+    addTagFailed: 'Failed to add tag',
     close: 'Close',
     maxTags: `Up to ${MAX_TAGS_PER_NOTE} tags`,
     colorLabels: {
@@ -115,22 +123,28 @@ const COPY = {
   },
 } as const;
 
+const DELETE_ARM_MS = 3_000;
+const FEEDBACK_RESET_MS = 2_400;
+
 function positionPopover(el: HTMLElement, anchor: Element | null | undefined): void {
-  const width = Math.min(340, window.innerWidth - 16);
+  const vw = Math.max(window.innerWidth, 240);
+  const vh = Math.max(window.innerHeight, 240);
+  const width = Math.max(220, Math.min(340, vw - 16));
   el.style.width = `${width}px`;
   const rect = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
-  const estHeight = Math.min(el.offsetHeight || 390, window.innerHeight - 16);
+  const estHeight = Math.min(el.offsetHeight || 390, vh - 16);
   let top: number;
   let left: number;
   if (rect && (rect.width > 0 || rect.height > 0)) {
     top = rect.bottom + 8;
-    if (top + estHeight > window.innerHeight - 8) {
-      top = Math.max(8, rect.top - estHeight - 8);
+    if (top + estHeight > vh - 8) {
+      top = rect.top - estHeight - 8;
     }
-    left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
+    top = Math.max(8, Math.min(top, vh - estHeight - 8));
+    left = Math.max(8, Math.min(rect.left, vw - width - 8));
   } else {
-    top = Math.max(24, (window.innerHeight - estHeight) / 2);
-    left = Math.max(8, (window.innerWidth - width) / 2);
+    top = Math.max(8, (vh - estHeight) / 2);
+    left = Math.max(8, (vw - width) / 2);
   }
   el.style.top = `${Math.round(top)}px`;
   el.style.left = `${Math.round(left)}px`;
@@ -146,8 +160,26 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
   let activeAnchor: Element | null = null;
   let onOutsideClick: ((event: MouseEvent) => void) | null = null;
   let onKeyDown: ((event: KeyboardEvent) => void) | null = null;
+  let onResize: (() => void) | null = null;
+  let deleteArmTimer: number | undefined;
+  let feedbackTimer: number | undefined;
+  let openSeq = 0;
+  let disposed = false;
+
+  function clearTimers(): void {
+    if (deleteArmTimer !== undefined) {
+      window.clearTimeout(deleteArmTimer);
+      deleteArmTimer = undefined;
+    }
+    if (feedbackTimer !== undefined) {
+      window.clearTimeout(feedbackTimer);
+      feedbackTimer = undefined;
+    }
+  }
 
   function close(restoreFocus = false): void {
+    openSeq += 1;
+    clearTimers();
     const returnTo = restoreFocus ? activeAnchor : null;
     if (onOutsideClick) {
       document.removeEventListener('mousedown', onOutsideClick, true);
@@ -156,6 +188,10 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     if (onKeyDown) {
       document.removeEventListener('keydown', onKeyDown, true);
       onKeyDown = null;
+    }
+    if (onResize) {
+      window.removeEventListener('resize', onResize);
+      onResize = null;
     }
     root?.remove();
     root = null;
@@ -166,11 +202,14 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
   }
 
   async function open(request: NoteEditorOpenRequest): Promise<void> {
+    if (disposed) return;
     close();
+    const seq = ++openSeq;
     const handle = request.handle.trim().replace(/^@+/, '').toLowerCase();
     if (!handle) return;
 
-    const store = await loadStore();
+    const store = await loadStore().catch(() => ({ notes: {}, tags: {} }));
+    if (disposed || seq !== openSeq) return;
     const index = buildAccountNoteIndex(store);
     const existing: AccountNote | null = findAccountNote(index, handle, request.xUserId);
     const t = COPY[deps.getLanguage()];
@@ -184,6 +223,8 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     let newTagColor: NoteTagColor = 'blue';
     let armedDelete = false;
     let saving = false;
+    let addingTag = false;
+    let deleting = false;
 
     const panel = document.createElement('div');
     panel.className = NOTE_POPOVER_CLASS;
@@ -192,6 +233,39 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     panel.setAttribute('aria-label', t.title(handle));
     panel.addEventListener('click', (event) => event.stopPropagation());
     panel.addEventListener('mousedown', (event) => event.stopPropagation());
+
+    const feedbackEl = document.createElement('div');
+    feedbackEl.className = 'fs-np-feedback';
+    feedbackEl.setAttribute('role', 'status');
+    feedbackEl.setAttribute('aria-live', 'polite');
+    feedbackEl.hidden = true;
+
+    function showFeedback(message: string, tone: 'error' | 'warn', autoClear: boolean): void {
+      if (feedbackTimer !== undefined) {
+        window.clearTimeout(feedbackTimer);
+        feedbackTimer = undefined;
+      }
+      feedbackEl.textContent = message;
+      feedbackEl.setAttribute('data-tone', tone);
+      feedbackEl.hidden = false;
+      if (autoClear) {
+        feedbackTimer = window.setTimeout(() => {
+          feedbackTimer = undefined;
+          if (!feedbackEl.isConnected) return;
+          feedbackEl.hidden = true;
+          feedbackEl.textContent = '';
+        }, FEEDBACK_RESET_MS);
+      }
+    }
+
+    function clearFeedback(): void {
+      if (feedbackTimer !== undefined) {
+        window.clearTimeout(feedbackTimer);
+        feedbackTimer = undefined;
+      }
+      feedbackEl.hidden = true;
+      feedbackEl.textContent = '';
+    }
 
     // Header
     const head = document.createElement('div');
@@ -261,8 +335,13 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
         btn.addEventListener('click', () => {
           if (selectedTags.has(tag.id)) {
             selectedTags.delete(tag.id);
+            clearFeedback();
           } else if (selectedTags.size < MAX_TAGS_PER_NOTE) {
             selectedTags.add(tag.id);
+            clearFeedback();
+          } else {
+            showFeedback(t.maxTags, 'warn', true);
+            return;
           }
           renderTags();
         });
@@ -306,24 +385,39 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     addTagBtn.textContent = t.addTag;
 
     async function handleAddTag(): Promise<void> {
+      if (addingTag) return;
       const label = newTagInput.value.trim();
       if (!label) return;
-      const created = await saveTag({ label, color: newTagColor });
-      if (!created) return;
-      if (!tagList.some((item) => item.id === created.id)) {
-        tagList = [...tagList, created];
-      } else {
-        tagList = tagList.map((item) => (item.id === created.id ? created : item));
+      addingTag = true;
+      addTagBtn.disabled = true;
+      clearFeedback();
+      try {
+        const created = await saveTag({ label, color: newTagColor });
+        if (!created || seq !== openSeq) return;
+        if (!tagList.some((item) => item.id === created.id)) {
+          tagList = [...tagList, created];
+        } else {
+          tagList = tagList.map((item) => (item.id === created.id ? created : item));
+        }
+        if (selectedTags.size < MAX_TAGS_PER_NOTE) {
+          selectedTags.add(created.id);
+        } else {
+          showFeedback(t.maxTags, 'warn', true);
+        }
+        newTagInput.value = '';
+        renderTags();
+        deps.onChanged?.();
+      } catch {
+        if (seq === openSeq) showFeedback(t.addTagFailed, 'error', false);
+      } finally {
+        addingTag = false;
+        addTagBtn.disabled = false;
       }
-      if (selectedTags.size < MAX_TAGS_PER_NOTE) selectedTags.add(created.id);
-      newTagInput.value = '';
-      renderTags();
-      deps.onChanged?.();
     }
 
     addTagBtn.addEventListener('click', () => void handleAddTag());
     newTagInput.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
+      if (event.key === 'Enter' && !event.isComposing) {
         event.preventDefault();
         void handleAddTag();
       }
@@ -404,16 +498,18 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     });
     noteField.append(noteLabel, noteArea);
 
-    body.append(aliasField, tagsBlock, metField, noteField);
+    body.append(aliasField, tagsBlock, metField, noteField, feedbackEl);
 
     // Footer
     const foot = document.createElement('div');
     foot.className = 'fs-np-foot';
 
     async function handleSave(): Promise<void> {
-      if (saving) return;
+      if (saving || deleting) return;
       saving = true;
       saveBtn.disabled = true;
+      saveBtn.textContent = t.saving;
+      clearFeedback();
       try {
         await saveNote({
           handle,
@@ -426,11 +522,15 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
           metFromUrl: metFromUrlValue,
           note: noteValue,
         });
+        if (seq !== openSeq) return;
         deps.onChanged?.();
-        close();
+        close(true);
+      } catch {
+        if (seq === openSeq) showFeedback(t.saveFailed, 'error', false);
       } finally {
         saving = false;
         saveBtn.disabled = false;
+        saveBtn.textContent = t.save;
       }
     }
 
@@ -439,17 +539,41 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
       delBtn.type = 'button';
       delBtn.className = 'fs-np-danger-btn';
       delBtn.textContent = t.delete;
+      const disarmDelete = (): void => {
+        if (deleteArmTimer !== undefined) {
+          window.clearTimeout(deleteArmTimer);
+          deleteArmTimer = undefined;
+        }
+        armedDelete = false;
+        delBtn.textContent = t.delete;
+        delBtn.classList.remove('is-armed');
+      };
       delBtn.addEventListener('click', () => {
+        if (deleting || saving) return;
         if (!armedDelete) {
           armedDelete = true;
           delBtn.textContent = t.confirmDelete;
           delBtn.classList.add('is-armed');
+          deleteArmTimer = window.setTimeout(disarmDelete, DELETE_ARM_MS);
           return;
         }
-        void removeNote(existing.id).then(() => {
-          deps.onChanged?.();
-          close();
-        });
+        disarmDelete();
+        deleting = true;
+        delBtn.disabled = true;
+        clearFeedback();
+        void removeNote(existing.id)
+          .then(() => {
+            if (seq !== openSeq) return;
+            deps.onChanged?.();
+            close(true);
+          })
+          .catch(() => {
+            if (seq === openSeq) showFeedback(t.deleteFailed, 'error', false);
+          })
+          .finally(() => {
+            deleting = false;
+            delBtn.disabled = false;
+          });
       });
       foot.appendChild(delBtn);
     }
@@ -478,12 +602,34 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     positionPopover(panel, request.anchor);
 
     onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
       if (event.key === 'Escape') {
+        event.preventDefault();
         event.stopPropagation();
         close(true);
-      } else if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
         event.preventDefault();
         void handleSave();
+        return;
+      }
+      if (event.key === 'Tab') {
+        const focusables = [
+          ...panel.querySelectorAll<HTMLElement>(
+            'button:not(:disabled), input:not(:disabled), textarea:not(:disabled)',
+          ),
+        ].filter((el) => el.offsetParent !== null || el === document.activeElement);
+        if (focusables.length === 0) return;
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        } else if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        }
       }
     };
     onOutsideClick = (event: MouseEvent) => {
@@ -491,8 +637,12 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
       if (target && panel.contains(target)) return;
       close(false);
     };
+    onResize = () => {
+      if (root?.isConnected) positionPopover(root, activeAnchor);
+    };
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('mousedown', onOutsideClick, true);
+    window.addEventListener('resize', onResize);
 
     (existing ? noteArea : aliasInput).focus();
   }
@@ -501,7 +651,10 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     open,
     close: () => close(false),
     isOpen: () => Boolean(root?.isConnected),
-    dispose: () => close(false),
+    dispose: () => {
+      disposed = true;
+      close(false);
+    },
   };
 }
 

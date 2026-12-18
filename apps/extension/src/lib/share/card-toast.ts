@@ -7,6 +7,7 @@
  */
 import type { RichTweetSnapshot } from '@feedsieve/x-adapter';
 import {
+  CONTENT_THEME_ATTRIBUTE,
   CONTENT_Z_INDEX,
   detectContentTheme,
   SHADOW_TONE_TOKENS_CSS,
@@ -69,6 +70,7 @@ const COPY = {
     truncatedHint: '内容较长已裁切 · 可切「自适应」',
     copy: '复制',
     download: '下载 PNG',
+    retry: '重试',
     close: '关闭',
     zoomAlt: '预览卡片大图',
     ratioAuto: '自适应',
@@ -89,6 +91,7 @@ const COPY = {
     truncatedHint: 'Trimmed to fit · Try Auto',
     copy: 'Copy',
     download: 'Save PNG',
+    retry: 'Retry',
     close: 'Close',
     zoomAlt: 'Enlarge card preview',
     ratioAuto: 'Auto',
@@ -437,6 +440,7 @@ export function createTweetCardController(): TweetCardController {
   let truncNoteEl: HTMLDivElement | null = null;
   let copyBtn: HTMLButtonElement | null = null;
   let downloadBtn: HTMLButtonElement | null = null;
+  let retryBtn: HTMLButtonElement | null = null;
   let closeBtn: HTMLButtonElement | null = null;
   let swatchRow: HTMLDivElement | null = null;
   let ratioRow: HTMLDivElement | null = null;
@@ -454,10 +458,16 @@ export function createTweetCardController(): TweetCardController {
   let currentPrefs: ShareCardPrefs = { ...DEFAULT_SHARE_CARD_PREFS };
   let currentBlob: Blob | null = null;
   let currentObjectUrl: string | null = null;
+  let lastOpenArgs: {
+    snapshot: RichTweetSnapshot;
+    insight: TweetCardInsightInput | null | undefined;
+    options: TweetCardOpenOptions;
+  } | null = null;
   let hoverPaused = false;
   let lightboxOpen = false;
   let dismissTimer: number | undefined;
   let keydownBound = false;
+  let themeObserver: MutationObserver | null = null;
 
   const clearTimer = (): void => {
     if (dismissTimer !== undefined) {
@@ -509,8 +519,22 @@ export function createTweetCardController(): TweetCardController {
     if (thumbBtn) thumbBtn.disabled = busy;
     if (copyBtn) copyBtn.disabled = busy;
     if (downloadBtn) downloadBtn.disabled = busy;
+    if (retryBtn) retryBtn.classList.add('hidden');
     if (thumbSkeleton) thumbSkeleton.classList.toggle('hidden', !busy);
     if (thumbImg) thumbImg.classList.toggle('hidden', busy);
+  };
+
+  const setFailedState = (): void => {
+    if (thumbBtn) thumbBtn.disabled = true;
+    if (copyBtn) copyBtn.disabled = true;
+    if (downloadBtn) downloadBtn.disabled = true;
+    if (thumbSkeleton) thumbSkeleton.classList.add('hidden');
+    if (thumbImg) thumbImg.classList.add('hidden');
+    if (retryBtn) {
+      retryBtn.textContent = COPY[currentLang].retry;
+      retryBtn.classList.remove('hidden');
+    }
+    setStatus(COPY[currentLang].renderFailed);
   };
 
   const writePngPromiseToClipboard = (blobPromise: Promise<Blob>): void => {
@@ -553,8 +577,10 @@ export function createTweetCardController(): TweetCardController {
     if (visible) {
       clearTimer();
       if (lightboxImg && currentObjectUrl) lightboxImg.src = currentObjectUrl;
+      lightboxCloseBtn?.focus({ preventScroll: true });
     } else {
       scheduleAutoDismiss();
+      if (thumbBtn && !thumbBtn.disabled) thumbBtn.focus({ preventScroll: true });
     }
   };
 
@@ -635,7 +661,11 @@ export function createTweetCardController(): TweetCardController {
     currentPrefs = { ...currentPrefs, ...patch };
     syncControlStates();
     void setShareCardPrefs(patch).catch(() => undefined);
-    const blobPromise = rerenderFromCache(activeSessionId);
+    const sessionId = activeSessionId;
+    const blobPromise = rerenderFromCache(sessionId);
+    blobPromise.catch(() => {
+      if (sessionId === activeSessionId) setFailedState();
+    });
     writePngPromiseToClipboard(blobPromise);
     scheduleAutoDismiss();
   };
@@ -667,6 +697,7 @@ export function createTweetCardController(): TweetCardController {
     const t = COPY[currentLang];
     if (copyBtn) copyBtn.textContent = t.copy;
     if (downloadBtn) downloadBtn.textContent = t.download;
+    if (retryBtn) retryBtn.textContent = t.retry;
     if (closeBtn) closeBtn.setAttribute('aria-label', t.close);
     if (thumbBtn) thumbBtn.setAttribute('aria-label', t.zoomAlt);
     if (lightboxCopyBtn) lightboxCopyBtn.textContent = t.copy;
@@ -826,7 +857,18 @@ export function createTweetCardController(): TweetCardController {
       downloadBtn.className = 'btn';
       downloadBtn.addEventListener('click', triggerDownload);
 
-      actions.append(copyBtn, downloadBtn);
+      retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'btn btn-primary hidden';
+      retryBtn.addEventListener('click', () => {
+        if (!lastOpenArgs) return;
+        const { snapshot, insight, options } = lastOpenArgs;
+        void open(snapshot, insight, { ...options, pageTheme: detectContentTheme() }).catch(
+          () => undefined,
+        );
+      });
+
+      actions.append(copyBtn, downloadBtn, retryBtn);
       meta.append(statusRow, truncNoteEl, actions);
       head.append(thumbBtn, meta);
 
@@ -881,6 +923,18 @@ export function createTweetCardController(): TweetCardController {
     host.dataset.theme = resolvedTheme;
     if (panel) panel.dataset.theme = resolvedTheme;
     if (!host.isConnected) document.body.appendChild(host);
+    if (!themeObserver && typeof MutationObserver !== 'undefined') {
+      themeObserver = new MutationObserver(() => {
+        if (!host?.isConnected) return;
+        const nextTheme = detectContentTheme();
+        host.dataset.theme = nextTheme;
+        if (panel) panel.dataset.theme = nextTheme;
+      });
+      themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: [CONTENT_THEME_ATTRIBUTE, 'data-theme'],
+      });
+    }
     ensureKeydownBound();
   };
 
@@ -888,6 +942,8 @@ export function createTweetCardController(): TweetCardController {
     activeSessionId += 1;
     clearTimer();
     unbindKeydown();
+    themeObserver?.disconnect();
+    themeObserver = null;
     hoverPaused = false;
     lightboxOpen = false;
     if (lightbox) lightbox.classList.add('hidden');
@@ -895,6 +951,7 @@ export function createTweetCardController(): TweetCardController {
     releaseAssets();
     currentInput = null;
     currentBlob = null;
+    lastOpenArgs = null;
     host?.remove();
   }
 
@@ -916,6 +973,7 @@ export function createTweetCardController(): TweetCardController {
     releaseAssets();
     currentBlob = null;
     currentLang = options.lang;
+    lastOpenArgs = { snapshot, insight, options };
     currentInput = mergeInsightWithRichTweet(snapshot, insight, options.lang);
 
     ensureMounted(options.pageTheme);
@@ -949,7 +1007,7 @@ export function createTweetCardController(): TweetCardController {
       return blob;
     } catch (error) {
       if (sessionId === activeSessionId) {
-        setStatus(COPY[currentLang].renderFailed);
+        setFailedState();
         scheduleAutoDismiss();
       }
       throw error;

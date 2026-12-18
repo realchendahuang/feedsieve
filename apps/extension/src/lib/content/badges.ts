@@ -224,6 +224,9 @@ export function createBadges(deps: {
     allowBtn.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
+      if (allowBtn.disabled) return;
+      const idleAllowLabel = allowBtn.textContent;
+      allowBtn.disabled = true;
       void (async () => {
         const sample = createTrainingSample(detection.handle, 'false-positive', {
           ...evidence,
@@ -245,7 +248,14 @@ export function createBadges(deps: {
         // 本地白名单立即生效；同步器会补传失败记录和历史名单。
         void syncLocalLabels();
       })().catch(() => {
-        // 白名单写入失败：标注保持原状
+        // 白名单写入失败：反馈并恢复可重试
+        if (!allowBtn.isConnected) return;
+        allowBtn.textContent = state.uiLanguage === 'zh' ? '失败' : 'Failed';
+        setTimeout(() => {
+          if (!allowBtn.isConnected) return;
+          allowBtn.textContent = idleAllowLabel;
+          allowBtn.disabled = false;
+        }, 2_500);
       });
     });
 
@@ -264,18 +274,25 @@ export function createBadges(deps: {
             btn.addEventListener('click', (event) => {
               event.preventDefault();
               event.stopPropagation();
+              if (btn.disabled) return;
               void (async () => {
                 btn.disabled = true;
                 btn.textContent = '…';
-                const ok = await rescueHandle(
-                  detection.handle,
-                  {
-                    detectionSource: detection.source,
-                    ...(detection.ruleId ? { ruleId: detection.ruleId } : {}),
-                    detectionReason: detection.reason,
-                  },
-                  (await getUserId(detection.handle)) ?? undefined,
-                );
+                let ok = false;
+                try {
+                  ok = await rescueHandle(
+                    detection.handle,
+                    {
+                      detectionSource: detection.source,
+                      ...(detection.ruleId ? { ruleId: detection.ruleId } : {}),
+                      detectionReason: detection.reason,
+                    },
+                    (await getUserId(detection.handle)) ?? undefined,
+                  );
+                } catch {
+                  ok = false;
+                }
+                if (!btn.isConnected) return;
                 if (ok) {
                   btn.textContent = state.uiLanguage === 'zh' ? '已抢救 ✓' : 'Rescued ✓';
                   setTimeout(() => {
@@ -284,6 +301,7 @@ export function createBadges(deps: {
                 } else {
                   btn.textContent = state.uiLanguage === 'zh' ? '失败' : 'Failed';
                   setTimeout(() => {
+                    if (!btn.isConnected) return;
                     btn.disabled = false;
                     btn.textContent = state.uiLanguage === 'zh' ? '抢救' : 'Rescue';
                   }, 3000);

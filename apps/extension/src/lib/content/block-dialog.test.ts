@@ -131,3 +131,37 @@ it('点取消、点遮罩外部、按 Esc 均关闭弹窗且不执行拉黑，�
     trigger.remove();
   }
 });
+
+it('支持方向键在单选原因间切换、Cmd/Ctrl+Enter 快捷确认，并锁定/恢复背景滚动', () => {
+  document.body.style.overflow = '';
+  const onConfirm = vi.fn();
+  openBlockDialog(anchor(), {
+    language: 'zh',
+    target: { handle: 'kb_target' },
+    autoContribute: true,
+    onConfirm,
+  });
+
+  expect(document.body.style.overflow).toBe('hidden');
+  const dialog = document.querySelector<HTMLElement>('.fs-block-dialog')!;
+  const options = [...document.querySelectorAll<HTMLButtonElement>('.fs-reason-option')];
+
+  // 未选原因前 Cmd+Enter 不触发拉黑
+  dialog.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }),
+  );
+  expect(onConfirm).not.toHaveBeenCalled();
+
+  // 聚焦第一个单选项后按 ArrowDown 选中并移动焦点到第二个选项
+  options[0]!.focus();
+  dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  expect(options[1]!.getAttribute('aria-checked')).toBe('true');
+  expect(document.activeElement).toBe(options[1]);
+
+  // 选中后 Cmd+Enter 直接确认并恢复背景滚动
+  dialog.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }),
+  );
+  expect(onConfirm).toHaveBeenCalledWith(MANUAL_REPORT_REASONS[1]);
+  expect(document.body.style.overflow).toBe('');
+});

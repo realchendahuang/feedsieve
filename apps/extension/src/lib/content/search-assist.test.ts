@@ -776,4 +776,27 @@ describe('常驻频道（Saved Searches）', () => {
     open();
     expect(dialog().querySelectorAll('.fs-adv-chip')).toHaveLength(1);
   });
+
+  it('在 document 层按 Escape 关闭弹窗并恢复触发器焦点，重置原地重建不闪遮罩', async () => {
+    mountDom();
+    const opened: string[] = [];
+    const tabs: string[] = [];
+    create({ opened, tabs });
+    const btn = trigger();
+    btn.focus();
+    open();
+    setInput('allWords', 'typescript');
+    expect(field('allWords').value).toBe('typescript');
+
+    // 重置原地清空，不销毁弹窗打开状态
+    dialog().querySelector<HTMLButtonElement>('.fs-adv-reset')!.click();
+    expect(assist!.isOpen()).toBe(true);
+    expect(field('allWords').value).toBe('');
+
+    // 即使焦点不在弹窗内，按 Escape 依然关闭并还原触发器焦点
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(assist!.isOpen()).toBe(false);
+    expect(document.activeElement).toBe(btn);
+  });
 });

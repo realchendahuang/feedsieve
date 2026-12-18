@@ -21,6 +21,7 @@ import {
   tweetSelectors,
 } from '@feedsieve/x-adapter';
 import { ACTION_SLOT_ATTR } from '../content/action-slot';
+import type { ContentPageTheme } from '../content/tone-tokens';
 import type { UiLanguage } from '../platform/i18n';
 import type { TweetCardController, TweetCardControllerFactory } from '../share/card-toast';
 import type { TweetCardInsightInput } from '../share/tweet-card';
@@ -192,11 +193,16 @@ function buildShareItem(
   } else {
     item.textContent = label;
   }
-  item.addEventListener('click', (event) => {
+  const activate = (event: MouseEvent | KeyboardEvent): void => {
     event.preventDefault();
     event.stopPropagation();
-    handleClick(event);
+    handleClick(event as MouseEvent);
     closeShareMenu();
+  };
+  item.addEventListener('click', activate);
+  item.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    activate(event);
   });
   return item;
 }
@@ -211,8 +217,8 @@ export function createShareMenu(deps: {
   getTweetInsight?: (postId: string) => TweetCardInsightInput | null;
   /** 当前是否开启「静心模式」（隐藏全站数字），供卡片首次默认隐藏互动数 */
   isCalmMetrics?: () => boolean;
-  /** 当前 X 页面亮暗主题，供卡片首次默认跟随亮/暗衬底 */
-  getPageTheme?: () => 'light' | 'dark';
+  /** 当前 X 页面主题（含 light / dim / dark），供卡片首次默认跟随衬底 */
+  getPageTheme?: () => ContentPageTheme;
   /** 按需懒加载推文卡片控制器（chunks/lazy-tweet-card.js）；未提供时不注入卡片菜单项 */
   loadTweetCard?: () => Promise<TweetCardControllerFactory>;
 }) {
@@ -308,6 +314,8 @@ export function createShareMenu(deps: {
       element = document.createElement('div');
       element.className = TOAST_CLASS;
       element.setAttribute('role', 'status');
+      element.setAttribute('aria-live', 'polite');
+      element.setAttribute('aria-atomic', 'true');
       document.body.appendChild(element);
     }
     element.textContent = text;
@@ -456,6 +464,11 @@ export function createShareMenu(deps: {
     document.addEventListener('click', onClick, true);
   }
 
+  function closeCard(): void {
+    cardClickSeq += 1;
+    cardController?.close();
+  }
+
   function dispose(): void {
     disposed = true;
     cardClickSeq += 1;
@@ -472,5 +485,5 @@ export function createShareMenu(deps: {
     document.removeEventListener('click', onClick, true);
   }
 
-  return { listen, inject, dispose };
+  return { listen, inject, closeCard, dispose };
 }

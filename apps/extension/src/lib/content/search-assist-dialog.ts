@@ -191,6 +191,7 @@ const COPY = {
     previewEmpty: '填写任意条件后实时预览 X 搜索式',
     copyQuery: '复制',
     copiedQuery: '已复制搜索式',
+    copyFailed: '复制失败',
     saveAsChannel: '存为频道',
     saveAsNew: '另存为',
     updateChannel: '更新频道',
@@ -207,6 +208,8 @@ const COPY = {
     toastSaved: '已存为常驻频道',
     toastUpdated: '已更新常驻频道',
     toastDeleted: '已删除常驻频道',
+    toastSaveFailed: '保存失败，请重试',
+    toastDeleteFailed: '删除失败，请重试',
     toastLimit: `最多保存 ${MAX_SAVED_CHANNELS} 个常驻频道`,
     reset: '重置',
     close: '关闭',
@@ -324,6 +327,7 @@ const COPY = {
     previewEmpty: 'Fill in any field to preview the X search query',
     copyQuery: 'Copy',
     copiedQuery: 'Query copied',
+    copyFailed: 'Copy failed',
     saveAsChannel: 'Save channel',
     saveAsNew: 'Save as new',
     updateChannel: 'Update',
@@ -340,6 +344,8 @@ const COPY = {
     toastSaved: 'Saved as channel',
     toastUpdated: 'Channel updated',
     toastDeleted: 'Channel deleted',
+    toastSaveFailed: 'Save failed. Retry',
+    toastDeleteFailed: 'Delete failed. Retry',
     toastLimit: `Up to ${MAX_SAVED_CHANNELS} saved channels`,
     reset: 'Reset',
     close: 'Close',
@@ -493,11 +499,36 @@ export function createSearchAssistDialog(
   let deleteTimer: number | undefined;
 
   let backdrop: HTMLElement | null = null;
+  let prevFocused: HTMLElement | null = null;
+  let onDocumentKeyDown: ((event: KeyboardEvent) => void) | null = null;
+  let mutating = false;
   let previousOverflow = '';
   let scrollLocked = false;
   let saveTimer: number | undefined;
 
   const copy = () => COPY[deps.getLanguage()];
+
+  function unbindDocumentKeyDown(): void {
+    if (!onDocumentKeyDown) return;
+    document.removeEventListener('keydown', onDocumentKeyDown, true);
+    onDocumentKeyDown = null;
+  }
+
+  function bindDocumentKeyDown(): void {
+    if (onDocumentKeyDown) return;
+    onDocumentKeyDown = (event: KeyboardEvent) => {
+      if (!backdrop?.isConnected) return;
+      if (event.key !== 'Escape' || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (saveBarMode) {
+        closeSaveBar();
+        return;
+      }
+      close();
+    };
+    document.addEventListener('keydown', onDocumentKeyDown, true);
+  }
 
   function lockBodyScroll(): void {
     previousOverflow = document.body.style.overflow;
@@ -651,9 +682,12 @@ export function createSearchAssistDialog(
 
   function rebuildDialog(focusSelector?: string): void {
     if (!backdrop) return;
+    const prevScrollTop = backdrop.querySelector<HTMLElement>('.fs-adv-body')?.scrollTop ?? 0;
     const next = buildDialog();
     backdrop.replaceWith(next);
     backdrop = next;
+    const nextBody = backdrop.querySelector<HTMLElement>('.fs-adv-body');
+    if (nextBody && prevScrollTop > 0) nextBody.scrollTop = prevScrollTop;
     syncDynamicUi();
     if (focusSelector) {
       backdrop.querySelector<HTMLElement>(focusSelector)?.focus();
@@ -715,41 +749,50 @@ export function createSearchAssistDialog(
   }
 
   async function commitSaveBar(): Promise<void> {
-    if (!saveBarMode) return;
+    if (!saveBarMode || mutating) return;
     const name = normalizeChannelName(saveName);
     const query = buildChannelQueryForSave();
     if (!name || !savedChannelQueryText(query)) return;
     const mode = saveBarMode;
     const c = copy();
+    mutating = true;
+    try {
+      if (mode === 'update' && editingChannelId) {
+        const result = await updateChannel(editingChannelId, { name, color: saveColor, query });
+        if (!result.ok) {
+          showSearchToast(c.toastSaveFailed);
+          return;
+        }
+        channels = result.channels;
+        deps.onChannelsChanged?.(channels);
+        saveBarMode = null;
+        rebuildDialog();
+        showSearchToast(c.toastUpdated);
+        return;
+      }
 
-    if (mode === 'update' && editingChannelId) {
-      const result = await updateChannel(editingChannelId, { name, color: saveColor, query });
-      if (!result.ok) return;
+      const result = await createChannel({ name, color: saveColor, query });
+      if (!result.ok) {
+        showSearchToast(result.error === 'limit_reached' ? c.toastLimit : c.toastSaveFailed);
+        return;
+      }
       channels = result.channels;
       deps.onChannelsChanged?.(channels);
       saveBarMode = null;
+      editingChannelId = result.channel.id;
+      author = result.channel.query.from;
+      authorTouched = true;
       rebuildDialog();
-      showSearchToast(c.toastUpdated);
-      return;
+      showSearchToast(c.toastSaved);
+    } catch {
+      showSearchToast(c.toastSaveFailed);
+    } finally {
+      mutating = false;
     }
-
-    const result = await createChannel({ name, color: saveColor, query });
-    if (!result.ok) {
-      if (result.error === 'limit_reached') showSearchToast(c.toastLimit);
-      return;
-    }
-    channels = result.channels;
-    deps.onChannelsChanged?.(channels);
-    saveBarMode = null;
-    editingChannelId = result.channel.id;
-    author = result.channel.query.from;
-    authorTouched = true;
-    rebuildDialog();
-    showSearchToast(c.toastSaved);
   }
 
   async function handleDeleteClick(): Promise<void> {
-    if (!editingChannelId) return;
+    if (!editingChannelId || mutating) return;
     if (!deleteArmed) {
       deleteArmed = true;
       const btn = backdrop?.querySelector<HTMLButtonElement>('.fs-adv-danger');
@@ -770,19 +813,33 @@ export function createSearchAssistDialog(
     }
     const targetId = editingChannelId;
     disarmDelete();
-    const next = await deleteChannel(targetId);
-    channels = next;
-    deps.onChannelsChanged?.(channels);
-    exitEditMode();
-    showSearchToast(copy().toastDeleted);
+    mutating = true;
+    try {
+      const next = await deleteChannel(targetId);
+      channels = next;
+      deps.onChannelsChanged?.(channels);
+      exitEditMode();
+      showSearchToast(copy().toastDeleted);
+    } catch {
+      showSearchToast(copy().toastDeleteFailed);
+    } finally {
+      mutating = false;
+    }
   }
 
   async function handleMoveEditing(delta: -1 | 1): Promise<void> {
-    if (!editingChannelId) return;
-    const next = await moveChannel(editingChannelId, delta);
-    channels = next;
-    deps.onChannelsChanged?.(channels);
-    rebuildDialog();
+    if (!editingChannelId || mutating) return;
+    mutating = true;
+    try {
+      const next = await moveChannel(editingChannelId, delta);
+      channels = next;
+      deps.onChannelsChanged?.(channels);
+      rebuildDialog();
+    } catch {
+      showSearchToast(copy().toastSaveFailed);
+    } finally {
+      mutating = false;
+    }
   }
 
   function applyTemplate(templateId: string): void {
@@ -824,6 +881,7 @@ export function createSearchAssistDialog(
 
   function close(): void {
     if (!backdrop) return;
+    unbindDocumentKeyDown();
     disarmDelete();
     saveBarMode = null;
     window.clearTimeout(saveTimer);
@@ -836,11 +894,14 @@ export function createSearchAssistDialog(
       author = draftAuthor;
       authorTouched = draftAuthorTouched;
     }
+    const returnFocus = prevFocused;
+    prevFocused = null;
     backdrop.remove();
     backdrop = null;
     unlockBodyScroll();
     deps.onExpandedChange?.(false);
     deps.hideTips?.();
+    if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
   }
 
   function open(options?: SearchDialogOpenOptions): void {
@@ -865,11 +926,13 @@ export function createSearchAssistDialog(
       rebuildDialog('.fs-adv-field input');
       return;
     }
+    prevFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     deps.hideTips?.();
     if (!editingChannelId && !authorTouched && handle) author = handle;
     backdrop = buildDialog();
     lockBodyScroll();
     document.body.appendChild(backdrop);
+    bindDocumentKeyDown();
     syncDynamicUi();
     deps.onExpandedChange?.(true);
     backdrop.querySelector<HTMLInputElement>('.fs-adv-field input')?.focus();
@@ -917,8 +980,8 @@ export function createSearchAssistDialog(
     authorTouched = true;
     draftAuthor = '';
     draftAuthorTouched = true;
-    close();
-    open();
+    scheduleSaveDraft();
+    rebuildDialog('.fs-adv-field input');
   }
 
   function helpIcon(note: string): HTMLElement {
@@ -1079,10 +1142,14 @@ export function createSearchAssistDialog(
     copyBtn.addEventListener('click', () => {
       const query = buildQuery().trim();
       if (!query) return;
+      if (!navigator.clipboard?.writeText) {
+        showSearchToast(c.copyFailed);
+        return;
+      }
       void navigator.clipboard
-        ?.writeText(query)
+        .writeText(query)
         .then(() => showSearchToast(c.copiedQuery))
-        .catch(() => undefined);
+        .catch(() => showSearchToast(c.copyFailed));
     });
 
     bar.append(text, copyBtn);
@@ -1110,7 +1177,7 @@ export function createSearchAssistDialog(
       syncDynamicUi();
     });
     input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
+      if (event.key === 'Enter' && !event.isComposing) {
         event.preventDefault();
         void commitSaveBar();
       }
@@ -1534,7 +1601,9 @@ export function createSearchAssistDialog(
 
   function syncBackdrop(): void {
     if (!backdrop || backdrop.isConnected) return;
+    unbindDocumentKeyDown();
     backdrop = null;
+    prevFocused = null;
     disarmDelete();
     saveBarMode = null;
     unlockBodyScroll();

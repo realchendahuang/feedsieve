@@ -115,4 +115,32 @@ describe('徽标悬停卡片', () => {
     expect(card()?.hasAttribute('data-open')).toBe(false);
     hovercard.unlisten();
   });
+
+  it('按 Escape 收起悬停卡，unlisten 清理残留 DOM 节点，窄视口左边界不为负', () => {
+    const target = badge();
+    target.tabIndex = 0;
+    const origWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: 200, configurable: true });
+    try {
+      const hovercard = createHovercard({
+        resolve: (el) =>
+          el === target
+            ? { anchor: target, content: { title: '窄屏测试', rows: [['曝光', '12K']] } }
+            : null,
+      });
+      hovercard.listen();
+      target.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      const el = card()!;
+      expect(el.hasAttribute('data-open')).toBe(true);
+      expect(Number.parseFloat(el.style.left)).toBeGreaterThanOrEqual(8);
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(el.hasAttribute('data-open')).toBe(false);
+
+      hovercard.unlisten();
+      expect(card()).toBeNull();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: origWidth, configurable: true });
+    }
+  });
 });
