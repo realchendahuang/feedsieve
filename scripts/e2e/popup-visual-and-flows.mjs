@@ -487,17 +487,18 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
 
     // 4f. Custom keyword CRUD persistence across reload
     await popup.goto(`chrome-extension://${extensionId}/popup.html?view=keywords`);
+    await waitForViewSettled(popup);
     await popup.waitForSelector('.popup-content input', { timeout: 10_000 });
     await popup.locator('.popup-content input').first().fill('端到端测试词条99');
     await popup.locator('.popup-content button:has-text("添加")').first().click();
-    await popup.waitForTimeout(250);
+    await popup
+      .locator('.keyword-chips', { hasText: '端到端测试词条99' })
+      .waitFor({ state: 'visible', timeout: 5_000 });
     await popup.reload();
-    await popup.waitForSelector('.popup-content', { timeout: 10_000 });
-    await popup.waitForTimeout(200);
-    assert(
-      (await popup.locator('.popup-content').innerText()).includes('端到端测试词条99'),
-      'Added custom keyword must persist across popup reload',
-    );
+    await waitForViewSettled(popup);
+    await popup
+      .locator('.keyword-chips', { hasText: '端到端测试词条99' })
+      .waitFor({ state: 'visible', timeout: 10_000 });
 
     // 4g. MuteView first-consent prompt verification
     await popup.goto(`chrome-extension://${extensionId}/popup.html?view=mute`);
