@@ -1427,12 +1427,14 @@ try {
         b.textContent?.trim(),
       ),
       stats: panelEl?.querySelector('.fs-ap-stats')?.textContent?.trim() ?? '',
-      bgVar: panelEl?.style.getPropertyValue('--fs-article-bg')?.trim() ?? '',
+      themeAttr: globalThis.document.documentElement.getAttribute('data-feedsieve-theme') ?? '',
+      computedBg: panelEl ? globalThis.getComputedStyle(panelEl).backgroundColor : '',
     };
   });
   assert.deepEqual(articleInfo.outline, ['第一章 背景', '1.1 协议变更', '细节说明']);
   assert.match(articleInfo.stats, /\d+\s*字/);
-  assert.equal(articleInfo.bgVar, 'rgba(255, 255, 255, 0.94)');
+  assert.equal(articleInfo.themeAttr, 'light');
+  assert.match(articleInfo.computedBg, /^rgba?\(255,\s*255,\s*255/);
 
   // === 5. 弹窗 / 侧边栏全视图渲染检查 ===
   const popup = await context.newPage();
