@@ -76,7 +76,7 @@ export function ToneDropdownMenu({
                   onClick={item.onSelect}
                   data-slot="dropdown-menu-item"
                   className={cn(
-                    'flex cursor-pointer items-center justify-between gap-2 rounded-[var(--tone-radius-sm)] px-2.5 py-1.5 text-[12px] font-normal outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-45 data-[highlighted]:bg-[var(--tone-bg-hover)]',
+                    'tone-focus flex cursor-pointer items-center justify-between gap-2 rounded-[var(--tone-radius-sm)] px-2.5 py-1.5 text-[12px] font-normal select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-45 data-[highlighted]:bg-[var(--tone-bg-hover)]',
                     item.destructive
                       ? 'text-[var(--tone-danger-ink)] data-[highlighted]:bg-[var(--tone-danger-soft)]'
                       : 'text-[var(--tone-ink)]',

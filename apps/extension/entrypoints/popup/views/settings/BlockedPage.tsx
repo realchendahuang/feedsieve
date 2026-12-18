@@ -120,7 +120,7 @@ export default function BlockedPage({
   return (
     <div className="flex flex-col gap-3">
       <form
-        className="inline-form manual-block-form"
+        className="manual-block-form flex flex-col gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           void runManualBlock();
@@ -129,7 +129,7 @@ export default function BlockedPage({
         <ToneInput
           id="manual-spam-handle"
           size="sm"
-          wrapperClassName="flex-1"
+          wrapperClassName="w-full"
           type="text"
           value={handleInput}
           placeholder={t.missedAccountHint}
@@ -138,25 +138,27 @@ export default function BlockedPage({
           spellCheck={false}
           onChange={(event) => setHandleInput(event.target.value)}
         />
-        <ToneSelect
-          size="sm"
-          className="manual-reason-select"
-          ariaLabel={t.manualReason}
-          placeholder={t.manualReasonPlaceholder}
-          value={manualReason}
-          options={reasonOptions}
-          onValueChange={setManualReason}
-        />
-        <ToneButton
-          type="submit"
-          variant="secondary"
-          size="sm"
-          className="secondary-button"
-          loading={manualRunning}
-          disabled={handleInput.trim().length === 0 || manualReason === '' || pauseDestructive}
-        >
-          {manualRunning ? t.processing : t.markSpamAndBlock}
-        </ToneButton>
+        <div className="flex items-center gap-2">
+          <ToneSelect
+            size="sm"
+            className="manual-reason-select min-w-0 flex-1"
+            ariaLabel={t.manualReason}
+            placeholder={t.manualReasonPlaceholder}
+            value={manualReason}
+            options={reasonOptions}
+            onValueChange={setManualReason}
+          />
+          <ToneButton
+            type="submit"
+            variant="secondary"
+            size="sm"
+            className="secondary-button shrink-0"
+            loading={manualRunning}
+            disabled={handleInput.trim().length === 0 || manualReason === '' || pauseDestructive}
+          >
+            {manualRunning ? t.processing : t.markSpamAndBlock}
+          </ToneButton>
+        </div>
       </form>
 
       {result ? (

@@ -953,7 +953,7 @@ it('不得不克隆带 aria-haspopup="menu" 与嵌套 .invisible 容器的 Tab �
   ai.stop();
 });
 
-it('AI 检测报告面板具备 dialog ARIA、Escape 关闭、关闭按钮无障碍名称与主题响应式 data-tone', async () => {
+it('AI 检测报告面板具备 region ARIA、Escape 关闭、关闭按钮无障碍名称与主题响应式 data-tone', async () => {
   const { ai, tick } = setup(
     '/Alice',
     `<div data-testid="primaryColumn"><nav><div role="tablist">
@@ -983,7 +983,7 @@ it('AI 检测报告面板具备 dialog ARIA、Escape 关闭、关闭按钮无障
   tab.click();
 
   const panel = document.querySelector<HTMLElement>('#fs-ai-panel')!;
-  expect(panel.getAttribute('role')).toBe('dialog');
+  expect(panel.getAttribute('role')).toBe('region');
   expect(panel.getAttribute('aria-label')).toContain('@alice');
 
   const closeBtn = panel.querySelector<HTMLButtonElement>('.fs-ai-x')!;

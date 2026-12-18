@@ -134,7 +134,7 @@ export interface ToneTabPanelProps extends React.ComponentProps<typeof BaseTabs.
 
 export function ToneTabPanel({ className, ...props }: ToneTabPanelProps) {
   return (
-    <BaseTabs.Panel data-slot="tab-panel" className={cn('outline-none', className)} {...props} />
+    <BaseTabs.Panel data-slot="tab-panel" className={cn('tone-focus', className)} {...props} />
   );
 }
 

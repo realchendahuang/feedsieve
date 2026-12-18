@@ -356,7 +356,7 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
       prevFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       root = el('div');
       root.id = PANEL_ID;
-      root.setAttribute('role', 'dialog');
+      root.setAttribute('role', 'region');
       root.tabIndex = -1;
       document.body.appendChild(root);
     }

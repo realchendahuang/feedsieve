@@ -107,14 +107,14 @@ export function ToneSelect<T extends string = string>({
               contentClassName,
             )}
           >
-            <BaseSelect.List className="outline-none">
+            <BaseSelect.List className="tone-focus">
               {options.map((option) => (
                 <BaseSelect.Item
                   key={option.value}
                   value={option.value}
                   disabled={option.disabled}
                   data-slot="select-item"
-                  className="relative flex cursor-pointer items-center justify-between gap-2 rounded-[var(--tone-radius-sm)] px-2.5 py-1.5 text-[12px] font-normal text-[var(--tone-ink)] outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-45 data-[highlighted]:bg-[var(--tone-bg-hover)] data-[selected]:bg-[var(--tone-bg-selected)] data-[selected]:font-medium data-[selected]:text-[var(--tone-accent-ink)]"
+                  className="tone-focus relative flex cursor-pointer items-center justify-between gap-2 rounded-[var(--tone-radius-sm)] px-2.5 py-1.5 text-[12px] font-normal text-[var(--tone-ink)] select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-45 data-[highlighted]:bg-[var(--tone-bg-hover)] data-[selected]:bg-[var(--tone-bg-selected)] data-[selected]:font-medium data-[selected]:text-[var(--tone-accent-ink)]"
                 >
                   <BaseSelect.ItemText className="truncate">{option.label}</BaseSelect.ItemText>
                   <BaseSelect.ItemIndicator className="inline-flex shrink-0 text-[var(--tone-accent-ink)]">
