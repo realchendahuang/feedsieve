@@ -1,4 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ToneBadge,
+  ToneButton,
+  ToneEmptyState,
+  ToneHelpIcon,
+  ToneInput,
+  ToneTooltip,
+} from '../../../src/components/ui';
 import { OFFICIAL_MUTE_PACKS } from '../../../src/lib/mute/block-packs';
 import { MUTE_COPY } from '../../../src/lib/mute/copy';
 import {
@@ -19,14 +27,7 @@ import {
   type NativeMute,
 } from '../../../src/lib/mute/mute-store';
 import type { UiLanguage } from '../../../src/lib/platform/i18n';
-import {
-  AppIcon,
-  EmptyState,
-  HelpIcon,
-  SkeletonList,
-  SubpageHeader,
-  useArmedConfirm,
-} from './shared';
+import { AppIcon, SkeletonList, SubpageHeader, useArmedConfirm } from './shared';
 
 /**
  * 「静音」页 = X 原生静音词的管理界面。
@@ -398,43 +399,51 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
           {t.officialLibrary} · v{OFFICIAL_MUTE_PACKS[0]?.version ?? '—'}
         </div>
         <div className="mute-library-bar">
-          <input
-            className="mute-library-search tone-input"
+          <ToneInput
+            size="sm"
+            wrapperClassName="flex-1"
+            className="mute-library-search"
             value={libraryQuery}
+            clearable
+            onClear={() => setLibraryQuery('')}
             placeholder={t.librarySearch}
             aria-label={t.librarySearch}
             onChange={(event) => setLibraryQuery(event.target.value)}
           />
-          <span className="mute-library-count tone-tabular">
+          <ToneBadge tone="neutral" className="mute-library-count">
             {t.packProgress(addedTotal, libraryWords.length)}
-          </span>
+          </ToneBadge>
         </div>
         {filteredPacks.length === 0 ? (
-          <EmptyState>{t.libraryNoMatch}</EmptyState>
+          <ToneEmptyState title={t.libraryNoMatch} />
         ) : (
           filteredPacks.map((entry) => (
             <section className="mute-pack" key={entry.id}>
               <div className="mute-pack-head">
-                <strong>{entry.name[language]}</strong>
-                <HelpIcon text={entry.description[language]} />
-                <span className="mute-pack-count tone-tabular">{entry.words.length}</span>
+                <strong className="font-medium">{entry.name[language]}</strong>
+                <ToneHelpIcon text={entry.description[language]} />
+                <ToneBadge tone="neutral" className="mute-pack-count">
+                  {entry.words.length}
+                </ToneBadge>
               </div>
               <div className="mute-chips">
                 {entry.words.map((word) => {
                   const added = addedKeys.has(mutePhraseKey(word));
                   return (
-                    <button
-                      key={word}
-                      type="button"
-                      className={`mute-chip tone-focus tone-pressable${added ? ' is-added' : ''}`}
-                      disabled={added || busy !== null}
-                      title={word}
-                      aria-label={`${added ? t.libraryAdded : t.addFromLibrary}: ${word}`}
-                      onClick={() => void addPhrase(word, 'library')}
-                    >
-                      <AppIcon name={added ? 'check' : 'plus'} size={12} />
-                      <span>{word}</span>
-                    </button>
+                    <ToneTooltip key={word} content={word}>
+                      <ToneButton
+                        variant={added ? 'accent' : 'secondary'}
+                        size="xs"
+                        pill
+                        className={`mute-chip${added ? ' is-added' : ''}`}
+                        disabled={added || busy !== null}
+                        aria-label={`${added ? t.libraryAdded : t.addFromLibrary}: ${word}`}
+                        onClick={() => void addPhrase(word, 'library')}
+                      >
+                        <AppIcon name={added ? 'check' : 'plus'} size={12} />
+                        <span>{word}</span>
+                      </ToneButton>
+                    </ToneTooltip>
                   );
                 })}
               </div>
@@ -450,75 +459,96 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
       <section className="block" aria-label={t.title}>
         <div className="block-head">
           <h2>{t.title}</h2>
-          {rules.length ? <span className="count tone-tabular">{rules.length}</span> : null}
-          <HelpIcon text={t.mineHint} />
-          <button
-            type="button"
-            className="text-button tone-btn tone-focus toolbar-end"
-            title={t.libraryHint}
-            onClick={() => setTab('library')}
-          >
-            {t.library}
-          </button>
-          <button
-            type="button"
-            className={`icon-button tone-focus tone-pressable${loadState.status === 'loading' ? ' is-spinning' : ''}`}
-            aria-label={t.refresh}
-            title={t.refresh}
-            disabled={busy !== null || loadState.status === 'loading'}
-            onClick={() => void refresh(true)}
-          >
-            <AppIcon name="refresh" size={15} />
-          </button>
+          {rules.length ? (
+            <ToneBadge tone="neutral" className="count">
+              {rules.length}
+            </ToneBadge>
+          ) : null}
+          <ToneHelpIcon text={t.mineHint} />
+          <ToneTooltip content={t.libraryHint}>
+            <ToneButton
+              variant="ghost"
+              size="xs"
+              className="text-button toolbar-end"
+              onClick={() => setTab('library')}
+            >
+              {t.library}
+            </ToneButton>
+          </ToneTooltip>
+          <ToneTooltip content={t.refresh}>
+            <ToneButton
+              variant="ghost"
+              size="icon-xs"
+              className={`icon-button${loadState.status === 'loading' ? ' is-spinning' : ''}`}
+              aria-label={t.refresh}
+              disabled={busy !== null || loadState.status === 'loading'}
+              onClick={() => void refresh(true)}
+            >
+              <AppIcon name="refresh" size={15} />
+            </ToneButton>
+          </ToneTooltip>
         </div>
 
         {loadState.status === 'error' ? (
-          <p className="alert" role="status">
-            {loadState.code === 'no_tab'
-              ? t.noTab
-              : loadState.code === 'signer_unavailable'
-                ? signerCopy.message
-                : t.loadFailed}
+          <div className="alert" role="status">
+            <span>
+              {loadState.code === 'no_tab'
+                ? t.noTab
+                : loadState.code === 'signer_unavailable'
+                  ? signerCopy.message
+                  : t.loadFailed}
+            </span>
             {loadState.code === 'signer_unavailable' ? (
-              <a
-                className="text-button tone-btn tone-focus"
-                href={X_MUTED_KEYWORDS_URL}
-                target="_blank"
-                rel="noreferrer noopener"
+              <ToneButton
+                variant="link"
+                size="xs"
+                className="text-button"
+                render={<a href={X_MUTED_KEYWORDS_URL} target="_blank" rel="noreferrer noopener" />}
               >
                 {signerCopy.openSettings}
-              </a>
+              </ToneButton>
             ) : (
-              <button
-                type="button"
-                className="text-button tone-btn tone-focus"
+              <ToneButton
+                variant="ghost"
+                size="xs"
+                className="text-button"
                 onClick={() => void refresh(true)}
               >
                 {t.retry}
-              </button>
+              </ToneButton>
             )}
-          </p>
+          </div>
         ) : null}
 
         {pendingWrite ? (
-          <div className="mute-consent tone-surface" role="group" aria-label={t.consentTitle}>
-            <strong>{t.consentTitle}</strong>
-            <p>{t.consentBody}</p>
-            <div className="mute-consent-actions">
-              <button
-                type="button"
-                className="secondary-button tone-btn tone-focus"
+          <div
+            className="mute-consent flex flex-col gap-2 border-y border-[var(--tone-border)] py-2.5"
+            role="group"
+            aria-label={t.consentTitle}
+          >
+            <div className="flex items-center gap-1.5">
+              <strong className="text-[13px] font-medium text-[var(--tone-ink)]">
+                {t.consentTitle}
+              </strong>
+              <ToneHelpIcon text={t.consentBody} />
+            </div>
+            <div className="mute-consent-actions flex items-center gap-2">
+              <ToneButton
+                variant="primary"
+                size="xs"
+                className="secondary-button"
                 onClick={() => void confirmConsent()}
               >
                 {t.consentOk}
-              </button>
-              <button
-                type="button"
-                className="text-button tone-btn tone-focus"
+              </ToneButton>
+              <ToneButton
+                variant="ghost"
+                size="xs"
+                className="text-button"
                 onClick={() => setPendingWrite(null)}
               >
                 {t.consentCancel}
-              </button>
+              </ToneButton>
             </div>
           </div>
         ) : null}
@@ -530,8 +560,9 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
             void addPhrase(phrase, 'form');
           }}
         >
-          <input
-            className="tone-input"
+          <ToneInput
+            size="sm"
+            wrapperClassName="flex-1"
             value={phrase}
             maxLength={MAX_MUTE_PHRASE_LENGTH}
             disabled={busy !== null}
@@ -539,20 +570,26 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
             aria-label={t.addPlaceholder}
             onChange={(event) => setPhrase(event.target.value)}
           />
-          <button
+          <ToneButton
             type="submit"
-            className="secondary-button tone-btn tone-focus"
+            variant="secondary"
+            size="sm"
+            className="secondary-button"
             disabled={busy !== null || !phrase.trim()}
           >
             {t.add}
-          </button>
+          </ToneButton>
         </form>
 
         {rules.length > 5 || mineQueryKey ? (
           <div className="mute-search-field">
-            <AppIcon name="search" size={14} />
-            <input
-              className="mute-library-search tone-input"
+            <ToneInput
+              size="sm"
+              wrapperClassName="flex-1"
+              className="mute-library-search"
+              leadingIcon={<AppIcon name="search" size={14} />}
+              clearable
+              onClear={() => setMineQuery('')}
               value={mineQuery}
               placeholder={t.searchMine}
               aria-label={t.searchMine}
@@ -564,11 +601,14 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
         {loadState.status === 'loading' && rules.length === 0 ? (
           <SkeletonList />
         ) : rules.length === 0 ? (
-          <EmptyState icon="clean" className="is-clean" hint={t.emptyHint}>
-            {t.empty}
-          </EmptyState>
+          <ToneEmptyState
+            icon={<AppIcon name="clean" size={18} />}
+            className="is-clean"
+            title={t.empty}
+            hint={t.emptyHint}
+          />
         ) : visibleRules.length === 0 ? (
-          <EmptyState>{t.libraryNoMatch}</EmptyState>
+          <ToneEmptyState title={t.libraryNoMatch} />
         ) : (
           <ul className="mute-list" aria-label={t.count(rules.length)}>
             {visibleRules.map((rule) => {
@@ -579,64 +619,70 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
                 <li key={rule.id} className={`mute-item${editing ? ' is-editing' : ''}`}>
                   {editing ? (
                     <>
-                      <input
-                        className="mute-edit-input tone-input"
+                      <ToneInput
+                        size="sm"
+                        wrapperClassName="flex-1"
+                        className="mute-edit-input"
                         value={editingValue}
                         maxLength={MAX_MUTE_PHRASE_LENGTH}
                         disabled={busy !== null}
                         aria-label={`${t.edit}: ${rule.phrase}`}
                         autoFocus
                         onChange={(event) => setEditingValue(event.target.value)}
+                        onEnter={() => void saveEdit(rule)}
                         onKeyDown={(event) => {
                           if (event.key === 'Escape') cancelEdit();
-                          if (event.key === 'Enter') {
-                            event.preventDefault();
-                            void saveEdit(rule);
-                          }
                         }}
                       />
                       <div className="mute-actions">
-                        <button
-                          type="button"
-                          className="text-button tone-btn tone-focus"
-                          disabled={busy !== null || !editingValue.trim()}
-                          title={t.editHint}
-                          onClick={() => void saveEdit(rule)}
-                        >
-                          {saving ? '…' : t.save}
-                        </button>
-                        <button
-                          type="button"
-                          className="text-button tone-btn tone-focus"
+                        <ToneTooltip content={t.editHint}>
+                          <ToneButton
+                            variant="ghost"
+                            size="xs"
+                            className="text-button"
+                            disabled={busy !== null || !editingValue.trim()}
+                            onClick={() => void saveEdit(rule)}
+                          >
+                            {saving ? '…' : t.save}
+                          </ToneButton>
+                        </ToneTooltip>
+                        <ToneButton
+                          variant="ghost"
+                          size="xs"
+                          className="text-button"
                           disabled={busy !== null}
                           onClick={cancelEdit}
                         >
                           {t.cancel}
-                        </button>
+                        </ToneButton>
                       </div>
                     </>
                   ) : (
                     <>
-                      <span className="mute-phrase" title={rule.phrase}>
-                        {rule.phrase}
-                      </span>
+                      <ToneTooltip content={rule.phrase}>
+                        <span className="mute-phrase" tabIndex={0}>
+                          {rule.phrase}
+                        </span>
+                      </ToneTooltip>
                       <div className="mute-actions">
-                        <button
-                          type="button"
-                          className="text-button tone-btn tone-focus"
+                        <ToneButton
+                          variant="ghost"
+                          size="xs"
+                          className="text-button"
                           disabled={busy !== null}
                           onClick={() => beginEdit(rule)}
                         >
                           {t.edit}
-                        </button>
-                        <button
-                          type="button"
-                          className={`text-button tone-btn tone-focus${isArmed(rule.id) ? ' is-danger' : ''}`}
+                        </ToneButton>
+                        <ToneButton
+                          variant={isArmed(rule.id) ? 'destructive' : 'ghost'}
+                          size="xs"
+                          className={`text-button${isArmed(rule.id) ? ' is-danger' : ''}`}
                           disabled={busy !== null}
                           onClick={() => void deleteRule(rule)}
                         >
                           {deleting ? '…' : isArmed(rule.id) ? t.confirmRemove : t.remove}
-                        </button>
+                        </ToneButton>
                       </div>
                     </>
                   )}
@@ -645,7 +691,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
             })}
           </ul>
         )}
-        {rules.length >= MAX_MUTE_RULES ? <p className="mute-note">{t.limit}</p> : null}
+        {rules.length >= MAX_MUTE_RULES ? <ToneBadge tone="warning">{t.limit}</ToneBadge> : null}
       </section>
     </div>
   );

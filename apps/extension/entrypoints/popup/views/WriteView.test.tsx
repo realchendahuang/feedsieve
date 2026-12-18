@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import React, { act } from 'react';
 import ReactDOM from 'react-dom/client';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OPEN_SCHEDULED_MESSAGE } from '../../../src/lib/compose/compose-schedule';
 import { WriteView } from './WriteView';
 
@@ -31,10 +31,16 @@ function scheduledPosts(count = 3): Record<string, unknown> {
   };
 }
 
+afterEach(async () => {
+  await act(async () => {
+    for (const root of mounted.splice(0)) root.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  document.body.replaceChildren();
+});
+
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  for (const root of mounted.splice(0)) root.unmount();
-  document.body.replaceChildren();
   sessionStored = {};
   sendToXPage = vi.fn().mockResolvedValue({ ok: true });
   onAdjustCadence = vi.fn();
@@ -45,7 +51,7 @@ beforeEach(() => {
         set: vi.fn(async (items: Record<string, unknown>) => Object.assign(sessionStored, items)),
       },
       local: {
-        // 默认当成「引导已经走完」：其它用例测的是排期台，不是这个弹窗
+        // 默认当成「引导已经走完」：其它用例测的是排期台，不是引导弹窗
         get: vi.fn(async (key: string) =>
           key === 'scheduleSetupV1' ? { scheduleSetupV1: true } : {},
         ),
@@ -77,34 +83,46 @@ async function renderWriteView(): Promise<HTMLElement> {
         onAdjustCadence,
       }),
     );
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 20));
   });
   return rootEl;
 }
 
 describe('发帖页只读排期台', () => {
-  it('第一次进来先问一天几条和时段，按均匀间隔铺开', async () => {
+  it('第一次进来不强制弹全屏遮罩，点「定个节奏」后打开引导弹窗并保存', async () => {
     // 全新安装：没有设置、也没走完引导
     (browser.storage.local.get as unknown as ReturnType<typeof vi.fn>).mockImplementation(
       async () => ({}),
     );
 
     const rootEl = await renderWriteView();
-    expect(rootEl.querySelector('.setup-dialog')).not.toBeNull();
+    // 非阻塞：初次进入不弹全屏模态遮挡顶栏与 Dock
+    expect(document.querySelector('.setup-dialog')).toBeNull();
+    const openBtn = [...rootEl.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent === '定个节奏',
+    );
+    if (!openBtn) throw new Error('setup trigger button not found');
+    await act(async () => {
+      openBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const dialog = document.querySelector('.setup-dialog');
+    expect(dialog).not.toBeNull();
     // 默认一天 10 条、9:00–22:00
     const preview = (): string | undefined =>
-      rootEl.querySelector('.setup-preview')?.textContent ?? undefined;
+      document.querySelector('.setup-preview')?.textContent ?? undefined;
     expect(preview()).toBe('每天 10 条 · 09:00–22:00 · 每小时 1 条');
 
     // 20 条：13 个小时装 20 条，就有的小时 1 条、有的 2 条
-    const twenty = [...rootEl.querySelectorAll<HTMLButtonElement>('.setup-dialog .chip')].find(
+    const twenty = [...document.querySelectorAll<HTMLButtonElement>('.setup-dialog .chip')].find(
       (button) => button.textContent === '20',
     );
     if (!twenty) throw new Error('per-day option not found');
     await act(async () => twenty.click());
     expect(preview()).toBe('每天 20 条 · 09:00–22:00 · 每小时 1–2 条');
 
-    const apply = [...rootEl.querySelectorAll<HTMLButtonElement>('.setup-dialog button')].find(
+    const apply = [...document.querySelectorAll<HTMLButtonElement>('.setup-dialog button')].find(
       (button) => button.textContent === '就这样定',
     );
     if (!apply) throw new Error('apply button not found');
@@ -123,7 +141,7 @@ describe('发帖页只读排期台', () => {
     expect(windows.reduce((sum, window) => sum + window.perHour, 0)).toBe(20);
     expect(Math.max(...windows.map((window) => window.perHour))).toBe(2);
     expect(browser.storage.local.set).toHaveBeenCalledWith({ scheduleSetupV1: true });
-    expect(rootEl.querySelector('.setup-dialog')).toBeNull();
+    expect(document.querySelector('.setup-dialog')).toBeNull();
   });
 
   it('显示排期数量、条目和详情，不出现写帖/排队列按钮', async () => {
@@ -243,9 +261,6 @@ describe('发帖页只读排期台', () => {
     );
 
     const rootEl = await renderWriteView();
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
     const bar = rootEl.querySelector('.studio-inline-bar');
     expect(bar?.textContent).toContain('受众高峰');
     expect(bar?.textContent).toContain('10:00');
@@ -267,6 +282,7 @@ describe('发帖页滚动位置', () => {
     (browser.storage.local.get as unknown as ReturnType<typeof vi.fn>).mockImplementation(
       async (key: string) => {
         if (key === 'scheduledPostsV1') return { scheduledPostsV1: scheduledPosts(30) };
+        if (key === 'scheduleSetupV1') return { scheduleSetupV1: true };
         return {};
       },
     );
@@ -285,9 +301,7 @@ describe('发帖页滚动位置', () => {
             onAdjustCadence,
           }),
         );
-      });
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 20));
       });
       return { host, root };
     }
@@ -297,7 +311,6 @@ describe('发帖页滚动位置', () => {
     await act(async () => {
       first.host.dispatchEvent(new Event('scroll'));
     });
-    // 立刻切走：此时 DOM 已经换掉、scrollTop 归零，保存要靠滚动时记下的值
     await act(async () => first.root.unmount());
     first.host.remove();
 

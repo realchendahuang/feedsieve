@@ -328,18 +328,19 @@ export default function SettingsView({
         <div className="settings-ios-stack">
           {groups.map((group) => (
             <SettingsGroupCard key={group.id} title={group.title}>
-              <div className="settings-ios-list" role="list">
+              <ul className="settings-ios-list">
                 {group.items.map((item) => (
-                  <SettingsMenuCell
-                    key={item.id}
-                    icon={item.icon}
-                    label={item.label}
-                    value={item.value}
-                    dimmed={item.dimmed}
-                    onClick={() => onSelectSection(item.id)}
-                  />
+                  <li key={item.id}>
+                    <SettingsMenuCell
+                      icon={item.icon}
+                      label={item.label}
+                      value={item.value}
+                      dimmed={item.dimmed}
+                      onClick={() => onSelectSection(item.id)}
+                    />
+                  </li>
                 ))}
-              </div>
+              </ul>
             </SettingsGroupCard>
           ))}
         </div>

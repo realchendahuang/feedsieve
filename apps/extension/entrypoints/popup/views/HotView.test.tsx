@@ -94,12 +94,61 @@ async function pointer(root: HTMLElement, inside: boolean) {
   });
 }
 
-/** 在排序下拉里选一项。 */
-async function chooseSort(root: HTMLElement, value: string) {
-  const select = root.querySelector<HTMLSelectElement>('select.sort-select')!;
+function visibleText(node: Element): string {
+  const clone = node.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll('[aria-hidden="true"]').forEach((el) => el.remove());
+  return clone.textContent?.trim() ?? '';
+}
+
+function findScopeButton(root: HTMLElement, label: string): HTMLButtonElement {
+  const button = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+    (b) => visibleText(b) === label,
+  );
+  if (!button) throw new Error(`scope button not found: ${label}`);
+  return button;
+}
+
+const SORT_LABELS: Record<string, string[]> = {
+  heat: ['热度', '飙升'],
+  day: ['24 小时'],
+  opportunity: ['回复机会'],
+  followers: ['粉丝数'],
+  bookmarks: ['收藏数'],
+  recent: ['最近刷到'],
+};
+
+/** 展开 ToneSelect 排序下拉并返回所有选项文案。 */
+async function readSortOptions(root: HTMLElement): Promise<string[]> {
+  const trigger = root.querySelector<HTMLButtonElement>('[data-slot="select-trigger"]')!;
   await act(async () => {
-    select.value = value;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
+    trigger.click();
+    await new Promise((r) => setTimeout(r, 0));
+  });
+  const labels = [...document.querySelectorAll('[data-slot="select-item"]')].map(
+    (node) => node.textContent?.trim() ?? '',
+  );
+  await act(async () => {
+    trigger.click();
+    await new Promise((r) => setTimeout(r, 0));
+  });
+  return labels;
+}
+
+/** 在排序下拉里选一项（兼容 Base UI ToneSelect）。 */
+async function chooseSort(root: HTMLElement, value: string) {
+  const trigger = root.querySelector<HTMLButtonElement>('[data-slot="select-trigger"]')!;
+  await act(async () => {
+    trigger.click();
+    await new Promise((r) => setTimeout(r, 0));
+  });
+  const candidates = SORT_LABELS[value] ?? [value];
+  const item = [...document.querySelectorAll<HTMLElement>('[data-slot="select-item"]')].find((el) =>
+    candidates.includes(el.textContent?.trim() ?? ''),
+  );
+  if (!item) throw new Error(`sort option not found: ${value}`);
+  await act(async () => {
+    item.click();
+    await new Promise((r) => setTimeout(r, 0));
   });
 }
 
@@ -187,9 +236,7 @@ describe('HotView', () => {
   it('sorts by followers, bookmarks or just seen and remembers the choice', async () => {
     const send = vi.fn().mockResolvedValue([HOT]);
     const root = await renderHotView(send);
-    const options = [...root.querySelectorAll('select.sort-select option')].map(
-      (node) => node.textContent,
-    );
+    const options = await readSortOptions(root);
     expect(options).toEqual(['热度', '回复机会', '粉丝数', '收藏数', '最近刷到']);
     for (const sort of ['followers', 'bookmarks', 'recent']) {
       await chooseSort(root, sort);
@@ -360,7 +407,9 @@ describe('reading flow', () => {
     // 这个排序下「隐藏已读」不起作用，气泡里也不显示该开关
     await act(async () => root.querySelector<HTMLButtonElement>('.filter-trigger')!.click());
     expect(
-      [...root.querySelectorAll('.chip')].some((b) => b.textContent?.startsWith('隐藏已读')),
+      [...document.querySelectorAll('[data-slot="popover-content"] .chip')].some((b) =>
+        b.textContent?.startsWith('隐藏已读'),
+      ),
     ).toBe(false);
   });
 
@@ -373,9 +422,9 @@ describe('reading flow', () => {
     const root = await renderHotView(send);
     expect(root.querySelectorAll('a.post')).toHaveLength(1);
     await act(async () => root.querySelector<HTMLButtonElement>('.filter-trigger')!.click());
-    const chip = [...root.querySelectorAll<HTMLButtonElement>('.chip')].find((b) =>
-      b.textContent?.startsWith('隐藏已读'),
-    )!;
+    const chip = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] .chip'),
+    ].find((b) => b.textContent?.startsWith('隐藏已读'))!;
     expect(chip.textContent).toBe('隐藏已读1');
     await act(async () => chip.click());
     // 已读的回来了，变淡显示
@@ -399,9 +448,9 @@ describe('reading flow', () => {
     const handles = () => [...root.querySelectorAll('.post-handle')].map((n) => n.textContent);
     expect(handles()).toEqual(['@user_301', '@user_303', '@user_304']);
     await act(async () => root.querySelector<HTMLButtonElement>('.filter-trigger')!.click());
-    const chip = [...root.querySelectorAll<HTMLButtonElement>('.chip')].find(
-      (b) => b.textContent === '仅中文',
-    )!;
+    const chip = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] .chip'),
+    ].find((b) => b.textContent === '仅中文')!;
     await act(async () => chip.click());
     expect(handles()).toHaveLength(4);
     expect(stored.hotLangV1).toBe('all');
@@ -462,7 +511,7 @@ describe('global hot list', () => {
     const root = await renderHotView(vi.fn().mockResolvedValue([HOT]));
     expect(fetchMock).not.toHaveBeenCalled();
 
-    const toGlobal = [...root.querySelectorAll('button')].find((b) => b.textContent === '全站')!;
+    const toGlobal = findScopeButton(root, '全站');
     await act(async () => {
       toGlobal.click();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -497,7 +546,7 @@ describe('global hot list', () => {
       ),
     );
     const root = await renderHotView(vi.fn().mockResolvedValue([]));
-    const toGlobal = [...root.querySelectorAll('button')].find((b) => b.textContent === '全站')!;
+    const toGlobal = findScopeButton(root, '全站');
     await act(async () => {
       toGlobal.click();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -506,9 +555,7 @@ describe('global hot list', () => {
     // 流速不到 1000/h 的不显示
     expect(handles()).toEqual(['@big_heat', '@big_name']);
     // 「最近刷到」是你自己的滑动记录，全站没有
-    expect(
-      [...root.querySelectorAll('select.sort-select option')].map((node) => node.textContent),
-    ).not.toContain('最近刷到');
+    expect(await readSortOptions(root)).not.toContain('最近刷到');
     await chooseSort(root, 'followers');
     expect(handles()).toEqual(['@big_name', '@big_heat']);
   });
@@ -533,14 +580,12 @@ describe('global hot list', () => {
       ),
     );
     const root = await renderHotView(vi.fn().mockResolvedValue([]));
-    const toGlobal = [...root.querySelectorAll('button')].find((b) => b.textContent === '全站')!;
+    const toGlobal = findScopeButton(root, '全站');
     await act(async () => {
       toGlobal.click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    const options = [...root.querySelectorAll('select.sort-select option')].map(
-      (n) => n.textContent,
-    );
+    const options = await readSortOptions(root);
     expect(options.slice(0, 2)).toEqual(['飙升', '24 小时']);
     const ranks = () => [...root.querySelectorAll('.post-rank')].map((n) => n.textContent);
     // 名次用榜上的（已读隐藏的也占位）
@@ -567,7 +612,7 @@ describe('global hot list', () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error('offline'));
     vi.stubGlobal('fetch', fetchMock);
     const root = await renderHotView(vi.fn().mockResolvedValue([]));
-    const toGlobal = [...root.querySelectorAll('button')].find((b) => b.textContent === '全站')!;
+    const toGlobal = findScopeButton(root, '全站');
     await act(async () => {
       toGlobal.click();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -603,7 +648,7 @@ describe('global hot list', () => {
   it('shows a calm message when the global list is unavailable', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     const root = await renderHotView(vi.fn().mockResolvedValue([]));
-    const toGlobal = [...root.querySelectorAll('button')].find((b) => b.textContent === '全站')!;
+    const toGlobal = findScopeButton(root, '全站');
     await act(async () => {
       toGlobal.click();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -700,10 +745,17 @@ describe('smoother reading', () => {
     );
     expect(root.querySelector('.post-meta')?.textContent).toBe('2小时');
     await chooseSort(root, 'recent');
-    const meta = root.querySelector('.post-meta')!;
+    const meta = root.querySelector<HTMLElement>('.post-meta')!;
     expect(meta.textContent).toBe('4分钟前刷到');
-    expect(meta.getAttribute('title')).toBe('发布于 2小时前');
     expect(meta.classList.contains('is-key')).toBe(true);
+    // 悬停或键盘聚焦显示发布时间（ToneTooltip，无原生 title）
+    await act(async () => {
+      meta.focus();
+      await new Promise((r) => setTimeout(r, 200));
+    });
+    expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe(
+      '发布于 2小时前',
+    );
     // 按粉丝数排时，量级突出
     await chooseSort(root, 'followers');
     expect(root.querySelector('.tier-pill')?.classList.contains('is-key')).toBe(true);
@@ -777,9 +829,9 @@ describe('smoother reading', () => {
     expect(handles(root)).toEqual(['@noisy', '@user_423']);
     // 「已隐藏」开关（收纳在筛选气泡中）：把隐藏的帖子显示回来，逐条恢复
     await act(async () => root.querySelector<HTMLButtonElement>('.filter-trigger')!.click());
-    const chip = [...root.querySelectorAll<HTMLButtonElement>('.chip')].find((b) =>
-      b.textContent?.startsWith('已隐藏'),
-    )!;
+    const chip = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] .chip'),
+    ].find((b) => b.textContent?.startsWith('已隐藏'))!;
     expect(chip.textContent).toBe('已隐藏1');
     await act(async () => chip.click());
     const restore = root.querySelector<HTMLButtonElement>('.post-dismiss.is-restore')!;

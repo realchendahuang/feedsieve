@@ -5,6 +5,7 @@ import {
 } from '@feedsieve/community-lists';
 import { shouldPauseDestructive, type XAdapterCapabilities } from '@feedsieve/x-adapter';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ToneBadge, ToneButton, ToneTooltip, ToneTooltipProvider } from '../../src/components/ui';
 import { AI_LIST_KEY, syncAiList, type AiListEntry } from '../../src/lib/ai-check/client';
 import { getAllowlist, subscribeAllowlist } from '../../src/lib/community/allowlist';
 import { getBlockedAccounts, subscribeBlocked } from '../../src/lib/community/blocked-accounts';
@@ -739,252 +740,276 @@ export default function App() {
     settings?.section !== null && settings?.section !== undefined
       ? settingsSectionTitle(t, settings.section)
       : t.globalNav;
-  const showDock = groups.length >= 2;
+  // 进入设置页时隐藏底部浮岛 Dock，消除底部设置项遮挡并释出完整可视高度
+  const showDock = !settingsOpen && groups.length >= 2;
 
   return (
-    <main className="popup">
-      <header className="masthead tone-glass-bar">
-        {settingsOpen ? (
-          <div className="masthead-bar">
-            <button
-              type="button"
-              className="masthead-back tone-focus tone-pressable"
-              aria-label={`${t.goBack} · ${settingsBackLabel}`}
-              onClick={handleSettingsBack}
-            >
-              <AppIcon name="chevron" size={14} className="back-chevron" />
-              <span>{settingsBackLabel}</span>
-            </button>
-            <span className="masthead-title masthead-settings-title">{settingsHeaderTitle}</span>
-            <div className="masthead-tools">
-              {canOpenSidePanel && !isSidePanel ? (
-                <button
-                  type="button"
-                  className="icon-button masthead-tool tone-focus tone-pressable"
-                  title={t.openSidePanel}
-                  aria-label={t.openSidePanel}
-                  onClick={() => void handleOpenSidePanel()}
-                >
-                  <AppIcon name="sidepanel" size={16} />
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="icon-button masthead-tool nav-settings is-active tone-focus tone-pressable"
-                title={t.globalTabTitle}
-                aria-label={t.settings}
-                aria-current="page"
-                onClick={toggleSettings}
+    <ToneTooltipProvider delay={160} closeDelay={60}>
+      <main className="popup">
+        <header className="masthead tone-glass-bar">
+          {settingsOpen ? (
+            <div className="masthead-bar">
+              <ToneButton
+                variant="ghost"
+                size="xs"
+                className="masthead-back"
+                aria-label={`${t.goBack} · ${settingsBackLabel}`}
+                onClick={handleSettingsBack}
               >
-                <AppIcon name="settings" size={16} />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="masthead-bar">
-            {activeSubTabs.length >= 2 ? (
-              <nav
-                ref={subnavPill.setHostRef}
-                className="section-subnav tone-tabs-list"
-                aria-label={t.secondaryNavigation}
-                {...subnavPill.hostProps}
-              >
-                <span
-                  ref={subnavPill.pillRef}
-                  className="tone-glass-pill-active tone-pill-indicator"
-                  data-tone-glass-highlight=""
-                  aria-hidden="true"
-                />
-                {activeSubTabs.map((tab) => {
-                  const isActive = effectiveView === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      ref={subnavPill.registerItem(tab.id)}
-                      type="button"
-                      className={`subnav-pill tone-tabs-trigger tone-focus tone-pressable${isActive ? ' is-active' : ''}`}
-                      data-state={isActive ? 'active' : 'inactive'}
-                      aria-current={isActive ? 'page' : undefined}
-                      aria-label={
-                        tab.id === 'filter' && pageCount
-                          ? `${tab.label}，本页 ${Math.min(pageCount, 99)} 条`
-                          : undefined
-                      }
-                      onPointerDown={(event) => subnavPill.onItemPointerDown(event, tab.id)}
-                      onClick={() => {
-                        if (subnavPill.shouldSuppressClick()) return;
-                        selectSubView(tab.id);
-                      }}
+                <AppIcon name="chevron" size={14} className="back-chevron" />
+                <span>{settingsBackLabel}</span>
+              </ToneButton>
+              <span className="masthead-title masthead-settings-title">{settingsHeaderTitle}</span>
+              <div className="masthead-tools">
+                {canOpenSidePanel && !isSidePanel ? (
+                  <ToneTooltip content={t.openSidePanel} side="bottom">
+                    <ToneButton
+                      variant="ghost"
+                      size="icon-xs"
+                      className="icon-button masthead-tool"
+                      aria-label={t.openSidePanel}
+                      onClick={() => void handleOpenSidePanel()}
                     >
-                      <span className="tone-pill-label" data-label={tab.label}>
-                        {tab.label}
-                      </span>
-                      {tab.id === 'filter' && pageCount ? (
-                        <span className="nav-badge tone-tabular" aria-hidden="true">
-                          {Math.min(pageCount, 99)}
-                        </span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </nav>
-            ) : (
-              <span className="masthead-title">{subTabLabel(effectiveView)}</span>
-            )}
-            <div className="masthead-tools">
-              {canOpenSidePanel && !isSidePanel ? (
-                <button
-                  type="button"
-                  className="icon-button masthead-tool tone-focus tone-pressable"
-                  title={t.openSidePanel}
-                  aria-label={t.openSidePanel}
-                  onClick={() => void handleOpenSidePanel()}
-                >
-                  <AppIcon name="sidepanel" size={16} />
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="icon-button masthead-tool nav-settings tone-focus tone-pressable"
-                title={t.globalTabTitle}
-                aria-label={t.settings}
-                onClick={toggleSettings}
-              >
-                <AppIcon name="settings" size={16} />
-              </button>
+                      <AppIcon name="sidepanel" size={16} />
+                    </ToneButton>
+                  </ToneTooltip>
+                ) : null}
+                <ToneTooltip content={t.globalTabTitle} side="bottom">
+                  <ToneButton
+                    variant="ghost"
+                    size="icon-xs"
+                    className="icon-button masthead-tool nav-settings is-active"
+                    aria-label={t.settings}
+                    aria-current="page"
+                    onClick={toggleSettings}
+                  >
+                    <AppIcon name="settings" size={16} />
+                  </ToneButton>
+                </ToneTooltip>
+              </div>
             </div>
-          </div>
-        )}
-      </header>
-
-      <div
-        ref={contentRef}
-        className={`popup-content tone-scrollbar${showDock ? ' has-dock' : ''}${settingsOpen ? ' is-settings-canvas' : ''}`}
-      >
-        <Suspense fallback={<SkeletonList />}>
-          {viewReady && !settingsOpen && effectiveView === 'hot' ? (
-            <HotView language={language} sendToXPage={sendToXPage} />
-          ) : null}
-          {viewReady && !settingsOpen && effectiveView === 'profile' ? (
-            <ProfileView language={language} notify={notify} sendToXPage={sendToXPage} />
-          ) : null}
-          {viewReady && !settingsOpen && effectiveView === 'studioOverview' ? (
-            <StudioOverviewView language={language} notify={notify} sendToXPage={sendToXPage} />
-          ) : null}
-          {viewReady && !settingsOpen && effectiveView === 'studioContent' ? (
-            <StudioContentView language={language} notify={notify} />
-          ) : null}
-          {viewReady && !settingsOpen && effectiveView === 'write' ? (
-            <WriteView
-              language={language}
-              notify={notify}
-              sendToXPage={sendToXPage}
-              onAdjustCadence={() => openSettingsSection('write')}
-            />
-          ) : null}
-          {viewReady && !settingsOpen && effectiveView === 'ai' ? (
-            <AiView
-              language={language}
-              notify={notify}
-              sendToXPage={sendToXPage}
-              aiEligible={aiEligible}
-              aiListCount={aiEntries.length}
-            />
-          ) : null}
-          {viewReady && !settingsOpen && effectiveView === 'filter' ? (
-            <CleanView
-              language={language}
-              notify={notify}
-              sendToXPage={sendToXPage}
-              pageMarked={pageMarked}
-              refreshPageMarked={refreshPageMarked}
-              pauseDestructive={pauseDestructive}
-              killSwitchActive={killSwitchActive}
-              killSwitchReason={killSwitch?.reason}
-              communityEligible={communityEligible}
-              communityLoading={communityEntriesLoading}
-            />
-          ) : null}
-          {viewReady && !settingsOpen && effectiveView === 'mute' ? (
-            <MuteView language={language} notify={notify} sendToXPage={sendToXPage} />
-          ) : null}
-          {viewReady && settings ? (
-            <SettingsView
-              language={language}
-              notify={notify}
-              section={settings.section}
-              listTab={settings.listTab}
-              onSelectSection={(next) => openSettingsSection(next)}
-              onSelectListTab={(tab) => openSettingsSection('lists', tab)}
-              community={community}
-              onUpdateCommunity={updateCommunity}
-              onLanguageChange={setLanguage}
-              onSyncCommunity={refreshCommunitySnapshot}
-              modules={modules}
-              onUpdateModule={(patch) => void updateModules(patch)}
-              sendToXPage={sendToXPage}
-              refreshPageMarked={refreshPageMarked}
-              pauseDestructive={pauseDestructive}
-              counts={{
-                blocked: blocked?.length ?? null,
-                allowlist: allowlist?.length ?? null,
-                following: following?.length ?? null,
-              }}
-              recommendList={recommendList}
-            />
-          ) : null}
-        </Suspense>
-      </div>
-
-      {showDock ? (
-        <div className="floating-dock-wrap">
-          <nav
-            ref={dockPill.setHostRef}
-            className="floating-dock tone-glass-floating"
-            data-tone-glass-radius="pill"
-            aria-label={t.primaryNavigation}
-            {...dockPill.hostProps}
-          >
-            <span
-              ref={dockPill.pillRef}
-              className="tone-glass-pill-active tone-pill-indicator"
-              data-tone-glass-highlight=""
-              aria-hidden="true"
-            />
-            {groups.map((group) => {
-              const isActive = !settingsOpen && activeGroup === group.id;
-              return (
-                <button
-                  key={group.id}
-                  ref={dockPill.registerItem(group.id)}
-                  type="button"
-                  className={`dock-item tone-focus tone-pressable${isActive ? ' is-active' : ''}`}
-                  data-state={isActive ? 'active' : 'inactive'}
-                  aria-current={isActive ? 'page' : undefined}
-                  title={group.title}
-                  onPointerDown={(event) => dockPill.onItemPointerDown(event, group.id)}
-                  onClick={() => {
-                    if (dockPill.shouldSuppressClick()) return;
-                    selectGroup(group.id);
-                  }}
+          ) : (
+            <div className="masthead-bar">
+              {activeSubTabs.length >= 2 ? (
+                <nav
+                  ref={subnavPill.setHostRef}
+                  className="section-subnav tone-tabs-list"
+                  aria-label={t.secondaryNavigation}
+                  {...subnavPill.hostProps}
                 >
-                  <AppIcon name={groupIcon(group.id)} size={15} />
-                  <span className="tone-pill-label" data-label={group.label}>
-                    {group.label}
-                  </span>
-                  {group.id === 'noise' && !isActive && pageCount ? (
-                    <span className="nav-badge tone-tabular" aria-hidden="true">
-                      {Math.min(pageCount, 99)}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-      ) : null}
+                  <span
+                    ref={subnavPill.pillRef}
+                    className="tone-glass-pill-active tone-pill-indicator"
+                    data-tone-glass-highlight=""
+                    aria-hidden="true"
+                  />
+                  {activeSubTabs.map((tab) => {
+                    const isActive = effectiveView === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        ref={subnavPill.registerItem(tab.id)}
+                        type="button"
+                        className={`subnav-pill tone-tabs-trigger tone-focus tone-pressable${isActive ? ' is-active' : ''}`}
+                        data-state={isActive ? 'active' : 'inactive'}
+                        aria-current={isActive ? 'page' : undefined}
+                        aria-label={
+                          tab.id === 'filter' && pageCount
+                            ? `${tab.label}，本页 ${Math.min(pageCount, 99)} 条`
+                            : undefined
+                        }
+                        onPointerDown={(event) => subnavPill.onItemPointerDown(event, tab.id)}
+                        onClick={() => {
+                          if (subnavPill.shouldSuppressClick()) return;
+                          selectSubView(tab.id);
+                        }}
+                      >
+                        <span className="tone-pill-label" data-label={tab.label}>
+                          {tab.label}
+                        </span>
+                        {tab.id === 'filter' && pageCount ? (
+                          <ToneBadge
+                            tone="accent"
+                            size="sm"
+                            icon={null}
+                            className="nav-badge tone-tabular"
+                            aria-hidden="true"
+                          >
+                            {Math.min(pageCount, 99)}
+                          </ToneBadge>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </nav>
+              ) : (
+                <span className="masthead-title">{subTabLabel(effectiveView)}</span>
+              )}
+              <div className="masthead-tools">
+                {canOpenSidePanel && !isSidePanel ? (
+                  <ToneTooltip content={t.openSidePanel} side="bottom">
+                    <ToneButton
+                      variant="ghost"
+                      size="icon-xs"
+                      className="icon-button masthead-tool"
+                      aria-label={t.openSidePanel}
+                      onClick={() => void handleOpenSidePanel()}
+                    >
+                      <AppIcon name="sidepanel" size={16} />
+                    </ToneButton>
+                  </ToneTooltip>
+                ) : null}
+                <ToneTooltip content={t.globalTabTitle} side="bottom">
+                  <ToneButton
+                    variant="ghost"
+                    size="icon-xs"
+                    className="icon-button masthead-tool nav-settings"
+                    aria-label={t.settings}
+                    onClick={toggleSettings}
+                  >
+                    <AppIcon name="settings" size={16} />
+                  </ToneButton>
+                </ToneTooltip>
+              </div>
+            </div>
+          )}
+        </header>
 
-      <ToastHost />
-    </main>
+        <div
+          ref={contentRef}
+          className={`popup-content tone-scrollbar${showDock ? ' has-dock' : ''}${settingsOpen ? ' is-settings-canvas' : ''}`}
+        >
+          <Suspense fallback={<SkeletonList />}>
+            {viewReady && !settingsOpen && effectiveView === 'hot' ? (
+              <HotView language={language} sendToXPage={sendToXPage} />
+            ) : null}
+            {viewReady && !settingsOpen && effectiveView === 'profile' ? (
+              <ProfileView language={language} notify={notify} sendToXPage={sendToXPage} />
+            ) : null}
+            {viewReady && !settingsOpen && effectiveView === 'studioOverview' ? (
+              <StudioOverviewView language={language} notify={notify} sendToXPage={sendToXPage} />
+            ) : null}
+            {viewReady && !settingsOpen && effectiveView === 'studioContent' ? (
+              <StudioContentView language={language} notify={notify} />
+            ) : null}
+            {viewReady && !settingsOpen && effectiveView === 'write' ? (
+              <WriteView
+                language={language}
+                notify={notify}
+                sendToXPage={sendToXPage}
+                onAdjustCadence={() => openSettingsSection('write')}
+              />
+            ) : null}
+            {viewReady && !settingsOpen && effectiveView === 'ai' ? (
+              <AiView
+                language={language}
+                notify={notify}
+                sendToXPage={sendToXPage}
+                aiEligible={aiEligible}
+                aiListCount={aiEntries.length}
+              />
+            ) : null}
+            {viewReady && !settingsOpen && effectiveView === 'filter' ? (
+              <CleanView
+                language={language}
+                notify={notify}
+                sendToXPage={sendToXPage}
+                pageMarked={pageMarked}
+                refreshPageMarked={refreshPageMarked}
+                pauseDestructive={pauseDestructive}
+                killSwitchActive={killSwitchActive}
+                killSwitchReason={killSwitch?.reason}
+                communityEligible={communityEligible}
+                communityLoading={communityEntriesLoading}
+              />
+            ) : null}
+            {viewReady && !settingsOpen && effectiveView === 'mute' ? (
+              <MuteView language={language} notify={notify} sendToXPage={sendToXPage} />
+            ) : null}
+            {viewReady && settings ? (
+              <SettingsView
+                language={language}
+                notify={notify}
+                section={settings.section}
+                listTab={settings.listTab}
+                onSelectSection={(next) => openSettingsSection(next)}
+                onSelectListTab={(tab) => openSettingsSection('lists', tab)}
+                community={community}
+                onUpdateCommunity={updateCommunity}
+                onLanguageChange={setLanguage}
+                onSyncCommunity={refreshCommunitySnapshot}
+                modules={modules}
+                onUpdateModule={(patch) => void updateModules(patch)}
+                sendToXPage={sendToXPage}
+                refreshPageMarked={refreshPageMarked}
+                pauseDestructive={pauseDestructive}
+                counts={{
+                  blocked: blocked?.length ?? null,
+                  allowlist: allowlist?.length ?? null,
+                  following: following?.length ?? null,
+                }}
+                recommendList={recommendList}
+              />
+            ) : null}
+          </Suspense>
+        </div>
+
+        {showDock ? (
+          <div className="floating-dock-wrap">
+            <nav
+              ref={dockPill.setHostRef}
+              className="floating-dock tone-glass-floating"
+              data-tone-glass-radius="pill"
+              aria-label={t.primaryNavigation}
+              {...dockPill.hostProps}
+            >
+              <span
+                ref={dockPill.pillRef}
+                className="tone-glass-pill-active tone-pill-indicator"
+                data-tone-glass-highlight=""
+                aria-hidden="true"
+              />
+              {groups.map((group) => {
+                const isActive = !settingsOpen && activeGroup === group.id;
+                return (
+                  <button
+                    key={group.id}
+                    ref={dockPill.registerItem(group.id)}
+                    type="button"
+                    className={`dock-item tone-focus tone-pressable${isActive ? ' is-active' : ''}`}
+                    data-state={isActive ? 'active' : 'inactive'}
+                    aria-current={isActive ? 'page' : undefined}
+                    title={group.title}
+                    onPointerDown={(event) => dockPill.onItemPointerDown(event, group.id)}
+                    onClick={() => {
+                      if (dockPill.shouldSuppressClick()) return;
+                      selectGroup(group.id);
+                    }}
+                  >
+                    <AppIcon name={groupIcon(group.id)} size={15} />
+                    <span className="tone-pill-label" data-label={group.label}>
+                      {group.label}
+                    </span>
+                    {group.id === 'noise' && !isActive && pageCount ? (
+                      <ToneBadge
+                        tone="accent"
+                        size="sm"
+                        icon={null}
+                        className="nav-badge tone-tabular"
+                        aria-hidden="true"
+                      >
+                        {Math.min(pageCount, 99)}
+                      </ToneBadge>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        ) : null}
+
+        <ToastHost />
+      </main>
+    </ToneTooltipProvider>
   );
 }

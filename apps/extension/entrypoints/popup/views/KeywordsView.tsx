@@ -1,4 +1,13 @@
 import { useEffect, useState } from 'react';
+import {
+  ToneButton,
+  ToneCheckbox,
+  ToneEmptyState,
+  ToneHelpIcon,
+  ToneInput,
+  ToneSwitch,
+  ToneTooltip,
+} from '../../../src/components/ui';
 import { getCommunitySettings } from '../../../src/lib/community/community-store';
 import { contributeKeywordPhrases } from '../../../src/lib/community/contribute';
 import {
@@ -18,14 +27,14 @@ import {
   type KeywordRuleSettings,
 } from '../../../src/lib/detection/keyword-rules';
 import { UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
-import { AppIcon, EmptyState, HelpIcon, OfficialLinkIcon, SkeletonList, Toggle } from './shared';
+import { AppIcon, OfficialLinkIcon, SkeletonList } from './shared';
 
 interface KeywordsViewProps {
   language: UiLanguage;
   notify: (message: string | null) => void;
 }
 
-/** 过滤 › 过滤设置 › 过滤规则 › 关键词：自己的词 + 官方词库订阅。 */
+/** 过滤设置 › 关键词：自己的词 + 官方词库订阅。 */
 export default function KeywordsView({ language, notify }: KeywordsViewProps) {
   const t = UI_COPY[language];
   const [rules, setRules] = useState<KeywordRuleSettings | null>(null);
@@ -96,7 +105,7 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
   }
 
   return (
-    <>
+    <div className="flex flex-col gap-3">
       <form
         className="inline-form"
         onSubmit={(event) => {
@@ -104,21 +113,24 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
           void addKeyword();
         }}
       >
-        <input
-          className="tone-input"
+        <ToneInput
+          size="sm"
+          wrapperClassName="flex-1"
           value={phrase}
           maxLength={80}
           placeholder={t.keywordPlaceholder}
           aria-label={t.keywordPlaceholder}
           onChange={(event) => setPhrase(event.target.value)}
         />
-        <button
+        <ToneButton
           type="submit"
-          className="secondary-button tone-btn tone-focus"
+          variant="secondary"
+          size="sm"
+          className="secondary-button"
           disabled={!phrase.trim()}
         >
           {t.addKeyword}
-        </button>
+        </ToneButton>
       </form>
 
       {rules === null ? (
@@ -127,51 +139,59 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
         <ul className="keyword-chips" aria-label={t.myKeywords}>
           {rules.customRules.map((rule) => (
             <li key={rule.id}>
-              <span title={rule.phrase}>{rule.phrase}</span>
+              <ToneTooltip content={rule.phrase}>
+                <span tabIndex={0}>{rule.phrase}</span>
+              </ToneTooltip>
               {contributionsOn && !contributedIds.has(rule.id) ? (
-                <button
-                  type="button"
-                  aria-label={`${t.contributeKeyword}: ${rule.phrase}`}
-                  title={t.contributeKeyword}
-                  onClick={() => void contribute(rule.id, rule.phrase)}
-                >
-                  <AppIcon name="contribute" size={12} />
-                </button>
+                <ToneTooltip content={t.contributeKeyword}>
+                  <button
+                    type="button"
+                    className="tone-focus"
+                    aria-label={`${t.contributeKeyword}: ${rule.phrase}`}
+                    onClick={() => void contribute(rule.id, rule.phrase)}
+                  >
+                    <AppIcon name="contribute" size={12} />
+                  </button>
+                </ToneTooltip>
               ) : contributedIds.has(rule.id) ? (
                 <span className="chip-done" aria-hidden="true">
                   <AppIcon name="check" size={12} />
                 </span>
               ) : null}
-              <button
-                type="button"
-                aria-label={`${t.removeKeyword}: ${rule.phrase}`}
-                title={t.removeKeyword}
-                onClick={() => void removeCustomKeywordRule(rule.id).then(setRules)}
-              >
-                <AppIcon name="x" size={12} />
-              </button>
+              <ToneTooltip content={t.removeKeyword}>
+                <button
+                  type="button"
+                  className="tone-focus"
+                  aria-label={`${t.removeKeyword}: ${rule.phrase}`}
+                  onClick={() => void removeCustomKeywordRule(rule.id).then(setRules)}
+                >
+                  <AppIcon name="x" size={12} />
+                </button>
+              </ToneTooltip>
             </li>
           ))}
         </ul>
       ) : (
-        <EmptyState>{t.noCustomKeywords}</EmptyState>
+        <ToneEmptyState title={t.noCustomKeywords} />
       )}
 
       <section className="group">
         <div className="group-head">
           <h3 className="group-title">{t.officialKeywords}</h3>
-          <HelpIcon text={t.keywordRulesHint} />
-          <span className="toolbar-end">
+          <ToneHelpIcon text={t.keywordRulesHint} />
+          <span className="toolbar-end inline-flex items-center gap-1">
             <OfficialLinkIcon target="keywords" label={t.siteKeywords} />
-            <button
-              type="button"
-              className={`icon-button tone-focus tone-pressable${syncing ? ' is-spinning' : ''}`}
-              aria-label={t.syncKeywordPacks}
-              title={t.syncKeywordPacks}
-              onClick={() => void syncPacks()}
-            >
-              <AppIcon name="refresh" size={14} />
-            </button>
+            <ToneTooltip content={t.syncKeywordPacks}>
+              <ToneButton
+                variant="ghost"
+                size="icon-xs"
+                className={`icon-button${syncing ? ' is-spinning' : ''}`}
+                aria-label={t.syncKeywordPacks}
+                onClick={() => void syncPacks()}
+              >
+                <AppIcon name="refresh" size={14} />
+              </ToneButton>
+            </ToneTooltip>
           </span>
         </div>
         {rules ? (
@@ -198,13 +218,13 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
                       <AppIcon name="chevron" size={14} />
                     </span>
                   </button>
-                  <HelpIcon text={pack.description[language]} />
-                  <Toggle
+                  <ToneHelpIcon text={pack.description[language]} />
+                  <ToneSwitch
                     checked={subscribed}
                     label={`${pack.name[language]} · ${
                       subscribed ? t.unsubscribeKeywordPack : t.subscribeKeywordPack
                     }`}
-                    onChange={(next) =>
+                    onCheckedChange={(next) =>
                       void setOfficialKeywordCategorySubscribed(pack.id, next).then(setRules)
                     }
                   />
@@ -216,20 +236,14 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
                         subscribed && !rules.disabledOfficialRuleIds.includes(rule.id);
                       return (
                         <li key={rule.id} className={enabled ? '' : 'is-disabled'}>
-                          <label>
-                            <input
-                              type="checkbox"
-                              checked={enabled}
-                              disabled={!subscribed}
-                              onChange={(event) =>
-                                void setOfficialKeywordRuleEnabled(
-                                  rule.id,
-                                  event.target.checked,
-                                ).then(setRules)
-                              }
-                            />
-                            <span>{rule.name[language]}</span>
-                          </label>
+                          <ToneCheckbox
+                            checked={enabled}
+                            disabled={!subscribed}
+                            label={rule.name[language]}
+                            onCheckedChange={(next) =>
+                              void setOfficialKeywordRuleEnabled(rule.id, next).then(setRules)
+                            }
+                          />
                         </li>
                       );
                     })}
@@ -242,6 +256,6 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
           <SkeletonList />
         )}
       </section>
-    </>
+    </div>
   );
 }

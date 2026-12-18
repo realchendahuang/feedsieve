@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ToneEmptyState, ToneSelect } from '../../../../src/components/ui';
 import {
   getBackups,
   removeBackup,
@@ -6,7 +7,7 @@ import {
   type ArticleBackup,
 } from '../../../../src/lib/compose/schedule-store';
 import type { UiLanguage } from '../../../../src/lib/platform/i18n';
-import { EmptyState, formatAgo, HelpIcon, IconButton, useArmedConfirm } from '../shared';
+import { formatAgo, IconButton, useArmedConfirm } from '../shared';
 
 const COPY = {
   zh: {
@@ -47,6 +48,7 @@ async function openArticle(id: string): Promise<void> {
   else await browser.tabs.create({ url });
 }
 
+/** 文章备份列表（直接平铺在外部 SettingsGroupCard 中，无重复 h3 与嵌套套框）。 */
 export default function ArticleBackups({
   language,
   notify,
@@ -57,7 +59,6 @@ export default function ArticleBackups({
   const c = COPY[language];
   const [backups, setBackups] = useState<ArticleBackup[]>([]);
   const [versionPick, setVersionPick] = useState<Record<string, number>>({});
-  // 备份是本机唯一一份，删了不可恢复：按行「再点一次确认」，和水军、禁语一个规矩
   const armedDelete = useArmedConfirm();
 
   useEffect(() => {
@@ -72,72 +73,66 @@ export default function ArticleBackups({
     );
   }
 
+  if (backups.length === 0) {
+    return <ToneEmptyState title={c.empty} hint={c.backupsHint} className="is-clean" />;
+  }
+
   return (
-    <section className="group" aria-label={c.backups}>
-      <div className="group-head">
-        <h3 className="group-title">{c.backups}</h3>
-        <HelpIcon text={c.backupsHint} />
-      </div>
-      {backups.length === 0 ? (
-        <EmptyState className="is-clean">{c.empty}</EmptyState>
-      ) : (
-        backups.map((backup) => {
-          const pick = Math.min(versionPick[backup.id] ?? 0, backup.versions.length - 1);
-          const version = backup.versions[pick]!;
-          const latest = backup.versions[0]!;
-          const markdown = version.title.trim()
-            ? `# ${version.title.trim()}\n\n${version.markdown}`
-            : version.markdown;
-          return (
-            <div className="row write-backup" key={backup.id}>
-              <span className="row-label">
-                <span>{latest.title.trim() || c.untitled}</span>
-              </span>
-              {backup.versions.length > 1 ? (
-                <select
-                  className="sort-select tone-focus"
-                  value={pick}
-                  aria-label={c.version}
-                  onChange={(event) =>
-                    setVersionPick((current) => ({
-                      ...current,
-                      [backup.id]: Number(event.target.value),
-                    }))
-                  }
-                >
-                  {backup.versions.map((item, index) => (
-                    <option key={item.savedAt} value={index}>
-                      {formatAgo(item.savedAt, language)}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <span className="row-meta tone-tabular">{formatAgo(latest.savedAt, language)}</span>
-              )}
-              <span className="row-control">
-                <IconButton icon="copy" label={c.copy} onClick={() => copyText(markdown)} />
-                <IconButton
-                  icon="external"
-                  label={c.open}
-                  onClick={() => void openArticle(backup.id)}
-                />
-                <IconButton
-                  icon="x"
-                  label={armedDelete.isArmed(backup.id) ? c.deleteConfirm : c.delete}
-                  onClick={() => {
-                    if (!armedDelete.arm(backup.id)) return;
-                    armedDelete.reset();
-                    void removeBackup(backup.id).then((next) => {
-                      setBackups(next);
-                      notify(c.deleted);
-                    });
-                  }}
-                />
-              </span>
-            </div>
-          );
-        })
-      )}
-    </section>
+    <>
+      {backups.map((backup) => {
+        const pick = Math.min(versionPick[backup.id] ?? 0, backup.versions.length - 1);
+        const version = backup.versions[pick]!;
+        const latest = backup.versions[0]!;
+        const markdown = version.title.trim()
+          ? `# ${version.title.trim()}\n\n${version.markdown}`
+          : version.markdown;
+        return (
+          <div className="row write-backup" key={backup.id}>
+            <span className="row-label">
+              <span>{latest.title.trim() || c.untitled}</span>
+            </span>
+            {backup.versions.length > 1 ? (
+              <ToneSelect
+                size="sm"
+                ariaLabel={c.version}
+                value={String(pick)}
+                options={backup.versions.map((item, index) => ({
+                  value: String(index),
+                  label: formatAgo(item.savedAt, language),
+                }))}
+                onValueChange={(next) =>
+                  setVersionPick((current) => ({
+                    ...current,
+                    [backup.id]: Number(next),
+                  }))
+                }
+              />
+            ) : (
+              <span className="row-meta tone-tabular">{formatAgo(latest.savedAt, language)}</span>
+            )}
+            <span className="row-control">
+              <IconButton icon="copy" label={c.copy} onClick={() => copyText(markdown)} />
+              <IconButton
+                icon="external"
+                label={c.open}
+                onClick={() => void openArticle(backup.id)}
+              />
+              <IconButton
+                icon="x"
+                label={armedDelete.isArmed(backup.id) ? c.deleteConfirm : c.delete}
+                onClick={() => {
+                  if (!armedDelete.arm(backup.id)) return;
+                  armedDelete.reset();
+                  void removeBackup(backup.id).then((next) => {
+                    setBackups(next);
+                    notify(c.deleted);
+                  });
+                }}
+              />
+            </span>
+          </div>
+        );
+      })}
+    </>
   );
 }

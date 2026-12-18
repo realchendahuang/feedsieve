@@ -8,6 +8,13 @@ import { accountTier } from '@feedsieve/metrics';
  * - 点击任意博主直接在侧边栏调出他的完整洞察与导出页；右侧外链按钮可一键跳转 X 主页。
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ToneButton,
+  ToneInput,
+  ToneSegmentedControl,
+  ToneSelect,
+  ToneTooltip,
+} from '../../../src/components/ui';
 import { getCommunitySettings } from '../../../src/lib/community/community-settings';
 import { formatCount } from '../../../src/lib/insight/format';
 import { PROFILE_UPDATED_MESSAGE } from '../../../src/lib/insight/profile-catalog';
@@ -317,80 +324,93 @@ export default function ProfileLeaderboard({
     );
   };
 
+  const scopeItems = [
+    { value: 'global' as const, label: t.profileBoardScopeGlobal },
+    { value: 'local' as const, label: t.profileBoardScopeLocal },
+  ];
+
+  const sortSelectOptions = sortOptions.map((option) => ({
+    value: option,
+    label: t.profileBoardSortOptions[option],
+  }));
+
   return (
     <div className="creator-board">
       <div className="view-toolbar">
-        <div className="segmented" role="group" aria-label={t.scopeLabel}>
-          <button
-            type="button"
-            className={`tone-focus${scope === 'global' ? ' is-selected' : ''}`}
-            aria-pressed={scope === 'global'}
-            onClick={() => changeScope('global')}
-          >
-            {t.profileBoardScopeGlobal}
-          </button>
-          <button
-            type="button"
-            className={`tone-focus${scope === 'local' ? ' is-selected' : ''}`}
-            aria-pressed={scope === 'local'}
-            onClick={() => changeScope('local')}
-          >
-            {t.profileBoardScopeLocal}
-          </button>
-        </div>
-        <select
-          className="sort-select tone-focus"
-          aria-label={t.profileBoardSort}
+        <ToneSegmentedControl
+          items={scopeItems}
+          value={scope}
+          onChange={changeScope}
+          size="sm"
+          ariaLabel={t.scopeLabel}
+          className="segmented"
+        />
+        <ToneSelect
           value={activeSort}
-          onChange={(event) => {
-            if (isLeaderboardSort(event.target.value)) changeSort(event.target.value);
+          onValueChange={(next) => {
+            if (isLeaderboardSort(next)) changeSort(next);
           }}
-        >
-          {sortOptions.map((option) => (
-            <option key={option} value={option}>
-              {t.profileBoardSortOptions[option]}
-            </option>
-          ))}
-        </select>
+          options={sortSelectOptions}
+          size="sm"
+          ariaLabel={t.profileBoardSort}
+          className="sort-select"
+        />
         <HelpIcon text={isGlobal ? t.profileBoardHintGlobal : t.profileBoardHintLocal} />
-        <button
-          type="button"
-          className={`chip toolbar-end tone-focus tone-pressable${langFilter === 'zh' ? ' is-on' : ''}`}
+        <ToneButton
+          variant={langFilter === 'zh' ? 'secondary' : 'ghost'}
+          size="xs"
+          pill
+          className={`chip toolbar-end${langFilter === 'zh' ? ' is-on' : ''}`}
           aria-pressed={langFilter === 'zh'}
           onClick={toggleLang}
         >
           {t.langZhOnly}
-        </button>
+        </ToneButton>
       </div>
 
       {isGlobal && autoContribute && globalBoard ? (
         <div className="hot-meta-row">
           <span className={`list-meta${globalStale ? ' is-stale' : ''}`}>
-            <span title={globalStale ? t.globalStale : undefined}>
-              {now - globalBoard.generatedAt < 60_000
-                ? t.globalUpdatedNow
-                : t.globalUpdated(shortAgo(globalBoard.generatedAt, now, language))}
-            </span>
-            <button
-              type="button"
-              className={`icon-button list-refresh tone-focus tone-pressable${refreshing ? ' is-spinning' : ''}`}
-              aria-label={t.globalRefresh}
-              title={t.globalRefresh}
-              disabled={refreshing}
-              onClick={refreshGlobal}
-            >
-              <AppIcon name="refresh" size={13} />
-            </button>
+            {globalStale ? (
+              <ToneTooltip content={t.globalStale} side="bottom">
+                <span tabIndex={0}>
+                  {now - globalBoard.generatedAt < 60_000
+                    ? t.globalUpdatedNow
+                    : t.globalUpdated(shortAgo(globalBoard.generatedAt, now, language))}
+                </span>
+              </ToneTooltip>
+            ) : (
+              <span>
+                {now - globalBoard.generatedAt < 60_000
+                  ? t.globalUpdatedNow
+                  : t.globalUpdated(shortAgo(globalBoard.generatedAt, now, language))}
+              </span>
+            )}
+            <ToneTooltip content={t.globalRefresh} side="bottom">
+              <ToneButton
+                variant="ghost"
+                size="icon-xs"
+                className={`icon-button list-refresh${refreshing ? ' is-spinning' : ''}`}
+                aria-label={t.globalRefresh}
+                disabled={refreshing}
+                onClick={refreshGlobal}
+              >
+                <AppIcon name="refresh" size={13} />
+              </ToneButton>
+            </ToneTooltip>
           </span>
         </div>
       ) : null}
 
       {rawList.length > 0 ? (
         <div className="creator-search-row">
-          <input
+          <ToneInput
+            size="sm"
             type="search"
-            className="tone-input creator-search-input"
+            wrapperClassName="creator-search-input"
             value={query}
+            clearable
+            onClear={() => setQuery('')}
             placeholder={t.profileBoardSearch}
             aria-label={t.profileBoardSearch}
             onChange={(event) => setQuery(event.target.value)}
@@ -406,16 +426,18 @@ export default function ProfileLeaderboard({
         <EmptyState
           hint={t.profileBoardUnavailableHint}
           extra={
-            <button
-              type="button"
-              className={`icon-button list-refresh tone-focus tone-pressable${refreshing ? ' is-spinning' : ''}`}
-              aria-label={t.profileBoardRetry}
-              title={t.profileBoardRetry}
-              disabled={refreshing}
-              onClick={refreshGlobal}
-            >
-              <AppIcon name="refresh" size={13} />
-            </button>
+            <ToneTooltip content={t.profileBoardRetry} side="bottom">
+              <ToneButton
+                variant="ghost"
+                size="icon-xs"
+                className={`icon-button list-refresh${refreshing ? ' is-spinning' : ''}`}
+                aria-label={t.profileBoardRetry}
+                disabled={refreshing}
+                onClick={refreshGlobal}
+              >
+                <AppIcon name="refresh" size={13} />
+              </ToneButton>
+            </ToneTooltip>
           }
         >
           {t.profileBoardUnavailable}
@@ -437,7 +459,6 @@ export default function ProfileLeaderboard({
                 <button
                   type="button"
                   className="creator-item tone-focus"
-                  aria-label={t.profileBoardInspect(creator.handle)}
                   onClick={() => onSelect(creator)}
                 >
                   <span className={`post-rank tone-tabular${rank <= 3 ? ' is-top' : ''}`}>
@@ -461,15 +482,17 @@ export default function ProfileLeaderboard({
                     {renderMetricRow(creator)}
                   </div>
                 </button>
-                <button
-                  type="button"
-                  className="icon-button creator-open-x tone-focus tone-pressable"
-                  aria-label={`${t.profileBoardOpenX}: @${creator.handle}`}
-                  title={t.profileBoardOpenX}
-                  onClick={() => void openTab(`https://x.com/${creator.handle}`)}
-                >
-                  <AppIcon name="external" size={14} />
-                </button>
+                <ToneTooltip content={t.profileBoardOpenX} side="bottom">
+                  <ToneButton
+                    variant="ghost"
+                    size="icon-xs"
+                    className="icon-button creator-open-x"
+                    aria-label={`${t.profileBoardOpenX}: @${creator.handle}`}
+                    onClick={() => void openTab(`https://x.com/${creator.handle}`)}
+                  >
+                    <AppIcon name="external" size={14} />
+                  </ToneButton>
+                </ToneTooltip>
               </li>
             );
           })}

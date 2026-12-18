@@ -10,6 +10,13 @@ import { profileFromPath } from '@feedsieve/x-adapter';
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ToneBadge,
+  ToneButton,
+  ToneCard,
+  ToneEmptyState,
+  ToneHelpIcon,
+} from '../../../src/components/ui';
+import {
   AI_RECORDS_KEY,
   type AiCheckRecord,
   type AiLookupOutcome,
@@ -32,14 +39,7 @@ import {
 } from '../../../src/lib/queue/block-queue-store';
 import { DEFAULT_PRESET, SAFETY_PRESETS } from '../../../src/lib/queue/block-safety';
 import QueuePanel from './QueuePanel';
-import {
-  AppIcon,
-  EmptyState,
-  FAILURE_LABELS,
-  HelpIcon,
-  OfficialLinkIcon,
-  SkeletonList,
-} from './shared';
+import { AppIcon, FAILURE_LABELS, OfficialLinkIcon, SkeletonList } from './shared';
 import { useListPosition } from './use-list-position';
 
 /**
@@ -73,6 +73,7 @@ const COPY = {
     retest: '重新检测',
     expired: '结论已过期',
     mineOnly: '只有你能看到 · 再有一人测到同样结果才公开',
+    mineOnlyBadge: '只有你能看到',
     samples: '样本',
     samplesWithin: (span: string) => `样本（${span}内）`,
     sampleValue: (n: number, k: number) => `${n} 条 · ${k} 人`,
@@ -124,6 +125,7 @@ const COPY = {
     retest: 'Check again',
     expired: 'Result expired',
     mineOnly: 'Only you can see this until someone else gets the same result',
+    mineOnlyBadge: 'Only you can see',
     samples: 'Replies',
     samplesWithin: (span: string) => `Replies (last ${span})`,
     sampleValue: (n: number, k: number) => `${n} · ${k} people`,
@@ -520,20 +522,23 @@ export function AiView({
       <section className="block" aria-label={c.current}>
         <div className="block-head">
           <h2>{handle ? `@${handle}` : c.current}</h2>
-          <HelpIcon text={c.currentHint} />
-          <button
-            type="button"
-            className="text-button tone-btn tone-focus toolbar-end"
+          <ToneHelpIcon text={c.currentHint} />
+          <ToneButton
+            variant="ghost"
+            size="xs"
+            className="text-button toolbar-end"
             disabled={checking}
             onClick={() => void checkSelf()}
           >
             {c.checkSelf}
-          </button>
+          </ToneButton>
         </div>
         {!handle ? (
-          <EmptyState icon="detect" className="is-clean">
-            {c.noAccount}
-          </EmptyState>
+          <ToneEmptyState
+            icon={<AppIcon name="detect" size={18} />}
+            className="is-clean"
+            title={c.noAccount}
+          />
         ) : lookup === 'loading' ? (
           <SkeletonList />
         ) : remote?.contested || (remote?.under_review && !remote?.contested) ? (
@@ -575,14 +580,15 @@ export function AiView({
         ) : (
           <div className="ai-empty">
             <span className="row-meta">{remote?.pending ? c.pendingOther : c.notChecked}</span>
-            <button
-              type="button"
-              className="primary-button tone-btn tone-focus"
-              disabled={checking}
+            <ToneButton
+              variant="primary"
+              size="sm"
+              className="primary-button"
+              loading={checking}
               onClick={() => void start(handle)}
             >
               {c.start}
-            </button>
+            </ToneButton>
           </div>
         )}
       </section>
@@ -590,14 +596,15 @@ export function AiView({
       <section className="block" aria-label={c.aiListTitle}>
         <div className="row community-row">
           <div className="row-label">
-            <strong>{c.aiListTitle}</strong>
+            <strong className="font-medium">{c.aiListTitle}</strong>
             <span className="row-meta">{aiMeta}</span>
           </div>
-          <HelpIcon text={c.aiListHint} />
+          <ToneHelpIcon text={c.aiListHint} />
           <OfficialLinkIcon target="ai" label={c.aiViewSite} />
-          <button
-            type="button"
-            className="secondary-button tone-btn tone-focus"
+          <ToneButton
+            variant="secondary"
+            size="sm"
+            className="secondary-button"
             disabled={blocking || queueActive || aiEligible.length === 0}
             onClick={() => {
               notify(null);
@@ -605,11 +612,17 @@ export function AiView({
             }}
           >
             {aiEligible.length === 0 ? c.aiListEmpty : c.aiBlockAll}
-          </button>
+          </ToneButton>
         </div>
         {previewOpen ? (
-          <div className="ai-preview" aria-label={c.aiPreviewTitle(aiEligible.length)}>
-            <p className="ai-preview-title">{c.aiPreviewTitle(aiEligible.length)}</p>
+          <ToneCard
+            radius="md"
+            className="ai-preview"
+            aria-label={c.aiPreviewTitle(aiEligible.length)}
+          >
+            <div className="ai-preview-title font-medium">
+              {c.aiPreviewTitle(aiEligible.length)}
+            </div>
             <ul className="ai-preview-list tone-scrollbar">
               {aiEligible.map((entry) => (
                 <li key={entry.handle} className="ai-preview-row">
@@ -626,23 +639,25 @@ export function AiView({
               ))}
             </ul>
             <div className="ai-preview-actions">
-              <button
-                type="button"
-                className="primary-button tone-btn tone-focus"
-                disabled={blocking}
+              <ToneButton
+                variant="primary"
+                size="sm"
+                className="primary-button"
+                loading={blocking}
                 onClick={() => void confirmAiBlock()}
               >
                 {c.aiPreviewConfirm(aiEligible.length)}
-              </button>
-              <button
-                type="button"
-                className="text-button tone-btn tone-focus"
+              </ToneButton>
+              <ToneButton
+                variant="ghost"
+                size="sm"
+                className="text-button"
                 onClick={() => setPreviewOpen(false)}
               >
                 {c.aiPreviewCancel}
-              </button>
+              </ToneButton>
             </div>
-          </div>
+          </ToneCard>
         ) : null}
         {queueActive && queue && queue.source === 'ai-batch' ? (
           <QueuePanel
@@ -656,15 +671,10 @@ export function AiView({
           />
         ) : null}
         {blockedThisMonth > 0 ? (
-          <p className="ai-month-count">{c.aiMonthCount(blockedThisMonth)}</p>
+          <div className="ai-month-count tone-tabular">{c.aiMonthCount(blockedThisMonth)}</div>
         ) : null}
         {aiFailedTasks.length > 0 ? (
-          <>
-            <p className="result">
-              {t.queueProgress(queueDone, queueSummary.total)} · {queueStatusLabel}
-            </p>
-            <AiFailedList items={aiFailedTasks} language={language} />
-          </>
+          <AiFailedList items={aiFailedTasks} language={language} />
         ) : null}
       </section>
       <section className="block" aria-label={c.history}>
@@ -673,7 +683,7 @@ export function AiView({
             <div className="block-head">
               <h2>{c.history}</h2>
             </div>
-            <EmptyState className="is-clean">{c.historyEmpty}</EmptyState>
+            <ToneEmptyState title={c.historyEmpty} className="is-clean" />
           </>
         ) : (
           <>
@@ -684,7 +694,9 @@ export function AiView({
               onClick={() => setHistoryOpen((value) => !value)}
             >
               <h2>{c.history}</h2>
-              <span className="count tone-tabular">{records.length}</span>
+              <ToneBadge tone="neutral" className="count">
+                {records.length}
+              </ToneBadge>
               <AppIcon name="chevron" size={14} className="chevron-toggle" />
             </button>
             {historyOpen
@@ -756,19 +768,20 @@ function CommunityResult({
       </span>
       <div className="button-row ai-votes">
         {(['ai', 'human'] as const).map((choice) => (
-          <button
+          <ToneButton
             key={choice}
-            type="button"
-            className={`secondary-button tone-btn tone-focus${myVote === choice ? ' is-selected' : ''}`}
+            variant={myVote === choice ? 'accent' : 'secondary'}
+            size="sm"
+            className={`secondary-button${myVote === choice ? ' is-selected' : ''}`}
             disabled={voting}
             aria-pressed={myVote === choice}
             onClick={() => onVote(choice)}
           >
             {choice === 'ai' ? c.voteAi : c.voteHuman}
-          </button>
+          </ToneButton>
         ))}
       </div>
-      <p className="row-meta ai-tally">{c.tally(votes.ai_count, votes.human_count)}</p>
+      <div className="row-meta ai-tally">{c.tally(votes.ai_count, votes.human_count)}</div>
     </div>
   );
 }
@@ -830,31 +843,37 @@ function AiResult({
           <b>{value.rhythm ? spreadLabel(value.rhythm.cv, language) : '—'}</b>
         </div>
       </div>
-      {value.mineOnly ? <p className="ai-note">{c.mineOnly}</p> : null}
+      {value.mineOnly ? (
+        <div className="inline-flex items-center justify-center gap-1.5">
+          <ToneBadge tone="neutral">{c.mineOnlyBadge}</ToneBadge>
+          <ToneHelpIcon text={c.mineOnly} />
+        </div>
+      ) : null}
       <div className="button-row ai-votes">
         {(['ai', 'human'] as const).map((choice) => (
-          <button
+          <ToneButton
             key={choice}
-            type="button"
-            className={`secondary-button tone-btn tone-focus${myVote === choice ? ' is-selected' : ''}`}
+            variant={myVote === choice ? 'accent' : 'secondary'}
+            size="sm"
+            className={`secondary-button${myVote === choice ? ' is-selected' : ''}`}
             disabled={voting}
             aria-pressed={myVote === choice}
             onClick={() => onVote(choice)}
           >
             {choice === 'ai' ? c.voteAi : c.voteHuman}
-          </button>
+          </ToneButton>
         ))}
       </div>
-      <p className="row-meta ai-tally">
+      <div className="row-meta ai-tally">
         {c.tally(votes.ai_count, votes.human_count)}
         {votes.listed ? ` · ${c.listed}` : ''}
-      </p>
+      </div>
       {value.expired ? (
         <div className="ai-empty">
           <span className="row-meta">{c.expired}</span>
-          <button type="button" className="secondary-button tone-btn tone-focus" onClick={onRetest}>
+          <ToneButton variant="secondary" size="sm" className="secondary-button" onClick={onRetest}>
             {c.retest}
-          </button>
+          </ToneButton>
         </div>
       ) : null}
     </div>

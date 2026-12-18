@@ -102,7 +102,9 @@ function aiListSection(host: HTMLElement): HTMLElement {
 
 function aiBlockButton(host: HTMLElement): HTMLButtonElement {
   const button = [...aiListSection(host).querySelectorAll<HTMLButtonElement>('button')].find(
-    (candidate) => !candidate.getAttribute('aria-label')?.startsWith('查看全部'),
+    (candidate) =>
+      candidate.dataset.slot !== 'help-icon' &&
+      !candidate.getAttribute('aria-label')?.startsWith('查看全部'),
   );
   if (!button) throw new Error('ai block button not found');
   return button;
@@ -274,15 +276,15 @@ describe('AiView', () => {
       await new Promise((r) => setTimeout(r, 0));
     });
 
-    const input = settingsHost.querySelector<HTMLInputElement>(
-      'input[role="switch"][aria-label="标记已关注账号"]',
+    const switchEl = settingsHost.querySelector<HTMLElement>(
+      '[role="switch"][aria-label="标记已关注账号"]',
     )!;
-    expect(input.checked).toBe(false);
+    expect(switchEl.getAttribute('aria-checked')).toBe('false');
     await act(async () => {
-      input.click();
+      switchEl.click();
       await new Promise((r) => setTimeout(r, 0));
     });
-    expect(input.checked).toBe(true);
+    expect(switchEl.getAttribute('aria-checked')).toBe('true');
     const browserMock = (
       globalThis as unknown as {
         browser: { storage: { local: { set: ReturnType<typeof vi.fn> } } };

@@ -1,5 +1,6 @@
 import type { WhitelistEntry } from '@feedsieve/community-lists';
 import { useEffect, useState } from 'react';
+import { ToneButton, ToneEmptyState, ToneInput, ToneTooltip } from '../../../../src/components/ui';
 import {
   addAllowlist,
   getAllowlist,
@@ -11,7 +12,6 @@ import { UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
 import {
   allowlistReason,
   AppIcon,
-  EmptyState,
   formatDate,
   normalizeManualInput,
   OfficialLinkIcon,
@@ -25,7 +25,7 @@ interface AllowlistPageProps {
   recommendList: WhitelistEntry[];
 }
 
-/** 白名单：手动添加、移出；底部折叠展示维护者推荐的白名单。 */
+/** 白名单：手动添加、移出；底部折叠展示维护者推荐的白名单（平铺在外部卡片内，无嵌套套框）。 */
 export default function AllowlistPage({ language, notify, recommendList }: AllowlistPageProps) {
   const t = UI_COPY[language];
   const [allowlist, setAllowlist] = useState<AllowlistItem[] | null>(null);
@@ -66,7 +66,7 @@ export default function AllowlistPage({ language, notify, recommendList }: Allow
   }
 
   return (
-    <>
+    <div className="flex flex-col gap-3">
       <form
         className="inline-form"
         onSubmit={(event) => {
@@ -74,9 +74,10 @@ export default function AllowlistPage({ language, notify, recommendList }: Allow
           void add();
         }}
       >
-        <input
+        <ToneInput
           id="allowlist-handle"
-          className="tone-input"
+          size="sm"
+          wrapperClassName="flex-1"
           type="text"
           value={handleInput}
           placeholder={t.allowlistPlaceholder}
@@ -85,19 +86,22 @@ export default function AllowlistPage({ language, notify, recommendList }: Allow
           spellCheck={false}
           onChange={(event) => setHandleInput(event.target.value)}
         />
-        <button
+        <ToneButton
           type="submit"
-          className="secondary-button tone-btn tone-focus"
-          disabled={adding || handleInput.trim().length === 0}
+          variant="secondary"
+          size="sm"
+          className="secondary-button"
+          loading={adding}
+          disabled={handleInput.trim().length === 0}
         >
           {adding ? t.processing : t.allowlistAdd}
-        </button>
+        </ToneButton>
       </form>
 
       {allowlist === null ? (
         <SkeletonList />
       ) : allowlist.length === 0 ? (
-        <EmptyState>{t.allowlistEmpty}</EmptyState>
+        <ToneEmptyState title={t.allowlistEmpty} />
       ) : (
         <ul className="account-list">
           {allowlist.map((item) => {
@@ -114,22 +118,24 @@ export default function AllowlistPage({ language, notify, recommendList }: Allow
                     {reason ? ` · ${reason}` : ''}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="icon-button tone-focus tone-pressable"
-                  aria-label={`${t.removeAllowlist}: @${item.handle}`}
-                  title={t.removeAllowlist}
-                  onClick={() => void remove(item.handle)}
-                >
-                  <AppIcon name="x" size={14} />
-                </button>
+                <ToneTooltip content={t.removeAllowlist}>
+                  <ToneButton
+                    variant="ghost"
+                    size="icon-xs"
+                    className="icon-button"
+                    aria-label={`${t.removeAllowlist}: @${item.handle}`}
+                    onClick={() => void remove(item.handle)}
+                  >
+                    <AppIcon name="x" size={14} />
+                  </ToneButton>
+                </ToneTooltip>
               </li>
             );
           })}
         </ul>
       )}
 
-      <div className="group">
+      <div className="border-t border-[var(--tone-border)] pt-2">
         <div className="row">
           <button
             type="button"
@@ -159,10 +165,10 @@ export default function AllowlistPage({ language, notify, recommendList }: Allow
               ))}
             </ul>
           ) : (
-            <EmptyState>{t.recommendListEmpty}</EmptyState>
+            <ToneEmptyState title={t.recommendListEmpty} />
           )
         ) : null}
       </div>
-    </>
+    </div>
   );
 }

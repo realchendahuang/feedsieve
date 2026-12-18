@@ -13,7 +13,9 @@ const mountedRoots: Array<{ unmount: () => void }> = [];
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  for (const root of mountedRoots.splice(0)) root.unmount();
+  act(() => {
+    for (const root of mountedRoots.splice(0)) root.unmount();
+  });
   document.body.replaceChildren();
   storageSet = vi.fn().mockResolvedValue(undefined);
   sessionStored = {};

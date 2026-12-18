@@ -8,6 +8,15 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
+import {
+  ToneBadge,
+  ToneButton,
+  ToneCard,
+  TonePopover,
+  ToneSegmentedControl,
+  ToneSelect,
+  ToneTooltip,
+} from '../../../src/components/ui';
 import { formatCount, formatVelocity, velocityLabel } from '../../../src/lib/insight/format';
 import { INSIGHT_READ_MESSAGE } from '../../../src/lib/insight/read-tracker';
 import { INSIGHT_UPDATED_MESSAGE } from '../../../src/lib/insight/shared-insight';
@@ -109,9 +118,9 @@ function BriefLine({ brief, language }: { brief: PageBriefItem; language: UiLang
     [t.briefHot, String(brief.hot)],
     [t.briefMedian, brief.medianVelocity === null ? '—' : formatVelocity(brief.medianVelocity)],
   ];
-  // 和「主页」的洞察卡片同一种样式：浅底卡片，标签在上、数字在下
+  // 和「主页」的洞察卡片同一种样式：ToneCard 统一纸感表面，标签在上、数字在下
   return (
-    <section className="kpi-card tone-card is-compact" aria-label={t.briefTitle}>
+    <ToneCard className="kpi-card is-compact" role="region" aria-label={t.briefTitle}>
       <dl className="brief-line tone-tabular">
         {stats.map(([label, value]) => (
           <div key={label}>
@@ -120,7 +129,7 @@ function BriefLine({ brief, language }: { brief: PageBriefItem; language: UiLang
           </div>
         ))}
       </dl>
-    </section>
+    </ToneCard>
   );
 }
 
@@ -352,15 +361,17 @@ function ToggleChip({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      className={`chip tone-focus tone-pressable${pressed ? ' is-on' : ''}`}
+    <ToneButton
+      variant={pressed ? 'secondary' : 'ghost'}
+      size="xs"
+      pill
+      className={`chip${pressed ? ' is-on' : ''}`}
       aria-pressed={pressed}
       onClick={onToggle}
     >
       {pressed ? <AppIcon name="check" size={12} /> : null}
       {children}
-    </button>
+    </ToneButton>
   );
 }
 
@@ -386,7 +397,6 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
   const [langFilter, setLangFilter] = useState<LangFilter>(language === 'zh' ? 'zh' : 'all');
   const [hideRead, setHideRead] = useState(true);
   const [filterOpen, setFilterOpen] = useState(false);
-  const filterWrapRef = useRef<HTMLDivElement | null>(null);
   // 偏好、隐藏名单、上次的列表都读完才出第一批：排序不会先按热度闪一下再跳
   const [prefsReady, setPrefsReady] = useState(false);
   // 已显示的条数：滚到列表底部时自动多显示一页
@@ -946,23 +956,15 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
             ? t.hotRisingHint
             : t.hotPostsHint;
 
-  useEffect(() => {
-    if (!filterOpen) return;
-    const onPointerDown = (event: MouseEvent | globalThis.MouseEvent) => {
-      if (filterWrapRef.current && !filterWrapRef.current.contains(event.target as Node)) {
-        setFilterOpen(false);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setFilterOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [filterOpen]);
+  const scopeItems = [
+    { value: 'mine' as const, label: t.scopeMine },
+    { value: 'global' as const, label: t.scopeGlobal },
+  ];
+
+  const sortSelectOptions = sortOptions.map((option) => ({
+    value: option,
+    label: sortLabel(option),
+  }));
 
   function refreshGlobal(): void {
     if (refreshing) return;
@@ -989,62 +991,57 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
       }}
     >
       <div className="view-toolbar">
-        <div className="segmented" role="group" aria-label={t.scopeLabel}>
-          <button
-            type="button"
-            className={`tone-focus${scope === 'mine' ? ' is-selected' : ''}`}
-            aria-pressed={scope === 'mine'}
-            onClick={() => changeScope('mine')}
-          >
-            {t.scopeMine}
-          </button>
-          <button
-            type="button"
-            className={`tone-focus${scope === 'global' ? ' is-selected' : ''}`}
-            aria-pressed={scope === 'global'}
-            onClick={() => changeScope('global')}
-          >
-            {t.scopeGlobal}
-          </button>
-        </div>
-        <select
-          className="sort-select tone-focus"
-          aria-label={t.hotSort}
+        <ToneSegmentedControl
+          items={scopeItems}
+          value={scope}
+          onChange={changeScope}
+          size="sm"
+          ariaLabel={t.scopeLabel}
+          className="segmented"
+        />
+        <ToneSelect
           value={activeSort}
-          onChange={(event) => {
-            if (isHotSort(event.target.value)) changeSort(event.target.value);
+          onValueChange={(next) => {
+            if (isHotSort(next)) changeSort(next);
           }}
-        >
-          {sortOptions.map((option) => (
-            <option key={option} value={option}>
-              {sortLabel(option)}
-            </option>
-          ))}
-        </select>
+          options={sortSelectOptions}
+          size="sm"
+          ariaLabel={t.hotSort}
+          className="sort-select"
+        />
         <HelpIcon text={helpText} />
-        <div className="hot-filter-wrap toolbar-end" ref={filterWrapRef}>
-          <button
-            type="button"
-            className={`filter-trigger tone-focus tone-pressable${activeFilterCount > 0 ? ' is-active' : ''}`}
-            aria-expanded={filterOpen}
-            aria-haspopup="dialog"
-            aria-label={t.hotFilter}
-            onClick={() => setFilterOpen((open) => !open)}
+        <div className="hot-filter-wrap toolbar-end">
+          <TonePopover
+            open={filterOpen}
+            onOpenChange={setFilterOpen}
+            align="end"
+            side="bottom"
+            ariaLabel={t.hotFilter}
+            className="hot-filter-popover w-auto min-w-[168px] p-2"
+            trigger={
+              <ToneButton
+                variant={activeFilterCount > 0 ? 'secondary' : 'ghost'}
+                size="xs"
+                className={`filter-trigger${activeFilterCount > 0 ? ' is-active' : ''}`}
+                aria-label={t.hotFilter}
+              >
+                <AppIcon name="sliders" size={14} />
+                <span className="filter-trigger-label">{t.hotFilter}</span>
+                {activeFilterCount > 0 ? (
+                  <ToneBadge
+                    tone="accent"
+                    size="sm"
+                    icon={null}
+                    className="filter-count tone-tabular"
+                    aria-hidden="true"
+                  >
+                    {activeFilterCount}
+                  </ToneBadge>
+                ) : null}
+              </ToneButton>
+            }
           >
-            <AppIcon name="sliders" size={14} />
-            <span className="filter-trigger-label">{t.hotFilter}</span>
-            {activeFilterCount > 0 ? (
-              <span className="filter-count tone-tabular" aria-hidden="true">
-                {activeFilterCount}
-              </span>
-            ) : null}
-          </button>
-          {filterOpen ? (
-            <div
-              className="hot-filter-popover tone-glass-floating"
-              role="dialog"
-              aria-label={t.hotFilter}
-            >
+            <div className="flex flex-wrap gap-1.5">
               <ToggleChip
                 pressed={langFilter === 'zh'}
                 onToggle={() => changeLangFilter(langFilter === 'zh' ? 'all' : 'zh')}
@@ -1067,28 +1064,40 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
                 </ToggleChip>
               ) : null}
             </div>
-          ) : null}
+          </TonePopover>
         </div>
       </div>
 
       {isGlobal && global ? (
         <div className="hot-meta-row">
           <span className={`list-meta${globalStale ? ' is-stale' : ''}`}>
-            <span title={globalStale ? t.globalStale : undefined}>
-              {now - global.generatedAt < 60_000
-                ? t.globalUpdatedNow
-                : t.globalUpdated(shortAgo(global.generatedAt, now, language))}
-            </span>
-            <button
-              type="button"
-              className={`icon-button list-refresh tone-focus tone-pressable${refreshing ? ' is-spinning' : ''}`}
-              aria-label={t.globalRefresh}
-              title={t.globalRefresh}
-              disabled={refreshing}
-              onClick={refreshGlobal}
-            >
-              <AppIcon name="refresh" size={13} />
-            </button>
+            {globalStale ? (
+              <ToneTooltip content={t.globalStale} side="bottom">
+                <span tabIndex={0}>
+                  {now - global.generatedAt < 60_000
+                    ? t.globalUpdatedNow
+                    : t.globalUpdated(shortAgo(global.generatedAt, now, language))}
+                </span>
+              </ToneTooltip>
+            ) : (
+              <span>
+                {now - global.generatedAt < 60_000
+                  ? t.globalUpdatedNow
+                  : t.globalUpdated(shortAgo(global.generatedAt, now, language))}
+              </span>
+            )}
+            <ToneTooltip content={t.globalRefresh} side="bottom">
+              <ToneButton
+                variant="ghost"
+                size="icon-xs"
+                className={`icon-button list-refresh${refreshing ? ' is-spinning' : ''}`}
+                aria-label={t.globalRefresh}
+                disabled={refreshing}
+                onClick={refreshGlobal}
+              >
+                <AppIcon name="refresh" size={13} />
+              </ToneButton>
+            </ToneTooltip>
           </span>
         </div>
       ) : null}
@@ -1097,14 +1106,16 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
 
       {newCount > 0 ? (
         // 和 X 的「显示 N 帖子」一样：点了才换成新的一批，并回到顶部
-        <button
-          type="button"
-          className="new-posts-bar tone-focus tone-pressable"
+        <ToneButton
+          variant="secondary"
+          size="xs"
+          pill
+          className="new-posts-bar"
           onClick={showNewPosts}
         >
           <AppIcon name="refresh" size={13} />
           {t.newPosts(newCount)}
-        </button>
+        </ToneButton>
       ) : null}
 
       <p className="sr-only" role="status" aria-live="polite">
@@ -1188,12 +1199,20 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
                       {timeText !== null || (item.tier !== null && item.followers !== undefined) ? (
                         <div className="post-sub">
                           {timeText !== null ? (
-                            <span
-                              className={`post-meta${seenMode ? ' is-key' : ''}`}
-                              title={timeTitle}
-                            >
-                              {timeText}
-                            </span>
+                            timeTitle ? (
+                              <ToneTooltip content={timeTitle} side="bottom" delay={160}>
+                                <span
+                                  className={`post-meta${seenMode ? ' is-key' : ''}`}
+                                  tabIndex={0}
+                                >
+                                  {timeText}
+                                </span>
+                              </ToneTooltip>
+                            ) : (
+                              <span className={`post-meta${seenMode ? ' is-key' : ''}`}>
+                                {timeText}
+                              </span>
+                            )
                           ) : null}
                           {item.tier !== null && item.followers !== undefined ? (
                             <TierPill
@@ -1227,37 +1246,41 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
                   </div>
                 </a>
                 {/* 卡片本身是链接，按钮都放在卡片外面（链接里不能再套按钮） */}
-                <button
-                  type="button"
-                  className={`post-dismiss tone-focus tone-pressable${hidden ? ' is-restore' : ''}`}
-                  aria-label={hidden ? t.hotRestore : t.hotDismiss}
-                  title={hidden ? t.hotRestore : t.hotDismiss}
-                  onClick={() => (hidden ? restorePost(item) : dismissPost(item))}
-                >
-                  <AppIcon name={hidden ? 'refresh' : 'x'} size={13} />
-                </button>
+                <ToneTooltip content={hidden ? t.hotRestore : t.hotDismiss} side="bottom">
+                  <ToneButton
+                    variant="ghost"
+                    size="icon-xs"
+                    className={`post-dismiss${hidden ? ' is-restore' : ''}`}
+                    aria-label={hidden ? t.hotRestore : t.hotDismiss}
+                    onClick={() => (hidden ? restorePost(item) : dismissPost(item))}
+                  >
+                    <AppIcon name={hidden ? 'refresh' : 'x'} size={13} />
+                  </ToneButton>
+                </ToneTooltip>
                 {activeSort === 'opportunity' && item.opportunity ? (
                   <div className="post-extra">
                     <HotInsight item={item} sort={activeSort} language={language} />
-                    <button
-                      type="button"
-                      className="reply-button tone-focus tone-pressable"
+                    <ToneButton
+                      variant="ghost"
+                      size="xs"
+                      className="reply-button"
                       onClick={() => void openReply(item)}
                     >
                       <LineIcon name="reply" size={13} />
                       {t.replyNow}
-                    </button>
+                    </ToneButton>
                   </div>
                 ) : null}
                 {leader && more > 0 ? (
-                  <button
-                    type="button"
-                    className="post-more tone-focus tone-pressable"
+                  <ToneButton
+                    variant="ghost"
+                    size="xs"
+                    className="post-more"
                     aria-expanded={expanded}
                     onClick={() => toggleAuthor(item.handle)}
                   >
                     {expanded ? t.hotCollapseAuthor : t.hotMoreFromAuthor(more, item.handle)}
-                  </button>
+                  </ToneButton>
                 ) : null}
               </li>
             );

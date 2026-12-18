@@ -26,6 +26,15 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
+import {
+  ToneBadge,
+  ToneButton,
+  ToneCard,
+  ToneDropdownMenu,
+  ToneInput,
+  ToneSelect,
+  ToneTooltip,
+} from '../../../src/components/ui';
 import { getCommunitySettings } from '../../../src/lib/community/community-settings';
 import { PROFILE_FILL_UPDATED_MESSAGE } from '../../../src/lib/content/profile-fill';
 import { INSIGHT_COPY } from '../../../src/lib/insight/copy';
@@ -72,7 +81,7 @@ import {
 } from './profile-model';
 import { AllNotesDirectory, ProfileCrmBar } from './ProfileCrmSection';
 import ProfileLeaderboard from './ProfileLeaderboard';
-import { AppIcon, EmptyState, HelpIcon, IconButton, SkeletonList, Toggle, useTip } from './shared';
+import { AppIcon, EmptyState, HelpIcon, IconButton, SkeletonList, Toggle } from './shared';
 import { useListPosition } from './use-list-position';
 import YearHeatmapCard from './YearHeatmapCard';
 
@@ -204,20 +213,17 @@ function MultipleBadge({
     ),
     estimated ? t.profileEstimated : t.profileMultipleOutlier,
   ];
-  const tip = useTip(lines.join('\n'));
   return (
-    <>
+    <ToneTooltip content={lines.join('\n')} side="bottom" delay={120}>
       <span
         className={`multiple-tag${outlier ? ' is-outlier' : ''}`}
         tabIndex={0}
         aria-label={lines.join(' ')}
-        {...tip.handlers}
       >
         {estimated ? '~' : ''}
         {formatMultipleText(value)}
       </span>
-      {tip.node}
-    </>
+    </ToneTooltip>
   );
 }
 
@@ -264,7 +270,7 @@ function AccountCard({
   const tierName =
     tier === null ? null : language === 'zh' ? TIER_NAMES[tier].zh : TIER_NAMES[tier].en;
   return (
-    <section className="profile-card" aria-label={`@${account.handle}`}>
+    <ToneCard className="profile-card" role="region" aria-label={`@${account.handle}`}>
       <div className="profile-who">
         <Avatar item={account} />
         <div className="profile-names">
@@ -272,9 +278,15 @@ function AccountCard({
             <span className="post-name">{account.displayName ?? account.handle}</span>
             {account.verified ? <VerifiedMark label={t.verified} /> : null}
             {tierName ? (
-              <span className="tier-tag" data-fs-tier-level={tier}>
+              <ToneBadge
+                tone="neutral"
+                size="sm"
+                icon={null}
+                className="tier-tag"
+                data-fs-tier-level={tier}
+              >
                 {tierName}
-              </span>
+              </ToneBadge>
             ) : null}
           </div>
           <div className="profile-sub">
@@ -308,13 +320,13 @@ function AccountCard({
       {flagLabels.length > 0 ? (
         <div className="profile-flags">
           {flagLabels.map((label) => (
-            <span key={label} className="flag-tag">
+            <ToneBadge key={label} tone="error" size="sm" icon={null} className="flag-tag">
               {label}
-            </span>
+            </ToneBadge>
           ))}
         </div>
       ) : null}
-    </section>
+    </ToneCard>
   );
 }
 
@@ -351,7 +363,7 @@ function BaselineLine({
   ];
   const mature = analysis.baseline?.sample ?? 0;
   return (
-    <section className="kpi-card tone-card">
+    <ToneCard className="kpi-card">
       <dl className="tone-tabular">
         {stats.map((stat) => (
           <div key={stat.label} className={stat.accent ? 'is-accent' : undefined}>
@@ -372,7 +384,7 @@ function BaselineLine({
           }
         />
       </span>
-    </section>
+    </ToneCard>
   );
 }
 
@@ -443,27 +455,30 @@ function Patterns({
                 <span className="heatmap-day" role="rowheader">
                   {t.profileWeekdays[day]}
                 </span>
-                {row.map((value, slot) => (
-                  <span
-                    key={slot}
-                    role="cell"
-                    className="heatmap-cell"
-                    style={
-                      value === null
-                        ? undefined
-                        : {
-                            background: `color-mix(in srgb, var(--tone-warning) ${Math.round(Math.min(1, 0.15 + value / OUTLIER_MULTIPLE) * 100)}%, transparent)`,
-                          }
-                    }
-                    title={t.profileHeatCell(
-                      t.profileWeekdays[day]!,
-                      slot * HEATMAP_SLOT_HOURS,
-                      (slot + 1) * HEATMAP_SLOT_HOURS,
-                      value === null ? '—' : formatMultipleText(value),
-                      heatmap.counts[day]![slot]!,
-                    )}
-                  />
-                ))}
+                {row.map((value, slot) => {
+                  const tipText = t.profileHeatCell(
+                    t.profileWeekdays[day]!,
+                    slot * HEATMAP_SLOT_HOURS,
+                    (slot + 1) * HEATMAP_SLOT_HOURS,
+                    value === null ? '—' : formatMultipleText(value),
+                    heatmap.counts[day]![slot]!,
+                  );
+                  const level =
+                    value === null
+                      ? undefined
+                      : Math.max(1, Math.min(5, Math.ceil((0.15 + value / OUTLIER_MULTIPLE) * 4)));
+                  return (
+                    <ToneTooltip key={slot} content={tipText} side="top" delay={120}>
+                      <span
+                        role="cell"
+                        tabIndex={0}
+                        className="heatmap-cell"
+                        data-level={level}
+                        aria-label={tipText}
+                      />
+                    </ToneTooltip>
+                  );
+                })}
               </div>
             ))}
             <div className="heatmap-row heatmap-hours" aria-hidden="true">
@@ -539,7 +554,6 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
   const [googleRange, setGoogleRange] = useState<GoogleRange>('any');
   // 导出弹出菜单（CSV / Markdown 报告）
   const [exportOpen, setExportOpen] = useState(false);
-  const exportWrapRef = useRef<HTMLDivElement | null>(null);
   const remoteCacheRef = useRef(new Map<string, { at: number; entry: CatalogEntry }>());
   const [profileLine, setProfileLine] = useState<boolean | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -553,24 +567,6 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
   const filling = fillingHandle !== null && fillingHandle === handle;
   const sentinelRef = useRef<HTMLLIElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!exportOpen) return;
-    const onPointerDown = (event: globalThis.MouseEvent): void => {
-      if (exportWrapRef.current && !exportWrapRef.current.contains(event.target as Node)) {
-        setExportOpen(false);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setExportOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [exportOpen]);
 
   useEffect(() => {
     void browser.storage.local
@@ -1013,9 +1009,10 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
 
   const navBar = (
     <div className="profile-nav-bar">
-      <button
-        type="button"
-        className="profile-back-btn tone-focus tone-pressable"
+      <ToneButton
+        variant="ghost"
+        size="xs"
+        className="profile-back-btn"
         onClick={() => {
           setSelectedCreator(null);
           setShowingBoard(true);
@@ -1023,16 +1020,17 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
       >
         <AppIcon name="chevron" size={14} className="profile-back-icon" />
         <span>{t.profileBoardBack}</span>
-      </button>
+      </ToneButton>
       {isRemotePreview ? (
-        <button
-          type="button"
-          className="profile-open-x-btn tone-focus tone-pressable"
+        <ToneButton
+          variant="ghost"
+          size="xs"
+          className="profile-open-x-btn"
           onClick={() => void openTab(`https://x.com/${handle}`)}
         >
           <span>{t.profileBoardOpenX}</span>
           <AppIcon name="external" size={13} />
-        </button>
+        </ToneButton>
       ) : null}
     </div>
   );
@@ -1085,41 +1083,56 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
         />
       ) : null}
       {hasPosts ? (
-        <div className="profile-export-wrap" ref={exportWrapRef}>
-          <IconButton
-            icon="download"
-            label={t.profileExportMenu}
-            hint={exportOpen ? undefined : t.profileExportHint}
-            onClick={() => setExportOpen((open) => !open)}
-          />
-          {exportOpen ? (
-            <div
-              className="profile-export-popover tone-glass-floating"
-              role="menu"
-              aria-label={t.profileExportMenu}
-            >
-              <button
-                type="button"
-                role="menuitem"
-                className="profile-export-option tone-focus"
-                onClick={exportCsv}
-              >
-                {t.profileExportCsv}
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="profile-export-option tone-focus"
-                onClick={exportMarkdown}
-              >
-                {t.profileExportMd}
-              </button>
-            </div>
-          ) : null}
+        <div className="profile-export-wrap">
+          <ToneTooltip
+            content={
+              exportOpen ? t.profileExportMenu : `${t.profileExportMenu}\n${t.profileExportHint}`
+            }
+            side="bottom"
+            disabled={exportOpen}
+          >
+            <span className="inline-flex">
+              <ToneDropdownMenu
+                open={exportOpen}
+                onOpenChange={setExportOpen}
+                align="end"
+                side="bottom"
+                items={[
+                  { id: 'csv', label: t.profileExportCsv, onSelect: exportCsv },
+                  { id: 'md', label: t.profileExportMd, onSelect: exportMarkdown },
+                ]}
+                trigger={
+                  <ToneButton
+                    variant="ghost"
+                    size="icon-xs"
+                    className="icon-button"
+                    aria-label={t.profileExportMenu}
+                  >
+                    <AppIcon name="download" size={16} />
+                  </ToneButton>
+                }
+              />
+            </span>
+          </ToneTooltip>
         </div>
       ) : null}
     </>
   );
+
+  const googleRangeOptions = GOOGLE_RANGES.map((option) => ({
+    value: option,
+    label: t.profileGoogleRange[option],
+  }));
+
+  const profileSortOptions = PROFILE_SORTS.map((option) => ({
+    value: option,
+    label: t.profileSortOptions[option],
+  }));
+
+  const profileRangeOptions = PROFILE_RANGES.map((option) => ({
+    value: option,
+    label: t.profileRangeOptions[option],
+  }));
 
   const googlePanel = googleOpen ? (
     <form
@@ -1129,9 +1142,8 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
         if (event.key === 'Escape') setGoogleOpen(false);
       }}
     >
-      <input
-        className="tone-input"
-        type="text"
+      <ToneInput
+        size="sm"
         // 用户主动点开的小面板：直接聚焦输入框
         autoFocus
         value={googleKeyword}
@@ -1139,21 +1151,17 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
         aria-label={t.profileGoogleKeyword}
         onChange={(event) => setGoogleKeyword(event.target.value)}
       />
-      <select
-        className="sort-select tone-focus"
-        aria-label={t.profileRange}
+      <ToneSelect
         value={googleRange}
-        onChange={(event) => setGoogleRange(event.target.value as GoogleRange)}
-      >
-        {GOOGLE_RANGES.map((option) => (
-          <option key={option} value={option}>
-            {t.profileGoogleRange[option]}
-          </option>
-        ))}
-      </select>
-      <button type="submit" className="primary-button tone-btn tone-focus">
+        onValueChange={(next) => setGoogleRange(next)}
+        options={googleRangeOptions}
+        size="sm"
+        ariaLabel={t.profileRange}
+        className="sort-select"
+      />
+      <ToneButton type="submit" variant="primary" size="sm" className="primary-button">
         {t.profileGoogleGo}
-      </button>
+      </ToneButton>
     </form>
   ) : null;
 
@@ -1222,41 +1230,35 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
       />
 
       <div className="view-toolbar">
-        <select
-          className="sort-select tone-focus"
-          aria-label={t.profileSort}
+        <ToneSelect
           value={sort}
-          onChange={(event) => {
-            if (!isProfileSort(event.target.value)) return;
-            setSort(event.target.value);
-            save(SORT_KEY, event.target.value);
+          onValueChange={(next) => {
+            if (!isProfileSort(next)) return;
+            setSort(next);
+            save(SORT_KEY, next);
           }}
-        >
-          {PROFILE_SORTS.map((option) => (
-            <option key={option} value={option}>
-              {t.profileSortOptions[option]}
-            </option>
-          ))}
-        </select>
-        <select
-          className="sort-select tone-focus"
-          aria-label={t.profileRange}
+          options={profileSortOptions}
+          size="sm"
+          ariaLabel={t.profileSort}
+          className="sort-select"
+        />
+        <ToneSelect
           value={range}
-          onChange={(event) => {
-            if (!isProfileRange(event.target.value)) return;
-            setRange(event.target.value);
-            save(RANGE_KEY, event.target.value);
+          onValueChange={(next) => {
+            if (!isProfileRange(next)) return;
+            setRange(next);
+            save(RANGE_KEY, next);
           }}
-        >
-          {PROFILE_RANGES.map((option) => (
-            <option key={option} value={option}>
-              {t.profileRangeOptions[option]}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className={`chip tone-focus tone-pressable${includeReplies ? ' is-on' : ''}`}
+          options={profileRangeOptions}
+          size="sm"
+          ariaLabel={t.profileRange}
+          className="sort-select"
+        />
+        <ToneButton
+          variant={includeReplies ? 'secondary' : 'ghost'}
+          size="xs"
+          pill
+          className={`chip${includeReplies ? ' is-on' : ''}`}
           aria-pressed={includeReplies}
           onClick={() => {
             setIncludeReplies(!includeReplies);
@@ -1264,7 +1266,7 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
           }}
         >
           {t.profileIncludeReplies}
-        </button>
+        </ToneButton>
       </div>
 
       {list.length === 0 ? (
@@ -1293,10 +1295,14 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
                           </span>
                         ) : null}
                         {post.pinned ? (
-                          <span className="kind-tag">{t.profileKind.pinned}</span>
+                          <ToneBadge tone="neutral" size="sm" icon={null} className="kind-tag">
+                            {t.profileKind.pinned}
+                          </ToneBadge>
                         ) : null}
                         {post.kind === 'quote' || post.kind === 'reply' ? (
-                          <span className="kind-tag">{t.profileKind[post.kind]}</span>
+                          <ToneBadge tone="neutral" size="sm" icon={null} className="kind-tag">
+                            {t.profileKind[post.kind]}
+                          </ToneBadge>
                         ) : null}
                       </div>
                       {score?.multiple !== null && score?.multiple !== undefined ? (

@@ -8,6 +8,14 @@
  */
 import { buildAudienceHeatmap, recommendWindowsFromAudience } from '@feedsieve/metrics';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ToneBadge,
+  ToneButton,
+  ToneCard,
+  ToneEmptyState,
+  ToneHelpIcon,
+  ToneTooltip,
+} from '../../../src/components/ui';
 import { getSelfHandle } from '../../../src/lib/community/following-allowlist';
 import { OPEN_SCHEDULED_MESSAGE } from '../../../src/lib/compose/compose-schedule';
 import {
@@ -44,7 +52,7 @@ import {
   type StudioAccountData,
 } from '../../../src/lib/studio/studio-store';
 import ScheduleSetup from './ScheduleSetup';
-import { AppIcon, EmptyState, formatAgo, HelpIcon, IconButton, TipText } from './shared';
+import { AppIcon, formatAgo, IconButton, TipText } from './shared';
 import { useListPosition } from './use-list-position';
 
 const DAYS_SHOWN = 7;
@@ -72,7 +80,9 @@ const COPY = {
     emptyHint: '在 X 发帖框点时钟图标，选「排下一条」，它就会出现在这里。',
     emptyHintNone: '先定个节奏，X 发帖框里的「排下一条」才有空档可排。',
     setup: '定个节奏',
+    setupPrompt: '未配置发帖节奏',
     setupDone: (n: number) => `已定好每天 ${n} 条`,
+    dismissSetup: '暂不设置',
     adjust: '调整节奏',
     openScheduled: '打开 X 预排期',
     week: '一周',
@@ -110,7 +120,9 @@ const COPY = {
     emptyHint: 'In X’s composer, tap the clock and pick “Schedule next” — it shows up here.',
     emptyHintNone: 'Set a rhythm first — then “Schedule next” in X’s composer has a slot to fill.',
     setup: 'Set rhythm',
+    setupPrompt: 'Posting rhythm not configured',
     setupDone: (n: number) => `${n} a day — done`,
+    dismissSetup: 'Dismiss',
     adjust: 'Edit cadence',
     openScheduled: 'Open X scheduled page',
     week: 'Week',
@@ -254,6 +266,7 @@ export function WriteView({
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [weekOffset, setWeekOffset] = useState(0);
+  const [needsSetup, setNeedsSetup] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [studioData, setStudioData] = useState<StudioAccountData | null>(null);
   const rootRef = useRef<HTMLElement | null>(null);
@@ -271,12 +284,14 @@ export function WriteView({
     void getScheduleSettings().then(async (next) => {
       if (cancelled) return;
       setSettings(next);
-      // 还没定过节奏、设置也还是出厂的：先把两个问题问完，别让人对着空日历发呆
+      // 首次访问不弹出全屏模态挡住顶栏和 Dock，仅展示非阻塞内联引导条，点击后再打开 ToneDialog
       if (isDefaultWindows(next.windows) && !(await getScheduleSetupDone())) {
-        if (!cancelled) setSetupOpen(true);
+        if (!cancelled) setNeedsSetup(true);
       }
     });
-    void getScheduledCache().then(setCache);
+    void getScheduledCache().then((nextCache) => {
+      if (!cancelled) setCache(nextCache);
+    });
     const loadStudio = () => {
       void getSelfHandle()
         .catch(() => null)
@@ -300,9 +315,9 @@ export function WriteView({
   }, []);
 
   async function applySetup(windows: ScheduleWindow[]): Promise<void> {
-    // 条数 = 各时段每小时上限之和，不是时段个数
     const perDay = windows.reduce((sum, window) => sum + window.perHour, 0);
     setSetupOpen(false);
+    setNeedsSetup(false);
     setSettings(await setScheduleSettings({ windows, randomize: false }));
     await setScheduleSetupDone();
     notify(c.setupDone(perDay));
@@ -310,6 +325,7 @@ export function WriteView({
 
   function dismissSetup(): void {
     setSetupOpen(false);
+    setNeedsSetup(false);
     void setScheduleSetupDone();
   }
 
@@ -337,6 +353,7 @@ export function WriteView({
       end: formatClock(Math.min(w.endHour * 60, 23 * 60 + 59)),
       perHour: 1,
     }));
+    setNeedsSetup(false);
     setSettings(await setScheduleSettings({ windows }));
     await setScheduleSetupDone();
     const labels = audiencePeaks.map(
@@ -375,7 +392,6 @@ export function WriteView({
     start.setDate(start.getDate() + weekOffset * DAYS_SHOWN);
     const end = new Date(start);
     end.setDate(end.getDate() + DAYS_SHOWN);
-    // 本周从「现在」开始算，免得把今天已经过去的小时当成空档
     const from = weekOffset === 0 ? now : start.getTime();
     const hours = capacityBetween(settings, occupied, from, end.getTime());
     const hoursByDay = new Map<string, HourCapacity[]>();
@@ -439,7 +455,6 @@ export function WriteView({
   const selectedItem = activeItems.find((item) => item.id === selectedItemId) ?? null;
   const totalUpcoming = cache.posts.filter((post) => post.executeAt > now).length;
   const hasAnySchedule = weekDays.some((day) => day.hasItems || day.hasCapacity);
-  // 还没定过节奏，或者把时段删光了：这时候「定个节奏」才有意义
   const noCadence = settings.windows.length === 0 || isDefaultWindows(settings.windows);
 
   async function sync(): Promise<void> {
@@ -469,8 +484,12 @@ export function WriteView({
       <section className="block" aria-label={c.upcoming}>
         <div className="block-head">
           <h2>{c.upcoming}</h2>
-          {totalUpcoming ? <span className="count tone-tabular">{totalUpcoming}</span> : null}
-          <HelpIcon text={c.upcomingHint} />
+          {totalUpcoming ? (
+            <ToneBadge tone="neutral" className="count">
+              {totalUpcoming}
+            </ToneBadge>
+          ) : null}
+          <ToneHelpIcon text={c.upcomingHint} />
           <TipText
             className="row-meta write-synced"
             text={`${cache.account ? `@${cache.account} · ` : ''}${
@@ -482,6 +501,32 @@ export function WriteView({
           </TipText>
           <IconButton icon="refresh" label={c.sync} onClick={() => void sync()} />
         </div>
+
+        {needsSetup ? (
+          <ToneCard
+            radius="md"
+            className="mb-2 flex items-center justify-between gap-2 px-3 py-2"
+            data-slot="schedule-setup-banner"
+          >
+            <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-[var(--tone-ink)]">
+              <span className="truncate">{c.setupPrompt}</span>
+              <ToneHelpIcon text={c.emptyHintNone} />
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <ToneButton variant="primary" size="xs" onClick={() => setSetupOpen(true)}>
+                {c.setup}
+              </ToneButton>
+              <ToneButton
+                variant="ghost"
+                size="icon-xs"
+                aria-label={c.dismissSetup}
+                onClick={dismissSetup}
+              >
+                <AppIcon name="x" size={14} />
+              </ToneButton>
+            </div>
+          </ToneCard>
+        ) : null}
 
         <div className="write-hero">
           <div className="write-hero-main">
@@ -509,13 +554,9 @@ export function WriteView({
                 )
                 .join(' · ')}
             </span>
-            <button
-              type="button"
-              className="text-button tone-btn tone-focus"
-              onClick={() => void applyAudiencePeaks()}
-            >
+            <ToneButton variant="ghost" size="xs" onClick={() => void applyAudiencePeaks()}>
               {c.applyAudiencePeaks}
-            </button>
+            </ToneButton>
           </div>
         ) : null}
 
@@ -526,26 +567,30 @@ export function WriteView({
                 {weekRangeLabel(weekWindow.start, weekWindow.end, language)}
               </span>
               <span className="write-week-arrows">
-                <button
-                  type="button"
-                  className="icon-button write-week-arrow is-prev tone-focus tone-pressable"
-                  aria-label={c.prevWeek}
-                  title={c.prevWeek}
-                  disabled={weekOffset === 0}
-                  onClick={() => shiftWeek(-1)}
-                >
-                  <AppIcon name="chevron" size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="icon-button write-week-arrow tone-focus tone-pressable"
-                  aria-label={c.nextWeek}
-                  title={c.nextWeek}
-                  disabled={weekOffset >= MAX_WEEK_OFFSET}
-                  onClick={() => shiftWeek(1)}
-                >
-                  <AppIcon name="chevron" size={14} />
-                </button>
+                <ToneTooltip content={c.prevWeek}>
+                  <ToneButton
+                    variant="ghost"
+                    size="icon-xs"
+                    className="write-week-arrow is-prev"
+                    aria-label={c.prevWeek}
+                    disabled={weekOffset === 0}
+                    onClick={() => shiftWeek(-1)}
+                  >
+                    <AppIcon name="chevron" size={14} />
+                  </ToneButton>
+                </ToneTooltip>
+                <ToneTooltip content={c.nextWeek}>
+                  <ToneButton
+                    variant="ghost"
+                    size="icon-xs"
+                    className="write-week-arrow"
+                    aria-label={c.nextWeek}
+                    disabled={weekOffset >= MAX_WEEK_OFFSET}
+                    onClick={() => shiftWeek(1)}
+                  >
+                    <AppIcon name="chevron" size={14} />
+                  </ToneButton>
+                </ToneTooltip>
               </span>
             </div>
             <div className="write-week" role="tablist" aria-label={c.week}>
@@ -556,38 +601,39 @@ export function WriteView({
                     : day.used > 0
                       ? c.dayCount(day.used)
                       : c.noScheduleDay;
+                const dayTip = `${dayLabel(day.at, now, language)} · ${count}${
+                  day.mediaCount ? ` · ${c.media(day.mediaCount)}` : ''
+                }`;
                 return (
-                  <button
-                    key={day.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={day.key === activeKey}
-                    className={`write-weekday tone-focus tone-pressable${day.key === activeKey ? ' is-selected' : ''}${
-                      day.isToday ? ' is-today' : ''
-                    }${day.full ? ' is-full' : ''}${
-                      day.capacity > 0 && day.used > day.capacity ? ' is-over' : ''
-                    }`}
-                    title={`${dayLabel(day.at, now, language)} · ${count}${
-                      day.mediaCount ? ` · ${c.media(day.mediaCount)}` : ''
-                    }`}
-                    onClick={() => {
-                      setSelectedDayKey(day.key);
-                      setSelectedItemId(null);
-                    }}
-                  >
-                    <span className="write-weekday-name">
-                      {day.isToday
-                        ? dayLabel(day.at, now, language)
-                        : weekdayLabel(new Date(day.at).getDay(), language)}
-                    </span>
-                    <span className="write-weekday-date tone-tabular">
-                      {new Date(day.at).getDate()}
-                    </span>
-                    <span className="write-weekday-count tone-tabular">{count}</span>
-                    {day.mediaCount ? (
-                      <span className="write-weekday-media" aria-hidden="true" />
-                    ) : null}
-                  </button>
+                  <ToneTooltip key={day.key} content={dayTip}>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={day.key === activeKey}
+                      className={`write-weekday tone-focus tone-pressable${day.key === activeKey ? ' is-selected' : ''}${
+                        day.isToday ? ' is-today' : ''
+                      }${day.full ? ' is-full' : ''}${
+                        day.capacity > 0 && day.used > day.capacity ? ' is-over' : ''
+                      }`}
+                      onClick={() => {
+                        setSelectedDayKey(day.key);
+                        setSelectedItemId(null);
+                      }}
+                    >
+                      <span className="write-weekday-name">
+                        {day.isToday
+                          ? dayLabel(day.at, now, language)
+                          : weekdayLabel(new Date(day.at).getDay(), language)}
+                      </span>
+                      <span className="write-weekday-date tone-tabular">
+                        {new Date(day.at).getDate()}
+                      </span>
+                      <span className="write-weekday-count tone-tabular">{count}</span>
+                      {day.mediaCount ? (
+                        <span className="write-weekday-media" aria-hidden="true" />
+                      ) : null}
+                    </button>
+                  </ToneTooltip>
                 );
               })}
             </div>
@@ -606,12 +652,14 @@ export function WriteView({
                     : c.noScheduleDay}
               </span>
               {activeDay.hasConflict ? (
-                <span className="write-warn-inline">{c.tooClose}</span>
+                <ToneBadge tone="warning" className="write-warn-inline">
+                  {c.tooClose}
+                </ToneBadge>
               ) : null}
             </h3>
 
             {activeItems.length === 0 ? (
-              <EmptyState className="is-clean">{c.noScheduleDay}</EmptyState>
+              <ToneEmptyState title={c.noScheduleDay} className="is-clean" />
             ) : (
               <div className="write-timeline">
                 {activeItems.map((item) => (
@@ -634,12 +682,14 @@ export function WriteView({
             )}
 
             {selectedItem ? (
-              <section className="write-detail tone-surface" aria-label={c.detail}>
+              <ToneCard radius="md" className="write-detail" aria-label={c.detail}>
                 <div className="write-detail-head">
                   <span className="write-detail-time tone-tabular">
                     {slotLabel(selectedItem.at, now, language)}
                   </span>
-                  <span className="write-status">{c.scheduled}</span>
+                  <ToneBadge tone="accent" className="write-status">
+                    {c.scheduled}
+                  </ToneBadge>
                   <IconButton
                     icon="x"
                     label={c.closeDetail}
@@ -657,75 +707,57 @@ export function WriteView({
                   label={c.media(selectedItem.media)}
                 />
                 <div className="write-detail-actions">
-                  <button
-                    type="button"
-                    className="secondary-button tone-btn tone-focus"
+                  <ToneButton
+                    variant="secondary"
+                    size="sm"
                     disabled={!selectedItem.text}
                     onClick={() => copyText(selectedItem.text)}
                   >
                     <AppIcon name="copy" size={14} />
                     <span>{c.copyDraft}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary-button tone-btn tone-focus"
-                    onClick={() => void sync()}
-                  >
+                  </ToneButton>
+                  <ToneButton variant="secondary" size="sm" onClick={() => void sync()}>
                     <AppIcon name="external" size={14} />
                     <span>{c.editInX}</span>
-                  </button>
+                  </ToneButton>
                 </div>
-              </section>
+              </ToneCard>
             ) : null}
           </>
         ) : (
-          <EmptyState
+          <ToneEmptyState
+            title={c.empty}
+            hint={noCadence ? c.emptyHintNone : c.emptyHint}
             className="is-clean write-empty"
-            extra={
-              <>
-                <span className="row-meta">{noCadence ? c.emptyHintNone : c.emptyHint}</span>
-                <div className="write-empty-actions">
-                  {noCadence ? (
-                    <button
-                      type="button"
-                      className="primary-button tone-btn tone-focus"
-                      onClick={() => setSetupOpen(true)}
-                    >
-                      {c.setup}
-                    </button>
-                  ) : null}
-                  {onAdjustCadence ? (
-                    <button
-                      type="button"
-                      className="secondary-button tone-btn tone-focus"
-                      onClick={onAdjustCadence}
-                    >
-                      {c.adjust}
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="secondary-button tone-btn tone-focus"
-                    onClick={() => void sync()}
-                  >
-                    {c.openScheduled}
-                  </button>
-                </div>
-              </>
+            action={
+              noCadence ? (
+                <ToneButton variant="primary" size="sm" onClick={() => setSetupOpen(true)}>
+                  {c.setup}
+                </ToneButton>
+              ) : undefined
             }
-          >
-            {c.empty}
-          </EmptyState>
+            secondaryAction={
+              <div className="write-empty-actions flex flex-wrap items-center justify-center gap-2">
+                {onAdjustCadence ? (
+                  <ToneButton variant="secondary" size="sm" onClick={onAdjustCadence}>
+                    {c.adjust}
+                  </ToneButton>
+                ) : null}
+                <ToneButton variant="secondary" size="sm" onClick={() => void sync()}>
+                  {c.openScheduled}
+                </ToneButton>
+              </div>
+            }
+          />
         )}
       </section>
 
-      {setupOpen ? (
-        <ScheduleSetup
-          language={language}
-          onApply={(windows) => void applySetup(windows)}
-          onDismiss={dismissSetup}
-        />
-      ) : null}
+      <ScheduleSetup
+        open={setupOpen}
+        language={language}
+        onApply={(windows) => void applySetup(windows)}
+        onDismiss={dismissSetup}
+      />
     </section>
   );
 }

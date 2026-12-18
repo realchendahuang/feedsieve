@@ -14,6 +14,13 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import {
+  ToneButton,
+  ToneEmptyState,
+  ToneHelpIcon,
+  ToneSwitch,
+  ToneTooltip,
+} from '../../../src/components/ui';
 import type { AllowlistItem } from '../../../src/lib/community/allowlist';
 import type { BlockEvidence } from '../../../src/lib/detection/detection-evidence';
 import { localizedDetectionReason, UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
@@ -467,7 +474,7 @@ export function useTip(text: string) {
 
 /**
  * 会被 CSS 截断的一行字：鼠标悬浮和键盘聚焦都能看到全文。
- * 只挂 title 的话键盘用户永远读不到——focus 不触发原生 title。
+ * 统一走 Base UI ToneTooltip，鼠标与键盘焦点均可稳定触发。
  */
 export function TipText({
   text,
@@ -478,33 +485,17 @@ export function TipText({
   children: ReactNode;
   className?: string;
 }) {
-  const tip = useTip(text);
   return (
-    <>
-      <span className={className} tabIndex={0} {...tip.handlers}>
+    <ToneTooltip content={text} side="bottom" delay={120}>
+      <span className={className} tabIndex={0}>
         {children}
       </span>
-      {tip.node}
-    </>
+    </ToneTooltip>
   );
 }
 
 export function HelpIcon({ text }: { text: string }) {
-  const tip = useTip(text);
-  return (
-    <>
-      <span
-        className="help-icon tone-focus"
-        role="img"
-        tabIndex={0}
-        aria-label={text}
-        {...tip.handlers}
-      >
-        !
-      </span>
-      {tip.node}
-    </>
-  );
+  return <ToneHelpIcon text={text} side="bottom" />;
 }
 
 /** 只有图标的按钮：功能名和说明都在悬浮提示里。 */
@@ -521,21 +512,19 @@ export function IconButton({
   onClick: () => void;
   disabled?: boolean;
 }) {
-  const tip = useTip(hint ? `${label}\n${hint}` : label);
   return (
-    <>
-      <button
-        type="button"
-        className="icon-button tone-focus tone-pressable"
+    <ToneTooltip content={hint ? `${label}\n${hint}` : label} side="bottom" delay={120}>
+      <ToneButton
+        variant="ghost"
+        size="icon-xs"
+        className="icon-button"
         aria-label={label}
         disabled={disabled}
         onClick={onClick}
-        {...tip.handlers}
       >
         <AppIcon name={icon} size={16} />
-      </button>
-      {tip.node}
-    </>
+      </ToneButton>
+    </ToneTooltip>
   );
 }
 
@@ -560,15 +549,16 @@ export function SubpageHeader({
   const showBackLabel = !title.startsWith(backLabel);
   return (
     <header className="subpage-head">
-      <button
-        type="button"
-        className={`back-button tone-focus tone-pressable${showBackLabel ? '' : ' is-icon'}`}
+      <ToneButton
+        variant="ghost"
+        size="xs"
+        className={`back-button${showBackLabel ? '' : ' is-icon'}`}
         aria-label={`${UI_COPY[language].goBack} · ${backLabel}`}
         onClick={onBack}
       >
         <AppIcon name="chevron" size={14} className="is-back" />
         {showBackLabel ? backLabel : null}
-      </button>
+      </ToneButton>
       <h2>{title}</h2>
     </header>
   );
@@ -926,23 +916,25 @@ export { getChromeSidePanel, type ChromeSidePanelApi } from '../../../src/lib/pl
 
 /**
  * 官网公示页图标入口：按 tab 对应官网同名公示页引流（黑名单/白名单/词库）。
- * 图标即控件，靠 aria-label 表达去处。
+ * 图标即控件，靠 aria-label 与 ToneTooltip 表达去处。
  */
 export function OfficialLinkIcon({ target, label }: { target: SiteList; label: string }) {
   return (
-    <button
-      type="button"
-      className="official-link-icon tone-focus tone-pressable"
-      aria-label={label}
-      title={label}
-      onClick={() => void openOfficialPage(SITE_URLS[target])}
-    >
-      <AppIcon name="external" size={13} />
-    </button>
+    <ToneTooltip content={label} side="bottom" delay={120}>
+      <ToneButton
+        variant="ghost"
+        size="icon-xs"
+        className="official-link-icon"
+        aria-label={label}
+        onClick={() => void openOfficialPage(SITE_URLS[target])}
+      >
+        <AppIcon name="external" size={13} />
+      </ToneButton>
+    </ToneTooltip>
   );
 }
 
-/** 开关（设置页和「发帖」页共用） */
+/** 开关（设置页和「发帖」页共用，底层统一走 Cobalt ToneSwitch） */
 export function Toggle({
   checked,
   disabled,
@@ -955,17 +947,13 @@ export function Toggle({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <label className="switch tone-focus">
-      <input
-        type="checkbox"
-        role="switch"
-        checked={checked}
-        disabled={disabled}
-        aria-label={label}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <span aria-hidden="true" />
-    </label>
+    <ToneSwitch
+      checked={checked}
+      disabled={disabled}
+      label={label}
+      size="sm"
+      onCheckedChange={onChange}
+    />
   );
 }
 
@@ -1009,12 +997,14 @@ export function EmptyState({
   children: ReactNode;
 }) {
   return (
-    <div className={className ? `empty-state ${className}` : 'empty-state'}>
-      {icon ? <AppIcon name={icon} size={18} /> : null}
-      <p>{children}</p>
+    <ToneEmptyState
+      icon={icon ? <AppIcon name={icon} size={18} /> : undefined}
+      title={children}
+      hint={hint}
+      className={className ? `empty-state ${className}` : 'empty-state'}
+    >
       {extra ?? null}
-      {hint ? <HelpIcon text={hint} /> : null}
-    </div>
+    </ToneEmptyState>
   );
 }
 

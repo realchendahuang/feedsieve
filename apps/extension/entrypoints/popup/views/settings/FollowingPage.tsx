@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
+import { ToneButton, ToneHelpIcon } from '../../../../src/components/ui';
 import {
   getFollowingSyncState,
   subscribeFollowingSyncState,
   type FollowingSyncState,
 } from '../../../../src/lib/community/following-allowlist';
 import { UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
-import { HelpIcon } from '../shared';
 import type { SubpageSendToXPage } from './types';
 
 interface FollowingPageProps {
@@ -15,7 +15,7 @@ interface FollowingPageProps {
   count: number | null;
 }
 
-/** 关注保护：同步关注列表，关注的人永远不会被标注或拉黑。 */
+/** 关注保护：同步关注列表，关注的人永远不会被标注或拉黑（平铺在外部卡片内，无嵌套套框）。 */
 export default function FollowingPage({
   language,
   notify,
@@ -36,7 +36,6 @@ export default function FollowingPage({
   }, []);
 
   const active = sync.status === 'running' || sync.status === 'waiting';
-  // 同步「卡住」判断：render 期不调 Date.now，由 effect 每 5 秒重算
   const [stale, setStale] = useState(false);
   useEffect(() => {
     const refresh = (): void => setStale(active && Date.now() - sync.updatedAt > 60_000);
@@ -71,44 +70,44 @@ export default function FollowingPage({
         : null;
 
   return (
-    <>
-      <div className="group">
-        <div className="row">
-          <div className="row-label">
-            <span>{t.followingProtected}</span>
-            <HelpIcon text={t.followingProtectHint} />
-          </div>
-          <span className="row-value tone-tabular">{count ?? '…'}</span>
+    <div className="flex flex-col gap-2">
+      <div className="row">
+        <div className="row-label">
+          <span>{t.followingProtected}</span>
+          <ToneHelpIcon text={t.followingProtectHint} />
         </div>
-        <div className="row">
-          <div className="row-label">
-            <span>{t.followingLastSync}</span>
-          </div>
-          <span className="row-value tone-tabular">
-            {sync.updatedAt > 0
-              ? new Date(sync.updatedAt).toLocaleDateString(language === 'zh' ? 'zh-CN' : 'en', {
-                  month: 'short',
-                  day: 'numeric',
-                })
-              : '—'}
-          </span>
+        <span className="row-value tone-tabular">{count ?? '…'}</span>
+      </div>
+      <div className="row">
+        <div className="row-label">
+          <span>{t.followingLastSync}</span>
         </div>
+        <span className="row-value tone-tabular">
+          {sync.updatedAt > 0
+            ? new Date(sync.updatedAt).toLocaleDateString(language === 'zh' ? 'zh-CN' : 'en', {
+                month: 'short',
+                day: 'numeric',
+              })
+            : '—'}
+        </span>
       </div>
       {status ? (
-        <p className={status.failure ? 'alert' : 'result'} role="status">
+        <div className={status.failure ? 'alert' : 'result'} role="status">
           {status.text}
-        </p>
+        </div>
       ) : null}
       <div className="action-bar">
-        <button
-          type="button"
-          className="secondary-button tone-btn tone-focus"
-          disabled={starting || (active && !stale)}
+        <ToneButton
+          variant="secondary"
+          size="sm"
+          className="secondary-button"
+          loading={starting}
+          disabled={active && !stale}
           onClick={() => void start()}
         >
           {stale ? t.resyncFollowing : t.syncFollowing}
-        </button>
+        </ToneButton>
       </div>
-    </>
+    </div>
   );
 }

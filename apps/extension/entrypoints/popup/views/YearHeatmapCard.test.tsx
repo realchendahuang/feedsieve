@@ -49,7 +49,13 @@ describe('YearHeatmapCard', () => {
     // 15 条原创帖（reply 不计入）
     expect(el.querySelector('.year-heatmap-stat strong')?.textContent).toBe('15');
     expect(el.querySelectorAll('.year-heatmap-col').length).toBeGreaterThanOrEqual(52);
-    expect(el.querySelectorAll('.year-heatmap-cell.is-outlier').length).toBeGreaterThanOrEqual(1);
+    const outlierCell = el.querySelector<HTMLElement>('.year-heatmap-cell.is-outlier');
+    expect(outlierCell).not.toBeNull();
+    expect(outlierCell?.getAttribute('tabindex')).toBe('0');
+    expect(outlierCell?.getAttribute('aria-label')).toContain('条原创');
+    expect(outlierCell?.hasAttribute('title')).toBe(false);
+    // 底部常驻图例/脚注已收进标题旁 `!` 悬浮图标
+    expect(el.querySelector('.year-heatmap-foot')).toBeNull();
     expect(el.textContent).toContain('16:9');
     expect(el.textContent).toContain('4:5');
   });

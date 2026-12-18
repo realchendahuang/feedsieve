@@ -310,13 +310,32 @@ describe('ProfileView', () => {
     expect(first.classList.contains('is-outlier')).toBe(true);
   });
 
+  async function chooseToneSelect(
+    container: ParentNode,
+    ariaLabel: string,
+    optionLabel: string,
+  ): Promise<void> {
+    const trigger = container.querySelector<HTMLButtonElement>(
+      `[data-slot="select-trigger"][aria-label="${ariaLabel}"]`,
+    );
+    if (!trigger) throw new Error(`select trigger not found: ${ariaLabel}`);
+    await act(async () => {
+      trigger.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    const item = [...document.querySelectorAll<HTMLElement>('[data-slot="select-item"]')].find(
+      (el) => el.textContent?.trim() === optionLabel,
+    );
+    if (!item) throw new Error(`select option not found: ${optionLabel}`);
+    await act(async () => {
+      item.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  }
+
   it('sorts, includes replies on request and remembers the choices', async () => {
     const { el } = await render();
-    const select = el.querySelector<HTMLSelectElement>('select.sort-select')!;
-    await act(async () => {
-      select.value = 'recent';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await chooseToneSelect(el, '排序', '最新');
     expect(browser.storage.local.set).toHaveBeenCalledWith({ profileSortV1: 'recent' });
     const chip = [...el.querySelectorAll<HTMLButtonElement>('.chip')].find(
       (b) => b.textContent === '含回复',
@@ -372,9 +391,10 @@ describe('ProfileView', () => {
     const { el } = await render();
     const badge = el.querySelector<HTMLElement>('.profile-post .multiple-tag')!;
     await act(async () => {
-      badge.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      badge.focus();
+      await new Promise((r) => setTimeout(r, 200));
     });
-    const tip = document.querySelector('.help-tooltip')!;
+    const tip = document.querySelector('[data-slot="tooltip-content"]')!;
     expect(tip.textContent).toBe('浏览 8.2万，是中位浏览 1万 的 7.7 倍\n3 倍以上算爆款');
   });
 
@@ -389,10 +409,8 @@ describe('ProfileView', () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
       setter.call(input, 'Claude 插件');
       input.dispatchEvent(new Event('input', { bubbles: true }));
-      const select = form.querySelector('select')!;
-      select.value = 'y';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
     });
+    await chooseToneSelect(form, '时间范围', '一年内');
     await act(async () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -791,8 +809,11 @@ describe('profile-model', () => {
     const exportBtn = el.querySelector<HTMLButtonElement>('button[aria-label="导出"]')!;
     await act(async () => {
       exportBtn.click();
+      await new Promise((r) => setTimeout(r, 0));
     });
-    const menuItems = [...el.querySelectorAll('.profile-export-option')].map((n) => n.textContent);
+    const menuItems = [...document.querySelectorAll('[data-slot="dropdown-menu-item"]')].map((n) =>
+      n.textContent?.trim(),
+    );
     expect(menuItems).toEqual(['导出 CSV', '导出 Markdown']);
 
     // 点「榜单」返回排行榜
@@ -811,10 +832,13 @@ describe('profile-model', () => {
     expect(el.textContent).toContain('全站博主榜暂时不可用');
     const helpBtn = el.querySelector<HTMLButtonElement>('.empty-state .help-icon')!;
     await act(async () => {
-      helpBtn.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      helpBtn.focus();
+      await new Promise((r) => setTimeout(r, 200));
     });
-    expect(document.querySelector('.help-tooltip')?.textContent).toContain('我看过的');
-    expect(document.querySelector('.help-tooltip')?.textContent).not.toContain(
+    expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain(
+      '我看过的',
+    );
+    expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).not.toContain(
       '只存在本机，不上传',
     );
 

@@ -1,3 +1,4 @@
+import { ToneButton } from '../../../src/components/ui';
 import { UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
 import type { PersistentBlockQueueState } from '../../../src/lib/queue/block-queue-store';
 
@@ -13,7 +14,7 @@ interface QueuePanelProps {
 
 /**
  * 批量拉黑进行中/已暂停的进度。页面批与社区批共用同一队列，
- * 各自显示在清理页里触发它的那一块下面。
+ * 各自显示在触发它的区块下方。
  */
 export default function QueuePanel({
   language,
@@ -25,48 +26,58 @@ export default function QueuePanel({
   onControl,
 }: QueuePanelProps) {
   const t = UI_COPY[language];
+  const safeTotal = Math.max(total, 1);
+  const pct = Math.round((done / safeTotal) * 100);
+
   return (
     <div className="queue-panel">
       <div className="queue-line tone-tabular">
         <span>{t.queueProgress(done, total)}</span>
-        <strong>{statusLabel}</strong>
-        <span className="toolbar-end">
+        <strong className="font-medium">{statusLabel}</strong>
+        <span className="toolbar-end inline-flex items-center gap-1">
           {queue.status === 'running' ? (
-            <button
-              type="button"
-              className="text-button tone-btn tone-focus"
+            <ToneButton
+              variant="ghost"
+              size="xs"
+              className="text-button"
               onClick={() => onControl('pause')}
             >
               {t.pause}
-            </button>
+            </ToneButton>
           ) : (
-            <button
-              type="button"
-              className="text-button tone-btn tone-focus"
+            <ToneButton
+              variant="ghost"
+              size="xs"
+              className="text-button"
               onClick={() => onControl('resume')}
             >
               {queue.pauseReason === 'quota_exhausted' ? t.resumeAnyway : t.resume}
-            </button>
+            </ToneButton>
           )}
-          <button
-            type="button"
-            className="text-button tone-btn tone-focus"
+          <ToneButton
+            variant="ghost"
+            size="xs"
+            className="text-button"
             onClick={() => onControl('cancel')}
           >
             {t.cancel}
-          </button>
+          </ToneButton>
         </span>
       </div>
-      <div className="queue-track" aria-hidden="true">
-        <div
-          className="queue-fill"
-          style={{ width: `${Math.round((done / Math.max(total, 1)) * 100)}%` }}
-        />
+      <div
+        className="queue-track"
+        role="progressbar"
+        aria-label={`${statusLabel} ${t.queueProgress(done, total)}`}
+        aria-valuemin={0}
+        aria-valuemax={safeTotal}
+        aria-valuenow={done}
+      >
+        <div className="queue-fill" style={{ width: `${pct}%` }} />
       </div>
       {pauseNote ? (
-        <p className="queue-note" role="status">
+        <div className="queue-note" role="status">
           {pauseNote}
-        </p>
+        </div>
       ) : null}
     </div>
   );

@@ -2,6 +2,7 @@
  * 帖子卡片的零件（热帖、主页洞察共用）：X 推文同款的头像、蓝标、量级、动作栏、相对时间。
  */
 import { useState } from 'react';
+import { ToneTooltip } from '../../../src/components/ui';
 import { compact, formatCount } from '../../../src/lib/insight/format';
 import { iconParts, TIER_ICONS, type IconName } from '../../../src/lib/insight/icons';
 import type { UiLanguage } from '../../../src/lib/platform/i18n';
@@ -32,7 +33,7 @@ export function LineIcon({ name, size = 11 }: { name: IconName; size?: number })
       height={size}
       fill="none"
       stroke="currentColor"
-      strokeWidth="2.25"
+      strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -57,16 +58,19 @@ export function TierPill({
   language: UiLanguage;
   highlight?: boolean;
 }) {
+  const label = `${compact(followers)} ${language === 'zh' ? '粉丝' : 'followers'}`;
   return (
-    <span
-      className={`tier-pill tone-tabular${highlight ? ' is-key' : ''}`}
-      data-fs-tier-level={tier}
-      role="img"
-      aria-label={`${compact(followers)} ${language === 'zh' ? '粉丝' : 'followers'}`}
-    >
-      <LineIcon name={TIER_ICONS[tier as Tier] ?? 'sprout'} size={12} />
-      <span>{compact(followers)}</span>
-    </span>
+    <ToneTooltip content={label} side="bottom" delay={160}>
+      <span
+        className={`tier-pill tone-tabular${highlight ? ' is-key' : ''}`}
+        data-fs-tier-level={tier}
+        role="img"
+        aria-label={label}
+      >
+        <LineIcon name={TIER_ICONS[tier as Tier] ?? 'sprout'} size={12} />
+        <span>{compact(followers)}</span>
+      </span>
+    </ToneTooltip>
   );
 }
 
@@ -115,7 +119,7 @@ export function PostActions({
   return (
     <div className="post-actions tone-tabular">
       {stats.map(([icon, label, value]) => (
-        <span key={icon} aria-label={value === undefined ? label : `${label} ${value}`}>
+        <span key={icon} role="img" aria-label={value === undefined ? label : `${label} ${value}`}>
           <LineIcon name={icon} size={16} />
           {/* 和 X 时间线一样，收藏只有图标不写数；按收藏排序时写出来，才看得出顺序 */}
           {value === undefined || value === 0 || (icon === 'bookmark' && !showBookmarks)
@@ -172,7 +176,7 @@ export function VerifiedMark({ label }: { label: string }) {
         d="m9 12 2 2 4-4"
         fill="none"
         stroke="var(--tone-ink-on-primary)"
-        strokeWidth="2.2"
+        strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />

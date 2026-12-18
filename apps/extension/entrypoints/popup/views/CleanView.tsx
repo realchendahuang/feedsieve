@@ -1,5 +1,13 @@
 import type { CommunityEntry } from '@feedsieve/community-lists';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ToneBadge,
+  ToneButton,
+  ToneCheckbox,
+  ToneEmptyState,
+  ToneHelpIcon,
+  ToneTooltip,
+} from '../../../src/components/ui';
 import { addAllowlist } from '../../../src/lib/community/allowlist';
 import { syncLocalLabels } from '../../../src/lib/community/contribute';
 import { createTrainingSample } from '../../../src/lib/community/training-samples';
@@ -21,9 +29,7 @@ import {
 import QueuePanel from './QueuePanel';
 import {
   AppIcon,
-  EmptyState,
   FAILURE_LABELS,
-  HelpIcon,
   OfficialLinkIcon,
   SkeletonList,
   TipText,
@@ -367,31 +373,40 @@ export default function CleanView({
       <section className="block" aria-label={t.pageMarked}>
         <div className="block-head">
           <h2>{t.pageMarked}</h2>
-          {pageCount ? <span className="count tone-tabular">{pageCount}</span> : null}
-          <HelpIcon text={t.manualBlockHint} />
-          {safety && safetyUsed > 0 ? (
-            <span className="quota tone-tabular" role="status">
-              {t.safetyQuota(safetyUsed, safety.budget)}
-            </span>
+          {pageCount ? (
+            <ToneBadge tone="neutral" className="count">
+              {pageCount}
+            </ToneBadge>
           ) : null}
-          <button
-            type="button"
-            className={`icon-button toolbar-end tone-focus tone-pressable${refreshing ? ' is-spinning' : ''}`}
-            aria-label={t.refreshPage}
-            title={t.refreshPage}
-            disabled={running || refreshing}
-            onClick={() => void handleRefresh()}
-          >
-            <AppIcon name="refresh" size={15} />
-          </button>
+          <ToneHelpIcon text={t.manualBlockHint} />
+          {safety && safetyUsed > 0 ? (
+            <ToneBadge tone="neutral" className="quota">
+              {t.safetyQuota(safetyUsed, safety.budget)}
+            </ToneBadge>
+          ) : null}
+          <ToneTooltip content={t.refreshPage}>
+            <ToneButton
+              variant="ghost"
+              size="icon-xs"
+              className={`icon-button toolbar-end${refreshing ? ' is-spinning' : ''}`}
+              aria-label={t.refreshPage}
+              disabled={running || refreshing}
+              onClick={() => void handleRefresh()}
+            >
+              <AppIcon name="refresh" size={15} />
+            </ToneButton>
+          </ToneTooltip>
         </div>
 
         {pageCount === null ? (
           <SkeletonList />
         ) : displayedItems.length === 0 ? (
-          <EmptyState icon="clean" className="is-clean" hint={t.pageCleanHint}>
-            {pageCount === 0 ? t.pageClean : t.allDismissed}
-          </EmptyState>
+          <ToneEmptyState
+            icon={<AppIcon name="clean" size={18} />}
+            className="is-clean"
+            title={pageCount === 0 ? t.pageClean : t.allDismissed}
+            hint={t.pageCleanHint}
+          />
         ) : (
           <>
             <ul className="marked-list" aria-label={t.pageMarked}>
@@ -399,24 +414,21 @@ export default function CleanView({
                 const isOperating = operatingHandles.has(item.handle);
                 const isDeselected = deselectedHandles.has(item.handle);
                 const category = categoryLabel(item.category, language);
-                // 理由里常带着和类别标签重复的一段（「6 人标记 · 色情引流」），去掉重复的那段
                 const reason = item.reason
                   .split(' · ')
                   .filter((part) => part.trim() !== category)
                   .join(' · ');
                 return (
                   <li key={item.handle} className={isDeselected ? 'is-deselected' : ''}>
-                    <label className="check" title={t.selectForBlock}>
-                      <input
-                        type="checkbox"
-                        checked={!isDeselected}
-                        onChange={() => toggleSelect(item.handle)}
-                        aria-label={`${t.selectForBlock}: @${item.handle}`}
-                      />
-                      <span aria-hidden="true">
-                        {!isDeselected ? <AppIcon name="check" size={12} /> : null}
+                    <ToneTooltip content={t.selectForBlock}>
+                      <span className="inline-flex shrink-0 items-center pt-0.5">
+                        <ToneCheckbox
+                          checked={!isDeselected}
+                          onCheckedChange={() => toggleSelect(item.handle)}
+                          aria-label={`${t.selectForBlock}: @${item.handle}`}
+                        />
                       </span>
-                    </label>
+                    </ToneTooltip>
                     <div className="marked-body">
                       <div className="marked-line">
                         <span className="marked-handle">@{item.handle}</span>
@@ -424,25 +436,29 @@ export default function CleanView({
                           <span className="marked-name">{item.displayName}</span>
                         ) : null}
                         <div className="row-actions">
-                          <button
-                            type="button"
-                            className="text-button tone-btn tone-focus"
-                            title={t.falsePositiveHint}
-                            aria-label={`${t.falsePositive}: @${item.handle}`}
-                            disabled={isOperating || running}
-                            onClick={() => void markFalsePositive(item)}
-                          >
-                            {isOperating ? '…' : t.falsePositive}
-                          </button>
-                          <button
-                            type="button"
-                            className="icon-button tone-focus tone-pressable"
-                            title={t.excludeItemHint}
-                            aria-label={`${t.excludeItem}: @${item.handle}`}
-                            onClick={() => forget(item.handle)}
-                          >
-                            <AppIcon name="x" size={14} />
-                          </button>
+                          <ToneTooltip content={t.falsePositiveHint}>
+                            <ToneButton
+                              variant="ghost"
+                              size="xs"
+                              className="text-button"
+                              aria-label={`${t.falsePositive}: @${item.handle}`}
+                              disabled={isOperating || running}
+                              onClick={() => void markFalsePositive(item)}
+                            >
+                              {isOperating ? '…' : t.falsePositive}
+                            </ToneButton>
+                          </ToneTooltip>
+                          <ToneTooltip content={t.excludeItemHint}>
+                            <ToneButton
+                              variant="ghost"
+                              size="icon-xs"
+                              className="icon-button"
+                              aria-label={`${t.excludeItem}: @${item.handle}`}
+                              onClick={() => forget(item.handle)}
+                            >
+                              <AppIcon name="x" size={14} />
+                            </ToneButton>
+                          </ToneTooltip>
                         </div>
                       </div>
                       <div className="marked-reason">
@@ -462,21 +478,24 @@ export default function CleanView({
               })}
             </ul>
             <div className="action-bar">
-              <button
-                type="button"
-                className="text-button tone-btn tone-focus"
+              <ToneButton
+                variant="ghost"
+                size="sm"
+                className="text-button"
                 onClick={toggleSelectAll}
               >
                 {deselectedHandles.size > 0 ? t.selectAll : t.deselectAll}
-              </button>
-              <button
-                type="button"
-                className="primary-button tone-btn tone-focus"
+              </ToneButton>
+              <ToneButton
+                variant="primary"
+                size="sm"
+                className="primary-button"
+                loading={running}
                 disabled={pendingCount === 0 || busy}
                 onClick={() => void runBatch()}
               >
                 {running ? t.processing : t.blockCount(pendingCount)}
-              </button>
+              </ToneButton>
             </div>
           </>
         )}
@@ -488,15 +507,16 @@ export default function CleanView({
       <section className="block" aria-label={t.communityBlocklist}>
         <div className="row community-row">
           <div className="row-label">
-            <strong>{t.communityBlocklist}</strong>
+            <strong className="font-medium">{t.communityBlocklist}</strong>
             <span className="row-meta tone-tabular">
               {communityLoading ? '…' : t.communityRemaining(communityEligible.length)}
             </span>
           </div>
           <OfficialLinkIcon target="blacklist" label={t.siteBlacklist} />
-          <button
-            type="button"
-            className="secondary-button tone-btn tone-focus"
+          <ToneButton
+            variant={isArmed('community') ? 'destructive' : 'secondary'}
+            size="sm"
+            className="secondary-button"
             disabled={busy || communityLoading || communityEligible.length === 0}
             onClick={() => {
               if (!arm('community')) return;
@@ -505,16 +525,11 @@ export default function CleanView({
             }}
           >
             {isArmed('community') ? t.confirmBlockAll(communityEligible.length) : t.blockAll}
-          </button>
+          </ToneButton>
         </div>
         {queuePanel('community-batch')}
         {failedTasks('community-batch').length > 0 ? (
-          <>
-            <p className="result">
-              {t.queueProgress(queueDone, queueSummary.total)} · {queueStatusLabel}
-            </p>
-            <FailedList items={failedTasks('community-batch')} language={language} />
-          </>
+          <FailedList items={failedTasks('community-batch')} language={language} />
         ) : null}
       </section>
     </div>

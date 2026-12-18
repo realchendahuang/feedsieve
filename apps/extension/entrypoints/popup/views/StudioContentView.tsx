@@ -1,6 +1,15 @@
 import { computeContentFunnel, DAY_MS, summarizeContentMetrics } from '@feedsieve/metrics';
 import type { StudioContentItem } from '@feedsieve/x-adapter';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ToneBadge,
+  ToneButton,
+  ToneCard,
+  ToneEmptyState,
+  ToneHelpIcon,
+  ToneSegmentedControl,
+  ToneSelect,
+} from '../../../src/components/ui';
 import { formatCount } from '../../../src/lib/insight/format';
 import type { UiLanguage } from '../../../src/lib/platform/i18n';
 import {
@@ -14,7 +23,7 @@ import {
   subscribeStudioData,
   type StudioAccountData,
 } from '../../../src/lib/studio/studio-store';
-import { AppIcon, EmptyState, formatAgo, HelpIcon, IconButton, SkeletonList } from './shared';
+import { AppIcon, formatAgo, IconButton, SkeletonList } from './shared';
 
 type ContentRange = '7' | '14' | '30' | '90' | 'all';
 type ContentKindFilter = 'all' | 'original' | 'article' | 'reply';
@@ -36,6 +45,11 @@ const CONTENT_URL =
 const COPY = {
   zh: {
     title: '内容漏斗',
+    loadFailed: '读取内容数据失败',
+    retry: '重试',
+    rangeGroup: '时间范围',
+    sortLabel: '排序方式',
+    kindGroup: '内容类型',
     empty: '打开 X 内容分析页（90 天）同步 15 项指标',
     emptyHint:
       '打开 X 数据分析 › 内容页后，扩展会自动在本地收进近 90 天最多 1,000 条帖子的涨粉、进主页、详情展开、外链点击、收藏与分享，绝不后台轮询或上传。',
@@ -86,6 +100,11 @@ const COPY = {
   },
   en: {
     title: 'Content funnel',
+    loadFailed: 'Could not load content data',
+    retry: 'Retry',
+    rangeGroup: 'Time range',
+    sortLabel: 'Sort by',
+    kindGroup: 'Post type',
     empty: 'Open X Content analytics (90D) to sync 15 metrics',
     emptyHint:
       'Passively captures up to 1,000 posts on device when you open X Content analytics. Never polls in background or uploads.',
@@ -197,18 +216,45 @@ interface StudioContentViewProps {
 export default function StudioContentView({ language, notify }: StudioContentViewProps) {
   const c = COPY[language];
   const [data, setData] = useState<StudioAccountData | null | undefined>(undefined);
+  const [loadError, setLoadError] = useState(false);
   const [range, setRange] = useState<ContentRange>('90');
   const [kind, setKind] = useState<ContentKindFilter>('all');
   const [sort, setSort] = useState<ContentSort>('follows');
   const [shown, setShown] = useState(PAGE_SIZE);
 
+  const reload = useCallback(() => {
+    setLoadError(false);
+    setData(undefined);
+    return getStudioData()
+      .then((d) => {
+        setData(d);
+      })
+      .catch(() => {
+        setLoadError(true);
+        setData(null);
+      });
+  }, []);
+
   useEffect(() => {
     let active = true;
-    void getStudioData().then((d) => {
-      if (active) setData(d);
-    });
+    void getStudioData()
+      .then((d) => {
+        if (active) {
+          setLoadError(false);
+          setData(d);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setLoadError(true);
+          setData(null);
+        }
+      });
     const unsub = subscribeStudioData((d) => {
-      if (active) setData(d);
+      if (active) {
+        setLoadError(false);
+        setData(d);
+      }
     });
     return () => {
       active = false;
@@ -242,6 +288,21 @@ export default function StudioContentView({ language, notify }: StudioContentVie
     return (
       <div className="view studio-view">
         <SkeletonList />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="view studio-view">
+        <ToneEmptyState
+          title={c.loadFailed}
+          action={
+            <ToneButton variant="secondary" size="sm" onClick={() => void reload()}>
+              {c.retry}
+            </ToneButton>
+          }
+        />
       </div>
     );
   }
@@ -295,62 +356,52 @@ export default function StudioContentView({ language, notify }: StudioContentVie
       </div>
 
       {!hasContent ? (
-        <EmptyState
+        <ToneEmptyState
+          title={c.empty}
           hint={c.emptyHint}
-          extra={
-            <button
-              type="button"
-              className="primary-btn primary-button tone-btn tone-focus"
-              onClick={() => void openXUrl(CONTENT_URL)}
-            >
+          action={
+            <ToneButton variant="primary" size="sm" onClick={() => void openXUrl(CONTENT_URL)}>
               <span>{c.openContent}</span>
               <AppIcon name="external" size={14} />
-            </button>
+            </ToneButton>
           }
-        >
-          {c.empty}
-        </EmptyState>
+        />
       ) : (
         <>
           <div className="studio-filter-row">
-            <div className="segmented studio-segmented" role="group">
-              {(['7', '14', '30', '90', 'all'] as const).map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className={`tone-focus${range === r ? ' is-selected' : ''}`}
-                  aria-pressed={range === r}
-                  onClick={() => {
-                    setRange(r);
-                    setShown(PAGE_SIZE);
-                  }}
-                >
-                  {c.ranges[r]}
-                </button>
-              ))}
-            </div>
-            <select
-              className="studio-select tone-focus"
-              aria-label="sort"
-              value={sort}
-              onChange={(e) => {
-                setSort(e.target.value as ContentSort);
+            <ToneSegmentedControl
+              ariaLabel={c.rangeGroup}
+              size="sm"
+              value={range}
+              onChange={(r) => {
+                setRange(r);
                 setShown(PAGE_SIZE);
               }}
-            >
-              {(Object.keys(c.sorts) as ContentSort[]).map((key) => (
-                <option key={key} value={key}>
-                  {c.sorts[key]}
-                </option>
-              ))}
-            </select>
+              items={(['7', '14', '30', '90', 'all'] as const).map((r) => ({
+                value: r,
+                label: c.ranges[r],
+              }))}
+            />
+            <ToneSelect
+              size="sm"
+              ariaLabel={c.sortLabel}
+              value={sort}
+              onValueChange={(next) => {
+                setSort(next);
+                setShown(PAGE_SIZE);
+              }}
+              options={(Object.keys(c.sorts) as ContentSort[]).map((key) => ({
+                value: key,
+                label: c.sorts[key],
+              }))}
+            />
           </div>
 
           <div className="studio-kpi-grid">
-            <div className="studio-kpi tone-surface">
+            <ToneCard radius="md" className="studio-kpi">
               <div className="studio-kpi-label">
                 <span>{c.kpiFollows}</span>
-                <HelpIcon text={c.kpiFollowsHint} />
+                <ToneHelpIcon text={c.kpiFollowsHint} />
               </div>
               <div className="studio-kpi-val tone-tabular">
                 +{formatCount(summary.totalFollows, language)}
@@ -360,11 +411,11 @@ export default function StudioContentView({ language, notify }: StudioContentVie
                   ? `${summary.funnel.followsPer1k.toFixed(2)}/1K`
                   : '—'}
               </div>
-            </div>
-            <div className="studio-kpi tone-surface">
+            </ToneCard>
+            <ToneCard radius="md" className="studio-kpi">
               <div className="studio-kpi-label">
                 <span>{c.kpiExpand}</span>
-                <HelpIcon text={c.kpiExpandHint} />
+                <ToneHelpIcon text={c.kpiExpandHint} />
               </div>
               <div className="studio-kpi-val tone-tabular">
                 {fmtPct(summary.funnel.detailExpandRate)}
@@ -372,11 +423,11 @@ export default function StudioContentView({ language, notify }: StudioContentVie
               <div className="studio-kpi-sub tone-tabular">
                 {formatCount(summary.totalDetailExpands, language)}
               </div>
-            </div>
-            <div className="studio-kpi tone-surface">
+            </ToneCard>
+            <ToneCard radius="md" className="studio-kpi">
               <div className="studio-kpi-label">
                 <span>{c.kpiProfile}</span>
-                <HelpIcon text={c.kpiProfileHint} />
+                <ToneHelpIcon text={c.kpiProfileHint} />
               </div>
               <div className="studio-kpi-val tone-tabular">
                 {fmtPct(summary.funnel.profileVisitRate, 2)}
@@ -384,11 +435,11 @@ export default function StudioContentView({ language, notify }: StudioContentVie
               <div className="studio-kpi-sub tone-tabular">
                 {formatCount(summary.totalProfileVisits, language)}
               </div>
-            </div>
-            <div className="studio-kpi tone-surface">
+            </ToneCard>
+            <ToneCard radius="md" className="studio-kpi">
               <div className="studio-kpi-label">
                 <span>{c.kpiP2F}</span>
-                <HelpIcon text={c.kpiP2FHint} />
+                <ToneHelpIcon text={c.kpiP2FHint} />
               </div>
               <div className="studio-kpi-val tone-tabular">
                 {fmtPct(summary.funnel.profileToFollowRate)}
@@ -396,29 +447,29 @@ export default function StudioContentView({ language, notify }: StudioContentVie
               <div className="studio-kpi-sub tone-tabular">
                 {c.urlClicksTag(summary.totalUrlClicks, fmtPct(summary.funnel.urlClickRate, 2))}
               </div>
-            </div>
+            </ToneCard>
           </div>
 
           <div className="studio-diag-strip">
             {summary.replyImpressionShare !== null && summary.replyImpressionShare > 0 ? (
-              <span
-                className={`studio-pill${summary.replyImpressionShare >= 0.2 ? ' is-warn' : ''}`}
-              >
-                <span>{c.replyWater(fmtPct(summary.replyImpressionShare, 0))}</span>
-                <HelpIcon text={c.replyWaterHint} />
+              <span className="inline-flex items-center gap-1">
+                <ToneBadge tone={summary.replyImpressionShare >= 0.2 ? 'warning' : 'neutral'}>
+                  {c.replyWater(fmtPct(summary.replyImpressionShare, 0))}
+                </ToneBadge>
+                <ToneHelpIcon text={c.replyWaterHint} />
               </span>
             ) : null}
             {summary.shortPostAvgViews !== null && summary.articleAvgViews !== null ? (
-              <span className="studio-pill">
+              <ToneBadge tone="neutral">
                 {c.shortVsArticle(
                   formatCount(summary.shortPostAvgViews, language),
                   formatCount(summary.articleAvgViews, language),
                 )}
-              </span>
+              </ToneBadge>
             ) : null}
           </div>
 
-          <div className="studio-kind-chips" role="group">
+          <div className="studio-kind-chips" role="group" aria-label={c.kindGroup}>
             {(['all', 'original', 'article', 'reply'] as const).map((k) => {
               const count =
                 k === 'all'
@@ -430,10 +481,12 @@ export default function StudioContentView({ language, notify }: StudioContentVie
                       : summary.replyCount;
               if (k === 'article' && count === 0) return null;
               return (
-                <button
+                <ToneButton
                   key={k}
-                  type="button"
-                  className={`studio-chip tone-focus tone-pressable${kind === k ? ' is-active' : ''}`}
+                  variant={kind === k ? 'accent' : 'secondary'}
+                  size="xs"
+                  pill
+                  className={`studio-chip${kind === k ? ' is-active' : ''}`}
                   aria-pressed={kind === k}
                   onClick={() => {
                     setKind(k);
@@ -442,13 +495,13 @@ export default function StudioContentView({ language, notify }: StudioContentVie
                 >
                   <span>{c.kinds[k]}</span>
                   <span className="studio-chip-count tone-tabular">{count}</span>
-                </button>
+                </ToneButton>
               );
             })}
           </div>
 
           {filteredSorted.length === 0 ? (
-            <EmptyState>{c.noMatch}</EmptyState>
+            <ToneEmptyState title={c.noMatch} />
           ) : (
             <div className="studio-post-list">
               {filteredSorted.slice(0, shown).map((item) => {
@@ -479,11 +532,21 @@ export default function StudioContentView({ language, notify }: StudioContentVie
                 })();
 
                 return (
-                  <article key={item.postId} className="studio-post-card tone-card">
+                  <ToneCard key={item.postId} radius="md" className="studio-post-card">
                     <div className="studio-post-head">
-                      <span className={`studio-kind-badge is-${itemKind}`}>
+                      <ToneBadge
+                        tone={
+                          itemKind === 'article'
+                            ? 'accent'
+                            : itemKind === 'reply'
+                              ? 'neutral'
+                              : 'info'
+                        }
+                        icon={null}
+                        className={`studio-kind-badge is-${itemKind}`}
+                      >
                         {c.kindTag[itemKind]}
-                      </span>
+                      </ToneBadge>
                       <span className="studio-post-date tone-tabular">
                         {shortDate(item.createdAt)}
                       </span>
@@ -522,17 +585,18 @@ export default function StudioContentView({ language, notify }: StudioContentVie
                         </span>
                       ) : null}
                     </div>
-                  </article>
+                  </ToneCard>
                 );
               })}
               {filteredSorted.length > shown ? (
-                <button
-                  type="button"
-                  className="secondary-btn secondary-button studio-load-more tone-btn tone-focus"
+                <ToneButton
+                  variant="secondary"
+                  size="sm"
+                  className="studio-load-more w-full"
                   onClick={() => setShown((prev) => prev + PAGE_SIZE)}
                 >
                   {c.loadMore(filteredSorted.length - shown)}
-                </button>
+                </ToneButton>
               ) : null}
             </div>
           )}

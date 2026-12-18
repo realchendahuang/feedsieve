@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ToneButton } from '../../../../src/components/ui';
 import { UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
 import { AppIcon, useArmedConfirm } from '../shared';
 
@@ -43,8 +44,8 @@ export function ClearProfilesButton({
   useEffect(() => {
     void browser.runtime
       .sendMessage({ type: 'feedsieve:profile-count' })
-      .then((value: unknown) => setCount(typeof value === 'number' ? value : null))
-      .catch(() => setCount(null));
+      .then((value: unknown) => setCount(typeof value === 'number' ? value : 0))
+      .catch(() => setCount(0));
   }, []);
   async function clear(): Promise<void> {
     if (!arm('clear')) return;
@@ -58,18 +59,19 @@ export function ClearProfilesButton({
     }
   }
   return (
-    <button
-      type="button"
-      className={`text-button tone-btn tone-focus${isArmed('clear') ? ' is-danger' : ''}`}
-      disabled={count === 0}
+    <ToneButton
+      variant={isArmed('clear') ? 'destructive' : 'ghost'}
+      size="xs"
+      className={`text-button${isArmed('clear') ? ' is-danger' : ''}`}
+      disabled={count === null || count === 0}
       onClick={() => void clear()}
     >
       {isArmed('clear')
         ? t.profileClearConfirm
-        : count
-          ? t.profileClearAction(count)
-          : t.profileClearAction(0)}
-    </button>
+        : count === null
+          ? '…'
+          : t.profileClearAction(count)}
+    </ToneButton>
   );
 }
 

@@ -3,6 +3,7 @@
  * 与个人配置备份（BackupRow.tsx）严格分离：不含在 personal-config 中，也不上传任何服务器。
  */
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { ToneButton, ToneCard, ToneHelpIcon } from '../../../../src/components/ui';
 import {
   applyAccountNotesImport,
   exportAccountNotesCsv,
@@ -22,7 +23,7 @@ import {
 } from '../../../../src/lib/crm/account-notes';
 import { INTERACTION_CLEAR_MESSAGE } from '../../../../src/lib/crm/interaction-memory';
 import { UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
-import { HelpIcon, useArmedConfirm } from '../shared';
+import { useArmedConfirm } from '../shared';
 
 const STALE_BACKUP_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -201,49 +202,53 @@ export default function AccountNotesBackupRow({
   }
 
   return (
-    <section className="group">
+    <>
       <div className="row">
         <div className="row-label">
           <span>{t.crmBackupTitle}</span>
-          <HelpIcon text={t.crmBackupHint} />
+          <ToneHelpIcon text={t.crmBackupHint} />
           <span className="row-meta tone-tabular">
             {t.crmBackupMeta(count)}
             {staleHint ? ` · ${staleHint}` : ''}
           </span>
         </div>
         <div className="row-control">
-          <button
-            type="button"
-            className="text-button tone-btn tone-focus"
+          <ToneButton
+            variant="ghost"
+            size="xs"
+            className="text-button"
             disabled={busy || count === 0}
             onClick={() => void exportAs('json')}
           >
             {t.crmExportJson}
-          </button>
-          <button
-            type="button"
-            className="text-button tone-btn tone-focus"
+          </ToneButton>
+          <ToneButton
+            variant="ghost"
+            size="xs"
+            className="text-button"
             disabled={busy || count === 0}
             onClick={() => void exportAs('csv')}
           >
             {t.crmExportCsv}
-          </button>
-          <button
-            type="button"
-            className="text-button tone-btn tone-focus"
+          </ToneButton>
+          <ToneButton
+            variant="ghost"
+            size="xs"
+            className="text-button"
             disabled={busy || count === 0}
             onClick={() => void exportAs('md')}
           >
             {t.crmExportMd}
-          </button>
-          <button
-            type="button"
-            className="text-button tone-btn tone-focus"
+          </ToneButton>
+          <ToneButton
+            variant="ghost"
+            size="xs"
+            className="text-button"
             disabled={busy}
             onClick={() => inputRef.current?.click()}
           >
             {t.crmImportJson}
-          </button>
+          </ToneButton>
         </div>
         <input
           ref={inputRef}
@@ -256,74 +261,80 @@ export default function AccountNotesBackupRow({
       </div>
 
       {error ? (
-        <p className="alert" role="alert">
+        <div className="alert" role="alert">
           {error}
-        </p>
+        </div>
       ) : null}
 
       {preview ? (
-        <div className="import-preview tone-surface" role="status">
-          <strong>{t.crmImportPreviewTitle}</strong>
-          <ul>
-            <li>
-              {t.crmImportMergeLine(
-                preview.merge.preview.backupNoteCount,
-                preview.merge.preview.addedNotes,
-                preview.merge.preview.updatedNotes,
-                preview.merge.preview.addedTags,
-              )}
-            </li>
-            <li>
-              {t.crmImportReplaceLine(
-                preview.replace.preview.backupNoteCount,
-                preview.replace.preview.removedNotes,
-              )}
-            </li>
-          </ul>
+        <ToneCard variant="subtle" radius="md" className="import-preview">
+          <div role="status">
+            <strong className="font-medium">{t.crmImportPreviewTitle}</strong>
+            <ul>
+              <li>
+                {t.crmImportMergeLine(
+                  preview.merge.preview.backupNoteCount,
+                  preview.merge.preview.addedNotes,
+                  preview.merge.preview.updatedNotes,
+                  preview.merge.preview.addedTags,
+                )}
+              </li>
+              <li>
+                {t.crmImportReplaceLine(
+                  preview.replace.preview.backupNoteCount,
+                  preview.replace.preview.removedNotes,
+                )}
+              </li>
+            </ul>
+          </div>
           <div className="button-row">
-            <button
-              type="button"
-              className="secondary-button tone-btn tone-focus"
+            <ToneButton
+              variant="secondary"
+              size="xs"
+              className="secondary-button"
               disabled={busy}
               onClick={() => void applyImport('merge')}
             >
               {t.personalConfigMerge}
-            </button>
-            <button
-              type="button"
-              className="secondary-button tone-btn tone-focus"
+            </ToneButton>
+            <ToneButton
+              variant="secondary"
+              size="xs"
+              className="secondary-button"
               disabled={busy}
               onClick={() => void applyImport('replace')}
             >
               {t.personalConfigReplace}
-            </button>
-            <button
-              type="button"
-              className="text-button tone-btn tone-focus"
+            </ToneButton>
+            <ToneButton
+              variant="ghost"
+              size="xs"
+              className="text-button"
               disabled={busy}
               onClick={() => setPreview(null)}
             >
               {t.personalConfigCancel}
-            </button>
+            </ToneButton>
           </div>
-        </div>
+        </ToneCard>
       ) : null}
 
       <div className="row">
         <div className="row-label">
           <span>{t.crmInteractionClear}</span>
-          <HelpIcon text={t.crmInteractionClearHint} />
+          <ToneHelpIcon text={t.crmInteractionClearHint} />
         </div>
-        <button
-          type="button"
-          className={`text-button tone-btn tone-focus${isArmed('clear-interactions') ? ' is-danger' : ''}`}
+        <ToneButton
+          variant={isArmed('clear-interactions') ? 'destructive' : 'ghost'}
+          size="xs"
+          className={`text-button${isArmed('clear-interactions') ? ' is-danger' : ''}`}
           onClick={() => void clearInteractions()}
         >
           {isArmed('clear-interactions')
             ? t.crmInteractionClearConfirm
             : t.crmInteractionClearAction}
-        </button>
+        </ToneButton>
       </div>
-    </section>
+    </>
   );
 }

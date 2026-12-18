@@ -5,6 +5,15 @@ import {
   recommendWindowsFromAudience,
 } from '@feedsieve/metrics';
 import { useMemo, useState } from 'react';
+import {
+  ToneBadge,
+  ToneButton,
+  ToneEmptyState,
+  ToneHelpIcon,
+  ToneInput,
+  ToneSelect,
+  ToneSwitch,
+} from '../../../../src/components/ui';
 import { getSelfHandle } from '../../../../src/lib/community/following-allowlist';
 import {
   GAP_OPTIONS,
@@ -23,13 +32,14 @@ import { setScheduleSettings } from '../../../../src/lib/compose/schedule-store'
 import type { UiLanguage } from '../../../../src/lib/platform/i18n';
 import { getStudioData } from '../../../../src/lib/studio/studio-store';
 import { asCatalogEntry } from '../profile-model';
-import { AppIcon, EmptyState, HelpIcon, IconButton, Row, Toggle } from '../shared';
+import { AppIcon, IconButton, Row } from '../shared';
 
 const COPY = {
   zh: {
     windows: '集中时段',
     windowsHint:
       '只在这些时段里排，按整点设置。可以加多段，比如早上和晚上；每段单独选星期和每小时最多几条。',
+    windowSlot: (index: number) => `时段 ${index}`,
     add: '添加时段',
     remove: '删除这个时段',
     days: '星期',
@@ -61,6 +71,7 @@ const COPY = {
     windows: 'Posting windows',
     windowsHint:
       'Only these windows are used, on whole hours. Add more than one (e.g. morning and evening); each window has its own weekdays and per-hour limit.',
+    windowSlot: (index: number) => `Window ${index}`,
     add: 'Add window',
     remove: 'Remove this window',
     days: 'Days',
@@ -101,7 +112,6 @@ function save(patch: Partial<ScheduleSettings>): void {
   void setScheduleSettings(patch);
 }
 
-/** 时段按整点算：12:30 选进来会落到 12:00，避免一个小时里被算成两个名额。 */
 function hourOf(value: string): string | null {
   const minutes = parseClock(value);
   return minutes === null ? null : formatClock(Math.floor(minutes / 60) * 60);
@@ -119,6 +129,31 @@ export default function CadencePage({
   const t = COPY[language];
   const [now] = useState(() => Date.now());
   const summary = useMemo(() => capacitySummary(schedule, [], now, 7), [schedule, now]);
+
+  const perHourOptions = useMemo(
+    () => PER_HOUR_OPTIONS.map((value) => ({ value: String(value), label: t.perHourUnit(value) })),
+    [t],
+  );
+  const leadOptions = useMemo(
+    () =>
+      LEAD_OPTIONS.map((value) => ({
+        value: String(value),
+        label: value === 0 ? t.gapNone : t.minutes(value),
+      })),
+    [t],
+  );
+  const horizonOptions = useMemo(
+    () => HORIZON_OPTIONS.map((value) => ({ value: String(value), label: t.horizonUnit(value) })),
+    [t],
+  );
+  const gapOptions = useMemo(
+    () =>
+      GAP_OPTIONS.map((value) => ({
+        value: String(value),
+        label: value === 0 ? t.gapNone : t.minutes(value),
+      })),
+    [t],
+  );
 
   function updateWindow(id: string, patch: Partial<ScheduleWindow>): void {
     const next = schedule.windows.map((window) => {
@@ -175,7 +210,6 @@ export default function CadencePage({
 
   async function recommend(): Promise<void> {
     const self = await getSelfHandle();
-    // 优先使用创作者工作室「受众」7×24 真实活跃时段推荐
     const studio = await getStudioData(self).catch(() => null);
     if (studio?.audience && studio.audience.hourlyActivity.length > 0) {
       const audienceMap = buildAudienceHeatmap(studio.audience.hourlyActivity);
@@ -229,134 +263,131 @@ export default function CadencePage({
   }
 
   return (
-    <section className="group cadence-page">
+    <div className="cadence-page flex flex-col gap-1">
       <Row label={t.windows} hint={t.windowsHint}>
-        <button type="button" className="text-button tone-btn tone-focus" onClick={addWindow}>
+        <ToneButton variant="ghost" size="xs" className="text-button" onClick={addWindow}>
           <AppIcon name="plus" size={14} />
           <span>{t.add}</span>
-        </button>
+        </ToneButton>
       </Row>
-      {schedule.windows.length === 0 ? <EmptyState>{t.previewEmpty}</EmptyState> : null}
-      {schedule.windows.map((window) => (
-        <div className="cadence-window" key={window.id}>
-          <div className="cadence-days" role="group" aria-label={t.days}>
-            {[0, 1, 2, 3, 4, 5, 6].map((day) => (
-              <button
-                key={day}
-                type="button"
-                aria-pressed={window.days.includes(day)}
-                className={`chip tone-focus tone-pressable${window.days.includes(day) ? ' is-on' : ''}`}
-                onClick={() => toggleDay(window, day)}
-              >
-                {language === 'zh'
-                  ? weekdayLabel(day, language).replace('周', '')
-                  : weekdayLabel(day, language).slice(0, 3)}
-              </button>
-            ))}
+      {schedule.windows.length === 0 ? <ToneEmptyState title={t.previewEmpty} /> : null}
+      {schedule.windows.map((window, index) => {
+        const slotName = t.windowSlot(index + 1);
+        return (
+          <div className="cadence-window" key={window.id}>
+            <div className="cadence-days" role="group" aria-label={`${slotName} · ${t.days}`}>
+              {[0, 1, 2, 3, 4, 5, 6].map((day) => {
+                const active = window.days.includes(day);
+                return (
+                  <ToneButton
+                    key={day}
+                    variant={active ? 'accent' : 'secondary'}
+                    size="xs"
+                    pill
+                    aria-pressed={active}
+                    className={`chip${active ? ' is-on' : ''}`}
+                    onClick={() => toggleDay(window, day)}
+                  >
+                    {language === 'zh'
+                      ? weekdayLabel(day, language).replace('周', '')
+                      : weekdayLabel(day, language).slice(0, 3)}
+                  </ToneButton>
+                );
+              })}
+            </div>
+            <div className="cadence-time">
+              <ToneInput
+                size="sm"
+                type="time"
+                step={3600}
+                wrapperClassName="w-24"
+                className="write-time-input tone-tabular"
+                aria-label={`${slotName} · ${t.from}`}
+                value={window.start}
+                onChange={(event) =>
+                  event.target.value && updateWindow(window.id, { start: event.target.value })
+                }
+              />
+              <span className="row-meta">{t.to}</span>
+              <ToneInput
+                size="sm"
+                type="time"
+                step={3600}
+                wrapperClassName="w-24"
+                className="write-time-input tone-tabular"
+                aria-label={`${slotName} · ${t.to}`}
+                value={window.end}
+                onChange={(event) =>
+                  event.target.value && updateWindow(window.id, { end: event.target.value })
+                }
+              />
+              <ToneSelect
+                size="sm"
+                ariaLabel={`${slotName} · ${t.perHour}`}
+                value={String(window.perHour)}
+                options={perHourOptions}
+                onValueChange={(next) => updateWindow(window.id, { perHour: Number(next) })}
+              />
+              <IconButton icon="x" label={t.remove} onClick={() => removeWindow(window.id)} />
+            </div>
           </div>
-          <div className="cadence-time">
-            <input
-              type="time"
-              step={3600}
-              className="number-input write-time-input tone-input tone-tabular"
-              aria-label={`${t.from} ${window.id}`}
-              value={window.start}
-              onChange={(event) =>
-                event.target.value && updateWindow(window.id, { start: event.target.value })
-              }
-            />
-            <span className="row-meta">{t.to}</span>
-            <input
-              type="time"
-              step={3600}
-              className="number-input write-time-input tone-input tone-tabular"
-              aria-label={`${t.to} ${window.id}`}
-              value={window.end}
-              onChange={(event) =>
-                event.target.value && updateWindow(window.id, { end: event.target.value })
-              }
-            />
-            <select
-              className="sort-select tone-focus"
-              aria-label={t.perHour}
-              value={window.perHour}
-              onChange={(event) => updateWindow(window.id, { perHour: Number(event.target.value) })}
-            >
-              {PER_HOUR_OPTIONS.map((value) => (
-                <option key={value} value={value}>
-                  {t.perHourUnit(value)}
-                </option>
-              ))}
-            </select>
-            <IconButton icon="x" label={t.remove} onClick={() => removeWindow(window.id)} />
-          </div>
-        </div>
-      ))}
+        );
+      })}
 
       <Row label={t.randomize} hint={t.randomizeHint}>
-        <Toggle
+        <ToneSwitch
           checked={schedule.randomize}
           label={t.randomize}
-          onChange={(randomize) => save({ randomize })}
+          onCheckedChange={(randomize) => save({ randomize })}
         />
       </Row>
       <Row label={t.lead} hint={t.leadHint}>
-        <select
-          className="sort-select tone-focus"
-          aria-label={t.lead}
-          value={schedule.leadMinutes}
-          onChange={(event) => save({ leadMinutes: Number(event.target.value) })}
-        >
-          {LEAD_OPTIONS.map((value) => (
-            <option key={value} value={value}>
-              {value === 0 ? t.gapNone : t.minutes(value)}
-            </option>
-          ))}
-        </select>
+        <ToneSelect
+          size="sm"
+          ariaLabel={t.lead}
+          value={String(schedule.leadMinutes)}
+          options={leadOptions}
+          onValueChange={(next) => save({ leadMinutes: Number(next) })}
+        />
       </Row>
       <Row label={t.horizon}>
-        <select
-          className="sort-select tone-focus"
-          aria-label={t.horizon}
-          value={schedule.horizonDays}
-          onChange={(event) => save({ horizonDays: Number(event.target.value) })}
-        >
-          {HORIZON_OPTIONS.map((value) => (
-            <option key={value} value={value}>
-              {t.horizonUnit(value)}
-            </option>
-          ))}
-        </select>
+        <ToneSelect
+          size="sm"
+          ariaLabel={t.horizon}
+          value={String(schedule.horizonDays)}
+          options={horizonOptions}
+          onValueChange={(next) => save({ horizonDays: Number(next) })}
+        />
       </Row>
       <Row label={t.gap} hint={t.gapHint}>
-        <select
-          className="sort-select tone-focus"
-          aria-label={t.gap}
-          value={schedule.minGapMinutes}
-          onChange={(event) => save({ minGapMinutes: Number(event.target.value) })}
-        >
-          {GAP_OPTIONS.map((value) => (
-            <option key={value} value={value}>
-              {value === 0 ? t.gapNone : t.minutes(value)}
-            </option>
-          ))}
-        </select>
+        <ToneSelect
+          size="sm"
+          ariaLabel={t.gap}
+          value={String(schedule.minGapMinutes)}
+          options={gapOptions}
+          onValueChange={(next) => save({ minGapMinutes: Number(next) })}
+        />
       </Row>
 
       <div className="row cadence-foot">
-        <span className="row-meta tone-tabular">
-          {summary.capacity > 0 ? t.preview(summary.capacity) : t.previewEmpty}
-        </span>
-        <button
-          type="button"
-          className="text-button tone-btn tone-focus"
-          onClick={() => void recommend()}
-        >
-          <AppIcon name="sparkles" size={14} />
-          <span>{t.recommend}</span>
-        </button>
-        <HelpIcon text={t.recommendHint} />
+        {summary.capacity > 0 ? (
+          <ToneBadge tone="neutral">{t.preview(summary.capacity)}</ToneBadge>
+        ) : (
+          <span />
+        )}
+        <div className="inline-flex items-center gap-1.5">
+          <ToneButton
+            variant="ghost"
+            size="xs"
+            className="text-button"
+            onClick={() => void recommend()}
+          >
+            <AppIcon name="sparkles" size={14} />
+            <span>{t.recommend}</span>
+          </ToneButton>
+          <ToneHelpIcon text={t.recommendHint} />
+        </div>
       </div>
-    </section>
+    </div>
   );
 }

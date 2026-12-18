@@ -6,7 +6,9 @@
  * - 默认滚到最右侧（最近周），悬停任意方格显示日期、发帖数、浏览量与最高成熟爆款倍数。
  */
 import { buildYearHeatmap, type ProfileBaseline, type ProfilePost } from '@feedsieve/metrics';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ToneButton, ToneCard, ToneTooltip } from '../../../src/components/ui';
 import { formatCount } from '../../../src/lib/insight/format';
 import type { UiLanguage } from '../../../src/lib/platform/i18n';
 import {
@@ -15,7 +17,7 @@ import {
   type StudioCardRatio,
   type StudioCardTheme,
 } from '../../../src/lib/studio/studio-share-card';
-import { HelpIcon } from './shared';
+import { HelpIcon, placeTip } from './shared';
 
 const COPY = {
   zh: {
@@ -27,9 +29,7 @@ const COPY = {
     outliers: '3× 爆款天',
     days: (n: number) => `${n} 天`,
     fromDate: (d: string) => `样本自 ${d} 起`,
-    less: '少',
-    more: '多',
-    outlierLegend: '3× 爆款',
+    exportPoster: (ratio: string) => `导出 ${ratio} 热力图海报`,
     copied: '热力图已复制到剪贴板',
     downloaded: '热力图已下载为 PNG',
     failed: '生成热力图失败',
@@ -46,9 +46,7 @@ const COPY = {
     outliers: '3× days',
     days: (n: number) => `${n}d`,
     fromDate: (d: string) => `Since ${d}`,
-    less: 'Less',
-    more: 'More',
-    outlierLegend: '3× outlier',
+    exportPoster: (ratio: string) => `Export ${ratio} heatmap poster`,
     copied: 'Heatmap copied to clipboard',
     downloaded: 'Heatmap downloaded as PNG',
     failed: 'Could not render heatmap',
@@ -84,6 +82,13 @@ export default function YearHeatmapCard({
   const c = COPY[language];
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [busyRatio, setBusyRatio] = useState<StudioCardRatio | null>(null);
+  const [activeTip, setActiveTip] = useState<{
+    date: string;
+    text: string;
+    left: number;
+    top: number;
+  } | null>(null);
+  const tooltipId = useId();
 
   const heatmap = useMemo(
     () => buildYearHeatmap(posts, { baseline, ...(now !== undefined ? { now } : {}) }),
@@ -97,6 +102,19 @@ export default function YearHeatmapCard({
   }, [heatmap.weeks.length]);
 
   if (heatmap.totalPosts === 0) return null;
+
+  const showCellTip = (el: HTMLElement, date: string, text: string): void => {
+    const rect = el.getBoundingClientRect();
+    const pos = placeTip(
+      { top: rect.top, bottom: rect.bottom, left: rect.left, width: rect.width },
+      { width: Math.min(240, text.length * 9 + 20), height: 28 },
+    );
+    setActiveTip({ date, text, left: pos.left, top: pos.top });
+  };
+
+  const fullHint = heatmap.earliestPostDate
+    ? `${c.fromDate(heatmap.earliestPostDate)}\n${c.hint}`
+    : c.hint;
 
   async function exportPoster(ratio: StudioCardRatio): Promise<void> {
     if (busyRatio) return;
@@ -126,23 +144,28 @@ export default function YearHeatmapCard({
   }
 
   return (
-    <section className="studio-card year-heatmap-card tone-card" aria-label={c.title}>
+    <ToneCard className="studio-card year-heatmap-card" role="region" aria-label={c.title}>
       <div className="studio-card-head">
         <span className="studio-card-title">
           <span>{c.title}</span>
-          <HelpIcon text={c.hint} />
+          <HelpIcon text={fullHint} />
         </span>
         <div className="studio-card-actions">
           {(['16:9', '4:5'] as const).map((ratio) => (
-            <button
-              key={ratio}
-              type="button"
-              className="studio-chip tone-focus tone-pressable tone-tabular"
-              disabled={busyRatio !== null}
-              onClick={() => void exportPoster(ratio)}
-            >
-              {busyRatio === ratio ? '…' : ratio}
-            </button>
+            <ToneTooltip key={ratio} content={c.exportPoster(ratio)} side="bottom" delay={160}>
+              <ToneButton
+                variant="secondary"
+                size="xs"
+                pill
+                className="studio-chip tone-tabular"
+                aria-label={c.exportPoster(ratio)}
+                loading={busyRatio === ratio}
+                disabled={busyRatio !== null}
+                onClick={() => void exportPoster(ratio)}
+              >
+                {ratio}
+              </ToneButton>
+            </ToneTooltip>
           ))}
         </div>
       </div>
@@ -166,7 +189,11 @@ export default function YearHeatmapCard({
         </div>
       </div>
 
-      <div className="year-heatmap-scroll tone-scrollbar" ref={scrollRef}>
+      <div
+        className="year-heatmap-scroll tone-scrollbar"
+        ref={scrollRef}
+        onScroll={() => setActiveTip(null)}
+      >
         <div className="year-heatmap-grid" role="grid" aria-label={c.title}>
           {heatmap.weeks.map((week, colIndex) => (
             <div key={week[0]?.date ?? colIndex} className="year-heatmap-col" role="row">
@@ -184,7 +211,7 @@ export default function YearHeatmapCard({
                 ]
                   .filter(Boolean)
                   .join(' ');
-                const title =
+                const tipText =
                   cell.count > 0
                     ? c.cellTip(
                         cell.date,
@@ -193,27 +220,43 @@ export default function YearHeatmapCard({
                         cell.maxMultiple !== null ? `${cell.maxMultiple.toFixed(1)}×` : null,
                       )
                     : c.emptyCellTip(cell.date);
-                return <span key={cell.date} role="gridcell" className={cls} title={title} />;
+                return (
+                  <span
+                    key={cell.date}
+                    role="gridcell"
+                    tabIndex={0}
+                    className={cls}
+                    aria-label={tipText}
+                    aria-describedby={activeTip?.date === cell.date ? tooltipId : undefined}
+                    onMouseEnter={(event) => showCellTip(event.currentTarget, cell.date, tipText)}
+                    onMouseLeave={() => setActiveTip(null)}
+                    onFocus={(event) => showCellTip(event.currentTarget, cell.date, tipText)}
+                    onBlur={() => setActiveTip(null)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') setActiveTip(null);
+                    }}
+                  />
+                );
               })}
             </div>
           ))}
         </div>
       </div>
 
-      <div className="year-heatmap-foot">
-        <span>{heatmap.earliestPostDate ? c.fromDate(heatmap.earliestPostDate) : ''}</span>
-        <span className="year-heatmap-legend">
-          <span>{c.less}</span>
-          <span className="year-heatmap-cell" />
-          <span className="year-heatmap-cell lv-1" />
-          <span className="year-heatmap-cell lv-2" />
-          <span className="year-heatmap-cell lv-3" />
-          <span className="year-heatmap-cell lv-4" />
-          <span>{c.more}</span>
-          <span className="year-heatmap-cell is-outlier" />
-          <span>{c.outlierLegend}</span>
-        </span>
-      </div>
-    </section>
+      {activeTip
+        ? createPortal(
+            <span
+              id={tooltipId}
+              role="tooltip"
+              data-slot="tooltip-content"
+              className="help-tooltip tone-glass-floating"
+              style={{ left: activeTip.left, top: activeTip.top }}
+            >
+              {activeTip.text}
+            </span>,
+            document.body,
+          )
+        : null}
+    </ToneCard>
   );
 }

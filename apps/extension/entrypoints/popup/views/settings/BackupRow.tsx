@@ -1,5 +1,6 @@
 import type { MarkStrength } from '@feedsieve/community-lists';
 import { useRef, useState, type ChangeEvent } from 'react';
+import { ToneButton, ToneCard, ToneHelpIcon } from '../../../../src/components/ui';
 import { getAiSettings, setAiSettings } from '../../../../src/lib/ai-check/client';
 import type { CommunitySettings } from '../../../../src/lib/community/community-settings';
 import {
@@ -50,7 +51,7 @@ import {
 } from '../../../../src/lib/settings/search-assist';
 import { getUiSettings, setUiSettings } from '../../../../src/lib/settings/ui-settings';
 import { getShareCardPrefs, setShareCardPrefs } from '../../../../src/lib/share/tweet-card-prefs';
-import { HelpIcon, STRENGTH_LABELS } from '../shared';
+import { STRENGTH_LABELS } from '../shared';
 
 interface PreviewState {
   merge: PersonalConfigImportResult;
@@ -321,7 +322,7 @@ export default function BackupRow({
           ? `${t.languageSetting} → ${merge.languageChange.to === 'zh' ? '中文' : 'EN'}`
           : null,
         merge.communityEnabledChange
-          ? `${t.manualSync} → ${
+          ? `${t.autoMark} → ${
               merge.communityEnabledChange.to ? t.personalConfigOn : t.personalConfigOff
             }`
           : null,
@@ -339,25 +340,27 @@ export default function BackupRow({
       <div className="row">
         <div className="row-label">
           <span>{t.personalConfig}</span>
-          <HelpIcon text={t.personalConfigHint} />
+          <ToneHelpIcon text={t.personalConfigHint} />
         </div>
         <div className="row-control">
-          <button
-            type="button"
-            className="text-button tone-btn tone-focus"
+          <ToneButton
+            variant="ghost"
+            size="xs"
+            className="text-button"
             disabled={!keywordRules || busy}
             onClick={() => void exportConfig()}
           >
             {t.exportPersonalConfig}
-          </button>
-          <button
-            type="button"
-            className="text-button tone-btn tone-focus"
+          </ToneButton>
+          <ToneButton
+            variant="ghost"
+            size="xs"
+            className="text-button"
             disabled={!keywordRules || busy}
             onClick={chooseFile}
           >
             {t.importPersonalConfig}
-          </button>
+          </ToneButton>
         </div>
         <input
           ref={inputRef}
@@ -369,123 +372,130 @@ export default function BackupRow({
         />
       </div>
       {error ? (
-        <p className="alert" role="alert">
+        <div className="alert" role="alert">
           {error}
-        </p>
+        </div>
       ) : null}
       {message ? (
-        <p className="result" role="status">
+        <div className="result" role="status">
           {message}
-        </p>
+        </div>
       ) : null}
       {merge && replace ? (
-        <div className="import-preview tone-surface" role="status">
-          <strong>{t.personalConfigPreview}</strong>
-          <ul>
-            <li>
-              <b>{t.personalConfigMerge}</b>{' '}
-              {t.personalConfigCustomPreview(
-                merge.customRules.backupCount,
-                merge.customRules.resultCount,
-                merge.customRules.addedCount,
-                merge.customRules.alreadyPresentCount,
-              )}
-            </li>
-            <li>
-              <b>{t.personalConfigReplace}</b>{' '}
-              {t.personalConfigReplaceCustomPreview(
-                replace.customRules.resultCount,
-                replace.customRules.removedCount,
-              )}
-            </li>
-            {merge.categoryChanges.length > 0 ? (
+        <ToneCard variant="subtle" radius="md" className="import-preview">
+          <div role="status">
+            <strong className="font-medium">{t.personalConfigPreview}</strong>
+            <ul>
               <li>
-                {t.personalConfigCategories(merge.categoryChanges.length)}
-                <ul>
-                  {merge.categoryChanges.slice(0, 3).map((change) => (
-                    <li key={change.id}>
-                      {categoryNames.get(change.id) ?? change.id} →{' '}
-                      {change.to ? t.personalConfigOn : t.personalConfigOff}
-                    </li>
-                  ))}
-                  {merge.categoryChanges.length > 3 ? (
-                    <li>{t.personalConfigMore(merge.categoryChanges.length - 3)}</li>
-                  ) : null}
-                </ul>
-              </li>
-            ) : null}
-            {merge.ruleChanges.length > 0 ? (
-              <li>
-                {t.personalConfigRules(merge.ruleChanges.length)}
-                <ul>
-                  {merge.ruleChanges.slice(0, 3).map((change) => (
-                    <li key={change.id}>
-                      {ruleNames.get(change.id) ?? change.id} →{' '}
-                      {change.to ? t.personalConfigOff : t.personalConfigOn}
-                    </li>
-                  ))}
-                  {merge.ruleChanges.length > 3 ? (
-                    <li>{t.personalConfigMore(merge.ruleChanges.length - 3)}</li>
-                  ) : null}
-                </ul>
-              </li>
-            ) : null}
-            {preferenceChanges.length > 0 ? (
-              <li>
-                {t.personalConfigPreferences(preferenceChanges.length)}
-                <ul>
-                  {preferenceChanges.map((label) => (
-                    <li key={label}>{label}</li>
-                  ))}
-                </ul>
-              </li>
-            ) : null}
-            {merge.ignoredCategoryIds.length > 0 || merge.ignoredRuleIds.length > 0 ? (
-              <li>
-                {t.personalConfigIgnored(
-                  merge.ignoredCategoryIds.length,
-                  merge.ignoredRuleIds.length,
+                <strong className="font-medium">{t.personalConfigMerge}</strong>{' '}
+                {t.personalConfigCustomPreview(
+                  merge.customRules.backupCount,
+                  merge.customRules.resultCount,
+                  merge.customRules.addedCount,
+                  merge.customRules.alreadyPresentCount,
                 )}
               </li>
+              <li>
+                <strong className="font-medium">{t.personalConfigReplace}</strong>{' '}
+                {t.personalConfigReplaceCustomPreview(
+                  replace.customRules.resultCount,
+                  replace.customRules.removedCount,
+                )}
+              </li>
+              {merge.categoryChanges.length > 0 ? (
+                <li>
+                  {t.personalConfigCategories(merge.categoryChanges.length)}
+                  <ul>
+                    {merge.categoryChanges.slice(0, 3).map((change) => (
+                      <li key={change.id}>
+                        {categoryNames.get(change.id) ?? change.id} →{' '}
+                        {change.to ? t.personalConfigOn : t.personalConfigOff}
+                      </li>
+                    ))}
+                    {merge.categoryChanges.length > 3 ? (
+                      <li>{t.personalConfigMore(merge.categoryChanges.length - 3)}</li>
+                    ) : null}
+                  </ul>
+                </li>
+              ) : null}
+              {merge.ruleChanges.length > 0 ? (
+                <li>
+                  {t.personalConfigRules(merge.ruleChanges.length)}
+                  <ul>
+                    {merge.ruleChanges.slice(0, 3).map((change) => (
+                      <li key={change.id}>
+                        {ruleNames.get(change.id) ?? change.id} →{' '}
+                        {change.to ? t.personalConfigOff : t.personalConfigOn}
+                      </li>
+                    ))}
+                    {merge.ruleChanges.length > 3 ? (
+                      <li>{t.personalConfigMore(merge.ruleChanges.length - 3)}</li>
+                    ) : null}
+                  </ul>
+                </li>
+              ) : null}
+              {preferenceChanges.length > 0 ? (
+                <li>
+                  {t.personalConfigPreferences(preferenceChanges.length)}
+                  <ul>
+                    {preferenceChanges.map((label) => (
+                      <li key={label}>{label}</li>
+                    ))}
+                  </ul>
+                </li>
+              ) : null}
+              {merge.ignoredCategoryIds.length > 0 || merge.ignoredRuleIds.length > 0 ? (
+                <li>
+                  {t.personalConfigIgnored(
+                    merge.ignoredCategoryIds.length,
+                    merge.ignoredRuleIds.length,
+                  )}
+                </li>
+              ) : null}
+              {merge.categoryChanges.length === 0 &&
+              merge.ruleChanges.length === 0 &&
+              preferenceChanges.length === 0 &&
+              merge.customRules.addedCount === 0 &&
+              replace.customRules.removedCount === 0 ? (
+                <li>{t.personalConfigNoChanges}</li>
+              ) : null}
+            </ul>
+            {merge.customRules.exceedsLimit ? (
+              <div className="alert">
+                {t.personalConfigMergeLimit(merge.customRules.resultCount)}
+              </div>
             ) : null}
-            {merge.categoryChanges.length === 0 &&
-            merge.ruleChanges.length === 0 &&
-            preferenceChanges.length === 0 &&
-            merge.customRules.addedCount === 0 &&
-            replace.customRules.removedCount === 0 ? (
-              <li>{t.personalConfigNoChanges}</li>
-            ) : null}
-          </ul>
-          {merge.customRules.exceedsLimit ? (
-            <p className="alert">{t.personalConfigMergeLimit(merge.customRules.resultCount)}</p>
-          ) : null}
+          </div>
           <div className="button-row">
-            <button
-              type="button"
-              className="secondary-button tone-btn tone-focus"
+            <ToneButton
+              variant="secondary"
+              size="xs"
+              className="secondary-button"
               disabled={busy || !preview?.merge.next}
               onClick={() => void apply('merge')}
             >
               {t.personalConfigMerge}
-            </button>
-            <button
-              type="button"
-              className="secondary-button tone-btn tone-focus"
+            </ToneButton>
+            <ToneButton
+              variant="secondary"
+              size="xs"
+              className="secondary-button"
               disabled={busy || !preview?.replace.next}
               onClick={() => void apply('replace')}
             >
               {t.personalConfigReplace}
-            </button>
-            <button
-              type="button"
-              className="text-button tone-btn tone-focus"
+            </ToneButton>
+            <ToneButton
+              variant="ghost"
+              size="xs"
+              className="text-button"
               disabled={busy}
               onClick={() => setPreview(null)}
             >
               {t.personalConfigCancel}
-            </button>
+            </ToneButton>
           </div>
-        </div>
+        </ToneCard>
       ) : null}
     </>
   );

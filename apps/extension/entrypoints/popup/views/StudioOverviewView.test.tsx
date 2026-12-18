@@ -81,7 +81,10 @@ function buildStore(withPayouts: boolean, contentItems: unknown[] = []) {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  mountedRoot?.unmount();
+  act(() => {
+    mountedRoot?.unmount();
+  });
+  mountedRoot = null;
   document.body.replaceChildren();
 });
 

@@ -6,7 +6,16 @@ import {
   summarizeVideoFunnel,
   type ProfilePost,
 } from '@feedsieve/metrics';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ToneBadge,
+  ToneButton,
+  ToneCard,
+  ToneCheckbox,
+  ToneEmptyState,
+  ToneHelpIcon,
+  ToneSegmentedControl,
+} from '../../../src/components/ui';
 import { getSelfHandle } from '../../../src/lib/community/following-allowlist';
 import { COMPOSE_ATTACH_IMAGE_MESSAGE } from '../../../src/lib/compose/compose-image';
 import { formatCount } from '../../../src/lib/insight/format';
@@ -31,7 +40,7 @@ import {
   type StudioAccountData,
 } from '../../../src/lib/studio/studio-store';
 import { asCatalogEntry } from './profile-model';
-import { AppIcon, formatAgo, HelpIcon, IconButton, SkeletonList } from './shared';
+import { AppIcon, formatAgo, IconButton, SkeletonList } from './shared';
 import YearHeatmapCard from './YearHeatmapCard';
 
 const OVERVIEW_URL = 'https://x.com/i/account_analytics/overview';
@@ -42,7 +51,15 @@ const COMPOSE_URL = 'https://x.com/compose/post';
 const COPY = {
   zh: {
     title: '创作概览',
+    guideTitle: '同步进度',
     startGuide: '开始 3 步同步引导',
+    loadFailed: '读取创作数据失败',
+    retry: '重试',
+    layoutGroup: '战报版式',
+    ratioGroup: '图片比例',
+    themeGroup: '配色主题',
+    windowGroup: '统计周期',
+    payoutHistory: '历史实发记录',
     startGuideHint:
       '激活 X 页面右下角轻步骤条，按顺序打开概览、内容(90天)、原创内容奖励页即可在本机完成同步；绝不后台轮询，数据不出设备。',
     refresh: '打开 X 数据分析概览更新',
@@ -104,7 +121,15 @@ const COPY = {
   },
   en: {
     title: 'Overview',
+    guideTitle: 'Sync progress',
     startGuide: 'Start 3-step sync guide',
+    loadFailed: 'Could not load studio data',
+    retry: 'Retry',
+    layoutGroup: 'Poster layout',
+    ratioGroup: 'Aspect ratio',
+    themeGroup: 'Card theme',
+    windowGroup: 'Time range',
+    payoutHistory: 'Payout history',
     startGuideHint:
       'Shows a compact corner guide on X to visit Overview, Content (90D), and Rewards once. Zero background polling; stays on device.',
     refresh: 'Open X Analytics overview to refresh',
@@ -201,6 +226,7 @@ export default function StudioOverviewView({
 }: StudioOverviewViewProps) {
   const c = COPY[language];
   const [data, setData] = useState<StudioAccountData | null | undefined>(undefined);
+  const [loadError, setLoadError] = useState(false);
   const [daysWindow, setDaysWindow] = useState<14 | 90>(14);
   const [selfCatalog, setSelfCatalog] = useState<CatalogEntry | null>(null);
   const [guideIdentity, setGuideIdentity] = useState<{
@@ -214,18 +240,44 @@ export default function StudioOverviewView({
   const [includeDollars, setIncludeDollars] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
 
+  const loadStudio = useCallback(() => {
+    setLoadError(false);
+    setData(undefined);
+    return getStudioData()
+      .then((d) => {
+        setData(d);
+      })
+      .catch(() => {
+        setLoadError(true);
+        setData(null);
+      });
+  }, []);
+
   useEffect(() => {
     let active = true;
-    void getStudioData().then((d) => {
-      if (active) setData(d);
-    });
+    void getStudioData()
+      .then((d) => {
+        if (active) {
+          setLoadError(false);
+          setData(d);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setLoadError(true);
+          setData(null);
+        }
+      });
     void getStudioGuideState()
       .then((g) => {
         if (active) setGuideIdentity({ avatarUrl: g.avatarUrl, displayName: g.displayName });
       })
       .catch(() => undefined);
     const unsub = subscribeStudioData((d) => {
-      if (active) setData(d);
+      if (active) {
+        setLoadError(false);
+        setData(d);
+      }
     });
     return () => {
       active = false;
@@ -327,6 +379,21 @@ export default function StudioOverviewView({
     return (
       <div className="view studio-view">
         <SkeletonList />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="view studio-view">
+        <ToneEmptyState
+          title={c.loadFailed}
+          action={
+            <ToneButton variant="secondary" size="sm" onClick={() => void loadStudio()}>
+              {c.retry}
+            </ToneButton>
+          }
+        />
       </div>
     );
   }
@@ -557,42 +624,31 @@ export default function StudioOverviewView({
       </div>
 
       {shareOpen ? (
-        <section className="studio-card studio-share-panel tone-card" aria-label={c.sharePoster}>
+        <ToneCard className="studio-card studio-share-panel" aria-label={c.sharePoster}>
           <div className="studio-share-row">
-            <div className="segmented studio-segmented" role="group">
-              <button
-                type="button"
-                className={`tone-focus${shareLayout === 'report' ? ' is-selected' : ''}`}
-                aria-pressed={shareLayout === 'report'}
-                onClick={() => setShareLayout('report')}
-              >
-                {c.shareLayoutReport}
-              </button>
-              <button
-                type="button"
-                className={`tone-focus${shareLayout === 'heatmap' ? ' is-selected' : ''}`}
-                aria-pressed={shareLayout === 'heatmap'}
-                onClick={() => setShareLayout('heatmap')}
-              >
-                {c.shareLayoutHeatmap}
-              </button>
-            </div>
-            <div className="segmented studio-segmented" role="group">
-              {(['16:9', '4:5'] as const).map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className={`tone-focus${shareRatio === r ? ' is-selected' : ''}`}
-                  aria-pressed={shareRatio === r}
-                  onClick={() => setShareRatio(r)}
-                >
-                  {r}
-                </button>
-              ))}
-            </div>
+            <ToneSegmentedControl
+              ariaLabel={c.layoutGroup}
+              size="sm"
+              value={shareLayout}
+              onChange={setShareLayout}
+              items={[
+                { value: 'report', label: c.shareLayoutReport },
+                { value: 'heatmap', label: c.shareLayoutHeatmap },
+              ]}
+            />
+            <ToneSegmentedControl
+              ariaLabel={c.ratioGroup}
+              size="sm"
+              value={shareRatio}
+              onChange={setShareRatio}
+              items={[
+                { value: '16:9', label: '16:9' },
+                { value: '4:5', label: '4:5' },
+              ]}
+            />
           </div>
 
-          <div className="studio-share-themes" role="group">
+          <div className="studio-share-themes" role="group" aria-label={c.themeGroup}>
             {(
               [
                 ['paper', c.themePaper],
@@ -600,72 +656,69 @@ export default function StudioOverviewView({
                 ['obsidian-gold', c.themeGold],
               ] as const
             ).map(([themeId, label]) => (
-              <button
+              <ToneButton
                 key={themeId}
-                type="button"
-                className={`studio-chip tone-focus tone-pressable${shareTheme === themeId ? ' is-active' : ''}`}
+                variant={shareTheme === themeId ? 'accent' : 'secondary'}
+                size="xs"
+                pill
+                className={`studio-chip${shareTheme === themeId ? ' is-active' : ''}`}
                 aria-pressed={shareTheme === themeId}
                 onClick={() => setShareTheme(themeId)}
               >
                 {label}
-              </button>
+              </ToneButton>
             ))}
           </div>
 
           {shareLayout === 'report' && hasDollarData ? (
-            <label className="studio-share-opt">
-              <input
-                type="checkbox"
+            <div className="studio-share-opt">
+              <ToneCheckbox
                 checked={includeDollars}
-                onChange={(e) => setIncludeDollars(e.target.checked)}
+                onCheckedChange={setIncludeDollars}
+                label={c.includeDollars}
               />
-              <span>{c.includeDollars}</span>
-            </label>
+            </div>
           ) : null}
 
           <div className="studio-share-actions">
-            <button
-              type="button"
-              className="primary-btn primary-button tone-btn tone-focus"
-              disabled={shareBusy}
+            <ToneButton
+              variant="primary"
+              size="sm"
+              loading={shareBusy}
               onClick={() => void handleShareAction('copy')}
             >
               {c.copyImage}
-            </button>
-            <button
-              type="button"
-              className="studio-chip tone-focus tone-pressable"
+            </ToneButton>
+            <ToneButton
+              variant="secondary"
+              size="sm"
               disabled={shareBusy}
               onClick={() => void handleShareAction('download')}
             >
               {c.downloadPng}
-            </button>
-            <button
-              type="button"
-              className="studio-chip tone-focus tone-pressable"
+            </ToneButton>
+            <ToneButton
+              variant="secondary"
+              size="sm"
               disabled={shareBusy}
               onClick={() => void handleShareAction('composer')}
             >
               {c.attachComposer}
-            </button>
+            </ToneButton>
           </div>
-        </section>
+        </ToneCard>
       ) : null}
 
       {!allThreeSynced ? (
-        <section className="studio-card tone-card">
+        <ToneCard className="studio-card">
           <div className="studio-card-head">
             <span className="studio-card-title">
-              <span>{c.startGuide}</span>
-              <HelpIcon text={c.startGuideHint} />
+              <span>{c.guideTitle}</span>
+              <ToneHelpIcon text={c.startGuideHint} />
             </span>
-            <button
-              type="button"
-              className="primary-btn primary-button tone-btn tone-focus"
-              onClick={() => void startThreeStepGuide()}
-            >
+            <ToneButton variant="primary" size="xs" onClick={() => void startThreeStepGuide()}>
               <span>{c.startGuide}</span>
-            </button>
+            </ToneButton>
           </div>
           <div className="studio-checklist">
             {STUDIO_SYNC_STEPS.map((step, index) => {
@@ -693,29 +746,26 @@ export default function StudioOverviewView({
               );
             })}
           </div>
-        </section>
+        </ToneCard>
       ) : null}
 
       {hasOverview ? (
         <>
           <div className="studio-filter-row">
-            <div className="segmented studio-segmented" role="group">
-              {([14, 90] as const).map((w) => (
-                <button
-                  key={w}
-                  type="button"
-                  className={`tone-focus${daysWindow === w ? ' is-selected' : ''}`}
-                  aria-pressed={daysWindow === w}
-                  onClick={() => setDaysWindow(w)}
-                >
-                  {w === 14 ? c.window14 : c.window90}
-                </button>
-              ))}
-            </div>
+            <ToneSegmentedControl
+              ariaLabel={c.windowGroup}
+              size="sm"
+              value={String(daysWindow)}
+              onChange={(next) => setDaysWindow(next === '90' ? 90 : 14)}
+              items={[
+                { value: '14', label: c.window14 },
+                { value: '90', label: c.window90 },
+              ]}
+            />
           </div>
 
           <div className="studio-kpi-grid">
-            <div className="studio-kpi tone-surface">
+            <ToneCard radius="md" className="studio-kpi">
               <div className="studio-kpi-label">{c.kpiViews}</div>
               <div className="studio-kpi-val tone-tabular">
                 {formatCount(windowStats.impressions, language) || '0'}
@@ -727,9 +777,9 @@ export default function StudioOverviewView({
                     : '—',
                 )}
               </div>
-            </div>
+            </ToneCard>
 
-            <div className="studio-kpi tone-surface">
+            <ToneCard radius="md" className="studio-kpi">
               <div className="studio-kpi-label">{c.kpiNetFollows}</div>
               <div className="studio-kpi-val tone-tabular">
                 {windowStats.netFollows >= 0
@@ -746,20 +796,20 @@ export default function StudioOverviewView({
                     )
                   : '—'}
               </div>
-            </div>
+            </ToneCard>
 
-            <div className="studio-kpi tone-surface">
+            <ToneCard radius="md" className="studio-kpi">
               <div className="studio-kpi-label">{c.kpiActive}</div>
               <div className="studio-kpi-val tone-tabular">
                 {activeFollowers !== undefined ? formatCount(activeFollowers, language) : '—'}
               </div>
               <div className="studio-kpi-sub tone-tabular">{c.kpiActiveSub(activeSharePct)}</div>
-            </div>
+            </ToneCard>
 
-            <div className="studio-kpi tone-surface">
+            <ToneCard radius="md" className="studio-kpi">
               <div className="studio-kpi-label">
                 <span>{c.kpiReplyWater}</span>
-                <HelpIcon text={c.kpiReplyWaterHint} />
+                <ToneHelpIcon text={c.kpiReplyWaterHint} />
               </div>
               <div className="studio-kpi-val tone-tabular">
                 {contentSummary?.replyImpressionShare !== null &&
@@ -772,42 +822,43 @@ export default function StudioOverviewView({
                   ? `+${formatCount(contentSummary.totalFollows, language)} ${language === 'zh' ? '内容涨粉' : 'follows'}`
                   : '—'}
               </div>
-            </div>
+            </ToneCard>
           </div>
 
           {calibration?.calibrated &&
           calibration.rpmLow !== null &&
           calibration.rpmHigh !== null ? (
-            <section className="studio-card tone-card">
+            <ToneCard className="studio-card">
               <div className="studio-card-head">
                 <span className="studio-card-title">
                   <span>{c.payoutCardTitle}</span>
-                  {formulaTooltip ? <HelpIcon text={formulaTooltip} /> : null}
+                  {formulaTooltip ? <ToneHelpIcon text={formulaTooltip} /> : null}
                 </span>
-                <button
-                  type="button"
-                  className="studio-chip tone-focus tone-pressable"
+                <ToneButton
+                  variant="secondary"
+                  size="xs"
+                  pill
                   onClick={() => void openXUrl(STUDIO_SYNC_STEPS[2]!.url)}
                 >
                   {c.syncRewards}
-                </button>
+                </ToneButton>
               </div>
               <div className="studio-diag-strip tone-tabular">
-                <span className="studio-pill is-good">
+                <ToneBadge tone="success">
                   {c.rpmRange(calibration.rpmLow.toFixed(2), calibration.rpmHigh.toFixed(2))}
-                </span>
+                </ToneBadge>
                 {calibration.estimatedLowUsd !== null && calibration.estimatedHighUsd !== null ? (
-                  <span className="studio-pill">
+                  <ToneBadge tone="neutral">
                     {c.cycleEst(
                       calibration.estimatedLowUsd.toFixed(0),
                       calibration.estimatedHighUsd.toFixed(0),
                     )}
-                  </span>
+                  </ToneBadge>
                 ) : null}
                 {data?.rewards?.totalEarnedUsd !== undefined ? (
-                  <span className="studio-pill">
+                  <ToneBadge tone="neutral">
                     {c.totalEarned(data.rewards.totalEarnedUsd.toLocaleString('en-US'))}
-                  </span>
+                  </ToneBadge>
                 ) : null}
               </div>
               {data?.rewards?.nextPayoutDate ? (
@@ -816,7 +867,7 @@ export default function StudioOverviewView({
                 </div>
               ) : null}
               {recentPayoutBars.length > 0 ? (
-                <div className="studio-bars tone-tabular" aria-label="payout history">
+                <div className="studio-bars tone-tabular" aria-label={c.payoutHistory}>
                   {recentPayoutBars.map((bar) => (
                     <div key={bar.label} className="studio-bar-col">
                       <span className="studio-bar-amt">${Math.round(bar.amount)}</span>
@@ -829,22 +880,23 @@ export default function StudioOverviewView({
                   ))}
                 </div>
               ) : null}
-            </section>
+            </ToneCard>
           ) : eligibility ? (
-            <section className="studio-card tone-card">
+            <ToneCard className="studio-card">
               <div className="studio-card-head">
                 <span className="studio-card-title">
                   <span>{c.sprintTitle}</span>
-                  <HelpIcon text={c.sprintHint} />
+                  <ToneHelpIcon text={c.sprintHint} />
                 </span>
                 {!hasRewards ? (
-                  <button
-                    type="button"
-                    className="studio-chip tone-focus tone-pressable"
+                  <ToneButton
+                    variant="secondary"
+                    size="xs"
+                    pill
                     onClick={() => void openXUrl(STUDIO_SYNC_STEPS[2]!.url)}
                   >
                     {c.syncRewards}
-                  </button>
+                  </ToneButton>
                 ) : null}
               </div>
 
@@ -857,7 +909,14 @@ export default function StudioOverviewView({
                     {Math.round(eligibility.viewsRatio * 100)}%)
                   </span>
                 </div>
-                <div className="studio-progress-track">
+                <div
+                  className="studio-progress-track"
+                  role="progressbar"
+                  aria-label={c.sprintViews}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(eligibility.viewsRatio * 100)}
+                >
                   <div
                     className={`studio-progress-fill${eligibility.viewsRatio >= 1 ? ' is-done' : ''}`}
                     style={{ width: `${Math.round(eligibility.viewsRatio * 100)}%` }}
@@ -875,7 +934,14 @@ export default function StudioOverviewView({
                       {Math.round(eligibility.followersRatio * 100)}%)
                     </span>
                   </div>
-                  <div className="studio-progress-track">
+                  <div
+                    className="studio-progress-track"
+                    role="progressbar"
+                    aria-label={c.sprintFollowers}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(eligibility.followersRatio * 100)}
+                  >
                     <div
                       className={`studio-progress-fill${eligibility.followersRatio >= 1 ? ' is-done' : ''}`}
                       style={{ width: `${Math.round(eligibility.followersRatio * 100)}%` }}
@@ -890,48 +956,50 @@ export default function StudioOverviewView({
                   eligibility.estimatedDaysToViewsTarget,
                 )}
               </div>
-            </section>
+            </ToneCard>
           ) : null}
 
-          <section className="studio-card tone-card">
+          <ToneCard className="studio-card">
             <div className="studio-card-head">
               <span className="studio-card-title">{c.audienceTitle}</span>
               <div className="studio-card-actions">
-                <button
-                  type="button"
-                  className="studio-chip tone-focus tone-pressable"
+                <ToneButton
+                  variant="secondary"
+                  size="xs"
+                  pill
                   onClick={() => void openXUrl(AUDIENCE_URL)}
                 >
                   {c.syncAudience}
-                </button>
-                <button
-                  type="button"
-                  className="studio-chip tone-focus tone-pressable"
+                </ToneButton>
+                <ToneButton
+                  variant="secondary"
+                  size="xs"
+                  pill
                   onClick={() => void openXUrl(VIDEO_URL)}
                 >
                   {c.syncVideo}
-                </button>
+                </ToneButton>
               </div>
             </div>
             <div className="studio-diag-strip tone-tabular">
               {outOfNetPct ? (
-                <span className="studio-pill">{c.outOfNetwork(outOfNetPct)}</span>
+                <ToneBadge tone="neutral">{c.outOfNetwork(outOfNetPct)}</ToneBadge>
               ) : null}
               {(data?.audience?.countries ?? []).slice(0, 3).map((country) => (
-                <span key={country.code} className="studio-pill">
+                <ToneBadge key={country.code} tone="neutral">
                   {country.code}
-                </span>
+                </ToneBadge>
               ))}
               {videoFunnel && videoFunnel.completionRate !== null ? (
-                <span className="studio-pill">
+                <ToneBadge tone="neutral">
                   {c.videoComplete(
                     `${(videoFunnel.completionRate * 100).toFixed(1)}%`,
                     videoFunnel.avgWatchSec,
                   )}
-                </span>
+                </ToneBadge>
               ) : null}
             </div>
-          </section>
+          </ToneCard>
         </>
       ) : null}
 

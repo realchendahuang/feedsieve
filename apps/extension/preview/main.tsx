@@ -1,5 +1,4 @@
 import './mock-browser';
-import '@feedsieve/shared/tone.css';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from '../entrypoints/popup/App';

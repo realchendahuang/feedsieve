@@ -1,16 +1,16 @@
 /**
  * 伪人的显示设置：遇到伪人怎么处理、识别范围、要不要标已关注账号。
- *
- * 和「水军」的设置一样收在齿轮页里——弹窗的伪人页只留结论和「我测过的」。
+ * 直接平铺在外部 SettingsGroupCard 中（无内层 .group 卡片套娃）。
  */
 import { useEffect, useState } from 'react';
+import { ToneSegmentedControl, ToneSwitch } from '../../../../src/components/ui';
 import {
   getAiSettings,
   setAiSettings,
   type AiCheckSettings,
 } from '../../../../src/lib/ai-check/client';
 import type { UiLanguage } from '../../../../src/lib/platform/i18n';
-import { Row, Toggle } from '../shared';
+import { Row } from '../shared';
 
 const COPY = {
   zh: {
@@ -58,7 +58,6 @@ export function AiDisplaySettings({ language }: { language: UiLanguage }) {
 
   if (!settings) return null;
 
-  // 连点两个选项会各发一次写；串行化并在写入期间禁用，落盘的永远是最后一次点选。
   async function update(patch: Partial<AiCheckSettings>): Promise<void> {
     setSaving(true);
     try {
@@ -69,47 +68,41 @@ export function AiDisplaySettings({ language }: { language: UiLanguage }) {
   }
 
   return (
-    <section className="group">
+    <>
       <Row label={c.mode} hint={c.modeHint}>
-        <div className="segmented" role="group" aria-label={c.mode}>
-          {(['off', 'mark', 'fold'] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              aria-pressed={settings.mode === mode}
-              disabled={saving}
-              className={`tone-focus${settings.mode === mode ? ' is-selected' : ''}`}
-              onClick={() => void update({ mode })}
-            >
-              {c.modes[mode]}
-            </button>
-          ))}
-        </div>
+        <ToneSegmentedControl
+          ariaLabel={c.mode}
+          size="sm"
+          value={settings.mode}
+          onChange={(mode) => void update({ mode })}
+          items={(['off', 'mark', 'fold'] as const).map((mode) => ({
+            value: mode,
+            label: c.modes[mode],
+            disabled: saving,
+          }))}
+        />
       </Row>
       <Row label={c.scope} hint={c.scopeHint}>
-        <div className="segmented" role="group" aria-label={c.scope}>
-          {(['all', 'blue', 'skipBlue'] as const).map((scope) => (
-            <button
-              key={scope}
-              type="button"
-              aria-pressed={settings.scope === scope}
-              disabled={saving}
-              className={`tone-focus${settings.scope === scope ? ' is-selected' : ''}`}
-              onClick={() => void update({ scope })}
-            >
-              {c.scopes[scope]}
-            </button>
-          ))}
-        </div>
+        <ToneSegmentedControl
+          ariaLabel={c.scope}
+          size="sm"
+          value={settings.scope}
+          onChange={(scope) => void update({ scope })}
+          items={(['all', 'blue', 'skipBlue'] as const).map((scope) => ({
+            value: scope,
+            label: c.scopes[scope],
+            disabled: saving,
+          }))}
+        />
       </Row>
       <Row label={c.markFollowing} hint={c.markFollowingHint}>
-        <Toggle
+        <ToneSwitch
           checked={settings.markFollowing}
           label={c.markFollowing}
           disabled={saving}
-          onChange={(next) => void update({ markFollowing: next })}
+          onCheckedChange={(next) => void update({ markFollowing: next })}
         />
       </Row>
-    </section>
+    </>
   );
 }

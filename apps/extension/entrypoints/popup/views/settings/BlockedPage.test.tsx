@@ -3,6 +3,8 @@
 import React, { act } from 'react';
 import ReactDOM from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { manualReasonLabel } from '../../../../src/lib/community/manual-reasons';
+import { UI_COPY } from '../../../../src/lib/platform/i18n';
 import BlockedPage from './BlockedPage';
 
 vi.mock('../../../../src/lib/community/blocked-accounts', () => ({
@@ -28,10 +30,27 @@ function setInputValue(input: HTMLInputElement, value: string): void {
   });
 }
 
-function pickReason(select: HTMLSelectElement, value: string): void {
-  act(() => {
-    select.value = value;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
+async function pickReason(rootEl: HTMLElement, label: string): Promise<void> {
+  const trigger = rootEl.querySelector<HTMLButtonElement>('[data-slot="select-trigger"]')!;
+  await act(async () => {
+    trigger.focus();
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    trigger.click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  const items = [...document.querySelectorAll<HTMLElement>('[data-slot="select-item"]')];
+  const item = items.find((candidate) => candidate.textContent?.trim() === label);
+  if (!item) {
+    throw new Error(
+      `select option not found: ${label}; available=[${items.map((el) => el.textContent?.trim()).join(', ')}]`,
+    );
+  }
+  await act(async () => {
+    item.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    item.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }));
+    item.click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
   });
 }
 
@@ -60,13 +79,12 @@ async function render(
 it('没选原因时不能提交；选了原因就按分类上报', async () => {
   const { rootEl, sendToXPage } = await render();
   const input = rootEl.querySelector<HTMLInputElement>('#manual-spam-handle')!;
-  const select = rootEl.querySelector<HTMLSelectElement>('.manual-reason-select')!;
   const submit = rootEl.querySelector<HTMLButtonElement>('form button[type="submit"]')!;
 
   setInputValue(input, 'spam_user');
   expect(submit.disabled).toBe(true);
 
-  pickReason(select, 'advertising');
+  await pickReason(rootEl, manualReasonLabel('advertising', 'zh'));
   expect(submit.disabled).toBe(false);
 
   await act(async () => {
@@ -86,7 +104,7 @@ it('没选原因时不能提交；选了原因就按分类上报', async () => {
 it('选「仅拉黑」时上报 null，不参与社区计票', async () => {
   const { rootEl, sendToXPage } = await render();
   setInputValue(rootEl.querySelector<HTMLInputElement>('#manual-spam-handle')!, 'spam_user');
-  pickReason(rootEl.querySelector<HTMLSelectElement>('.manual-reason-select')!, 'personal');
+  await pickReason(rootEl, UI_COPY.zh.manualOnly);
 
   await act(async () => {
     rootEl

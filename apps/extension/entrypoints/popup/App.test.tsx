@@ -87,17 +87,42 @@ async function waitForLazy(predicate: () => boolean, timeoutMs = 5_000): Promise
   }
 }
 
+function visibleButtonText(candidate: Element): string {
+  const clone = candidate.cloneNode(true) as HTMLElement;
+  // nav 徽章、计数与 ToneTabs 隐形防抖占位不进文本匹配
+  clone
+    .querySelectorAll(
+      '.nav-badge, .settings-tab-count, .settings-ios-cell-value, [aria-hidden="true"]',
+    )
+    .forEach((badge) => badge.remove());
+  return clone.textContent?.trim() ?? '';
+}
+
 function buttonWithText(root: HTMLElement, label: string): HTMLButtonElement {
-  const button = [...root.querySelectorAll('button')].find((candidate) => {
-    const clone = candidate.cloneNode(true) as HTMLElement;
-    // nav 徽章与计数不进文本匹配，避免计数干扰按钮定位
-    clone
-      .querySelectorAll('.nav-badge, .settings-tab-count, .settings-ios-cell-value')
-      .forEach((badge) => badge.remove());
-    return clone.textContent?.trim() === label;
-  });
+  const button = [...root.querySelectorAll('button')].find(
+    (candidate) => visibleButtonText(candidate) === label,
+  );
   if (!button) throw new Error(`button not found: ${label}`);
   return button;
+}
+
+function findSwitch(root: HTMLElement, label: string, prefix = false): HTMLElement | null {
+  const selector = prefix
+    ? `[role="switch"][aria-label^="${label}"]`
+    : `[role="switch"][aria-label="${label}"]`;
+  return root.querySelector<HTMLElement>(selector);
+}
+
+function isSwitchChecked(el: HTMLElement | null): boolean {
+  if (!el) return false;
+  if (el instanceof HTMLInputElement) return el.checked;
+  return el.getAttribute('aria-checked') === 'true';
+}
+
+function isSwitchDisabled(el: HTMLElement | null): boolean {
+  if (!el) return false;
+  if (el instanceof HTMLInputElement || el instanceof HTMLButtonElement) return el.disabled;
+  return el.getAttribute('aria-disabled') === 'true' || el.hasAttribute('data-disabled');
 }
 
 /** 点顶栏齿轮进入一级设置菜单（iOS 分组目录）。 */
@@ -330,7 +355,7 @@ describe('popup App 渲染冒烟', () => {
     });
     const fxBtn = [
       ...rootEl.querySelectorAll<HTMLButtonElement>('[aria-label="预览链接"] button'),
-    ].find((b) => b.textContent === 'fxtwitter')!;
+    ].find((b) => visibleButtonText(b) === 'fxtwitter')!;
     await act(async () => {
       fxBtn.click();
       await new Promise((r) => setTimeout(r, 0));
@@ -341,7 +366,7 @@ describe('popup App 渲染冒烟', () => {
 
     const previewModeBtn = [
       ...rootEl.querySelectorAll<HTMLButtonElement>('[aria-label="原生复制链接"] button'),
-    ].find((b) => b.textContent === '转预览')!;
+    ].find((b) => visibleButtonText(b) === '转预览')!;
     await act(async () => {
       previewModeBtn.click();
       await new Promise((r) => setTimeout(r, 0));
@@ -352,7 +377,7 @@ describe('popup App 渲染冒烟', () => {
 
     const previewOffBtn = [
       ...rootEl.querySelectorAll<HTMLButtonElement>('[aria-label="预览链接"] button'),
-    ].find((b) => b.textContent === '关')!;
+    ].find((b) => visibleButtonText(b) === '关')!;
     await act(async () => {
       previewOffBtn.click();
       await new Promise((r) => setTimeout(r, 0));
@@ -361,14 +386,14 @@ describe('popup App 渲染冒烟', () => {
       shareSettingsV1: { nativeLinkClean: 'strip', previewProvider: 'off' },
     });
 
-    const shareToggle = rootEl.querySelector<HTMLInputElement>(
-      'input[role="switch"][aria-label="分享菜单"]',
-    )!;
+    const shareToggle = findSwitch(rootEl, '分享菜单')!;
     await act(async () => {
       shareToggle.click();
       await new Promise((r) => setTimeout(r, 0));
     });
-    expect(previewOffBtn.disabled).toBe(true);
+    expect(previewOffBtn.disabled || previewOffBtn.getAttribute('aria-disabled') === 'true').toBe(
+      true,
+    );
     await act(async () => {
       shareToggle.click();
       await new Promise((r) => setTimeout(r, 0));
@@ -376,10 +401,8 @@ describe('popup App 渲染冒烟', () => {
 
     // 二级页：AI 号检测与发帖与排期
     await openSettingsSection(rootEl, 'AI 号检测');
-    const aiToggle = rootEl.querySelector<HTMLInputElement>(
-      'input[role="switch"][aria-label="AI 标注"]',
-    );
-    expect(aiToggle?.checked).toBe(true);
+    const aiToggle = findSwitch(rootEl, 'AI 标注');
+    expect(isSwitchChecked(aiToggle)).toBe(true);
     await act(async () => {
       aiToggle?.click();
       await new Promise((r) => setTimeout(r, 0));
@@ -389,10 +412,8 @@ describe('popup App 渲染冒烟', () => {
     });
 
     await openSettingsSection(rootEl, '发帖与排期');
-    const composeToggle = rootEl.querySelector<HTMLInputElement>(
-      'input[role="switch"][aria-label="发帖辅助"]',
-    );
-    expect(composeToggle?.checked).toBe(true);
+    const composeToggle = findSwitch(rootEl, '发帖辅助');
+    expect(isSwitchChecked(composeToggle)).toBe(true);
     await act(async () => {
       composeToggle?.click();
       await new Promise((r) => setTimeout(r, 0));
@@ -448,9 +469,7 @@ describe('popup App 渲染冒烟', () => {
     const rootEl = renderApp();
 
     await openSettingsSection(rootEl, '热帖');
-    const hotSwitch = rootEl.querySelector<HTMLInputElement>(
-      'input[role="switch"][aria-label="热帖"]',
-    )!;
+    const hotSwitch = findSwitch(rootEl, '热帖')!;
     await act(async () => {
       hotSwitch.click();
       await new Promise((r) => setTimeout(r, 0));
@@ -460,21 +479,24 @@ describe('popup App 渲染冒烟', () => {
     );
 
     await openSettingsSection(rootEl, '博主与备注');
-    const profileSwitch = rootEl.querySelector<HTMLInputElement>(
-      'input[role="switch"][aria-label="博主"]',
-    )!;
+    const profileSwitch = findSwitch(rootEl, '博主')!;
     await act(async () => {
       profileSwitch.click();
       await new Promise((r) => setTimeout(r, 0));
     });
 
-    const dock = [...rootEl.querySelectorAll('.floating-dock button')].map(
-      (button) => button.textContent,
-    );
-    expect(dock).not.toContain('发现');
+    // 设置页打开期间底部浮岛隐藏（避免遮挡底部设置项），退出设置后核验「发现」分组已消失
+    expect(rootEl.querySelector('.floating-dock')).toBeNull();
     expect(rootEl.querySelector('.masthead .nav-settings')?.classList.contains('is-active')).toBe(
       true,
     );
+    await act(async () =>
+      rootEl.querySelector<HTMLButtonElement>('.masthead .nav-settings')!.click(),
+    );
+    const dock = [...rootEl.querySelectorAll('.floating-dock button')].map((button) =>
+      visibleButtonText(button),
+    );
+    expect(dock).not.toContain('发现');
   });
 
   it('发帖与排期二级页：修改每小时条数写回本机，并支持返回一级设置与原业务页', async () => {
@@ -483,13 +505,33 @@ describe('popup App 渲染冒烟', () => {
     await waitForLazy(() => rootEl.textContent?.includes('集中时段') ?? false);
     expect(rootEl.textContent).toContain('本周最多');
 
-    const perHour = rootEl.querySelector<HTMLSelectElement>('select[aria-label="每小时最多"]');
-    if (!perHour) throw new Error('per-hour select not found');
-    await act(async () => {
-      perHour.value = '2';
-      perHour.dispatchEvent(new Event('change', { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    const perHourNative = rootEl.querySelector<HTMLSelectElement>(
+      'select[aria-label="每小时最多"]',
+    );
+    if (perHourNative) {
+      await act(async () => {
+        perHourNative.value = '2';
+        perHourNative.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 0));
+      });
+    } else {
+      const trigger = rootEl.querySelector<HTMLButtonElement>(
+        '[data-slot="select-trigger"][aria-label*="每小时最多"]',
+      );
+      if (!trigger) throw new Error('per-hour select not found');
+      await act(async () => {
+        trigger.click();
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      const option = [...document.querySelectorAll<HTMLElement>('[data-slot="select-item"]')].find(
+        (el) => el.textContent?.includes('2'),
+      );
+      if (!option) throw new Error('per-hour option 2 not found');
+      await act(async () => {
+        option.click();
+        await new Promise((r) => setTimeout(r, 0));
+      });
+    }
     expect(storageSet).toHaveBeenCalledWith({
       composeScheduleV1: expect.objectContaining({
         windows: expect.arrayContaining([expect.objectContaining({ perHour: 2 })]),
@@ -522,25 +564,31 @@ describe('popup App 渲染冒烟', () => {
     );
     if (!helpIcon) throw new Error('community help icon not found');
     await act(async () => {
-      helpIcon.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      helpIcon.focus();
+      await new Promise((r) => setTimeout(r, 200));
     });
-    expect(document.body.querySelector('[role="tooltip"]')?.textContent).toContain('命中会标黄');
-    await act(async () => {
-      helpIcon.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
-    });
-    expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
-
-    const adultToggle = rootEl.querySelector<HTMLInputElement>(
-      'input[role="switch"][aria-label^="黄推 / 成人引流"]',
+    expect(document.body.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain(
+      '命中会标黄',
     );
-    expect(adultToggle?.checked).toBe(true);
+    await act(async () => {
+      helpIcon.blur();
+      await new Promise((r) => setTimeout(r, 150));
+    });
+    expect(document.body.querySelector('[data-slot="tooltip-content"]')).toBeNull();
+
+    const adultToggle = findSwitch(rootEl, '黄推 / 成人引流', true);
+    expect(isSwitchChecked(adultToggle)).toBe(true);
     await act(async () => adultToggle?.click());
-    expect(adultToggle?.checked).toBe(false);
+    expect(isSwitchChecked(adultToggle)).toBe(false);
 
     // 进名单管理二级页，顶部液滴 Tab 切白名单（不再有第 3 层）
     await openSettingsSection(rootEl, '名单管理');
     await waitForLazy(() => rootEl.querySelector('.settings-lists-tabs') !== null);
-    await act(async () => buttonWithText(rootEl, '白名单').click());
+    const allowlistTab = [
+      ...rootEl.querySelectorAll<HTMLButtonElement>('.settings-lists-tabs [role="tab"]'),
+    ].find((candidate) => visibleButtonText(candidate).startsWith('白名单'));
+    if (!allowlistTab) throw new Error('tab not found: 白名单');
+    await act(async () => allowlistTab.click());
     await waitForLazy(() => rootEl.querySelector('#allowlist-handle') !== null);
 
     const input = rootEl.querySelector<HTMLInputElement>('#allowlist-handle')!;
@@ -575,10 +623,10 @@ describe('popup App 渲染冒烟', () => {
     const rowInput = (label: string) =>
       [...rootEl.querySelectorAll<HTMLElement>('.row')]
         .find((row) => row.textContent?.includes(label))
-        ?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+        ?.querySelector<HTMLElement>('[role="switch"], input[type="checkbox"]');
 
-    expect(rowInput('仅本地运行')?.checked).toBe(false);
-    expect(rowInput('参与全站热榜')?.checked).toBe(true);
+    expect(isSwitchChecked(rowInput('仅本地运行') ?? null)).toBe(false);
+    expect(isSwitchChecked(rowInput('参与全站热榜') ?? null)).toBe(true);
     await act(async () => {
       rowInput('参与全站热榜')?.click();
       await Promise.resolve();
@@ -590,8 +638,8 @@ describe('popup App 渲染冒烟', () => {
       rowInput('仅本地运行')?.click();
       await Promise.resolve();
     });
-    expect(rowInput('参与全站热榜')?.disabled).toBe(true);
-    expect(rowInput('参与全站热榜')?.checked).toBe(false);
+    expect(isSwitchDisabled(rowInput('参与全站热榜') ?? null)).toBe(true);
+    expect(isSwitchChecked(rowInput('参与全站热榜') ?? null)).toBe(false);
 
     const input = rootEl.querySelector<HTMLInputElement>('input[type="file"]');
     if (!input) throw new Error('personal config input not found');

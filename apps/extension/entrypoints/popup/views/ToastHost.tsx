@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ToneButton } from '../../../src/components/ui';
 import {
   dismissToast,
   getToast,
@@ -10,7 +11,7 @@ import {
 
 /**
  * 全局吐司宿主：订阅 toast 通道，永远只渲染一条。
- * 提示本身不挡点击（pointer-events: none），只有「撤销」这类按钮可点。
+ * 浮于底部浮岛 Dock 上方，提示本身不挡点击（pointer-events: none），只有「撤销」这类按钮可点。
  */
 export default function ToastHost() {
   const [toast, setToast] = useState<ToastEntry | null>(getToast);
@@ -29,21 +30,21 @@ export default function ToastHost() {
   if (!toast) return null;
 
   return (
-    <p className="toast-notice tone-glass-floating" role="status">
+    <div className="toast-notice tone-glass-floating" role="status" aria-live="polite" aria-atomic>
       <span>{toast.text}</span>
       {toast.actions?.map((action) => (
-        <button
+        <ToneButton
           key={action.label}
-          type="button"
-          className="tone-focus tone-pressable"
+          variant="link"
+          size="xs"
           onClick={() => {
             dismissToast();
             action.run();
           }}
         >
           {action.label}
-        </button>
+        </ToneButton>
       ))}
-    </p>
+    </div>
   );
 }

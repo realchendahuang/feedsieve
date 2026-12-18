@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { ToneButton, ToneEmptyState, ToneInput, ToneSelect } from '../../../../src/components/ui';
 import {
   getBlockedAccounts,
   subscribeBlocked,
@@ -11,13 +12,7 @@ import {
 } from '../../../../src/lib/community/manual-reasons';
 import { UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
 import type { UnblockBatchResult } from '../../../../src/lib/queue/run-unblock-batch';
-import {
-  EmptyState,
-  FAILURE_LABELS,
-  formatDate,
-  normalizeManualInput,
-  SkeletonList,
-} from '../shared';
+import { FAILURE_LABELS, formatDate, normalizeManualInput, SkeletonList } from '../shared';
 import type { SubpageSendToXPage } from './types';
 
 interface BlockedPageProps {
@@ -40,11 +35,21 @@ export default function BlockedPage({
   const [blocked, setBlocked] = useState<BlockedAccount[] | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [handleInput, setHandleInput] = useState('');
-  // '' = 未选；'personal' = 仅拉黑不参与社区；其余是票面分类
   const [manualReason, setManualReason] = useState<ManualReportReason | 'personal' | ''>('');
   const [manualRunning, setManualRunning] = useState(false);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<UnblockBatchResult | null>(null);
+
+  const reasonOptions = useMemo(
+    () => [
+      ...MANUAL_REPORT_REASONS.map((reason) => ({
+        value: reason as ManualReportReason | 'personal',
+        label: manualReasonLabel(reason, language),
+      })),
+      { value: 'personal' as const, label: t.manualOnly },
+    ],
+    [language, t.manualOnly],
+  );
 
   useEffect(() => {
     void getBlockedAccounts().then(setBlocked);
@@ -113,7 +118,7 @@ export default function BlockedPage({
   }
 
   return (
-    <>
+    <div className="flex flex-col gap-3">
       <form
         className="inline-form manual-block-form"
         onSubmit={(event) => {
@@ -121,9 +126,10 @@ export default function BlockedPage({
           void runManualBlock();
         }}
       >
-        <input
+        <ToneInput
           id="manual-spam-handle"
-          className="tone-input"
+          size="sm"
+          wrapperClassName="flex-1"
           type="text"
           value={handleInput}
           placeholder={t.missedAccountHint}
@@ -132,43 +138,32 @@ export default function BlockedPage({
           spellCheck={false}
           onChange={(event) => setHandleInput(event.target.value)}
         />
-        <select
-          className="manual-reason-select tone-focus"
+        <ToneSelect
+          size="sm"
+          className="manual-reason-select"
+          ariaLabel={t.manualReason}
+          placeholder={t.manualReasonPlaceholder}
           value={manualReason}
-          aria-label={t.manualReason}
-          onChange={(event) =>
-            setManualReason(event.target.value as ManualReportReason | 'personal' | '')
-          }
-        >
-          <option value="" disabled>
-            {t.manualReasonPlaceholder}
-          </option>
-          {MANUAL_REPORT_REASONS.map((reason) => (
-            <option key={reason} value={reason}>
-              {manualReasonLabel(reason, language)}
-            </option>
-          ))}
-          <option value="personal">{t.manualOnly}</option>
-        </select>
-        <button
+          options={reasonOptions}
+          onValueChange={setManualReason}
+        />
+        <ToneButton
           type="submit"
-          className="secondary-button tone-btn tone-focus"
-          disabled={
-            manualRunning ||
-            handleInput.trim().length === 0 ||
-            manualReason === '' ||
-            pauseDestructive
-          }
+          variant="secondary"
+          size="sm"
+          className="secondary-button"
+          loading={manualRunning}
+          disabled={handleInput.trim().length === 0 || manualReason === '' || pauseDestructive}
         >
           {manualRunning ? t.processing : t.markSpamAndBlock}
-        </button>
+        </ToneButton>
       </form>
 
       {result ? (
-        <p className="result" role="status">
+        <div className="result" role="status">
           {t.restoredResult(result.unblocked.length)}
           {result.failed.length > 0 ? ` · ${t.failedResult(result.failed.length)}` : null}
-        </p>
+        </div>
       ) : null}
       {result && result.failed.length > 0 ? (
         <ul className="failed-list tone-scrollbar" role="status">
@@ -184,7 +179,7 @@ export default function BlockedPage({
       {blocked === null ? (
         <SkeletonList />
       ) : blocked.length === 0 ? (
-        <EmptyState>{t.noBlocked}</EmptyState>
+        <ToneEmptyState title={t.noBlocked} />
       ) : (
         <>
           <ul className="account-list">
@@ -195,23 +190,25 @@ export default function BlockedPage({
                   <span className="account-meta">{formatDate(account.blockedAt, language)}</span>
                 </div>
                 {account.tweetSnippet ? (
-                  <button
-                    type="button"
-                    className="text-button tone-btn tone-focus"
+                  <ToneButton
+                    variant="ghost"
+                    size="xs"
+                    className="text-button"
                     aria-expanded={expanded === account.handle}
                     onClick={() => setExpanded(expanded === account.handle ? null : account.handle)}
                   >
                     {t.blockedTweet}
-                  </button>
+                  </ToneButton>
                 ) : null}
-                <button
-                  type="button"
-                  className="text-button tone-btn tone-focus"
+                <ToneButton
+                  variant="ghost"
+                  size="xs"
+                  className="text-button"
                   disabled={running}
                   onClick={() => void runUnblock(account.handle)}
                 >
                   {t.undo}
-                </button>
+                </ToneButton>
                 {expanded === account.handle && account.tweetSnippet ? (
                   <blockquote className="account-quote">{account.tweetSnippet}</blockquote>
                 ) : null}
@@ -219,17 +216,18 @@ export default function BlockedPage({
             ))}
           </ul>
           <div className="action-bar">
-            <button
-              type="button"
-              className="secondary-button tone-btn tone-focus"
-              disabled={running}
+            <ToneButton
+              variant="secondary"
+              size="sm"
+              className="secondary-button"
+              loading={running}
               onClick={() => void runUnblock()}
             >
               {t.undoAll}
-            </button>
+            </ToneButton>
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }

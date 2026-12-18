@@ -4,6 +4,7 @@
  * - AllNotesDirectory：按备注名 / @handle / 曾用名 / 标签 / 认识来源搜索全部本地备注。
  */
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { ToneButton, ToneCard, ToneInput, ToneTextarea } from '../../../src/components/ui';
 import { getSelfHandle } from '../../../src/lib/community/following-allowlist';
 import { getUserId } from '../../../src/lib/community/user-ids';
 import {
@@ -36,7 +37,26 @@ import { UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
 import { conversationSearchUrl } from '../../../src/lib/search/conversations';
 import { shortAgo } from './post-parts';
 import { postUrl } from './profile-model';
-import { AppIcon, HelpIcon, useArmedConfirm } from './shared';
+import { AppIcon, EmptyState, HelpIcon, useArmedConfirm } from './shared';
+
+const TAG_COLOR_LABELS: Record<UiLanguage, Record<NoteTagColor, string>> = {
+  zh: {
+    slate: '石板灰',
+    blue: '钴蓝',
+    teal: '青绿',
+    amber: '琥珀',
+    plum: '梅紫',
+    rose: '玫瑰红',
+  },
+  en: {
+    slate: 'Slate',
+    blue: 'Blue',
+    teal: 'Teal',
+    amber: 'Amber',
+    plum: 'Plum',
+    rose: 'Rose',
+  },
+};
 
 const EMPTY_STORE: AccountNotesStore = { notes: {}, tags: {} };
 
@@ -174,11 +194,18 @@ function InlineNoteEditor({
   }
 
   return (
-    <div className="crm-editor tone-surface" onKeyDown={handleKeyDown}>
+    <ToneCard
+      variant="subtle"
+      radius="md"
+      role="region"
+      aria-label={t.crmEditNote}
+      className="crm-editor"
+      onKeyDown={handleKeyDown}
+    >
       <label className="crm-field tone-field">
         <span>{t.crmAliasLabel}</span>
-        <input
-          className="tone-input"
+        <ToneInput
+          size="sm"
           type="text"
           autoFocus
           maxLength={MAX_ALIAS_LEN}
@@ -211,19 +238,15 @@ function InlineNoteEditor({
           </div>
         ) : null}
         <div className="crm-new-tag">
-          <input
-            className="tone-input"
+          <ToneInput
+            size="sm"
             type="text"
             maxLength={MAX_TAG_LABEL_LEN}
             value={newTagLabel}
             placeholder={t.crmNewTagPlaceholder}
+            aria-label={t.crmNewTagPlaceholder}
             onChange={(event) => setNewTagLabel(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                void addTag();
-              }
-            }}
+            onEnter={() => void addTag()}
           />
           <div className="crm-color-dots" role="group" aria-label={t.crmTagsLabel}>
             {NOTE_TAG_COLORS.map((color) => (
@@ -232,20 +255,21 @@ function InlineNoteEditor({
                 type="button"
                 className={`crm-color-dot tone-focus${newTagColor === color ? ' is-selected' : ''}`}
                 data-fs-tag-color={color}
-                aria-label={color}
+                aria-label={TAG_COLOR_LABELS[language][color]}
                 aria-pressed={newTagColor === color}
                 onClick={() => setNewTagColor(color)}
               />
             ))}
           </div>
-          <button
-            type="button"
-            className="text-button tone-btn tone-focus"
+          <ToneButton
+            variant="ghost"
+            size="xs"
+            className="text-button"
             disabled={!newTagLabel.trim()}
             onClick={() => void addTag()}
           >
             {t.crmAddTag}
-          </button>
+          </ToneButton>
         </div>
       </div>
 
@@ -257,30 +281,31 @@ function InlineNoteEditor({
               <a href={metFromUrl} target="_blank" rel="noreferrer noopener">
                 {t.crmMetFromLink}
               </a>
-              <button
-                type="button"
-                className="link-button tone-focus"
+              <ToneButton
+                variant="link"
+                size="xs"
+                className="link-button"
                 onClick={() => setMetFromUrl('')}
               >
                 {t.crmClearLink}
-              </button>
+              </ToneButton>
             </span>
           ) : null}
         </div>
-        <input
-          className="tone-input"
+        <ToneInput
+          size="sm"
           type="text"
           maxLength={MAX_MET_FROM_LEN}
           value={metFrom}
           placeholder={t.crmMetFromPlaceholder}
+          aria-label={t.crmMetFromLabel}
           onChange={(event) => setMetFrom(event.target.value)}
         />
       </div>
 
       <label className="crm-field tone-field">
         <span>{t.crmNoteLabel}</span>
-        <textarea
-          className="tone-textarea"
+        <ToneTextarea
           rows={3}
           maxLength={MAX_NOTE_LEN}
           value={note}
@@ -291,29 +316,31 @@ function InlineNoteEditor({
 
       <div className="crm-editor-foot">
         {existing ? (
-          <button
-            type="button"
-            className={`text-button tone-btn tone-focus${isArmed('delete') ? ' is-danger' : ''}`}
+          <ToneButton
+            variant={isArmed('delete') ? 'destructive' : 'ghost'}
+            size="xs"
+            className={`text-button${isArmed('delete') ? ' is-danger' : ''}`}
             onClick={() => void remove()}
           >
             {isArmed('delete') ? t.crmConfirmDelete : t.crmDelete}
-          </button>
+          </ToneButton>
         ) : null}
         <div className="crm-editor-actions">
-          <button type="button" className="text-button tone-btn tone-focus" onClick={onClose}>
+          <ToneButton variant="ghost" size="xs" className="text-button" onClick={onClose}>
             {t.cancel}
-          </button>
-          <button
-            type="button"
-            className="primary-button tone-btn tone-focus"
+          </ToneButton>
+          <ToneButton
+            variant="primary"
+            size="sm"
+            className="primary-button"
             disabled={saving}
             onClick={() => void save()}
           >
             {t.crmSave}
-          </button>
+          </ToneButton>
         </div>
       </div>
-    </div>
+    </ToneCard>
   );
 }
 
@@ -578,27 +605,32 @@ export function AllNotesDirectory({
       </div>
 
       {index.list.length === 0 ? (
-        <div className="empty-state">{t.crmNoNotes}</div>
+        <EmptyState>{t.crmNoNotes}</EmptyState>
       ) : (
         <>
-          <input
+          <ToneInput
+            size="sm"
             type="text"
-            className="notes-search tone-input"
+            wrapperClassName="notes-search"
             value={query}
+            clearable
+            onClear={() => setQuery('')}
             placeholder={t.crmSearchNotesPlaceholder}
             aria-label={t.crmSearchNotesPlaceholder}
             onChange={(event) => setQuery(event.target.value)}
           />
           {index.tagList.length > 0 ? (
             <div className="notes-tag-filter">
-              <button
-                type="button"
-                className={`chip tone-focus tone-pressable${tagFilter === null ? ' is-on' : ''}`}
+              <ToneButton
+                variant={tagFilter === null ? 'secondary' : 'ghost'}
+                size="xs"
+                pill
+                className={`chip${tagFilter === null ? ' is-on' : ''}`}
                 aria-pressed={tagFilter === null}
                 onClick={() => setTagFilter(null)}
               >
                 {t.crmAllTags}
-              </button>
+              </ToneButton>
               {index.tagList.map((tag) => (
                 <button
                   key={tag.id}
@@ -616,7 +648,7 @@ export function AllNotesDirectory({
           ) : null}
 
           {filtered.length === 0 ? (
-            <div className="empty-state">{t.crmNoMatchNotes}</div>
+            <EmptyState>{t.crmNoMatchNotes}</EmptyState>
           ) : (
             <ul className="notes-dir-list">
               {filtered.map((item) => {
@@ -666,21 +698,23 @@ export function AllNotesDirectory({
                       </div>
                       <div className="notes-dir-actions">
                         {convUrl ? (
-                          <button
-                            type="button"
-                            className="text-button tone-btn tone-focus"
+                          <ToneButton
+                            variant="ghost"
+                            size="xs"
+                            className="text-button"
                             onClick={() => void openTab(convUrl)}
                           >
                             {t.crmConversations}
-                          </button>
+                          </ToneButton>
                         ) : null}
-                        <button
-                          type="button"
-                          className="text-button tone-btn tone-focus"
+                        <ToneButton
+                          variant="ghost"
+                          size="xs"
+                          className="text-button"
                           onClick={() => setEditingId(isEditing ? null : item.id)}
                         >
                           {isEditing ? t.cancel : t.crmEditNote}
-                        </button>
+                        </ToneButton>
                       </div>
                     </div>
                     {!isEditing && (item.note || item.metFrom || item.previousHandles?.length) ? (
