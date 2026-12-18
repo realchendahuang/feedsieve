@@ -65,7 +65,6 @@ export function WhitelistPanel({ maintained }: { maintained: RosterWhitelistEntr
           <ToneEmptyState
             compact
             title="无匹配账号"
-            description="换个关键词试试"
             action={
               <ToneButton variant="secondary" size="sm" onClick={() => setQuery('')}>
                 清空搜索

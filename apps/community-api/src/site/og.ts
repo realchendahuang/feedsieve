@@ -17,7 +17,7 @@ const SUBTLE = '#d0d0d0';
 const GOLD = '#d4a017';
 const FONT = 'Noto Sans SC';
 
-/** 卡面 logo（ASSETS 里的福滤娃头像转 data URI）：href 内嵌图，aspect 为宽高比 */
+/** 卡面 logo（ASSETS 里的 FeedSieve 头像转 data URI）：href 内嵌图，aspect 为宽高比 */
 export interface OgLogo {
   href: string;
   aspect: number;
@@ -81,7 +81,7 @@ function frame(logo: OgLogo | null): string {
   const logoEl = logo
     ? `<clipPath id="ogavatar"><circle cx="${(PAD + 30).toFixed(1)}" cy="80" r="30"/></clipPath>
 <image x="${PAD}" y="50" width="60" height="${(60 / logo.aspect).toFixed(1)}" clip-path="url(#ogavatar)" preserveAspectRatio="xMidYMid slice" href="${logo.href}"/>`
-    : `<text x="${PAD}" y="84" font-size="34" font-weight="800" fill="${INK}">福滤娃</text>`;
+    : `<text x="${PAD}" y="84" font-size="34" font-weight="800" fill="${INK}">FeedSieve</text>`;
   return `<rect width="${OG_W}" height="${OG_H}" fill="#0a0a0a"/>
 <radialGradient id="ogglow"><stop offset="0" stop-color="${GOLD}" stop-opacity="0.18"/><stop offset="1" stop-color="${GOLD}" stop-opacity="0"/></radialGradient>
 <circle cx="1020" cy="-40" r="540" fill="url(#ogglow)"/>
@@ -112,15 +112,15 @@ export interface SiteOgStats {
 
 /** 站点 OG 卡：品牌主视觉 + 名单总量大数（信号金），供首页分享预览 */
 export function siteOgSvg(stats: SiteOgStats, logo: OgLogo | null): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_W}" height="${OG_H}" viewBox="0 0 ${OG_W} ${OG_H}" role="img" aria-label="福滤娃 FeedSieve">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_W}" height="${OG_H}" viewBox="0 0 ${OG_W} ${OG_H}" role="img" aria-label="FeedSieve">
 <defs>${linearGradient}</defs>
 <g font-family="${FONT}">
 ${frame(logo)}
-<text x="${PAD}" y="290" font-size="72" font-weight="700" fill="${INK}">福滤娃 FeedSieve</text>
-<text x="${PAD}" y="350" font-size="34" fill="${MIST}">信息流净化 · 热帖与博主洞察 · 创作者数据分析</text>
+<text x="${PAD}" y="290" font-size="72" font-weight="700" fill="${INK}">FeedSieve</text>
+<text x="${PAD}" y="350" font-size="34" fill="${MIST}">信息流过滤 · AI 回复检测 · 热帖与主页分析</text>
 <text x="${PAD}" y="496" font-size="120" font-weight="700" fill="${GOLD}">${esc(String(stats.blacklistCount))}</text>
-<text x="${PAD}" y="546" font-size="28" fill="${MIST}">条垃圾账号公示 · ${esc(String(stats.whitelistCount))} 位博主入册推荐白名单</text>
-${footer('净化 X 信息流，洞察高价值内容与创作者')}
+<text x="${PAD}" y="546" font-size="28" fill="${MIST}">条垃圾账号公示 · ${esc(String(stats.whitelistCount))} 个推荐白名单账号</text>
+${footer('开源、本地优先的 X 浏览器扩展')}
 </g>
 </svg>`;
 }
@@ -140,7 +140,7 @@ export interface ListOgStat {
 /** 公示页 OG 卡：页标题 + 大数 + 口径行，公示页家族每条路由一张 */
 export function listCardOgSvg(stat: ListOgStat, logo: OgLogo | null): string {
   const bigSize = stat.big.length >= 9 ? 96 : 128;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_W}" height="${OG_H}" viewBox="0 0 ${OG_W} ${OG_H}" role="img" aria-label="${esc(stat.title)} · 福滤娃 FeedSieve">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_W}" height="${OG_H}" viewBox="0 0 ${OG_W} ${OG_H}" role="img" aria-label="${esc(stat.title)} · FeedSieve">
 <g font-family="${FONT}">
 ${frame(logo)}
 <text x="${PAD}" y="200" font-size="30" font-weight="700" fill="${MIST}">名单公示</text>
@@ -153,7 +153,7 @@ ${footer('与扩展执行的名单同源（签名快照）')}
 </svg>`;
 }
 
-/** AI 味结果页 OG 卡入参（公开结论，或待复核 / 争议中 / 真人 / 没测过的占位） */
+/** AI 回复检测结果页 OG 卡入参（公开结论，或待复核 / 争议中 / 真人 / 暂无检测记录的占位） */
 export interface AiOgCard {
   handle: string;
   displayName: string | null;
@@ -205,7 +205,7 @@ function statCell(x: number, label: string, value: string): string {
 }
 
 /**
- * AI 味结果页 OG 卡：卡面结构与产品内的检测卡对齐——左上账号、右上判定与分数、
+ * AI 回复检测结果页 OG 卡：卡面结构与产品内的检测卡对齐——左上账号、右上判定与分数、
  * 左下模型锐评、底部一整行判定依据（样本窗口 / 条数与人数 / 回复间隔 / 长短波动 / 社区票数）。
  * 所有数字都来自库里已有的判定记录，没有的字段就整格不画。
  */
@@ -238,7 +238,7 @@ export function aiCardOgSvg(card: AiOgCard): string {
     `<text x="694" y="330" font-size="${size}" font-weight="700" fill="${tone}">${esc(text)}</text>`;
   let verdictBlock: string;
   if (card.state === 'public' && card.percent !== undefined) {
-    verdictBlock = `<text x="700" y="176" font-size="24" font-weight="700" fill="${MIST}">AI 味</text>
+    verdictBlock = `<text x="700" y="176" font-size="24" font-weight="700" fill="${MIST}">AI 倾向</text>
 ${bigText(String(card.percent), 150).replace('</text>', `<tspan font-size="62">%</tspan></text>`)}
 <rect x="700" y="352" width="${Math.min(400, textW(card.level ?? '', 30) + 48)}" height="58" rx="29" fill="${tone}"/>
 <text x="724" y="392" font-size="30" font-weight="700" fill="#0a0a0a">${esc(card.level ?? '')}</text>
@@ -257,20 +257,20 @@ ${bigText('AI', 150)}`;
     verdictBlock = `<text x="700" y="176" font-size="24" font-weight="700" fill="${MIST}">社区结论</text>
 ${bigText('待复核', 96)}`;
   } else {
-    verdictBlock = `<text x="700" y="176" font-size="24" font-weight="700" fill="${MIST}">AI 味检测</text>
-${bigText('还没人测', 64)}`;
+    verdictBlock = `<text x="700" y="176" font-size="24" font-weight="700" fill="${MIST}">AI 回复检测</text>
+${bigText('暂无检测记录', 64)}`;
   }
 
   // 左下：模型锐评（没有就换成一句状态说明，不编评语）
   const hint =
     card.state === 'human'
-      ? '社区投票认为这是真人，不是 AI 号'
+      ? '社区投票判定为真人账号'
       : card.state === 'contested'
-        ? '两边票数接近，继续投票决定'
+        ? '票数接近，仍由社区投票决定'
         : card.state === 'pending'
-          ? '再有一位用户测到同样的结果就公开'
+          ? '需至少两位用户复核一致后公开'
           : card.state === 'none'
-            ? '装上福滤娃，测测 TA 的回复有多少 AI 味'
+            ? '安装 FeedSieve 扩展，检测该账号回复'
             : '';
   const quote = card.comment
     ? wrapLines(`「${card.comment}」`, 580, 28, 3)
@@ -312,14 +312,14 @@ ${statsData
   // 右上角：判定时间（UTC 日期，和扩展分享卡同口径）
   const date = card.judgedAt ? new Date(card.judgedAt * 1000).toISOString().slice(0, 10) : '';
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_W}" height="${OG_H}" viewBox="0 0 ${OG_W} ${OG_H}" role="img" aria-label="${esc(name)} 的 AI 味 · 福滤娃 FeedSieve">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_W}" height="${OG_H}" viewBox="0 0 ${OG_W} ${OG_H}" role="img" aria-label="${esc(name)} · AI 回复检测 · FeedSieve">
 <g font-family="${FONT}">
 <rect width="${OG_W}" height="${OG_H}" fill="#0a0a0a"/>
 <linearGradient id="aibar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#22d39b"/><stop offset="0.5" stop-color="#ffb020"/><stop offset="1" stop-color="#ff4d6d"/></linearGradient>
 <radialGradient id="aiglow"><stop offset="0" stop-color="${tone}" stop-opacity="0.22"/><stop offset="1" stop-color="${tone}" stop-opacity="0"/></radialGradient>
 <circle cx="900" cy="120" r="560" fill="url(#aiglow)"/>
 <rect x="0.75" y="0.75" width="${OG_W - 1.5}" height="${OG_H - 1.5}" rx="24" fill="none" stroke="${LINE}" stroke-width="1.5"/>
-<text x="${PAD}" y="92" font-size="30" font-weight="700" fill="${tone}">AI 味检测报告</text>
+<text x="${PAD}" y="92" font-size="30" font-weight="700" fill="${tone}">AI 回复检测</text>
 ${date ? `<text x="${OG_W - PAD}" y="92" font-size="24" fill="${MIST}" text-anchor="end">${date}</text>` : ''}
 ${avatar}
 ${ring}
@@ -327,7 +327,7 @@ ${nameBlock}
 ${verdictBlock}
 ${quote}
 ${stats}
-${footer(card.replyCount ? `根据最近 ${card.replyCount} 条公开回复 · 模型判定与锐评可能有误差 · 仅供娱乐参考` : '模型根据公开回复判定与锐评，可能有误差，仅供娱乐参考')}
+${footer(card.replyCount ? `基于最近 ${card.replyCount} 条公开回复评估 · 仅供参考，不构成事实认定` : '基于近期公开回复评估 · 仅供参考，不构成事实认定')}
 </g>
 </svg>`;
 }

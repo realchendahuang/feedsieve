@@ -8,15 +8,15 @@ import { cn } from './../../lib/utils';
 import { ERROR_TEXT, errorText } from './KeywordsPanel';
 
 /**
- * 入册申请与误伤申诉页：
- * 两步流程 = 1 填写信息（@handle + 邮箱 + 宣言）→ 2 邮箱验证（6 位验证码）。
+ * 入册申请与误标申诉页：
+ * 两步流程 = 1 填写信息（@handle + 邮箱 + 说明）→ 2 邮箱验证（6 位验证码）。
  * POST /v1/applications 与 /verify 同源不变；限流（20 条/IP/日）在服务端。
  * 外层 `<main>` 由 `_shell.tsx` 唯一承接，此处使用居中编辑版心 `<div>`。
  */
 export default function ApplyPage() {
   const searchStr = useLocation({ select: (loc) => loc.searchStr });
   const [phase, setPhase] = useState<'form' | 'verify'>('form');
-  // 从 AI 味结果页「我要申诉」跳过来：?kind=appeal&handle=xxx 预填（走 Router searchStr 保证 SSR 与水合一致）
+  // 从 AI 详情页「申诉复核」跳过来：?kind=appeal&handle=xxx 预填（走 Router searchStr 保证 SSR 与水合一致）
   const [kind, setKind] = useState<'whitelist' | 'appeal'>(() => {
     const params = new URLSearchParams(searchStr);
     return params.get('kind') === 'appeal' ? 'appeal' : 'whitelist';
@@ -96,7 +96,7 @@ export default function ApplyPage() {
     <div className="mx-auto max-w-[680px] px-[var(--tone-page-px)] pt-10 pb-16">
       <div className="border-b border-[var(--tone-border-subtle)] pb-5">
         <h1 className="tone-display-heading text-[24px] text-[var(--tone-ink)] sm:text-[28px]">
-          提交申请
+          申请与申诉
         </h1>
         <StepIndicator phase={phase} />
       </div>
@@ -113,14 +113,14 @@ export default function ApplyPage() {
                   value="whitelist"
                   checked={kind === 'whitelist'}
                   onChange={() => setKind('whitelist')}
-                  title="进白名单"
-                  desc="博主宣言，公示展示"
+                  title="推荐白名单"
+                  desc="入册说明，公示展示"
                 />
                 <KindCard
                   value="appeal"
                   checked={kind === 'appeal'}
                   onChange={() => setKind('appeal')}
-                  title="申诉误伤"
+                  title="误标申诉"
                   desc="公示条目有误，请复核"
                 />
               </div>
@@ -145,7 +145,7 @@ export default function ApplyPage() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="邮箱（用于验证）"
+                placeholder="name@example.com"
                 autoComplete="email"
                 aria-label="邮箱"
               />
@@ -153,7 +153,7 @@ export default function ApplyPage() {
 
             <ToneField
               htmlFor="apply-statement"
-              label={kind === 'appeal' ? '申诉理由' : '博主宣言'}
+              label={kind === 'appeal' ? '申诉理由' : '入册说明'}
               required
               hint={
                 <span
@@ -176,10 +176,10 @@ export default function ApplyPage() {
                 maxLength={500}
                 placeholder={
                   kind === 'appeal'
-                    ? '说明误伤情况、相关推文或补充证据（8–500 字）'
-                    : '填写博主简介、内容方向或推荐理由（8–500 字）'
+                    ? '说明误标情况、相关推文或补充证据'
+                    : '填写账号简介、内容方向或推荐理由'
                 }
-                aria-label={kind === 'appeal' ? '申诉理由' : '博主宣言'}
+                aria-label={kind === 'appeal' ? '申诉理由' : '入册说明'}
               />
             </ToneField>
 

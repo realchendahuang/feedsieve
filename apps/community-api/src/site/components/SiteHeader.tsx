@@ -1,5 +1,5 @@
 import { Link, useLocation } from '@tanstack/react-router';
-import { ArrowUpRight, Info, Menu, Monitor, Moon, Sun, X } from 'lucide-react';
+import { Info, Menu, Monitor, Moon, Sun, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { cycleTheme, type ThemeMode } from '../lib/theme';
 import { cn } from '../lib/utils';
@@ -10,7 +10,7 @@ import { ToneButton } from './ui/button';
 /**
  * 全站单层吸顶顶栏（对齐 Tone UI v1.2 & tonenote.chendahuang.com/zh/ai）：
  * - 单行 `h-16` + `max-w-[1320px]` + 独立 `.tone-glass-bar` 背景层（避免与激活胶囊叠双模糊）
- * - 居中 5 项零轨道液滴玻璃导航（`data-tone-glass-host` + `.tone-glass-pill-active` + `inline-grid` 锁宽）
+ * - 居中 4 项零轨道液滴玻璃导航（`data-tone-glass-host` + `.tone-glass-pill-active` + `inline-grid` 锁宽）
  * - 右侧克制工具区（申请入册 + GitHub + 主题切换 + 移动端浮层菜单）
  */
 const NAV_ITEMS = [
@@ -141,7 +141,7 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
           </span>
         </Link>
 
-        {/* 中间：5 项零轨道液滴玻璃导航（桌面端居中） */}
+        {/* 中间：4 项零轨道液滴玻璃导航（桌面端居中） */}
         <nav
           aria-label="主导航"
           data-tone-glass-host="true"
@@ -174,22 +174,6 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
               </Link>
             );
           })}
-          {/* 周刊是独立 Worker（feedsieve.win/weekly），走原生 <a> 整页跳转 */}
-          <a
-            href="/weekly/"
-            className={cn(
-              NAV_LINK_BASE,
-              'gap-1 border border-transparent bg-transparent font-normal text-[var(--tone-ink-secondary)] hover:text-[var(--tone-ink)]',
-            )}
-          >
-            <span>周刊</span>
-            <ArrowUpRight
-              className="size-3.5 text-[var(--tone-ink-faint)]"
-              strokeWidth={1.5}
-              absoluteStrokeWidth
-              aria-hidden="true"
-            />
-          </a>
         </nav>
 
         {/* 右侧：克制动作区 */}
@@ -298,18 +282,6 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
                 </Link>
               );
             })}
-            <a
-              href="/weekly/"
-              className="tone-focus flex h-10 items-center justify-between rounded-[var(--tone-radius-md)] px-3 text-[length:var(--tone-text-caption)] font-normal text-[var(--tone-ink-secondary)] no-underline transition-colors duration-[var(--tone-dur-micro)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]"
-            >
-              <span>周刊</span>
-              <ArrowUpRight
-                className="size-3.5 text-[var(--tone-ink-faint)]"
-                strokeWidth={1.5}
-                absoluteStrokeWidth
-                aria-hidden="true"
-              />
-            </a>
             {withApply && (
               <div className="mt-1 border-t border-[var(--tone-border-subtle)] pt-2">
                 <ToneButton

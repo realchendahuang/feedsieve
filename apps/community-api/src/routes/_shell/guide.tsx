@@ -7,7 +7,7 @@ export const Route = createFileRoute('/_shell/guide')({
     pageHead({
       title: '使用指南',
       description:
-        'FeedSieve 福滤娃使用指南：Chrome 与 Firefox 安装、识别原则、批量拉黑风控、防误伤机制、热帖与主页洞察及故障排查。',
+        'FeedSieve 安装方式、识别原则、批量拉黑限流边界、防误伤机制、热帖与主页分析及排查说明。',
       path: '/guide',
     }),
   component: GuidePage,

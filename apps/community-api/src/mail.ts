@@ -66,23 +66,22 @@ function htmlFor(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
-/** 福滤娃验证码邮件：对齐 Tone UI v12.0 Radix Sand 暖白画布与纯墨单色；图片挂了也不影响读码（纯文字兜底） */
+/** FeedSieve 验证码邮件：对齐 Tone UI v12.0 Radix Sand 暖白画布与纯墨单色；图片挂了也不影响读码（纯文字兜底） */
 export function verificationCodeEmailHtml(code: string): string {
   const minutes = Math.round(MAIL_CODE.codeTtlSeconds / 60);
   return `<div style="margin:0;padding:24px 12px;background:#f7f7f5;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','HarmonyOS Sans SC','MiSans','Microsoft YaHei UI',sans-serif;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:0;"><tr><td align="center">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;background:#ffffff;border:1px solid #e6e6e1;border-radius:16px;">
       <tr><td align="center" style="padding:28px 24px 8px;">
-        <img src="https://feedsieve.win/assets/avatar.png" width="64" height="64" alt="福滤娃" style="display:block;border-radius:16px;border:0;" />
-        <div style="margin-top:12px;font-size:17px;font-weight:600;color:#1a1a17;">福滤娃 · 验证码</div>
-        <div style="margin-top:6px;font-size:13px;color:#504f4a;">有人正在验证这个邮箱——是你吗？</div>
+        <img src="https://feedsieve.win/assets/avatar.png" width="64" height="64" alt="FeedSieve" style="display:block;border-radius:16px;border:0;" />
+        <div style="margin-top:12px;font-size:17px;font-weight:600;color:#1a1a17;">FeedSieve 验证码</div>
       </td></tr>
       <tr><td align="center" style="padding:18px 24px 6px;">
         <div style="display:inline-block;padding:12px 26px;background:#f2f2ef;border:1px solid #d2d1cb;border-radius:10px;font-size:28px;letter-spacing:8px;font-weight:600;color:#1a1a17;font-family:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;">${htmlFor(code)}</div>
       </td></tr>
       <tr><td align="center" style="padding:14px 24px 26px;">
-        <div style="font-size:13px;color:#504f4a;">${minutes} 分钟内有效，过期作废（黄推可没有这待遇）。</div>
-        <div style="margin-top:6px;font-size:13px;color:#63625d;">不是你在操作？无视即可，福滤娃不记仇。</div>
+        <div style="font-size:13px;color:#504f4a;">${minutes} 分钟内有效，过期作废。</div>
+        <div style="margin-top:6px;font-size:13px;color:#63625d;">如非本人操作，请忽略此邮件。</div>
       </td></tr>
     </table>
   </td></tr></table>

@@ -9,7 +9,7 @@ type PageLoaderData = {
   detail: Awaited<ReturnType<typeof getAiSquareDetail>>;
 };
 
-/** AI 味公开结果页：分享链接落地页，带头像 OG 预览图（/og/ai/:handle.png） */
+/** AI 回复检测公开结果页：分享链接落地页，带头像 OG 预览图（/og/ai/:handle.png） */
 export const Route = createFileRoute('/_shell/ai/$handle')({
   loader: async ({ params }): Promise<PageLoaderData> => {
     // 公开结论与广场详情并行取：详情只对可公示账号有值，用来补「为什么判为 AI」与回复样本
@@ -25,7 +25,7 @@ export const Route = createFileRoute('/_shell/ai/$handle')({
     const audit = loaded?.detail?.audit ?? null;
     const handle = data?.handle ?? ctx.params.handle.replace(/^@/, '').toLowerCase();
     const name = loaded?.detail?.displayName || data?.displayName || `@${handle}`;
-    // 只有维护者审计收录、没有可公示结论：标题和描述按审计口径，别让分享链接读成「AI 味检测」
+    // 只有维护者审计收录、没有可公示结论：标题和描述按审计口径
     if (
       audit &&
       data &&
@@ -34,19 +34,19 @@ export const Route = createFileRoute('/_shell/ai/$handle')({
       data.state !== 'contested'
     ) {
       return pageHead({
-        title: `${name} · 维护者审计收录`,
-        description: `维护者审计收录的 AI 回复机器人：${audit.note.slice(0, 80)}`,
+        title: `${name} · 维护者审计`,
+        description: `维护者公开审计收录：${audit.note.slice(0, 80)}`,
         path: `/ai/${handle}`,
         noindex: true,
       });
     }
     const description = data?.flavor
-      ? `${name} 的回复 AI 味 ${data.flavor.percent}%：${data.flavor.level}。${
+      ? `${name} 近期公开回复 AI 倾向 ${data.flavor.percent}%（${data.flavor.level}）。${
           data.lookup.comment ? `「${data.lookup.comment}」` : ''
         }`
-      : `测测 ${name} 的回复有多少 AI 味：福滤娃读最近的公开回复，交给模型判一次。`;
+      : `基于 ${name} 近期公开回复的 AI 生成倾向评估。`;
     return pageHead({
-      title: data?.flavor ? `${name} 的 AI 味 ${data.flavor.percent}%` : `${name} 的 AI 味检测`,
+      title: data?.flavor ? `${name} · AI 倾向 ${data.flavor.percent}%` : `${name} · AI 回复检测`,
       description,
       path: `/ai/${handle}`,
       // 结论会变：每次带上判定时间做缓存破坏

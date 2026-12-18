@@ -253,7 +253,7 @@ export function BlacklistPanel({
                     <ToneTableCell colSpan={7} className="px-4 py-3.5">
                       <div className="space-y-1.5 pl-6 text-[length:var(--tone-text-sm)]">
                         {entry.maintainer_note ? (
-                          <DetailLine label="自述与说明" value={entry.maintainer_note} />
+                          <DetailLine label="备注说明" value={entry.maintainer_note} />
                         ) : null}
                         {entry.evidence_post_ids?.length ? (
                           <DetailLine label="证据帖">
@@ -291,7 +291,6 @@ export function BlacklistPanel({
                 <ToneEmptyState
                   compact
                   title={hasQuery ? '无匹配账号' : '暂无黑名单记录'}
-                  description={hasQuery ? '换个关键词试试' : undefined}
                   action={
                     hasQuery ? (
                       <ToneButton

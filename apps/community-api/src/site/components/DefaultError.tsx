@@ -1,5 +1,6 @@
 import { Link, type ErrorComponentProps } from '@tanstack/react-router';
 import { useEffect } from 'react';
+import { SITE_NAME } from '../site';
 import { ToneBadge } from './ui/badge';
 import { ToneButton } from './ui/button';
 import { ToneCard, ToneCardContent } from './ui/card';
@@ -7,7 +8,7 @@ import { ToneCard, ToneCardContent } from './ui/card';
 /** 全站默认错误兜底（Tone UI v1.2 克制排版 `max-w-[780px]`） */
 export function DefaultError({ error }: ErrorComponentProps) {
   useEffect(() => {
-    document.title = '出错了 · 福滤娃 FeedSieve';
+    document.title = `出错了 · ${SITE_NAME}`;
   }, []);
   const message = error instanceof Error ? error.message : String(error);
 
@@ -20,7 +21,7 @@ export function DefaultError({ error }: ErrorComponentProps) {
         页面出错了
       </h1>
       <p className="mt-2.5 text-[length:var(--tone-text-base)] leading-relaxed text-[var(--tone-ink-muted)]">
-        数据加载时出了点问题，通常是短暂故障，刷新重试即可恢复。
+        数据加载失败，请刷新重试。
       </p>
       <ToneCard variant="subtle" radius="md" className="mt-5">
         <ToneCardContent className="py-3 font-mono text-[length:var(--tone-text-sm)] break-all text-[var(--tone-danger-ink)]">

@@ -459,7 +459,7 @@ export function createApp() {
     return c.json(roster);
   });
 
-  // 白名单 handle 精简版：福滤娃周刊（feedsieve.win/weekly）给被推荐的 X 作者打「福滤娃白名单」徽章用。
+  // 白名单 handle 精简版：供外部站点或客户端快速核验白名单状态。
   // 只含维护者白名单与社区认证的 handle（小写），不含黑名单与任何证据字段。
   app.get('/v1/whitelist/handles', async (c) => {
     const roster = await (await loadRoster()).getPublicRoster(c.env);

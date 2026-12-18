@@ -52,7 +52,7 @@ function upscaleAvatar(url: string | null | undefined): string | null {
 }
 
 /**
- * AI 味公开结果页：分享出去的链接落在这里。只展示可公开的结论；其余状态引导安装扩展来确认。
+ * AI 回复检测公开结果页：分享出去的链接落在这里。只展示可公开的结论；其余状态引导安装扩展来确认。
  * `detail` 是广场口径的判定详情（互动指标 / 主页画像 / 回复样本），只有结论已公开时才渲染。
  */
 export function AiPublicPage({
@@ -67,7 +67,7 @@ export function AiPublicPage({
       <div className="mx-auto max-w-[780px] px-[var(--tone-page-px)] pt-10 pb-16">
         <BackToSquare />
         <ToneCard variant="default" className="mt-4">
-          <ToneEmptyState title="账号格式不对" description="请检查链接中的 X 账号名是否有效。" />
+          <ToneEmptyState title="账号格式无效" description="请检查链接中的 X 账号名是否有效。" />
         </ToneCard>
       </div>
     );
@@ -121,7 +121,7 @@ export function AiPublicPage({
 
           <div className="mt-6 rounded-[var(--tone-radius-lg)] bg-[var(--tone-bg-subtle)] p-5 [corner-shape:var(--tone-corner-shape)]">
             <div className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink-secondary)]">
-              为什么收录
+              收录说明
             </div>
             <p className="mt-2 text-[length:var(--tone-text-base)] leading-relaxed text-[var(--tone-ink)]">
               {audit.note}
@@ -152,10 +152,7 @@ export function AiPublicPage({
           </div>
 
           <div className="mt-6 flex flex-wrap items-center gap-2.5">
-            <InstallButtons
-              chromeLabel="装福滤娃，自动折叠 AI 回复"
-              firefoxLabel="装福滤娃（Firefox 版）"
-            />
+            <InstallButtons chromeLabel="安装 Chrome 扩展" firefoxLabel="安装 Firefox 扩展" />
             <ToneButton
               variant="ghost"
               size="md"
@@ -163,7 +160,7 @@ export function AiPublicPage({
                 <a href={`/lists/apply?kind=appeal&handle=${encodeURIComponent(data.handle)}`} />
               }
             >
-              这是我的账号，我要申诉
+              申诉复核
             </ToneButton>
           </div>
         </ToneCard>
@@ -173,7 +170,7 @@ export function AiPublicPage({
         </div>
 
         <div className="mt-8 border-t border-[var(--tone-border-subtle)] pt-5 text-center text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
-          以上内容来自维护者审计收录，仅供「是否值得屏蔽」参考，不构成事实认定；认为误判可申诉。
+          以上内容来自维护者公开审计收录，仅供参考，不构成事实认定；认为误判可申诉。
         </div>
       </div>
     );
@@ -189,7 +186,7 @@ export function AiPublicPage({
   // 档位标签跟随本页自己的公开结论（lookup），避免广场详情与页头结论不一致
   const kind: 'ai' | 'suspect' = data.lookup.verdict === 'suspect' ? 'suspect' : 'ai';
   const kicker =
-    data.state === 'human' ? '社区结论' : data.state === 'contested' ? '社区投票' : 'AI 味检测报告';
+    data.state === 'human' ? '社区结论' : data.state === 'contested' ? '社区投票' : 'AI 回复检测';
 
   return (
     <div className="mx-auto max-w-[780px] px-[var(--tone-page-px)] pt-8 pb-16">
@@ -215,7 +212,7 @@ export function AiPublicPage({
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink-secondary)]">
-                  AI 味
+                  AI 倾向
                 </span>
                 <ToneBadge tone={FLAVOR_BADGE_TONE[flavor.tone]} size="md">
                   {flavor.level}
@@ -241,7 +238,7 @@ export function AiPublicPage({
               <div
                 className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[var(--tone-border)]"
                 role="progressbar"
-                aria-label="AI 味占比"
+                aria-label="AI 倾向占比"
                 aria-valuenow={flavor.percent}
                 aria-valuemin={0}
                 aria-valuemax={100}
@@ -293,28 +290,22 @@ export function AiPublicPage({
               <ToneBadge tone="success" size="md">
                 真人
               </ToneBadge>
-              <div className="mt-3 text-[24px] leading-snug font-semibold tracking-[var(--tone-tracking-heading)] text-[var(--tone-ink)] sm:text-[28px]">
-                社区投票认为这是真人
-              </div>
-              <p className="mt-1.5 text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-secondary)]">
-                社区投票认为这是真人，不是 AI 号。
+              <p className="mt-3 text-[length:var(--tone-text-base)] leading-relaxed font-medium text-[var(--tone-ink)]">
+                社区投票判定为真人账号。
               </p>
-              <div className="tone-tabular mt-3 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
+              <div className="tone-tabular mt-2 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
                 AI {votes.ai_count} 票 · 真人 {votes.human_count} 票
               </div>
             </div>
           ) : data.state === 'contested' ? (
             <div>
               <ToneBadge tone="warning" size="md">
-                社区争议中
+                争议中
               </ToneBadge>
-              <div className="mt-3 text-[24px] leading-snug font-semibold tracking-[var(--tone-tracking-heading)] text-[var(--tone-ink)] sm:text-[28px]">
-                社区投票争议中
-              </div>
-              <p className="mt-1.5 text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-secondary)]">
-                两边票数接近，继续投票决定；不再由维护者裁决。
+              <p className="mt-3 text-[length:var(--tone-text-base)] leading-relaxed font-medium text-[var(--tone-ink)]">
+                票数接近，仍由社区投票决定。
               </p>
-              <div className="tone-tabular mt-3 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
+              <div className="tone-tabular mt-2 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
                 AI {votes.ai_count} 票 · 真人 {votes.human_count} 票
               </div>
             </div>
@@ -323,41 +314,29 @@ export function AiPublicPage({
               <ToneBadge tone="error" size="md">
                 社区判定为 AI
               </ToneBadge>
-              <div className="mt-3 text-[22px] leading-snug font-semibold tracking-[var(--tone-tracking-heading)] text-[var(--tone-ink)] sm:text-[26px]">
-                社区认为这是 AI
-              </div>
-              <p className="tone-tabular mt-1.5 text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-secondary)]">
-                还没有可公开的判定分数。AI {votes.ai_count} 票 · 真人 {votes.human_count} 票
+              <p className="mt-3 text-[length:var(--tone-text-base)] leading-relaxed font-medium text-[var(--tone-ink)]">
+                暂无模型分数，结论由社区投票产生。
               </p>
+              <div className="tone-tabular mt-2 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
+                AI {votes.ai_count} 票 · 真人 {votes.human_count} 票
+              </div>
             </div>
           ) : (
             <div>
-              <ToneBadge tone="neutral" size="md" className="border-0 bg-transparent px-0 py-0">
-                {data.state === 'pending' ? '待第二人确认' : '暂无公开结果'}
+              <ToneBadge tone="neutral" size="md">
+                {data.state === 'pending' ? '待复核' : '暂无检测记录'}
               </ToneBadge>
-              <div className="mt-3 text-[22px] leading-snug font-semibold tracking-[var(--tone-tracking-heading)] text-[var(--tone-ink)] sm:text-[26px]">
-                {data.state === 'pending' ? '已有人测过，等第二个人确认' : '还没人测过'}
-              </div>
-              <p className="mt-1.5 text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-secondary)]">
+              <p className="mt-3 text-[length:var(--tone-text-base)] leading-relaxed font-medium text-[var(--tone-ink)]">
                 {data.state === 'pending'
-                  ? '一个人测出来的结论不公开。再有一位用户测到同样的结果，这里就会显示。'
-                  : '装上福滤娃，打开 TA 的主页点「AI 味」，就能测 TA 的回复有多少 AI 味。'}
+                  ? '单次检测结果不公开，需至少两位用户复核一致。'
+                  : '安装 FeedSieve 扩展后，可在该账号主页发起回复检测。'}
               </p>
             </div>
           )}
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-2.5">
-          <InstallButtons
-            chromeLabel={
-              data.state === 'contested'
-                ? '装福滤娃，参与投票'
-                : data.state === 'pending'
-                  ? '装福滤娃，帮忙确认'
-                  : '装福滤娃，测你关注的人'
-            }
-            firefoxLabel="装福滤娃（Firefox 版）"
-          />
+          <InstallButtons chromeLabel="安装 Chrome 扩展" firefoxLabel="安装 Firefox 扩展" />
           {data.state !== 'human' ? (
             <ToneButton
               variant="ghost"
@@ -366,7 +345,7 @@ export function AiPublicPage({
                 <a href={`/lists/apply?kind=appeal&handle=${encodeURIComponent(data.handle)}`} />
               }
             >
-              这是我的账号，我要申诉
+              申诉复核
             </ToneButton>
           ) : null}
         </div>
@@ -383,8 +362,8 @@ export function AiPublicPage({
 
       <div className="mt-8 border-t border-[var(--tone-border-subtle)] pt-5 text-center text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
         {evidence
-          ? '以上内容来自该账号的公开回复，仅供「是否值得屏蔽」参考，不构成事实认定；认为误判可申诉。'
-          : '福滤娃读这个账号最近的公开回复，交给模型判一次是不是 AI 代写，仅供娱乐参考，不代表对任何人的评价。'}
+          ? '以上内容来自该账号的公开回复，仅供参考，不构成事实认定；认为误判可申诉。'
+          : 'FeedSieve 基于账号近期公开回复进行模型评估，仅供参考，不构成事实认定。'}
       </div>
     </div>
   );
@@ -397,7 +376,7 @@ function BackToSquare() {
       className="tone-focus inline-flex items-center gap-1.5 rounded-[var(--tone-radius-sm)] text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink-secondary)] no-underline transition-colors duration-[var(--tone-dur-micro)] hover:text-[var(--tone-ink)]"
     >
       <ArrowLeft className="size-3.5" strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
-      <span>返回 AI 号广场</span>
+      <span>返回 AI 广场</span>
     </Link>
   );
 }
@@ -545,7 +524,7 @@ function EvidenceSection({ entry, kind }: { entry: AiSquareEntry; kind: 'ai' | '
   );
 }
 
-/** 最近回复样本：正文 ≤120 字（已由服务端截断，超出时这里补省略号）+ 原帖摘要 + 时间 + 间隔 + 去 X。 */
+/** 最近回复样本：正文 ≤120 字（已由服务端截断，超出时这里补省略号）+ 原帖摘要 + 时间 + 间隔 + 查看原帖。 */
 function SamplesSection({ entry }: { entry: AiSquareEntry }) {
   return (
     <section className="pt-2">
@@ -591,7 +570,7 @@ function SamplesSection({ entry }: { entry: AiSquareEntry }) {
                     rel="noopener noreferrer"
                     className="tone-focus inline-flex items-center gap-1 rounded-[var(--tone-radius-sm)] font-medium text-[var(--tone-ink-secondary)] no-underline underline-offset-4 transition-colors duration-[var(--tone-dur-micro)] hover:text-[var(--tone-ink)] hover:underline"
                   >
-                    去 X 看
+                    查看原帖
                     <ExternalLink
                       className="size-3"
                       strokeWidth={1.5}
@@ -658,7 +637,7 @@ function BlockGuide({ handle }: { handle: string }) {
       <ToneCard variant="default" radius="lg" className="p-6">
         <div className="flex items-center gap-1.5">
           <h2 className="text-[18px] font-semibold tracking-[var(--tone-tracking-heading)] text-[var(--tone-ink)]">
-            不想看到它？
+            屏蔽此账号
           </h2>
           <HelpIcon ariaLabel="屏蔽说明">
             拉黑由你在 X 上本人操作；站点只提供复制与跳转的便利，不代你执行任何操作。
@@ -687,7 +666,7 @@ function BlockGuide({ handle }: { handle: string }) {
             />
           </ToneButton>
           <span className="inline-flex h-[var(--tone-control-h-sm)] items-center px-1 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
-            <StoreLinks label="装福滤娃自动折叠" />
+            <StoreLinks label="安装扩展自动折叠" />
           </span>
         </div>
       </ToneCard>

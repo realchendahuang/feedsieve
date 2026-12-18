@@ -49,6 +49,4 @@
       "bucket_name": "feedsieve-keyword-packs",
     },
   ],
-  // 福滤娃周刊 Worker（feedsieve.win/weekly）：首页「本周 X 精选」读它的公开热帖
-  "services": [{ "binding": "WEEKLY", "service": "fsw-web" }],
 }

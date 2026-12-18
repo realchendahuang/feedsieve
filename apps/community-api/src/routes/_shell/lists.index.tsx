@@ -9,7 +9,7 @@ export const Route = createFileRoute('/_shell/lists/')({
   head: () =>
     pageHead({
       title: '名单公示',
-      description: 'FeedSieve 社区名单公开镜像：黑名单与白名单公示、博主宣言入册、误伤申诉。',
+      description: 'FeedSieve 公开名单镜像：黑名单、白名单、社区抢救、开源词库与申请申诉。',
       path: '/lists',
     }),
   beforeLoad: () => {

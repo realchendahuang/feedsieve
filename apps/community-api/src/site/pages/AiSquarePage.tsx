@@ -74,7 +74,7 @@ function avatarUrlOf(entry: AiSquareEntry): string | null {
 }
 
 /**
- * AI 号广场（/ai）：可公示的 AI / 疑似 AI 账号聚合。
+ * AI 广场（/ai）：可公示的 AI / 疑似 AI 账号聚合。
  * 数据与排序由 SSR loader 给出（listAiSquare 已按 listed → score → handle 排好），
  * 本页只做客户端筛选 / 搜索 / 显式排序与渐进展开。文案克制：说明收进 ! 悬浮。
  */
@@ -144,12 +144,12 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
   return (
     <div className="mx-auto max-w-[1120px] px-[var(--tone-page-px)] pt-8 pb-16">
       <ListPageHeader
-        title="AI 号广场"
+        title="AI 广场"
         help={
-          <HelpIcon ariaLabel="AI 号广场说明">
+          <HelpIcon ariaLabel="AI 广场说明">
             收录社区投票、模型判定与维护者审计收录的 AI / 疑似 AI 账号，按公共名单与分数排序。
             <br />
-            内容来自这些账号的公开回复与维护者审计说明，仅供「是否值得屏蔽」参考，不构成事实认定；误判可申诉。
+            内容来自公开回复与维护者审计说明，仅供参考，不构成事实认定；误判可申诉。
             <br />
             <a
               href={`${GITHUB_URL}/blob/main/DISCLAIMER.md`}
@@ -221,15 +221,14 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
           {data.entries.length === 0 ? (
             <ToneCard variant="default" className="mt-6">
               <ToneEmptyState
-                title="广场暂时没有可公示的账号"
-                description="装上福滤娃，测一个你怀疑的账号，社区确认后会出现在这里。"
+                title="暂无可公示账号"
+                description="安装 FeedSieve 扩展检测账号回复，经社区复核后将在此公示。"
               />
             </ToneCard>
           ) : rows.length === 0 ? (
             <ToneCard variant="default" className="mt-6">
               <ToneEmptyState
                 title="没有匹配的账号"
-                description="试试更换筛选分类或清空搜索关键词。"
                 action={
                   <ToneButton variant="secondary" size="sm" onClick={resetFilters}>
                     清除筛选
@@ -276,9 +275,7 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
           )}
 
           <footer className="mt-10 flex flex-col gap-2 border-t border-[var(--tone-border-subtle)] pt-5 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)] sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              内容来自被判定账号的公开回复或维护者的公开审计，仅供「是否值得屏蔽」参考，不构成事实认定。
-            </div>
+            <div>仅作参考，不构成事实认定。</div>
             <div className="flex shrink-0 flex-wrap items-center gap-4">
               <Link
                 to="/lists/apply"
@@ -286,7 +283,7 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
               >
                 误判申诉 →
               </Link>
-              <StoreLinks label="装扩展自动折叠" />
+              <StoreLinks label="安装扩展自动折叠" />
             </div>
           </footer>
         </>
@@ -460,7 +457,7 @@ function SquareCard({ entry, now }: { entry: AiSquareEntry; now: number }) {
                 %
               </span>
               <span className="ml-0.5 text-[length:var(--tone-text-xs)] whitespace-nowrap text-[var(--tone-ink-muted)]">
-                AI 味
+                AI 倾向
               </span>
               {entry.listed ? (
                 <ToneBadge tone="neutral" size="sm" className="ml-auto border-0">

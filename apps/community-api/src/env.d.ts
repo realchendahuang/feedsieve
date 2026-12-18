@@ -68,7 +68,5 @@ declare namespace Cloudflare {
     AI_GATEWAY_ID?: string;
     /** 全站每天新判定 AI 号的「兜底闸」（默认 200000，纯防余额烧穿；单用户限额才是业务闸）；0 = 暂停新判定，只返缓存 */
     AI_CHECK_DAILY_BUDGET?: string;
-    /** 福滤娃周刊 Worker（fsw-web）的 service binding：首页「本周 X 精选」读它的公开热帖；缺省 = 不显示该模块 */
-    WEEKLY?: Fetcher;
   }
 }

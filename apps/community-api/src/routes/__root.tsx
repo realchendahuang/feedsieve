@@ -63,5 +63,5 @@ function RootComponent() {
 }
 
 function GlobalNotFound() {
-  return <NotFound title="页面不存在" description="你要找的页面不在这里，去首页或名单公示看看。" />;
+  return <NotFound title="页面不存在" description="该页面不存在或已移动。" />;
 }

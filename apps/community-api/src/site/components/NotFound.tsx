@@ -1,11 +1,12 @@
 import { Link } from '@tanstack/react-router';
 import { useEffect } from 'react';
+import { SITE_NAME } from '../site';
 import { ToneButton } from './ui/button';
 
 /** 全站 404 兜底视图（Tone UI v1.2 编辑宽 `max-w-[780px]` + 规范超椭圆按钮） */
 export function NotFound({ title, description }: { title: string; description?: string }) {
   useEffect(() => {
-    document.title = `${title} · 福滤娃 FeedSieve`;
+    document.title = `${title} · ${SITE_NAME}`;
   }, [title]);
 
   return (

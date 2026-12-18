@@ -132,45 +132,7 @@ function rawRulesToPhrases(raw: Array<Record<string, unknown>>): Array<{ phrase:
     .map((phrase) => ({ phrase }));
 }
 
-/** 福滤娃周刊热帖（首页「本周 X 精选」模块）。周刊是另一个 Worker（fsw-web），
- *  经 service binding WEEKLY 调它的公开订阅接口，不共享数据库；拿不到时返回 null，首页照常渲染。 */
-export interface WeeklyPick {
-  id: string;
-  kind: 'curate' | 'self' | 'original';
-  kindLabel: string;
-  board: string | null;
-  title: string;
-  excerpt: string;
-  voteCount: number;
-  commentCount: number;
-  issueNumber: number | null;
-  createdAt: string;
-  author: { handle: string | null; displayName: string } | null;
-  source: {
-    authorName: string | null;
-    authorHandle: string | null;
-    text: string | null;
-    whitelisted: boolean;
-  } | null;
-}
-
-export const getWeeklyPicks = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<WeeklyPick[] | null> => {
-    if (!env.WEEKLY) return null;
-    try {
-      const res = await env.WEEKLY.fetch('https://feedsieve.win/weekly/api/public/hot?limit=6', {
-        signal: AbortSignal.timeout(3000),
-      });
-      if (!res.ok) return null;
-      const data = await res.json<{ items?: WeeklyPick[] }>();
-      return Array.isArray(data.items) ? data.items : null;
-    } catch {
-      return null;
-    }
-  },
-);
-
-/** AI 味公开结果页（/ai/:handle）：只给可公开的结论，单人未确认的显示「待复核」（见 ai-accounts/public-page.ts） */
+/** AI 回复检测公开结果页（/ai/:handle）：只给可公开的结论，单人未确认的显示「待复核」（见 ai-accounts/public-page.ts） */
 export const getAiPublicData = createServerFn({ method: 'GET' })
   .validator((data: { handle: string }) => ({ handle: (data?.handle ?? '').slice(0, 32) }))
   .handler(async ({ data }) => {
@@ -178,13 +140,13 @@ export const getAiPublicData = createServerFn({ method: 'GET' })
     return getAiPublic(env, data.handle);
   });
 
-/** AI 号广场（/ai）：可公示的 AI / 疑似账号聚合，含主页画像与最近回复样本（见 ai-accounts/square.ts） */
+/** AI 广场（/ai）：可公示的 AI / 疑似账号聚合，含主页画像与最近回复样本（见 ai-accounts/square.ts） */
 export const getAiSquareData = createServerFn({ method: 'GET' }).handler(async () => {
   const { listAiSquare } = await import('../ai-accounts/square');
   return listAiSquare(env);
 });
 
-/** AI 号广场单人详情（/ai/:handle）：广场口径的完整条目；不可公示返回 null */
+/** AI 广场单人详情（/ai/:handle）：广场口径的完整条目；不可公示返回 null */
 export const getAiSquareDetail = createServerFn({ method: 'GET' })
   .validator((data: { handle: string }) => ({ handle: (data?.handle ?? '').slice(0, 32) }))
   .handler(async ({ data }) => {

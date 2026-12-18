@@ -9,9 +9,8 @@ export const Route = createFileRoute('/_shell/lists/rescue')({
   head: (ctx) => {
     const roster = ctx.loaderData;
     return pageHead({
-      title: '社区抢救名单公示',
-      description:
-        'FeedSieve 社区抢救公开镜像：被验证为「误标正常」的账号，与扩展执行的豁免口径同源。',
+      title: '社区抢救名单',
+      description: 'FeedSieve 社区抢救名单：经复核撤销误标的账号，与扩展豁免规则同源。',
       path: '/lists/rescue',
       ogImage: '/og/lists/rescue.png',
       noindex: !roster,
@@ -29,25 +28,13 @@ function RescueRoute() {
       title="社区抢救名单"
       help={
         <HelpIcon ariaLabel="抢救名单说明">
-          社区抢救记录被验证为「误标正常」的账号：误标票翻案后入册，扩展不会再把该账号标出或拉黑。
+          社区抢救记录被验证为误标的账号：经社区复核撤销误标后入册，扩展不会再把该账号标出或拉黑。
         </HelpIcon>
       }
       meta={
         roster ? (
-          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="whitespace-nowrap">
-              共{' '}
-              <span className="tone-tabular font-medium text-[var(--tone-ink)]">
-                {roster.whitelist.verified.length}
-              </span>{' '}
-              条
-            </span>
-            <span aria-hidden="true" className="text-[var(--tone-border-strong)]">
-              ·
-            </span>
-            <span className="font-mono text-[length:var(--tone-text-xs)] whitespace-nowrap">
-              快照 {roster.snapshot_version}
-            </span>
+          <span className="font-mono text-[length:var(--tone-text-xs)] whitespace-nowrap">
+            快照 {roster.snapshot_version}
           </span>
         ) : undefined
       }

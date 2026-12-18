@@ -164,7 +164,7 @@ export function KeywordsPanel({ data }: { data: KeywordPublicData }) {
           <ToneEmptyState
             compact
             title="无匹配词条"
-            description="换个关键词试试，或直接在上方匿名提交新词"
+            description="可在上方匿名提交新词"
             action={
               <ToneButton variant="secondary" size="sm" onClick={() => setQuery('')}>
                 清空搜索

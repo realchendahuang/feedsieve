@@ -89,7 +89,7 @@ export function RescuePanel({
                   {whitelistHandles?.has(entry.handle.toLowerCase()) && (
                     <a
                       href="/lists/whitelist"
-                      title="该账号已迁入推荐白名单：命中即一票豁免"
+                      title="该账号已迁入推荐白名单：自动豁免标注"
                       className="tone-focus inline-flex items-center rounded-[var(--tone-radius-sm)] no-underline underline-offset-4 hover:underline"
                     >
                       <ToneBadge tone="success" size="sm">
@@ -119,7 +119,6 @@ export function RescuePanel({
                 <ToneEmptyState
                   compact
                   title={hasQuery ? '无匹配账号' : '暂无记录'}
-                  description={hasQuery ? '换个关键词试试' : undefined}
                   action={
                     hasQuery ? (
                       <ToneButton

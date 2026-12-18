@@ -119,29 +119,29 @@ async function listOgStat(
     sub: roster ? `快照 ${roster.snapshot_version}` : '快照加载中',
   };
   if (page === 'whitelist') {
-    base.title = '推荐白名单公示';
+    base.title = '推荐白名单';
     base.big = `${roster?.whitelist.maintained.length ?? 0}`;
     base.bigLabel = '个入册账号';
-    base.line = '一票豁免任何标注';
+    base.line = '自动豁免标注';
     base.sub = roster ? '与扩展执行豁免口径同源' : '快照加载中';
   } else if (page === 'rescue') {
-    base.title = '社区抢救名单公示';
+    base.title = '社区抢救名单';
     base.big = `${roster?.whitelist.verified.length ?? 0}`;
     base.bigLabel = '条抢救记录';
-    base.line = '误标被推翻的账号';
+    base.line = '经社区复核撤销误标后入册';
     base.sub = roster ? '与扩展执行豁免口径同源' : '快照加载中';
   } else if (page === 'keywords') {
-    base.title = '关键词词库公示';
+    base.title = '开源词库';
     base.big = '全量';
     base.bigLabel = '公开规则公示';
     base.line = '与扩展执行的规则同源同版本';
     base.sub = roster ? '官方词库包 · 审阅后入库' : '';
   } else if (page === 'apply') {
-    base.title = '入册申请与误伤申诉';
+    base.title = '申请与申诉';
     base.big = '邮箱';
     base.bigLabel = '验证后复核';
     base.line = '邮箱验证后进维护者复核队列';
-    base.sub = '博主宣言入册或误伤申诉';
+    base.sub = '推荐白名单入册说明或误标申诉';
   } else if (page !== 'blacklist') {
     return null;
   }

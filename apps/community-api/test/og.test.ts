@@ -72,7 +72,7 @@ describe('OG 锐评折行', () => {
       avatar: null,
       state: 'none',
     });
-    expect(svg).toContain('还没人测');
+    expect(svg).toContain('暂无检测记录');
     expect(svg).not.toContain('社区投票');
     expect(svg).not.toContain('undefined');
   });

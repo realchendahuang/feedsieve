@@ -4,7 +4,7 @@ import { AiSquarePage } from '@/site/pages/AiSquarePage';
 import { pageHead } from '@/site/seo';
 
 /**
- * AI 号广场：可公示的 AI / 疑似 AI 账号聚合（数据与排序见 ai-accounts/square.ts 的 listAiSquare）。
+ * AI 广场：可公示的 AI / 疑似 AI 账号聚合（数据与排序见 ai-accounts/square.ts 的 listAiSquare）。
  * 页面本身只做客户端筛选 / 搜索 / 排序。
  */
 export const Route = createFileRoute('/_shell/ai/')({
@@ -12,9 +12,9 @@ export const Route = createFileRoute('/_shell/ai/')({
   head: (ctx) => {
     const data = ctx.loaderData;
     return pageHead({
-      title: 'AI 回复机器人广场',
+      title: 'AI 广场',
       description:
-        'FeedSieve 社区公示的 AI 回复机器人与疑似 AI 账号：互动节奏、最近公开回复与判定时间，可申诉。',
+        'FeedSieve 社区公示的 AI 及疑似 AI 回复账号，含互动节奏指标、近期公开回复与申诉入口。',
       path: '/ai',
       noindex: !data,
     });

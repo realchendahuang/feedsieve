@@ -10,8 +10,7 @@ export const Route = createFileRoute('/_shell/lists/blacklist')({
     const data = ctx.loaderData;
     return pageHead({
       title: '黑名单公示',
-      description:
-        'FeedSieve 黑名单公开镜像：近 30 天活跃的社区拉黑与抢救聚合，判定理由与证据帖公示，与扩展执行的名单同源。',
+      description: 'FeedSieve 黑名单公开镜像：近 30 天活跃社区聚合记录，与扩展执行的签名快照同源。',
       path: '/lists/blacklist',
       noindex: !data,
     });
@@ -45,16 +44,6 @@ function BlacklistRoute() {
       meta={
         data ? (
           <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="whitespace-nowrap">
-              活跃黑名单{' '}
-              <span className="tone-tabular font-medium text-[var(--tone-ink)]">
-                {data.total_count}
-              </span>{' '}
-              条
-            </span>
-            <span aria-hidden="true" className="text-[var(--tone-border-strong)]">
-              ·
-            </span>
             <span className="whitespace-nowrap">净票 ≥ 3 · 近 30 天活跃</span>
             <span aria-hidden="true" className="text-[var(--tone-border-strong)]">
               ·
