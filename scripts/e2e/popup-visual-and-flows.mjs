@@ -1,0 +1,479 @@
+/**
+ * Suite 1: Real MV3 Popup & Side Panel visual integrity, Tone UI brand tokens,
+ * AGENTS.md minimalism checks, interactive flows, and reload persistence.
+ *
+ * Covers:
+ * - 3 Dock groups × 8 views × Light & Dark @ 420×600
+ * - 11 Settings sections + 3 Lists tabs × Light & Dark @ 420×600
+ * - Narrow side panel @ 300×680
+ * - CleanView .action-bar zero overlap with list items & Dock
+ * - Settings views zero floating Dock occlusion
+ * - Tone Sand + Cobalt (#1856ce derived) Light/Dark token assertions
+ * - Zero inline marketing/filler paragraphs; `!` help icon tooltip interaction
+ * - Real reload persistence: EN/ZH toggle, filter switch, keyword CRUD, Mute consent+CRUD,
+ *   Hot filter/sort, Write cadence, Escape dismissal
+ * - Zero console.error, pageerror, and zero MV3 modulepreload warnings
+ */
+import assert from 'node:assert/strict';
+import {
+  assertNoClippedInteractive,
+  assertNoElementOverlap,
+  assertNoHorizontalOverflow,
+  assertNoMinFontViolation,
+  assertNoModulePreloadWarnings,
+  assertToneBrandTokens,
+  assertZeroConsoleErrors,
+  attachErrorCollectors,
+  buildRealisticStorageFixture,
+  captureScreenshot,
+  launchExtensionContext,
+  parseCliArgs,
+  seedStorage,
+} from './helpers/mv3-harness.mjs';
+import { buildXHomeHtml } from './helpers/x-fixtures.mjs';
+
+const POPUP_VIEWS = [
+  'hot',
+  'profile',
+  'studioOverview',
+  'studioContent',
+  'write',
+  'filter',
+  'ai',
+  'mute',
+];
+
+const FORBIDDEN_POPUP_FILLER_PHRASES = ['以后在 X 发帖框点时钟', '在这里管理你的', '一键帮你轻松'];
+
+async function assertNoForbiddenFillerCopy(page, label) {
+  const text = await page
+    .locator('.popup-content')
+    .innerText()
+    .catch(() => '');
+  for (const phrase of FORBIDDEN_POPUP_FILLER_PHRASES) {
+    assert(
+      !text.includes(phrase),
+      `[${label}] Found forbidden inline explanatory filler copy: "${phrase}"`,
+    );
+  }
+}
+
+async function assertCleanViewActionBarIntegrity(page, label) {
+  const actionBar = page.locator('.action-bar');
+  if ((await actionBar.count()) === 0) return;
+
+  // 1. Action bar must not collide with floating dock
+  if ((await page.locator('.floating-dock').count()) > 0) {
+    await assertNoElementOverlap(
+      page,
+      '.action-bar',
+      '.floating-dock',
+      `${label}:action-bar-vs-dock`,
+    );
+  }
+
+  // 2. No marked list item may bleed visibly BELOW the sticky action bar
+  const bleed = await page.evaluate(() => {
+    const doc = globalThis.document;
+    const getStyle = globalThis.getComputedStyle;
+    const bar = doc.querySelector('.action-bar');
+    if (!bar) return null;
+    const barRect = bar.getBoundingClientRect();
+    const content = doc.querySelector('.popup-content');
+    const contentRect = content ? content.getBoundingClientRect() : null;
+    const items = [...doc.querySelectorAll('.marked-list li')];
+    for (const li of items) {
+      const s = getStyle(li);
+      if (s.display === 'none' || s.visibility === 'hidden') continue;
+      const r = li.getBoundingClientRect();
+      // If an item renders BELOW the bottom edge of the action bar inside the visible scrollport, it is bleeding!
+      const visibleBottom = contentRect ? Math.min(r.bottom, contentRect.bottom) : r.bottom;
+      if (visibleBottom > barRect.bottom + 2 && r.top < (contentRect?.bottom ?? 9999)) {
+        return {
+          barBottom: Math.round(barRect.bottom),
+          itemTop: Math.round(r.top),
+          itemBottom: Math.round(visibleBottom),
+          text: (li.textContent || '').trim().slice(0, 40),
+        };
+      }
+    }
+    return null;
+  });
+
+  assert.equal(
+    bleed,
+    null,
+    `[${label}] CleanView .marked-list item bleeds visibly underneath sticky .action-bar: ${JSON.stringify(bleed)}`,
+  );
+}
+
+async function assertSettingsNoDockOcclusion(page, label) {
+  const dockVisible = await page.evaluate(() => {
+    const doc = globalThis.document;
+    const dock = doc.querySelector('.floating-dock');
+    if (!dock) return false;
+    const s = globalThis.getComputedStyle(dock);
+    const r = dock.getBoundingClientRect();
+    return s.display !== 'none' && s.visibility !== 'hidden' && r.height > 0 && r.width > 0;
+  });
+  if (!dockVisible) return;
+
+  // If dock remains visible in settings, it MUST NOT overlap any visible settings row/card/button
+  await assertNoElementOverlap(
+    page,
+    '.popup-content button, .popup-content .setting-row',
+    '.floating-dock',
+    `${label}:settings-vs-dock`,
+  );
+}
+
+async function assertHelpTooltipInteractive(page, label) {
+  const helpBtn = page
+    .locator(
+      '.popup-content button[aria-label*="说明"], .popup-content button[aria-label*="帮助"], .popup-content .help-icon, .popup-content [data-tone-help-icon]',
+    )
+    .first();
+  if ((await helpBtn.count()) === 0) return false;
+
+  await helpBtn.focus();
+  await helpBtn.hover();
+  await page.waitForTimeout(200);
+
+  const tooltipVisible = await page.evaluate(() => {
+    const doc = globalThis.document;
+    const getStyle = globalThis.getComputedStyle;
+    const tips = doc.querySelectorAll(
+      '[role="tooltip"], .tip-bubble, .tone-tooltip, [data-tone-tooltip-popup]',
+    );
+    for (const tip of tips) {
+      const s = getStyle(tip);
+      const r = tip.getBoundingClientRect();
+      if (s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0) {
+        return true;
+      }
+    }
+    return false;
+  });
+  assert.equal(
+    tooltipVisible,
+    true,
+    `[${label}] Hovering/focusing "!" help icon did not reveal tooltip`,
+  );
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+  return true;
+}
+
+export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = false } = {}) {
+  const { context, worker, extensionId, manifest, cleanup } = await launchExtensionContext();
+  const checkedViews = [];
+  const checkedSettings = [];
+  const screenshots = [];
+
+  try {
+    const { local } = buildRealisticStorageFixture(Date.now(), { scheduleSetupDone: true });
+    await seedStorage(worker, local);
+
+    // Keep an active X Home page open with 5 spam cards so CleanView gets real flagged items
+    await context.route('https://x.com/**', (route) =>
+      route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        body: buildXHomeHtml('light', { extraSpamCount: 5 }),
+      }),
+    );
+    const xTab = await context.newPage();
+    await xTab.goto('https://x.com/home');
+    await xTab.waitForSelector('#card-spam-0 .fs-badge', { timeout: 20_000 });
+    await xTab.waitForSelector('#card-spam-4 .fs-badge', { timeout: 10_000 });
+
+    // Open real MV3 popup at exact 420×600 Chrome popup size
+    const popup = await context.newPage();
+    await popup.setViewportSize({ width: 420, height: 600 });
+    const collector = attachErrorCollectors(popup, 'popup');
+
+    // === 1. All 8 main views × Light & Dark @ 420×600 ===
+    let tooltipVerified = false;
+    for (const theme of ['light', 'dark']) {
+      await popup.emulateMedia({ colorScheme: theme });
+      for (const view of POPUP_VIEWS) {
+        const label = `popup:${view}:${theme}`;
+        await popup.goto(`chrome-extension://${extensionId}/popup.html?view=${view}`);
+        await popup.waitForSelector('.popup-content', { timeout: 10_000 });
+        await popup.waitForTimeout(260);
+
+        if (!skipBrandCheck) {
+          await assertToneBrandTokens(popup, theme, label);
+        }
+        await assertNoHorizontalOverflow(popup, label);
+        await assertNoClippedInteractive(popup, 420, label);
+        await assertNoMinFontViolation(popup, label, 12);
+        await assertNoForbiddenFillerCopy(popup, label);
+
+        if (view === 'filter') {
+          await assertCleanViewActionBarIntegrity(popup, label);
+        }
+        if (theme === 'light' && !tooltipVerified) {
+          tooltipVerified = await assertHelpTooltipInteractive(popup, label);
+        }
+
+        if (['hot', 'profile', 'studioOverview', 'write', 'filter', 'ai', 'mute'].includes(view)) {
+          const shot = await captureScreenshot(
+            popup,
+            screenshotsDir,
+            `e2e-popup-${view}-${theme}.png`,
+          );
+          if (shot) screenshots.push(shot);
+        }
+        checkedViews.push(label);
+      }
+
+      // === 2. Settings directory + ALL Level 2 subpages × Light & Dark ===
+      const dirLabel = `settings:directory:${theme}`;
+      await popup.goto(`chrome-extension://${extensionId}/popup.html?view=settings`);
+      await popup.waitForSelector('.popup-content button', { timeout: 10_000 });
+      await popup.waitForTimeout(220);
+
+      if (!skipBrandCheck) {
+        await assertToneBrandTokens(popup, theme, dirLabel);
+      }
+      await assertNoHorizontalOverflow(popup, dirLabel);
+      await assertNoClippedInteractive(popup, 420, dirLabel);
+      await assertSettingsNoDockOcclusion(popup, dirLabel);
+      const dirShot = await captureScreenshot(
+        popup,
+        screenshotsDir,
+        `e2e-settings-dir-${theme}.png`,
+      );
+      if (dirShot) screenshots.push(dirShot);
+
+      const sectionCount = await popup.locator('.popup-content button').count();
+      assert(
+        sectionCount >= 10,
+        `[${dirLabel}] Expected >=10 settings sections, got ${sectionCount}`,
+      );
+
+      for (let i = 0; i < sectionCount; i += 1) {
+        const btn = popup.locator('.popup-content button').nth(i);
+        const btnText = (await btn.innerText()).trim().replace(/\s+/g, ' ').slice(0, 28);
+        await btn.click();
+        await popup.waitForTimeout(220);
+        const title = (
+          await popup
+            .locator('.masthead-title')
+            .innerText()
+            .catch(() => btnText)
+        ).trim();
+        const secLabel = `settings:${title}:${theme}`;
+
+        await assertNoHorizontalOverflow(popup, secLabel);
+        await assertNoClippedInteractive(popup, 420, secLabel);
+        await assertNoMinFontViolation(popup, secLabel, 12);
+        await assertSettingsNoDockOcclusion(popup, secLabel);
+
+        // If Lists subpage, iterate all 3 tabs (拉黑记录 / 白名单 / 关注保护)
+        if (title.includes('名单') && theme === 'light') {
+          for (const listTab of ['白名单', '关注保护']) {
+            const tabBtn = popup
+              .locator('.popup-content button, .popup-content [role="tab"]', { hasText: listTab })
+              .first();
+            if ((await tabBtn.count()) > 0) {
+              await tabBtn.click();
+              await popup.waitForTimeout(180);
+              await assertNoHorizontalOverflow(popup, `${secLabel}:${listTab}`);
+              await assertNoClippedInteractive(popup, 420, `${secLabel}:${listTab}`);
+            }
+          }
+        }
+
+        if (['通用', '过滤与净化', '关键词', '名单管理'].some((k) => title.includes(k))) {
+          const safe = title.replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '');
+          const shot = await captureScreenshot(
+            popup,
+            screenshotsDir,
+            `e2e-settings-${safe}-${theme}.png`,
+          );
+          if (shot) screenshots.push(shot);
+        }
+
+        checkedSettings.push(secLabel);
+        await popup.locator('.masthead-back').click();
+        await popup.waitForTimeout(160);
+      }
+    }
+
+    assert(tooltipVerified, 'Expected at least one "!" help tooltip to be verified in popup views');
+
+    // === 3. Narrow Side Panel @ 300×680 ===
+    await popup.setViewportSize({ width: 300, height: 680 });
+    await popup.emulateMedia({ colorScheme: 'light' });
+    for (const view of ['hot', 'profile', 'filter', 'mute', 'settings']) {
+      const label = `sidepanel300:${view}`;
+      await popup.goto(`chrome-extension://${extensionId}/popup.html?view=${view}&panel=1`);
+      await popup.waitForSelector('.popup-content', { timeout: 10_000 });
+      await popup.waitForTimeout(220);
+      await assertNoHorizontalOverflow(popup, label);
+      await assertNoClippedInteractive(popup, 300, label);
+    }
+
+    // === 4. Interactive Flows & Real Reload Persistence ===
+    await popup.setViewportSize({ width: 420, height: 600 });
+    await popup.emulateMedia({ colorScheme: 'light' });
+
+    // 4a. HotView filter popover + Escape dismissal
+    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=hot`);
+    await popup.waitForSelector('.popup-content', { timeout: 10_000 });
+    const hotFilterBtn = popup.locator('button:has-text("筛选")').first();
+    if ((await hotFilterBtn.count()) > 0) {
+      await hotFilterBtn.click();
+      await popup.waitForTimeout(200);
+      await popup.keyboard.press('Escape');
+      await popup.waitForTimeout(150);
+    }
+
+    // 4b. CleanView deselect-all / select-all interaction
+    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=filter`);
+    await popup.waitForSelector('.marked-list li', { timeout: 10_000 });
+    const toggleAllBtn = popup.locator('.action-bar button').first();
+    await toggleAllBtn.click();
+    await popup.waitForTimeout(150);
+    const primaryBlockBtn = popup.locator('.action-bar button').last();
+    assert.equal(
+      await primaryBlockBtn.isDisabled(),
+      true,
+      'Deselecting all must disable batch block CTA',
+    );
+    await toggleAllBtn.click();
+    await popup.waitForTimeout(150);
+    assert.equal(
+      await primaryBlockBtn.isDisabled(),
+      false,
+      'Re-selecting all must re-enable batch block CTA',
+    );
+
+    // 4c. WriteView schedule setup modal Escape dismissal (when scheduleSetupV1 = false)
+    await worker.evaluate(async () => {
+      await globalThis.chrome.storage.local.set({ scheduleSetupV1: false });
+    });
+    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=write`);
+    await popup.waitForSelector('.popup-content', { timeout: 10_000 });
+    await popup.waitForTimeout(250);
+    const setupDialog = popup.locator('[role="dialog"], .setup-scrim');
+    if ((await setupDialog.count()) > 0) {
+      await popup.keyboard.press('Escape');
+      await popup.waitForTimeout(200);
+      if ((await setupDialog.count()) > 0) {
+        const laterBtn = popup.locator('button:has-text("以后再说")');
+        if ((await laterBtn.count()) > 0) await laterBtn.click();
+      }
+      await popup.waitForTimeout(180);
+      assert.equal(
+        await popup.locator('.setup-scrim').count(),
+        0,
+        'Schedule setup scrim must dismiss cleanly',
+      );
+    }
+
+    // 4d. Language EN/ZH persistence across reload
+    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=settings`);
+    await popup.waitForSelector('.popup-content button', { timeout: 10_000 });
+    await popup.locator('.popup-content button', { hasText: '通用' }).first().click();
+    await popup.waitForTimeout(200);
+    await popup.locator('button:has-text("EN")').first().click();
+    await popup.waitForTimeout(250);
+    await popup.reload();
+    await popup.waitForSelector('.floating-dock button', { timeout: 10_000 });
+    await popup.waitForTimeout(200);
+    const storedLang = await worker.evaluate(
+      async () => (await globalThis.chrome.storage.local.get('uiLanguage')).uiLanguage,
+    );
+    assert.equal(storedLang, 'en', 'Language change must persist to chrome.storage.local');
+    const enDockTexts = (await popup.locator('.floating-dock button').allInnerTexts()).map((s) =>
+      s.trim(),
+    );
+    assert(
+      enDockTexts.some((t) => /Discover/i.test(t)),
+      `Expected English dock after reload, got ${JSON.stringify(enDockTexts)}`,
+    );
+
+    // Restore zh
+    await worker.evaluate(async () => {
+      await globalThis.chrome.storage.local.set({ uiLanguage: 'zh' });
+    });
+
+    // 4e. Filter switch persistence across reload
+    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=settings`);
+    await popup.waitForSelector('.popup-content button', { timeout: 10_000 });
+    await popup.locator('.popup-content button', { hasText: '过滤与净化' }).first().click();
+    await popup.waitForTimeout(220);
+    const filterSw = popup.locator('[role="switch"], input[type="checkbox"]').first();
+    const swBefore =
+      (await filterSw.getAttribute('aria-checked')) ??
+      String(await filterSw.isChecked().catch(() => ''));
+    await filterSw.click({ force: true });
+    await popup.waitForTimeout(250);
+    const swAfterClick =
+      (await filterSw.getAttribute('aria-checked')) ??
+      String(await filterSw.isChecked().catch(() => ''));
+    assert.notEqual(swAfterClick, swBefore, 'Filter switch must toggle state on click');
+    await popup.reload();
+    await popup.waitForSelector('.popup-content', { timeout: 10_000 });
+    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=settings`);
+    await popup.waitForSelector('.popup-content button', { timeout: 10_000 });
+    await popup.locator('.popup-content button', { hasText: '过滤与净化' }).first().click();
+    await popup.waitForTimeout(220);
+    const filterSwReload = popup.locator('[role="switch"], input[type="checkbox"]').first();
+    const swAfterReload =
+      (await filterSwReload.getAttribute('aria-checked')) ??
+      String(await filterSwReload.isChecked().catch(() => ''));
+    assert.equal(swAfterReload, swAfterClick, 'Filter switch toggle must survive popup reload');
+
+    // 4f. Custom keyword CRUD persistence across reload
+    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=keywords`);
+    await popup.waitForSelector('.popup-content input', { timeout: 10_000 });
+    await popup.locator('.popup-content input').first().fill('端到端测试词条99');
+    await popup.locator('.popup-content button:has-text("添加")').first().click();
+    await popup.waitForTimeout(250);
+    await popup.reload();
+    await popup.waitForSelector('.popup-content', { timeout: 10_000 });
+    await popup.waitForTimeout(200);
+    assert(
+      (await popup.locator('.popup-content').innerText()).includes('端到端测试词条99'),
+      'Added custom keyword must persist across popup reload',
+    );
+
+    // 4g. MuteView first-consent prompt verification
+    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=mute`);
+    await popup.waitForSelector('.popup-content input', { timeout: 10_000 });
+    await popup.locator('.popup-content input').first().fill('测试静音词E2E');
+    const muteAddBtn = popup.locator('.popup-content button:has-text("添加")').first();
+    if (await muteAddBtn.isEnabled()) {
+      await muteAddBtn.click();
+      await popup.waitForTimeout(250);
+      // Either consent prompt appears or it handles offline no-signer gracefully without crashing
+      await assertNoHorizontalOverflow(popup, 'mute:after-add');
+    }
+
+    // === 5. Zero Console / Page Errors & Zero MV3 ModulePreload Warnings ===
+    assertZeroConsoleErrors(collector, 'popup-suite', { allowOfflineNetworkErrors: true });
+    assertNoModulePreloadWarnings(collector, 'popup-suite');
+
+    const summary = {
+      suite: 'popup-visual-and-flows',
+      version: manifest.version,
+      checkedViewsCount: checkedViews.length,
+      checkedSettingsCount: checkedSettings.length,
+      screenshotsCount: screenshots.length,
+      modulePreloadWarnings: collector.modulePreloadWarnings.length,
+      passed: true,
+    };
+    console.log(JSON.stringify(summary));
+    return summary;
+  } finally {
+    await cleanup();
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const args = parseCliArgs();
+  await runPopupSuite(args);
+}

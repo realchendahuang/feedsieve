@@ -33,6 +33,7 @@
     "verify": "sh scripts/verify.sh",
     "smoke:extension": "node scripts/smoke-extension-runtime.mjs",
     "smoke:redesign": "node scripts/smoke-redesign-e2e.mjs",
+    "e2e:extension": "node scripts/e2e/run-all.mjs",
     "release": "sh scripts/release.sh",
     "variant-tables:build": "node scripts/build-variant-tables.mjs"
   },
