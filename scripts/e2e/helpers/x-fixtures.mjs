@@ -55,9 +55,9 @@ function baseCss(theme) {
       gap: 24px;
       padding: 16px;
     }
-    header { width: 220px; flex: none; }
-    main { width: 600px; flex: none; border: 1px solid ${theme.border}; border-radius: 12px; }
-    aside { width: 320px; flex: none; }
+    body > header { width: 220px; flex: none; }
+    body > main { width: 600px; flex: none; border: 1px solid ${theme.border}; border-radius: 12px; }
+    body > aside { width: 320px; flex: none; }
     .outer-card, #focal-post, .profile-card { padding: 14px 16px; border-bottom: 1px solid ${theme.border}; }
     .x-avatar img { width: 40px; height: 40px; border-radius: 50%; background: #64748b; display: block; }
     a { color: inherit; text-decoration: none; }
@@ -441,7 +441,7 @@ export function buildXDetailHtml(themeKey = 'light') {
         btn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          if (document.querySelector('[role="dialog"]')) return;
+          if (document.querySelector('[role="dialog"]:not(#fs-ai-panel)')) return;
           const dialog = document.createElement('div');
           dialog.setAttribute('role', 'dialog');
           dialog.innerHTML =
@@ -454,7 +454,7 @@ export function buildXDetailHtml(themeKey = 'light') {
           input.addEventListener('change', () => {
             if (!input.files || !input.files[0]) return;
             const img = document.createElement('img');
-            img.src = 'blob:https://x.com/e2e-upload-id';
+            img.src = URL.createObjectURL(input.files[0]);
             img.alt = input.files[0].name;
             dialog.querySelector('.preview-zone').appendChild(img);
           });

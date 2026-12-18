@@ -21,6 +21,7 @@ import {
   assertNoHorizontalOverflow,
   assertNoMinFontViolation,
   assertNoModulePreloadWarnings,
+  assertReadableContrast,
   assertToneBrandTokens,
   assertZeroConsoleErrors,
   attachErrorCollectors,
@@ -129,39 +130,65 @@ async function assertSettingsNoDockOcclusion(page, label) {
 
 async function assertHelpTooltipInteractive(page, label) {
   const helpBtn = page
-    .locator(
-      '.popup-content button[aria-label*="说明"], .popup-content button[aria-label*="帮助"], .popup-content .help-icon, .popup-content [data-tone-help-icon]',
-    )
+    .locator('.popup-content [data-slot="help-icon"], .popup-content .help-icon')
     .first();
   if ((await helpBtn.count()) === 0) return false;
 
   await helpBtn.focus();
   await helpBtn.hover();
-  await page.waitForTimeout(200);
+  const tooltip = page.locator('[data-slot="tooltip-content"], [role="tooltip"]').first();
+  await tooltip.waitFor({ state: 'visible', timeout: 1_500 }).catch(() => undefined);
 
-  const tooltipVisible = await page.evaluate(() => {
-    const doc = globalThis.document;
-    const getStyle = globalThis.getComputedStyle;
-    const tips = doc.querySelectorAll(
-      '[role="tooltip"], .tip-bubble, .tone-tooltip, [data-tone-tooltip-popup]',
-    );
-    for (const tip of tips) {
-      const s = getStyle(tip);
-      const r = tip.getBoundingClientRect();
-      if (s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0) {
-        return true;
-      }
-    }
-    return false;
-  });
+  const tooltipVisible = await tooltip.isVisible().catch(() => false);
   assert.equal(
     tooltipVisible,
     true,
     `[${label}] Hovering/focusing "!" help icon did not reveal tooltip`,
   );
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(100);
+  await page.waitForTimeout(120);
   return true;
+}
+
+async function assertSettingsHeadingContrast(page, theme, label) {
+  const headings = await page.evaluate(() => {
+    const doc = globalThis.document;
+    const getStyle = globalThis.getComputedStyle;
+    const bodyBg = getStyle(doc.body).backgroundColor;
+    return [
+      ...doc.querySelectorAll(
+        '.settings-ios-group-title, [data-slot="list-group"] h3, .section-head h2',
+      ),
+    ]
+      .filter((el) => {
+        const s = getStyle(el);
+        const r = el.getBoundingClientRect();
+        return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+      })
+      .map((el) => ({
+        text: (el.textContent || '').trim().slice(0, 24),
+        fg: getStyle(el).color,
+        bg: bodyBg,
+      }));
+  });
+  for (const h of headings) {
+    assertReadableContrast(
+      h.fg,
+      h.bg,
+      4.5,
+      `${label}:heading("${h.text}")`,
+      theme === 'dark' ? '#111110' : '#f7f7f5',
+    );
+  }
+}
+
+async function waitForViewSettled(page) {
+  await page.waitForSelector('.popup-content', { timeout: 10_000 });
+  await page
+    .locator('.loading-list')
+    .waitFor({ state: 'detached', timeout: 5_000 })
+    .catch(() => undefined);
+  await page.waitForTimeout(260);
 }
 
 export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = false } = {}) {
@@ -186,8 +213,27 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
     await xTab.waitForSelector('#card-spam-0 .fs-badge', { timeout: 20_000 });
     await xTab.waitForSelector('#card-spam-4 .fs-badge', { timeout: 10_000 });
 
-    // Open real MV3 popup at exact 420×600 Chrome popup size
+    // Open real MV3 popup at exact 420×600 Chrome popup size; bridge active-tab lookup to xTab
+    // so sendToXPage reaches the real content script even though popup.html is opened as a tab.
     const popup = await context.newPage();
+    await popup.addInitScript(() => {
+      const api = globalThis.chrome?.tabs;
+      if (!api || typeof api.query !== 'function') return;
+      const origQuery = api.query.bind(api);
+      api.query = (queryInfo, callback) => {
+        const wantsActive = Boolean(queryInfo && queryInfo.active && queryInfo.currentWindow);
+        const run = async () => {
+          const tabs = await origQuery(wantsActive ? { url: 'https://x.com/*' } : queryInfo);
+          if (!wantsActive) return tabs;
+          return tabs.map((tab, idx) => (idx === 0 ? { ...tab, active: true } : tab));
+        };
+        if (typeof callback === 'function') {
+          void run().then(callback);
+          return undefined;
+        }
+        return run();
+      };
+    });
     await popup.setViewportSize({ width: 420, height: 600 });
     const collector = attachErrorCollectors(popup, 'popup');
 
@@ -198,8 +244,7 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
       for (const view of POPUP_VIEWS) {
         const label = `popup:${view}:${theme}`;
         await popup.goto(`chrome-extension://${extensionId}/popup.html?view=${view}`);
-        await popup.waitForSelector('.popup-content', { timeout: 10_000 });
-        await popup.waitForTimeout(260);
+        await waitForViewSettled(popup);
 
         if (!skipBrandCheck) {
           await assertToneBrandTokens(popup, theme, label);
@@ -239,6 +284,7 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
       await assertNoHorizontalOverflow(popup, dirLabel);
       await assertNoClippedInteractive(popup, 420, dirLabel);
       await assertSettingsNoDockOcclusion(popup, dirLabel);
+      await assertSettingsHeadingContrast(popup, theme, dirLabel);
       const dirShot = await captureScreenshot(
         popup,
         screenshotsDir,

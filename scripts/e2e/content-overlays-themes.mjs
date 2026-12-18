@@ -150,8 +150,8 @@ export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
         theme.bg,
       );
 
-      // 1a. Hovercard on velocity badge
-      await page.locator('#card-ssr .fs-velocity').hover();
+      // 1a. Hovercard on tier badge (velocity badge opens Post Insight popover directly on click)
+      await page.locator('#card-ssr .fs-tier').hover();
       await page.waitForSelector('.fs-hovercard[data-open]', { timeout: 5_000 });
       const hcColors = await readElementColors(page, '.fs-hovercard');
       assertReadableContrast(hcColors.fg, hcColors.bg, 4.5, `hovercard:${themeKey}`, theme.bg);
@@ -379,22 +379,13 @@ export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
     await popup.waitForTimeout(220);
 
     // Enable 隐藏趋势 (hideTrends) from popup Settings and verify X page hides #trends-region live
-    const hideTrendsRow = popup.locator(
-      '.popup-content .setting-row, .popup-content label, .popup-content div',
-      {
-        hasText: '隐藏趋势',
-      },
-    );
-    const hideTrendsSwitch = hideTrendsRow
-      .locator('[role="switch"], input[type="checkbox"]')
-      .first();
-    if ((await hideTrendsSwitch.count()) > 0) {
-      await hideTrendsSwitch.click({ force: true });
-      await page.waitForSelector('#trends-region[data-fs-clean="trends"]', {
-        state: 'attached',
-        timeout: 10_000,
-      });
-    }
+    const hideTrendsSwitch = popup.getByRole('switch', { name: '隐藏趋势' });
+    await hideTrendsSwitch.waitFor({ state: 'visible', timeout: 5_000 });
+    await hideTrendsSwitch.click();
+    await page.waitForSelector('#trends-region[data-fs-clean="trends"]', {
+      state: 'attached',
+      timeout: 10_000,
+    });
 
     assertZeroConsoleErrors(collector, 'content-overlays-suite', {
       allowOfflineNetworkErrors: true,
