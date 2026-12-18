@@ -55,7 +55,50 @@ export interface TweetCardController {
 export type TweetCardControllerFactory = () => TweetCardController;
 
 const AUTO_DISMISS_MS = 8_000;
+const EXIT_ANIM_MS = 135;
+const COPY_ICON_RESET_MS = 1_600;
 const HOST_ATTR = 'data-fs-card-toast';
+const HOST_EXIT_ATTR = 'data-fs-card-toast-exiting';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function makeLinearIcon(paths: readonly string[], size = 13, className?: string): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.5');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  if (className) svg.setAttribute('class', className);
+  for (const d of paths) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+  }
+  return svg;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+const CARD_ICONS = {
+  close: ['M18 6 6 18', 'm6 6 12 12'],
+  copy: [
+    'M9 9h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z',
+    'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1',
+  ],
+  check: ['M20 6 9 17l-5-5'],
+  download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 10 5 5 5-5', 'M12 15V3'],
+  retry: ['M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8', 'M21 3v5h-5'],
+} as const;
 
 const COPY = {
   zh: {
@@ -130,11 +173,36 @@ ${SHADOW_TONE_TOKENS_CSS}
   display: flex;
   flex-direction: column;
   gap: 10px;
-  animation: fs-card-in var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
+  animation: fs-card-in 180ms var(--fs-tone-ease-press, cubic-bezier(0.22, 1.04, 0.36, 1)) both;
+}
+:host([data-theme='dim']) .panel {
+  box-shadow:
+    inset 0 1px 0 0 rgba(218, 232, 245, 0.12),
+    0 20px 44px -10px rgba(6, 13, 21, 0.56),
+    0 0 0 1px rgba(218, 232, 245, 0.08);
+}
+.panel.is-exiting {
+  pointer-events: none;
+  animation: fs-card-out var(--fs-tone-dur-exit, 130ms) var(--fs-tone-ease-exit, cubic-bezier(0.4, 0, 1, 1)) forwards;
 }
 @keyframes fs-card-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  from { opacity: 0; transform: translateY(4px) scale(0.985); }
   to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes fs-card-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(4px) scale(0.985); }
+}
+@keyframes fs-lightbox-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes fs-card-check-pop {
+  from { opacity: 0; transform: scale(0.72); }
+  to { opacity: 1; transform: scale(1); }
+}
+.check-pop {
+  animation: fs-card-check-pop 160ms var(--fs-tone-ease-press, cubic-bezier(0.22, 1.04, 0.36, 1)) both;
 }
 .head {
   display: flex;
@@ -223,11 +291,15 @@ ${SHADOW_TONE_TOKENS_CSS}
   align-items: center;
   justify-content: center;
   padding: 0;
-  transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease);
+  transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), transform var(--fs-tone-dur-press-out, 200ms) var(--fs-tone-ease-press);
 }
 .close-btn:hover {
   background: var(--fs-tone-hover);
   color: var(--fs-tone-ink);
+}
+.close-btn:active {
+  transform: scale(0.92);
+  transition-duration: var(--fs-tone-dur-press-in, 90ms);
 }
 .close-btn:focus-visible {
   outline: none;
@@ -252,12 +324,18 @@ ${SHADOW_TONE_TOKENS_CSS}
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
   white-space: nowrap;
-  transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), border-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease);
+  transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), border-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), transform var(--fs-tone-dur-press-out, 200ms) var(--fs-tone-ease-press);
 }
+.btn svg { flex: none; }
 .btn:hover:not(:disabled) {
   background: var(--fs-tone-hover);
   border-color: var(--fs-tone-border-strong);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--fs-tone-dur-press-in, 90ms);
 }
 .btn:focus-visible {
   outline: none;
@@ -302,10 +380,14 @@ ${SHADOW_TONE_TOKENS_CSS}
   font: inherit;
   font-size: 12px;
   line-height: 1.15;
-  transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), border-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease);
+  transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), border-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), transform var(--fs-tone-dur-press-out, 200ms) var(--fs-tone-ease-press);
 }
 .swatch-btn:hover {
   background: var(--fs-tone-hover);
+}
+.swatch-btn:active {
+  transform: scale(0.96);
+  transition-duration: var(--fs-tone-dur-press-in, 90ms);
 }
 .swatch-btn:focus-visible {
   outline: none;
@@ -336,10 +418,14 @@ ${SHADOW_TONE_TOKENS_CSS}
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), border-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease);
+  transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), border-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), transform var(--fs-tone-dur-press-out, 200ms) var(--fs-tone-ease-press);
 }
 .chip:hover {
   background: var(--fs-tone-hover);
+}
+.chip:active {
+  transform: scale(0.96);
+  transition-duration: var(--fs-tone-dur-press-in, 90ms);
 }
 .chip:focus-visible {
   outline: none;
@@ -364,6 +450,7 @@ ${SHADOW_TONE_TOKENS_CSS}
   gap: 12px;
   padding: 24px;
   z-index: var(--fs-z-toast, ${CONTENT_Z_INDEX.toast});
+  animation: fs-lightbox-in 160ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)) both;
 }
 .lightbox-img {
   max-width: min(92vw, 760px);
@@ -372,6 +459,7 @@ ${SHADOW_TONE_TOKENS_CSS}
   corner-shape: var(--fs-tone-corner, superellipse(1.75));
   box-shadow: var(--fs-tone-glass-shadow);
   display: block;
+  animation: fs-card-in 180ms var(--fs-tone-ease-press, cubic-bezier(0.22, 1.04, 0.36, 1)) both;
 }
 .lightbox-bar {
   display: flex;
@@ -394,6 +482,10 @@ ${SHADOW_TONE_TOKENS_CSS}
 }
 @media (prefers-reduced-motion: reduce) {
   .panel,
+  .panel.is-exiting,
+  .lightbox,
+  .lightbox-img,
+  .check-pop,
   .thumb-skeleton {
     animation: none;
   }
@@ -402,6 +494,12 @@ ${SHADOW_TONE_TOKENS_CSS}
   .swatch-btn,
   .chip {
     transition: none;
+  }
+  .btn:active,
+  .close-btn:active,
+  .swatch-btn:active,
+  .chip:active {
+    transform: none;
   }
 }
 `;
@@ -427,6 +525,23 @@ function resolveTheme(pageTheme?: ContentPageTheme): ContentPageTheme {
   }
   if (pageTheme === 'light') return 'light';
   return detectContentTheme();
+}
+
+function setBtnLabel(
+  btn: HTMLButtonElement | null,
+  icon: keyof typeof CARD_ICONS | null,
+  label: string,
+  pop = false,
+): void {
+  if (!btn) return;
+  if (!icon) {
+    btn.textContent = label;
+    return;
+  }
+  btn.replaceChildren(
+    makeLinearIcon(CARD_ICONS[icon], 13, pop ? 'check-pop' : undefined),
+    document.createTextNode(label),
+  );
 }
 
 export function createTweetCardController(): TweetCardController {
@@ -466,8 +581,36 @@ export function createTweetCardController(): TweetCardController {
   let hoverPaused = false;
   let lightboxOpen = false;
   let dismissTimer: number | undefined;
+  let exitTimer: number | undefined;
+  let copyIconTimer: number | undefined;
   let keydownBound = false;
   let themeObserver: MutationObserver | null = null;
+
+  const clearExitTimer = (): void => {
+    if (exitTimer !== undefined) {
+      window.clearTimeout(exitTimer);
+      exitTimer = undefined;
+    }
+  };
+
+  const clearCopyIconTimer = (): void => {
+    if (copyIconTimer !== undefined) {
+      window.clearTimeout(copyIconTimer);
+      copyIconTimer = undefined;
+    }
+  };
+
+  const flashCopyCheck = (): void => {
+    clearCopyIconTimer();
+    const label = COPY[currentLang].copy;
+    setBtnLabel(copyBtn, 'check', label, true);
+    setBtnLabel(lightboxCopyBtn, 'check', label, true);
+    copyIconTimer = window.setTimeout(() => {
+      copyIconTimer = undefined;
+      setBtnLabel(copyBtn, 'copy', COPY[currentLang].copy);
+      setBtnLabel(lightboxCopyBtn, 'copy', COPY[currentLang].copy);
+    }, COPY_ICON_RESET_MS);
+  };
 
   const clearTimer = (): void => {
     if (dismissTimer !== undefined) {
@@ -531,7 +674,7 @@ export function createTweetCardController(): TweetCardController {
     if (thumbSkeleton) thumbSkeleton.classList.add('hidden');
     if (thumbImg) thumbImg.classList.add('hidden');
     if (retryBtn) {
-      retryBtn.textContent = COPY[currentLang].retry;
+      setBtnLabel(retryBtn, 'retry', COPY[currentLang].retry);
       retryBtn.classList.remove('hidden');
     }
     setStatus(COPY[currentLang].renderFailed);
@@ -545,7 +688,10 @@ export function createTweetCardController(): TweetCardController {
     try {
       const item = new ClipboardItem({ 'image/png': blobPromise });
       void navigator.clipboard.write([item]).then(
-        () => setStatus(COPY[currentLang].copiedShort),
+        () => {
+          setStatus(COPY[currentLang].copiedShort);
+          flashCopyCheck();
+        },
         () => setStatus(COPY[currentLang].copyFailed),
       );
     } catch {
@@ -695,13 +841,13 @@ export function createTweetCardController(): TweetCardController {
 
   const rebuildControls = (): void => {
     const t = COPY[currentLang];
-    if (copyBtn) copyBtn.textContent = t.copy;
-    if (downloadBtn) downloadBtn.textContent = t.download;
-    if (retryBtn) retryBtn.textContent = t.retry;
+    setBtnLabel(copyBtn, 'copy', t.copy);
+    setBtnLabel(downloadBtn, 'download', t.download);
+    setBtnLabel(retryBtn, 'retry', t.retry);
     if (closeBtn) closeBtn.setAttribute('aria-label', t.close);
     if (thumbBtn) thumbBtn.setAttribute('aria-label', t.zoomAlt);
-    if (lightboxCopyBtn) lightboxCopyBtn.textContent = t.copy;
-    if (lightboxDownloadBtn) lightboxDownloadBtn.textContent = t.download;
+    setBtnLabel(lightboxCopyBtn, 'copy', t.copy);
+    setBtnLabel(lightboxDownloadBtn, 'download', t.download);
     if (lightboxCloseBtn) lightboxCloseBtn.textContent = t.close;
     if (lightbox) lightbox.setAttribute('aria-label', t.zoomAlt);
 
@@ -836,7 +982,7 @@ export function createTweetCardController(): TweetCardController {
       closeBtn = document.createElement('button');
       closeBtn.type = 'button';
       closeBtn.className = 'close-btn';
-      closeBtn.textContent = '×';
+      closeBtn.appendChild(makeLinearIcon(CARD_ICONS.close, 14));
       closeBtn.addEventListener('click', () => close());
 
       statusRow.append(statusEl, closeBtn);
@@ -919,6 +1065,13 @@ export function createTweetCardController(): TweetCardController {
       shadow.append(style, panel, lightbox);
     }
 
+    clearExitTimer();
+    for (const stale of document.querySelectorAll(`[${HOST_EXIT_ATTR}]`)) {
+      if (stale !== host) stale.remove();
+    }
+    host.removeAttribute(HOST_EXIT_ATTR);
+    host.setAttribute(HOST_ATTR, '');
+    panel?.classList.remove('is-exiting');
     const resolvedTheme = resolveTheme(pageTheme);
     host.dataset.theme = resolvedTheme;
     if (panel) panel.dataset.theme = resolvedTheme;
@@ -938,9 +1091,10 @@ export function createTweetCardController(): TweetCardController {
     ensureKeydownBound();
   };
 
-  function close(): void {
+  function closeWithMode(animateOut: boolean): void {
     activeSessionId += 1;
     clearTimer();
+    clearCopyIconTimer();
     unbindKeydown();
     themeObserver?.disconnect();
     themeObserver = null;
@@ -952,11 +1106,35 @@ export function createTweetCardController(): TweetCardController {
     currentInput = null;
     currentBlob = null;
     lastOpenArgs = null;
-    host?.remove();
+    clearExitTimer();
+    if (!host) return;
+    if (!animateOut || prefersReducedMotion() || !host.isConnected) {
+      host.removeAttribute(HOST_EXIT_ATTR);
+      panel?.classList.remove('is-exiting');
+      host.remove();
+      return;
+    }
+    const closingHost = host;
+    const closingPanel = panel;
+    closingHost.removeAttribute(HOST_ATTR);
+    closingHost.setAttribute(HOST_EXIT_ATTR, '');
+    closingPanel?.classList.add('is-exiting');
+    exitTimer = window.setTimeout(() => {
+      exitTimer = undefined;
+      closingHost.removeAttribute(HOST_EXIT_ATTR);
+      closingPanel?.classList.remove('is-exiting');
+      if (!closingHost.hasAttribute(HOST_ATTR)) {
+        closingHost.remove();
+      }
+    }, EXIT_ANIM_MS);
+  }
+
+  function close(): void {
+    closeWithMode(true);
   }
 
   function dispose(): void {
-    close();
+    closeWithMode(false);
     host = null;
     shadow = null;
     panel = null;
@@ -1015,9 +1193,10 @@ export function createTweetCardController(): TweetCardController {
   }
 
   function setClipboardOutcome(ok: boolean): void {
-    if (!host?.isConnected) return;
+    if (!host?.isConnected || !host.hasAttribute(HOST_ATTR)) return;
     const t = COPY[currentLang];
     setStatus(ok ? (isMacPlatform() ? t.copiedMac : t.copiedWin) : t.needManualCopy);
+    if (ok) flashCopyCheck();
     scheduleAutoDismiss();
   }
 

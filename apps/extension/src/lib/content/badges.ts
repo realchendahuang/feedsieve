@@ -294,7 +294,13 @@ export function createBadges(deps: {
                 }
                 if (!btn.isConnected) return;
                 if (ok) {
-                  btn.textContent = state.uiLanguage === 'zh' ? '已抢救 ✓' : 'Rescued ✓';
+                  const checkIcon = createIcon('check', 13);
+                  checkIcon.setAttribute('stroke-width', '1.5');
+                  checkIcon.classList.add('fs-check-pop');
+                  btn.replaceChildren(
+                    checkIcon,
+                    document.createTextNode(state.uiLanguage === 'zh' ? '已抢救' : 'Rescued'),
+                  );
                   setTimeout(() => {
                     btn.remove();
                   }, 2000);
@@ -335,7 +341,9 @@ export function createBadges(deps: {
       ),
     );
 
-    badge.append(createIcon('shieldAlert', 15), label, primaryGroup, secondaryGroup);
+    const shieldIcon = createIcon('shieldAlert', 15);
+    shieldIcon.setAttribute('stroke-width', '1.5');
+    badge.append(shieldIcon, label, primaryGroup, secondaryGroup);
     // cellInnerDiv 是普通块容器：徽章作为新块级子元素排在推文下方，
     // 处于文档流内但不进入 article 的 grid，不覆盖、不挤压任何 X 内容。
     // 挂载时机由 flushPendingBadges 批量决定（见 markCell）。

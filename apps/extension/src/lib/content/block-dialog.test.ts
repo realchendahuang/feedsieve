@@ -165,3 +165,51 @@ it('支持方向键在单选原因间切换、Cmd/Ctrl+Enter 快捷确认，并�
   expect(onConfirm).toHaveBeenCalledWith(MANUAL_REPORT_REASONS[1]);
   expect(document.body.style.overflow).toBe('');
 });
+
+it('关闭按钮与单选原因均采用 1.5px 线性 SVG 图标', () => {
+  const close = openBlockDialog(anchor(), {
+    language: 'zh',
+    target: { handle: 'svg_check_user' },
+    autoContribute: true,
+    onConfirm: vi.fn(),
+  });
+  const closeSvg = document.querySelector<SVGSVGElement>('.fs-block-close svg');
+  expect(closeSvg).not.toBeNull();
+  expect(closeSvg?.getAttribute('stroke-width')).toBe('1.5');
+  const checkSvgs = [...document.querySelectorAll<SVGSVGElement>('.fs-reason-option svg')];
+  expect(checkSvgs.length).toBe(MANUAL_REPORT_REASONS.length + 1);
+  expect(checkSvgs.every((svg) => svg.getAttribute('stroke-width') === '1.5')).toBe(true);
+  close();
+});
+
+it('连续快速开关弹窗时立即清理上一份退场节点，不会命中旧的 data-fs-reason', () => {
+  vi.useFakeTimers();
+  try {
+    const firstConfirm = vi.fn();
+    openBlockDialog(anchor(), {
+      language: 'zh',
+      target: { handle: 'first_spam' },
+      autoContribute: true,
+      onConfirm: firstConfirm,
+    });
+    document.querySelector<HTMLButtonElement>('[data-fs-reason="bot_spam"]')!.click();
+    document.querySelector<HTMLButtonElement>('.fs-block-confirm')!.click();
+    expect(firstConfirm).toHaveBeenCalledWith('bot_spam');
+    // 退场中的旧节点已移除 data-fs-reason，不会污染全局查询
+    expect(document.querySelector('[data-fs-reason="bot_spam"]')).toBeNull();
+
+    const secondConfirm = vi.fn();
+    openBlockDialog(anchor(), {
+      language: 'zh',
+      target: { handle: 'second_spam' },
+      autoContribute: true,
+      onConfirm: secondConfirm,
+    });
+    expect(document.querySelectorAll('.fs-block-backdrop-exiting')).toHaveLength(0);
+    document.querySelector<HTMLButtonElement>('[data-fs-reason="bot_spam"]')!.click();
+    document.querySelector<HTMLButtonElement>('.fs-block-confirm')!.click();
+    expect(secondConfirm).toHaveBeenCalledWith('bot_spam');
+  } finally {
+    vi.useRealTimers();
+  }
+});

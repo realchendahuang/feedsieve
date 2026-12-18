@@ -22,8 +22,6 @@ export interface HoverContent {
 
 function place(element: HTMLElement, anchor: Element): void {
   const rect = anchor.getBoundingClientRect();
-  element.style.visibility = 'hidden';
-  element.setAttribute('data-open', '');
   const vw = Math.max(window.innerWidth, 240);
   const vh = Math.max(window.innerHeight, 240);
   const width = element.offsetWidth;
@@ -35,7 +33,7 @@ function place(element: HTMLElement, anchor: Element): void {
   const left = Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, vw - width - 8));
   element.style.top = `${Math.round(top)}px`;
   element.style.left = `${Math.round(left)}px`;
-  element.style.visibility = '';
+  element.setAttribute('data-open', '');
 }
 
 export function createHovercard(options: {

@@ -302,4 +302,24 @@ describe('createTweetCardController', () => {
     expect(retryBtn.classList.contains('hidden')).toBe(true);
     ctrl.dispose();
   });
+
+  it('Shadow DOM 按钮采用 1.5px 线性 SVG 图标并包含 Dim 层次与减弱动态守卫', async () => {
+    const ctrl = createTweetCardController();
+    await ctrl.open(sampleSnapshot(), null, {
+      lang: 'zh',
+      pageTheme: 'dim',
+      calmMetrics: false,
+    });
+
+    const shadow = document.querySelector<HTMLDivElement>('[data-fs-card-toast]')!.shadowRoot!;
+    const closeSvg = shadow.querySelector<SVGSVGElement>('.close-btn svg');
+    expect(closeSvg?.getAttribute('stroke-width')).toBe('1.5');
+    const actionSvgs = [...shadow.querySelectorAll<SVGSVGElement>('.actions .btn svg')];
+    expect(actionSvgs.length).toBeGreaterThanOrEqual(2);
+    expect(actionSvgs.every((svg) => svg.getAttribute('stroke-width') === '1.5')).toBe(true);
+    const styleText = shadow.querySelector('style')?.textContent ?? '';
+    expect(styleText).toContain(":host([data-theme='dim']) .panel");
+    expect(styleText).toContain('prefers-reduced-motion: reduce');
+    ctrl.dispose();
+  });
 });

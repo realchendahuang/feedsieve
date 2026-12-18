@@ -25,6 +25,37 @@ import {
 import type { UiLanguage } from '../platform/i18n';
 
 export const NOTE_POPOVER_CLASS = 'fs-note-popover';
+const NOTE_POPOVER_EXIT_CLASS = 'fs-note-popover-exiting';
+const EXIT_ANIM_MS = 135;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function makeLinearIcon(paths: readonly string[], size = 14, className?: string): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.5');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  if (className) svg.setAttribute('class', className);
+  for (const d of paths) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+  }
+  return svg;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
 
 export interface NoteEditorOpenRequest {
   handle: string;
@@ -76,6 +107,12 @@ const COPY = {
     saveFailed: '保存失败，请重试',
     deleteFailed: '删除失败，请重试',
     addTagFailed: '标签添加失败，请重试',
+    loadFailed: '读取备注失败',
+    retry: '重试',
+    emptyNote: '尚未记录备注',
+    startNote: '记一条',
+    emptyTags: '暂无标签',
+    createFirstTag: '新建标签',
     close: '关闭',
     maxTags: `最多选 ${MAX_TAGS_PER_NOTE} 个标签`,
     colorLabels: {
@@ -110,6 +147,12 @@ const COPY = {
     saveFailed: 'Save failed. Retry',
     deleteFailed: 'Delete failed. Retry',
     addTagFailed: 'Failed to add tag',
+    loadFailed: 'Failed to load notes',
+    retry: 'Retry',
+    emptyNote: 'No note yet',
+    startNote: 'Write note',
+    emptyTags: 'No tags yet',
+    createFirstTag: 'New tag',
     close: 'Close',
     maxTags: `Up to ${MAX_TAGS_PER_NOTE} tags`,
     colorLabels: {
@@ -157,6 +200,8 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
   const saveTag = deps.saveTag ?? upsertAccountNoteTag;
 
   let root: HTMLElement | null = null;
+  let exitingEl: HTMLElement | null = null;
+  let exitTimer: number | undefined;
   let activeAnchor: Element | null = null;
   let onOutsideClick: ((event: MouseEvent) => void) | null = null;
   let onKeyDown: ((event: KeyboardEvent) => void) | null = null;
@@ -165,6 +210,18 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
   let feedbackTimer: number | undefined;
   let openSeq = 0;
   let disposed = false;
+
+  function clearExiting(): void {
+    if (exitTimer !== undefined) {
+      window.clearTimeout(exitTimer);
+      exitTimer = undefined;
+    }
+    exitingEl?.remove();
+    exitingEl = null;
+    for (const stale of document.querySelectorAll(`.${NOTE_POPOVER_EXIT_CLASS}`)) {
+      stale.remove();
+    }
+  }
 
   function clearTimers(): void {
     if (deleteArmTimer !== undefined) {
@@ -177,7 +234,7 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     }
   }
 
-  function close(restoreFocus = false): void {
+  function close(restoreFocus = false, animateOut = true): void {
     openSeq += 1;
     clearTimers();
     const returnTo = restoreFocus ? activeAnchor : null;
@@ -193,9 +250,24 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
       window.removeEventListener('resize', onResize);
       onResize = null;
     }
-    root?.remove();
+    const closingRoot = root;
     root = null;
     activeAnchor = null;
+    clearExiting();
+    if (closingRoot) {
+      if (!animateOut || prefersReducedMotion() || !closingRoot.isConnected) {
+        closingRoot.remove();
+      } else {
+        closingRoot.classList.remove(NOTE_POPOVER_CLASS);
+        closingRoot.classList.add(NOTE_POPOVER_EXIT_CLASS);
+        closingRoot.removeAttribute('role');
+        closingRoot.removeAttribute('aria-modal');
+        exitingEl = closingRoot;
+        exitTimer = window.setTimeout(() => {
+          clearExiting();
+        }, EXIT_ANIM_MS);
+      }
+    }
     if (returnTo instanceof HTMLElement && returnTo.isConnected) {
       returnTo.focus({ preventScroll: true });
     }
@@ -203,12 +275,16 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
 
   async function open(request: NoteEditorOpenRequest): Promise<void> {
     if (disposed) return;
-    close();
+    close(false, false);
     const seq = ++openSeq;
     const handle = request.handle.trim().replace(/^@+/, '').toLowerCase();
     if (!handle) return;
 
-    const store = await loadStore().catch(() => ({ notes: {}, tags: {} }));
+    let loadFailed = false;
+    const store = await loadStore().catch(() => {
+      loadFailed = true;
+      return { notes: {}, tags: {} };
+    });
     if (disposed || seq !== openSeq) return;
     const index = buildAccountNoteIndex(store);
     const existing: AccountNote | null = findAccountNote(index, handle, request.xUserId);
@@ -240,12 +316,27 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     feedbackEl.setAttribute('aria-live', 'polite');
     feedbackEl.hidden = true;
 
-    function showFeedback(message: string, tone: 'error' | 'warn', autoClear: boolean): void {
+    function showFeedback(
+      message: string,
+      tone: 'error' | 'warn',
+      autoClear: boolean,
+      action?: { label: string; onClick: () => void },
+    ): void {
       if (feedbackTimer !== undefined) {
         window.clearTimeout(feedbackTimer);
         feedbackTimer = undefined;
       }
-      feedbackEl.textContent = message;
+      const textSpan = document.createElement('span');
+      textSpan.textContent = message;
+      feedbackEl.replaceChildren(textSpan);
+      if (action) {
+        const retryBtn = document.createElement('button');
+        retryBtn.type = 'button';
+        retryBtn.className = 'fs-np-empty-cta';
+        retryBtn.textContent = action.label;
+        retryBtn.addEventListener('click', action.onClick);
+        feedbackEl.appendChild(retryBtn);
+      }
       feedbackEl.setAttribute('data-tone', tone);
       feedbackEl.hidden = false;
       if (autoClear) {
@@ -253,7 +344,7 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
           feedbackTimer = undefined;
           if (!feedbackEl.isConnected) return;
           feedbackEl.hidden = true;
-          feedbackEl.textContent = '';
+          feedbackEl.replaceChildren();
         }, FEEDBACK_RESET_MS);
       }
     }
@@ -264,7 +355,7 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
         feedbackTimer = undefined;
       }
       feedbackEl.hidden = true;
-      feedbackEl.textContent = '';
+      feedbackEl.replaceChildren();
     }
 
     // Header
@@ -274,7 +365,10 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     titleWrap.className = 'fs-np-title-wrap';
     const title = document.createElement('div');
     title.className = 'fs-np-title';
-    title.textContent = t.title(handle);
+    title.append(
+      makeLinearIcon(['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'], 14),
+      document.createTextNode(t.title(handle)),
+    );
     titleWrap.appendChild(title);
     if (existing?.previousHandles?.length) {
       const prev = document.createElement('div');
@@ -286,12 +380,38 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     closeBtn.type = 'button';
     closeBtn.className = 'fs-np-close';
     closeBtn.setAttribute('aria-label', t.close);
-    closeBtn.textContent = '×';
+    closeBtn.appendChild(makeLinearIcon(['M18 6 6 18', 'm6 6 12 12'], 14));
     closeBtn.addEventListener('click', () => close(true));
     head.append(titleWrap, closeBtn);
 
     const body = document.createElement('div');
     body.className = 'fs-np-body';
+
+    const emptyNoteBar = document.createElement('div');
+    emptyNoteBar.className = 'fs-np-empty-bar';
+    const emptyNoteInfo = document.createElement('span');
+    emptyNoteInfo.className = 'fs-np-empty-info';
+    emptyNoteInfo.append(
+      makeLinearIcon(['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'], 14),
+      document.createTextNode(t.emptyNote),
+    );
+    const startNoteBtn = document.createElement('button');
+    startNoteBtn.type = 'button';
+    startNoteBtn.className = 'fs-np-empty-cta';
+    startNoteBtn.textContent = t.startNote;
+    emptyNoteBar.append(emptyNoteInfo, startNoteBtn);
+
+    function syncEmptyNoteBar(): void {
+      const hasDraft = Boolean(
+        existing ||
+        aliasValue.trim() ||
+        metFromValue.trim() ||
+        metFromUrlValue ||
+        noteValue.trim() ||
+        selectedTags.size > 0,
+      );
+      emptyNoteBar.hidden = hasDraft;
+    }
 
     // Alias
     const aliasField = document.createElement('label');
@@ -306,6 +426,10 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     aliasInput.value = aliasValue;
     aliasInput.addEventListener('input', () => {
       aliasValue = aliasInput.value;
+      syncEmptyNoteBar();
+    });
+    startNoteBtn.addEventListener('click', () => {
+      aliasInput.focus();
     });
     aliasField.append(aliasLabel, aliasInput);
 
@@ -318,8 +442,43 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     const tagPills = document.createElement('div');
     tagPills.className = 'fs-np-tags';
 
+    // New tag inline creator (declare input ahead so empty-state CTA can focus it)
+    const newTagRow = document.createElement('div');
+    newTagRow.className = 'fs-np-new-tag';
+    const newTagInput = document.createElement('input');
+    newTagInput.type = 'text';
+    newTagInput.maxLength = MAX_TAG_LABEL_LEN;
+    newTagInput.placeholder = t.newTagPlaceholder;
+    newTagInput.setAttribute('aria-label', t.newTagPlaceholder);
+
     function renderTags(): void {
       tagPills.replaceChildren();
+      if (tagList.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'fs-np-tags-empty';
+        const info = document.createElement('span');
+        info.className = 'fs-np-empty-info';
+        info.append(
+          makeLinearIcon(
+            [
+              'M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z',
+              'M7.5 7.5h.01',
+            ],
+            14,
+          ),
+          document.createTextNode(t.emptyTags),
+        );
+        const cta = document.createElement('button');
+        cta.type = 'button';
+        cta.className = 'fs-np-empty-cta';
+        cta.textContent = t.createFirstTag;
+        cta.addEventListener('click', () => {
+          newTagInput.focus();
+        });
+        empty.append(info, cta);
+        tagPills.appendChild(empty);
+        return;
+      }
       for (const tag of tagList) {
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -331,7 +490,11 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
         dot.className = 'fs-note-dot';
         const text = document.createElement('span');
         text.textContent = tag.label;
-        btn.append(dot, text);
+        if (active) {
+          btn.append(dot, text, makeLinearIcon(['M20 6 9 17l-5-5'], 11, 'fs-np-tag-check'));
+        } else {
+          btn.append(dot, text);
+        }
         btn.addEventListener('click', () => {
           if (selectedTags.has(tag.id)) {
             selectedTags.delete(tag.id);
@@ -343,21 +506,13 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
             showFeedback(t.maxTags, 'warn', true);
             return;
           }
+          syncEmptyNoteBar();
           renderTags();
         });
         tagPills.appendChild(btn);
       }
     }
     renderTags();
-
-    // New tag inline creator
-    const newTagRow = document.createElement('div');
-    newTagRow.className = 'fs-np-new-tag';
-    const newTagInput = document.createElement('input');
-    newTagInput.type = 'text';
-    newTagInput.maxLength = MAX_TAG_LABEL_LEN;
-    newTagInput.placeholder = t.newTagPlaceholder;
-    newTagInput.setAttribute('aria-label', t.newTagPlaceholder);
 
     const colorRow = document.createElement('div');
     colorRow.className = 'fs-np-colors';
@@ -405,6 +560,7 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
           showFeedback(t.maxTags, 'warn', true);
         }
         newTagInput.value = '';
+        syncEmptyNoteBar();
         renderTags();
         deps.onChanged?.();
       } catch {
@@ -444,7 +600,10 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
       if (metFromUrlValue) {
         const tag = document.createElement('span');
         tag.className = 'fs-np-url-tag';
-        tag.textContent = t.metFromUrlSaved;
+        tag.append(
+          makeLinearIcon(['M20 6 9 17l-5-5'], 12, 'fs-np-tag-check'),
+          document.createTextNode(t.metFromUrlSaved),
+        );
         tag.title = metFromUrlValue;
         const clearBtn = document.createElement('button');
         clearBtn.type = 'button';
@@ -452,6 +611,7 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
         clearBtn.textContent = t.clearUrl;
         clearBtn.addEventListener('click', () => {
           metFromUrlValue = '';
+          syncEmptyNoteBar();
           renderUrlAction();
         });
         urlStatus.append(tag, clearBtn);
@@ -459,10 +619,20 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
         const fillBtn = document.createElement('button');
         fillBtn.type = 'button';
         fillBtn.className = 'fs-np-link-btn';
-        fillBtn.textContent = t.useCurrentPage;
+        fillBtn.append(
+          makeLinearIcon(
+            [
+              'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71',
+              'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
+            ],
+            12,
+          ),
+          document.createTextNode(t.useCurrentPage),
+        );
         fillBtn.title = contextUrl;
         fillBtn.addEventListener('click', () => {
           metFromUrlValue = contextUrl;
+          syncEmptyNoteBar();
           renderUrlAction();
         });
         urlStatus.appendChild(fillBtn);
@@ -479,6 +649,7 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     metInput.value = metFromValue;
     metInput.addEventListener('input', () => {
       metFromValue = metInput.value;
+      syncEmptyNoteBar();
     });
     metField.append(metHead, metInput);
 
@@ -495,10 +666,18 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     noteArea.value = noteValue;
     noteArea.addEventListener('input', () => {
       noteValue = noteArea.value;
+      syncEmptyNoteBar();
     });
     noteField.append(noteLabel, noteArea);
 
-    body.append(aliasField, tagsBlock, metField, noteField, feedbackEl);
+    syncEmptyNoteBar();
+    if (loadFailed) {
+      showFeedback(t.loadFailed, 'error', false, {
+        label: t.retry,
+        onClick: () => void open(request),
+      });
+    }
+    body.append(emptyNoteBar, aliasField, tagsBlock, metField, noteField, feedbackEl);
 
     // Footer
     const foot = document.createElement('div');
@@ -653,7 +832,7 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     isOpen: () => Boolean(root?.isConnected),
     dispose: () => {
       disposed = true;
-      close(false);
+      close(false, false);
     },
   };
 }

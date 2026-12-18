@@ -313,4 +313,51 @@ describe('profile-crm, author-notes, and note-editor-popover DOM behavior', () =
       vi.useRealTimers();
     }
   });
+
+  it('renders 1.5px SVG empty states with direct CTAs for unnoted/untagged accounts and recovers from load error', async () => {
+    const loadStore = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('storage error'))
+      .mockResolvedValueOnce({ notes: {}, tags: {} });
+
+    const editor = createNoteEditorPopover({
+      getLanguage: () => 'zh',
+      loadStore,
+    });
+
+    await editor.open({ handle: 'fresh_user' });
+    let panel = document.querySelector<HTMLElement>(`.${NOTE_POPOVER_CLASS}`)!;
+    expect(panel.querySelector('.fs-np-close svg')?.getAttribute('stroke-width')).toBe('1.5');
+
+    // 读取失败时给出内联错误提示和直达重试按钮
+    const feedback = panel.querySelector<HTMLElement>('.fs-np-feedback')!;
+    expect(feedback.hidden).toBe(false);
+    expect(feedback.textContent).toContain('读取备注失败');
+    feedback.querySelector<HTMLButtonElement>('.fs-np-empty-cta')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    panel = document.querySelector<HTMLElement>(`.${NOTE_POPOVER_CLASS}`)!;
+    expect(panel.querySelector<HTMLElement>('.fs-np-feedback')?.hidden).toBe(true);
+
+    // 无备注空态条 + 无标签空态条均含 1.5px SVG 与直达聚焦 CTA
+    const emptyBar = panel.querySelector<HTMLElement>('.fs-np-empty-bar')!;
+    expect(emptyBar.hidden).toBe(false);
+    expect(emptyBar.querySelector('svg')?.getAttribute('stroke-width')).toBe('1.5');
+    const tagsEmpty = panel.querySelector<HTMLElement>('.fs-np-tags-empty')!;
+    expect(tagsEmpty.querySelector('svg')?.getAttribute('stroke-width')).toBe('1.5');
+
+    const inputs = panel.querySelectorAll<HTMLInputElement>('input[type="text"]');
+    tagsEmpty.querySelector<HTMLButtonElement>('.fs-np-empty-cta')!.click();
+    expect(document.activeElement).toBe(inputs[1]);
+
+    emptyBar.querySelector<HTMLButtonElement>('.fs-np-empty-cta')!.click();
+    expect(document.activeElement).toBe(inputs[0]);
+
+    // 开始输入后无备注空态条自动隐藏
+    inputs[0]!.value = '新朋友';
+    inputs[0]!.dispatchEvent(new Event('input'));
+    expect(emptyBar.hidden).toBe(true);
+
+    editor.dispose();
+  });
 });

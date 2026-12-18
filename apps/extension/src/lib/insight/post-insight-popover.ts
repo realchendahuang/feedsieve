@@ -112,8 +112,8 @@ const POST_INSIGHT_CSS = `
     --fs-pi-warning-ink: var(--fs-tone-blaze-ink);
     --fs-pi-info: var(--fs-tone-accent);
     --fs-pi-ai: var(--fs-tone-ai);
-    --fs-pi-track: rgba(26, 26, 23, 0.08);
-    --fs-pi-tick: rgba(26, 26, 23, 0.28);
+    --fs-pi-track: color-mix(in srgb, var(--fs-tone-ink) 8%, transparent);
+    --fs-pi-tick: color-mix(in srgb, var(--fs-tone-ink) 28%, transparent);
     --fs-pi-pill-bg: rgba(255, 255, 255, 0.56);
     --fs-pi-pill-fill: linear-gradient(
       180deg,
@@ -138,6 +138,7 @@ const POST_INSIGHT_CSS = `
     --fs-pi-focus: var(--fs-tone-focus);
     --fs-pi-z-popover: var(--fs-z-popover, ${CONTENT_Z_INDEX.popover});
     --fs-pi-ease: var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
+    --fs-pi-ease-exit: var(--fs-tone-ease-exit, cubic-bezier(0.4, 0, 1, 1));
     --fs-pi-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     --fs-pi-ease-spring: cubic-bezier(0.22, 1.03, 0.36, 1);
     --fs-pi-sans: var(--fs-tone-sans);
@@ -166,33 +167,33 @@ const POST_INSIGHT_CSS = `
   }
   .${POST_INSIGHT_POPOVER_CLASS}:focus { outline: none; }
   .${POST_INSIGHT_POPOVER_CLASS} {
-    animation: fs-pi-enter 240ms var(--fs-pi-ease-out) both;
+    animation: fs-pi-enter 180ms var(--fs-pi-ease-spring) both;
   }
   .${POST_INSIGHT_EXIT_CLASS} {
     pointer-events: none;
-    animation: fs-pi-exit 140ms ease-in forwards;
+    animation: fs-pi-exit 130ms var(--fs-pi-ease-exit) forwards;
   }
   .${POST_INSIGHT_POPOVER_CLASS} *,
   .${POST_INSIGHT_EXIT_CLASS} * { box-sizing: border-box; }
 
   @keyframes fs-pi-enter {
-    from { opacity: 0; transform: translateY(-6px) scale(0.965); }
+    from { opacity: 0; transform: translateY(4px) scale(0.985); }
     to { opacity: 1; transform: translateY(0) scale(1); }
   }
   @keyframes fs-pi-exit {
     from { opacity: 1; transform: translateY(0) scale(1); }
-    to { opacity: 0; transform: translateY(-4px) scale(0.975); }
+    to { opacity: 0; transform: translateY(4px) scale(0.985); }
   }
   @keyframes fs-pi-slide-right {
-    from { opacity: 0; transform: translateX(14px); }
+    from { opacity: 0; transform: translateX(8px); }
     to { opacity: 1; transform: translateX(0); }
   }
   @keyframes fs-pi-slide-left {
-    from { opacity: 0; transform: translateX(-14px); }
+    from { opacity: 0; transform: translateX(-8px); }
     to { opacity: 1; transform: translateX(0); }
   }
   @keyframes fs-pi-fade-up {
-    from { opacity: 0; transform: translateY(5px); }
+    from { opacity: 0; transform: translateY(4px); }
     to { opacity: 1; transform: translateY(0); }
   }
   @keyframes fs-pi-ring-draw {
@@ -200,11 +201,11 @@ const POST_INSIGHT_CSS = `
     to { stroke-dashoffset: var(--fs-pi-offset); }
   }
   @keyframes fs-pi-donut-in {
-    from { opacity: 0; transform: rotate(-22deg) scale(0.92); }
+    from { opacity: 0; transform: rotate(-14deg) scale(0.96); }
     to { opacity: 1; transform: rotate(0deg) scale(1); }
   }
   @keyframes fs-pi-pop-num {
-    from { opacity: 0; transform: scale(0.88); }
+    from { opacity: 0; transform: scale(0.94); }
     to { opacity: 1; transform: scale(1); }
   }
   @keyframes fs-pi-bar-grow {
@@ -212,8 +213,12 @@ const POST_INSIGHT_CSS = `
     to { transform: scaleX(1); }
   }
   @keyframes fs-pi-tip-in {
-    from { opacity: 0; transform: translateY(4px) scale(0.97); }
+    from { opacity: 0; transform: translateY(4px) scale(0.985); }
     to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes fs-pi-check-pop {
+    from { opacity: 0; transform: scale(0.72); }
+    to { opacity: 1; transform: scale(1); }
   }
 
   html[data-feedsieve-theme='dark'] .${POST_INSIGHT_POPOVER_CLASS},
@@ -229,8 +234,8 @@ const POST_INSIGHT_CSS = `
     --fs-pi-ring-hot: var(--fs-tone-blaze-ink);
     --fs-pi-ring-rocket: var(--fs-tone-danger-ink);
     --fs-pi-meter-hot: linear-gradient(90deg, var(--fs-tone-blaze-ink), var(--fs-tone-danger-ink));
-    --fs-pi-track: rgba(240, 240, 236, 0.1);
-    --fs-pi-tick: rgba(240, 240, 236, 0.34);
+    --fs-pi-track: color-mix(in srgb, var(--fs-tone-ink) 10%, transparent);
+    --fs-pi-tick: color-mix(in srgb, var(--fs-tone-ink) 34%, transparent);
     --fs-pi-pill-bg: rgba(240, 240, 236, 0.08);
     --fs-pi-pill-fill: linear-gradient(
       180deg,
@@ -250,6 +255,24 @@ const POST_INSIGHT_CSS = `
     --fs-pi-bevel-primary: 0 1px 2px rgba(0, 0, 0, 0.34);
     -webkit-backdrop-filter: blur(18px) saturate(145%);
     backdrop-filter: blur(18px) saturate(145%);
+  }
+  html[data-feedsieve-theme='dim'] .${POST_INSIGHT_POPOVER_CLASS},
+  html[data-feedsieve-theme='dim'] .${POST_INSIGHT_EXIT_CLASS} {
+    --fs-pi-glass-fill: linear-gradient(
+      180deg,
+      rgba(218, 232, 245, 0.055) 0%,
+      rgba(218, 232, 245, 0.012) 40%,
+      rgba(218, 232, 245, 0) 100%
+    );
+    --fs-pi-pill-bg: rgba(218, 232, 245, 0.09);
+    --fs-pi-pill-shadow:
+      0 8px 20px -6px rgba(6, 13, 21, 0.5),
+      0 2px 4px rgba(6, 13, 21, 0.28),
+      inset 0 1px 0 rgba(218, 232, 245, 0.22);
+    --fs-pi-shadow-shell:
+      inset 0 1px 0 0 rgba(218, 232, 245, 0.12),
+      0 20px 44px -10px rgba(6, 13, 21, 0.56),
+      0 0 0 1px rgba(218, 232, 245, 0.08);
   }
 
   /* 顶栏与 Tab 导航合一：左 Tone 零轨道液滴玻璃 Tabs，右关闭按钮 */
@@ -312,8 +335,8 @@ const POST_INSIGHT_CSS = `
     z-index: 0;
     will-change: transform, width;
     transition:
-      transform 280ms var(--fs-pi-ease-spring),
-      width 280ms var(--fs-pi-ease-spring);
+      transform 200ms var(--fs-pi-ease-spring),
+      width 200ms var(--fs-pi-ease-spring);
   }
   /* 135° 纯无色菲涅耳高光边（复刻 .tone-glass-pill-active::before） */
   .fs-pi-tab-indicator::before {
@@ -400,7 +423,7 @@ const POST_INSIGHT_CSS = `
   /* 内容舞台：平滑过渡高度 + 方向滑入 */
   .fs-pi-stage {
     overflow: hidden;
-    transition: height 260ms var(--fs-pi-ease);
+    transition: height 190ms var(--fs-pi-ease);
   }
   .fs-pi-body {
     overflow-y: auto;
@@ -412,9 +435,9 @@ const POST_INSIGHT_CSS = `
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;
   }
-  .fs-pi-body.is-enter-fade { animation: fs-pi-fade-up 240ms var(--fs-pi-ease-out) both; }
-  .fs-pi-body.is-enter-right { animation: fs-pi-slide-right 250ms var(--fs-pi-ease-out) both; }
-  .fs-pi-body.is-enter-left { animation: fs-pi-slide-left 250ms var(--fs-pi-ease-out) both; }
+  .fs-pi-body.is-enter-fade { animation: fs-pi-fade-up 170ms var(--fs-pi-ease) both; }
+  .fs-pi-body.is-enter-right { animation: fs-pi-slide-right 180ms var(--fs-pi-ease) both; }
+  .fs-pi-body.is-enter-left { animation: fs-pi-slide-left 180ms var(--fs-pi-ease) both; }
   .fs-pi-body:hover,
   .fs-pi-body:focus-within { scrollbar-color: var(--fs-pi-border-strong) transparent; }
   .fs-pi-body::-webkit-scrollbar { width: 4px; height: 0; }
@@ -625,10 +648,10 @@ const POST_INSIGHT_CSS = `
   }
   .fs-pi-ring-svg { display: block; width: 98px; height: 98px; }
   .fs-pi-ring-fg {
-    transition: stroke-dashoffset 480ms var(--fs-pi-ease-out), stroke 260ms var(--fs-pi-ease);
+    transition: stroke-dashoffset 200ms var(--fs-pi-ease), stroke 180ms var(--fs-pi-ease);
   }
   .fs-pi-body.is-anim .fs-pi-ring-fg {
-    animation: fs-pi-ring-draw 680ms var(--fs-pi-ease-out) 60ms backwards;
+    animation: fs-pi-ring-draw 200ms var(--fs-pi-ease) backwards;
   }
   .fs-pi-ring-center {
     position: absolute;
@@ -641,7 +664,7 @@ const POST_INSIGHT_CSS = `
     line-height: 1.05;
   }
   .fs-pi-body.is-anim .fs-pi-ring-center {
-    animation: fs-pi-pop-num 420ms var(--fs-pi-ease-out) 80ms backwards;
+    animation: fs-pi-pop-num 180ms var(--fs-pi-ease) backwards;
   }
   .fs-pi-ring-val {
     font-size: 25px;
@@ -789,7 +812,7 @@ const POST_INSIGHT_CSS = `
     height: 100%;
     border-radius: 999px;
     background: var(--fs-pi-ink);
-    transition: width 240ms var(--fs-pi-ease-out);
+    transition: width 200ms var(--fs-pi-ease);
   }
   .fs-pi-meter-fill.is-good { background: var(--fs-pi-success); }
   .fs-pi-meter-fill.is-warn { background: var(--fs-pi-warning); }
@@ -824,7 +847,7 @@ const POST_INSIGHT_CSS = `
   }
   .fs-pi-donut-svg { display: block; width: 104px; height: 104px; }
   .fs-pi-body.is-anim .fs-pi-donut-svg {
-    animation: fs-pi-donut-in 540ms var(--fs-pi-ease-out) 40ms backwards;
+    animation: fs-pi-donut-in 200ms var(--fs-pi-ease) backwards;
   }
   .fs-pi-donut-seg {
     cursor: help;
@@ -862,7 +885,7 @@ const POST_INSIGHT_CSS = `
     line-height: 1.1;
   }
   .fs-pi-body.is-anim .fs-pi-donut-center {
-    animation: fs-pi-pop-num 400ms var(--fs-pi-ease-out) 90ms backwards;
+    animation: fs-pi-pop-num 180ms var(--fs-pi-ease) backwards;
   }
   .fs-pi-donut-total {
     font-size: 17px;
@@ -988,7 +1011,7 @@ const POST_INSIGHT_CSS = `
     display: block;
     height: 100%;
     border-radius: 999px;
-    transition: width 240ms var(--fs-pi-ease-out);
+    transition: width 200ms var(--fs-pi-ease);
   }
 
   /* 热度分 3 段容量条（45% / 35% / 20%） */
@@ -1008,7 +1031,7 @@ const POST_INSIGHT_CSS = `
     display: block;
     height: 100%;
     border-radius: 999px;
-    transition: width 240ms var(--fs-pi-ease-out);
+    transition: width 200ms var(--fs-pi-ease);
   }
   .fs-pi-cap-fill.is-views { background: var(--fs-pi-info); }
   .fs-pi-cap-fill.is-engagement { background: var(--fs-pi-chart-warm); }
@@ -1170,11 +1193,57 @@ const POST_INSIGHT_CSS = `
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 24px 12px;
+    gap: 10px;
+    padding: 26px 16px;
+    border-radius: 14px;
+    corner-shape: var(--fs-tone-corner, superellipse(1.75));
+    background: var(--fs-pi-recessed);
     color: var(--fs-pi-ink-muted);
-    font-size: 12px;
+    font-size: 13px;
     text-align: center;
+  }
+  .fs-pi-empty-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: var(--fs-tone-radius-md, 10px);
+    corner-shape: var(--fs-tone-corner, superellipse(1.75));
+    border: 1px solid var(--fs-pi-border);
+    background: var(--fs-pi-surface);
+    color: var(--fs-pi-ink-muted);
+    box-shadow: var(--fs-pi-shadow-xs);
+  }
+  .fs-pi-empty-icon.is-error {
+    border-color: var(--fs-tone-danger-border);
+    background: var(--fs-pi-danger-soft);
+    color: var(--fs-pi-danger-ink);
+  }
+  .fs-pi-empty-title {
+    color: var(--fs-pi-ink);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .fs-pi-empty-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  .fs-pi-head-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--fs-pi-ink);
+  }
+  .fs-pi-head-title svg { color: var(--fs-pi-ink-muted); }
+  .fs-pi-check-pop {
+    animation: fs-pi-check-pop 160ms var(--fs-pi-ease-spring) both;
   }
 
   /* 瞬时平滑跟随悬浮解释浮签 */
@@ -1298,13 +1367,23 @@ const POST_INSIGHT_CSS = `
     .${POST_INSIGHT_EXIT_CLASS},
     .fs-pi-body,
     .fs-pi-body.is-anim *,
+    .fs-pi-check-pop,
     .fs-pi-tip {
       animation: none !important;
       transition: none !important;
     }
     .fs-pi-tab-indicator,
-    .fs-pi-stage {
+    .fs-pi-stage,
+    .fs-pi-close,
+    .fs-pi-tab,
+    .fs-pi-cell-link,
+    .fs-pi-section-link,
+    .fs-pi-ring-btn,
+    .fs-pi-pillar-card,
+    .fs-pi-vip-chip,
+    .fs-pi-btn {
       transition: none !important;
+      transform: none !important;
     }
   }
 `;
@@ -1321,17 +1400,18 @@ function ensurePostInsightStyles(): void {
   document.documentElement.appendChild(style);
 }
 
-function makeIcon(name: PiIconName, size = 13): SVGSVGElement {
+function makeIcon(name: PiIconName, size = 13, className?: string): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('width', String(size));
   svg.setAttribute('height', String(size));
   svg.setAttribute('fill', 'none');
   svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.85');
+  svg.setAttribute('stroke-width', '1.5');
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
   svg.setAttribute('aria-hidden', 'true');
+  if (className) svg.setAttribute('class', className);
   for (const d of PI_ICON_PATHS[name]) {
     const path = document.createElementNS(SVG_NS, 'path');
     path.setAttribute('d', d);
@@ -1342,7 +1422,7 @@ function makeIcon(name: PiIconName, size = 13): SVGSVGElement {
 
 const POST_ID_RE = /^\d{1,20}$/;
 const COPY_RESET_MS = 1_800;
-const EXIT_ANIM_MS = 150;
+const EXIT_ANIM_MS = 135;
 const TOP_REPLIERS_LIMIT = 4;
 const VIP_MIN_FOLLOWERS = 1_000;
 
@@ -1434,6 +1514,10 @@ const COPY = {
     weightKinds: { reply: '回复', quote: '引用', retweet: '转发', like: '点赞' },
     noScoreData: '暂时还没有公开互动加分',
     noRatioData: '暂时还没有互动比率数据',
+    noSnapshotData: '暂未采到帖子数据',
+    loadSnapshotFailed: '加载帖子数据失败',
+    backToOverview: '返回概览',
+    retryLoad: '重新获取',
     repliesTitle: '评论区',
     repliesSummary: (loaded: number, spam: number, ai: number) =>
       `已看 ${loaded} 条 · 水军 ${spam} · AI ${ai}`,
@@ -1547,6 +1631,10 @@ const COPY = {
     weightKinds: { reply: 'Replies', quote: 'Quotes', retweet: 'Reposts', like: 'Likes' },
     noScoreData: 'No public engagement score yet',
     noRatioData: 'No ratio metrics available yet',
+    noSnapshotData: 'No post metrics yet',
+    loadSnapshotFailed: 'Failed to load post stats',
+    backToOverview: 'Overview',
+    retryLoad: 'Retry',
     repliesTitle: 'Replies',
     repliesSummary: (loaded: number, spam: number, ai: number) =>
       `${loaded} seen · ${spam} spam · ${ai} AI`,
@@ -2082,7 +2170,43 @@ interface TabRenderContext {
   audit: DetailReplyAudit | null;
   onDetail: boolean;
   onSelectTab: (tab: PostInsightTab) => void;
+  onRefresh: () => void;
   onLocateVip: (postId?: string) => void;
+}
+
+function buildEmptyCard(options: {
+  icon: PiIconName;
+  title: string;
+  tone?: 'default' | 'error';
+  actions?: ReadonlyArray<{ label: string; primary?: boolean; onClick: () => void }>;
+}): HTMLElement {
+  const empty = document.createElement('div');
+  empty.className = 'fs-pi-empty';
+  const iconWrap = document.createElement('span');
+  iconWrap.className = options.tone === 'error' ? 'fs-pi-empty-icon is-error' : 'fs-pi-empty-icon';
+  iconWrap.appendChild(makeIcon(options.icon, 18));
+  const titleEl = document.createElement('div');
+  titleEl.className = 'fs-pi-empty-title';
+  titleEl.textContent = options.title;
+  empty.append(iconWrap, titleEl);
+  if (options.actions && options.actions.length > 0) {
+    const actionsRow = document.createElement('div');
+    actionsRow.className = 'fs-pi-empty-actions';
+    for (const act of options.actions) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = act.primary ? 'fs-pi-btn fs-pi-btn-primary' : 'fs-pi-btn';
+      btn.textContent = act.label;
+      btn.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        act.onClick();
+      });
+      actionsRow.appendChild(btn);
+    }
+    empty.appendChild(actionsRow);
+  }
+  return empty;
 }
 
 /** Tab 1: 概览 — 只聚焦用户最关心的 2 件事：一眼结论主舞台 + 6 项核心计数 */
@@ -2529,10 +2653,16 @@ function buildAlgorithmTab(ctx: TabRenderContext): HTMLElement[] {
   }
 
   if (nodes.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'fs-pi-empty';
-    empty.append(makeIcon('pieChart', 20), document.createTextNode(c.noScoreData));
-    nodes.push(empty);
+    nodes.push(
+      buildEmptyCard({
+        icon: 'pieChart',
+        title: c.noScoreData,
+        actions: [
+          { label: c.backToOverview, primary: true, onClick: () => ctx.onSelectTab('overview') },
+          { label: c.retryLoad, onClick: () => ctx.onRefresh() },
+        ],
+      }),
+    );
   }
 
   return nodes;
@@ -2725,10 +2855,16 @@ function buildEngagementTab(ctx: TabRenderContext): HTMLElement[] {
   }
 
   if (nodes.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'fs-pi-empty';
-    empty.append(makeIcon('activity', 20), document.createTextNode(c.noRatioData));
-    nodes.push(empty);
+    nodes.push(
+      buildEmptyCard({
+        icon: 'activity',
+        title: c.noRatioData,
+        actions: [
+          { label: c.backToOverview, primary: true, onClick: () => ctx.onSelectTab('overview') },
+          { label: c.retryLoad, onClick: () => ctx.onRefresh() },
+        ],
+      }),
+    );
   }
 
   return nodes;
@@ -2859,8 +2995,13 @@ function renderCopyButtonLabel(
 ): void {
   const copyCopy = COPY[language];
   btn.disabled = state === 'busy';
+  const isSuccess = state === 'copied' || state === 'saved';
   btn.replaceChildren(
-    makeIcon(state === 'copied' || state === 'saved' ? 'check' : 'image', 12),
+    makeIcon(
+      isSuccess ? 'check' : state === 'failed' ? 'info' : 'image',
+      12,
+      isSuccess ? 'fs-pi-check-pop' : undefined,
+    ),
     document.createTextNode(
       state === 'busy'
         ? copyCopy.copyBusy
@@ -2941,6 +3082,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
   const locatePost = deps.locatePost ?? scrollToPost;
 
   let shell: PopoverShell | null = null;
+  let fallbackPanel: HTMLElement | null = null;
   let exitingEl: HTMLElement | null = null;
   let exitTimer: number | undefined;
   let heightTimer: number | undefined;
@@ -3005,6 +3147,9 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     }
     exitingEl?.remove();
     exitingEl = null;
+    for (const stale of document.querySelectorAll(`.${POST_INSIGHT_EXIT_CLASS}`)) {
+      stale.remove();
+    }
   }
 
   function closeWithMode(animateOut: boolean): void {
@@ -3028,10 +3173,11 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       window.removeEventListener('scroll', onScroll, true);
       onScroll = null;
     }
-    const closingPanel = shell?.panel ?? null;
+    const closingPanel = shell?.panel ?? fallbackPanel ?? null;
     const focusToRestore =
       closingPanel && closingPanel.contains(document.activeElement) ? prevFocused : null;
     shell = null;
+    fallbackPanel = null;
     activePostId = null;
     activeAnchor = null;
     prevFocused = null;
@@ -3216,6 +3362,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       audit,
       onDetail,
       onSelectTab: (tab) => switchTab(tab),
+      onRefresh: () => refresh(),
       onLocateVip: (postId) => {
         if (postId) locatePost(postId);
         close();
@@ -3246,7 +3393,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
         heightTimer = window.setTimeout(() => {
           stage.style.height = '';
           heightTimer = undefined;
-        }, 280);
+        }, 210);
       } else {
         stage.style.height = '';
       }
@@ -3490,12 +3637,126 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     };
   }
 
-  function open(request: PostInsightOpenRequest): void {
-    const snapshot = deps.getSnapshot(request.postId);
-    if (!snapshot) {
-      closeWithMode(false);
-      return;
+  function readSnapshotSafe(postId: string): {
+    snapshot: PostInsightSnapshot | null;
+    failed: boolean;
+  } {
+    try {
+      return { snapshot: deps.getSnapshot(postId), failed: false };
+    } catch {
+      return { snapshot: null, failed: true };
     }
+  }
+
+  function buildFallbackPanel(postId: string, failed: boolean): HTMLElement {
+    const c = COPY[deps.getLanguage()];
+    const panel = document.createElement('div');
+    panel.className = POST_INSIGHT_POPOVER_CLASS;
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-label', c.title);
+    panel.setAttribute('data-fs-state', failed ? 'error' : 'empty');
+    panel.tabIndex = -1;
+    panel.addEventListener('click', (event) => {
+      event.stopPropagation();
+    });
+
+    const head = document.createElement('div');
+    head.className = 'fs-pi-head';
+    const headTitle = document.createElement('span');
+    headTitle.className = 'fs-pi-head-title';
+    headTitle.append(makeIcon('barChart', 14), document.createTextNode(c.title));
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'fs-pi-close';
+    closeBtn.setAttribute('aria-label', c.close);
+    closeBtn.appendChild(makeIcon('close', 14));
+    closeBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    });
+    head.append(headTitle, closeBtn);
+
+    const body = document.createElement('div');
+    body.className = 'fs-pi-body';
+    body.appendChild(
+      buildEmptyCard({
+        icon: failed ? 'info' : 'barChart',
+        title: failed ? c.loadSnapshotFailed : c.noSnapshotData,
+        tone: failed ? 'error' : 'default',
+        actions: [
+          {
+            label: c.retryLoad,
+            primary: true,
+            onClick: () => open({ postId, anchor: activeAnchor }),
+          },
+          {
+            label: c.close,
+            onClick: () => close(),
+          },
+        ],
+      }),
+    );
+
+    panel.append(head, body);
+    return panel;
+  }
+
+  function bindGlobalListeners(panel: HTMLElement): void {
+    onOutsideDown = (event: MouseEvent): void => {
+      const target = event.target instanceof Node ? event.target : null;
+      if (!target || !panel.isConnected) return;
+      if (panel.contains(target)) return;
+      if (activeAnchor?.isConnected && activeAnchor.contains(target)) return;
+      close();
+    };
+    onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+        return;
+      }
+      if (event.key === 'Tab' && panel.isConnected) {
+        const focusables = [
+          ...panel.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], [tabindex="0"]'),
+        ].filter((el) => el.tabIndex >= 0);
+        if (focusables.length === 0) return;
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        } else if (
+          event.shiftKey &&
+          (document.activeElement === first || document.activeElement === panel)
+        ) {
+          event.preventDefault();
+          last.focus();
+        }
+      }
+    };
+    onResize = (): void => {
+      hideTip();
+      if (shell?.panel.isConnected) {
+        positionPopover(shell.panel, activeAnchor);
+        measureAndMoveIndicator(shell.tabListEl, shell.tabIndicatorEl, activeTab, true);
+      } else if (fallbackPanel?.isConnected) {
+        positionPopover(fallbackPanel, activeAnchor);
+      }
+    };
+    onScroll = (): void => {
+      hideTip();
+    };
+    document.addEventListener('mousedown', onOutsideDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('scroll', onScroll, true);
+  }
+
+  function open(request: PostInsightOpenRequest): void {
+    const { snapshot, failed } = readSnapshotSafe(request.postId);
     const samePost = activePostId === request.postId;
     const openerFocus =
       request.anchor instanceof HTMLElement
@@ -3510,6 +3771,16 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     prevFocused = openerFocus;
     if (!samePost) activeTab = 'overview';
 
+    if (!snapshot) {
+      const emptyPanel = buildFallbackPanel(request.postId, failed);
+      fallbackPanel = emptyPanel;
+      document.body.appendChild(emptyPanel);
+      positionPopover(emptyPanel, activeAnchor);
+      emptyPanel.focus({ preventScroll: true });
+      bindGlobalListeners(emptyPanel);
+      return;
+    }
+
     const built = buildShell(snapshot);
     shell = built;
     document.body.appendChild(built.panel);
@@ -3518,61 +3789,18 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     // 面板挂载并确定宽度后立刻校准一次滑块像素位置
     measureAndMoveIndicator(built.tabListEl, built.tabIndicatorEl, activeTab, true);
     built.panel.focus({ preventScroll: true });
-
-    onOutsideDown = (event: MouseEvent): void => {
-      const target = event.target instanceof Node ? event.target : null;
-      if (!target || !shell) return;
-      if (shell.panel.contains(target)) return;
-      if (activeAnchor?.isConnected && activeAnchor.contains(target)) return;
-      close();
-    };
-    onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-        return;
-      }
-      if (event.key === 'Tab' && shell?.panel.isConnected) {
-        const focusables = [
-          ...shell.panel.querySelectorAll<HTMLElement>(
-            'button:not(:disabled), a[href], [tabindex="0"]',
-          ),
-        ].filter((el) => el.tabIndex >= 0);
-        if (focusables.length === 0) return;
-        const first = focusables[0]!;
-        const last = focusables[focusables.length - 1]!;
-        if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        } else if (
-          event.shiftKey &&
-          (document.activeElement === first || document.activeElement === shell.panel)
-        ) {
-          event.preventDefault();
-          last.focus();
-        }
-      }
-    };
-    onResize = (): void => {
-      hideTip();
-      if (shell?.panel.isConnected) {
-        positionPopover(shell.panel, activeAnchor);
-        measureAndMoveIndicator(shell.tabListEl, shell.tabIndicatorEl, activeTab, true);
-      }
-    };
-    onScroll = (): void => {
-      hideTip();
-    };
-    document.addEventListener('mousedown', onOutsideDown, true);
-    document.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('resize', onResize);
-    window.addEventListener('scroll', onScroll, true);
+    bindGlobalListeners(built.panel);
   }
 
   function refresh(): void {
-    if (!shell || !activePostId) return;
-    const snapshot = deps.getSnapshot(activePostId);
+    if (!activePostId) return;
+    if (fallbackPanel?.isConnected) {
+      const { snapshot } = readSnapshotSafe(activePostId);
+      if (snapshot) open({ postId: activePostId, anchor: activeAnchor });
+      return;
+    }
+    if (!shell) return;
+    const { snapshot } = readSnapshotSafe(activePostId);
     if (!snapshot) return;
     updateShell(shell, snapshot, 'refresh');
   }
@@ -3581,8 +3809,9 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     open,
     refresh,
     close,
-    isOpen: () => Boolean(shell?.panel.isConnected),
-    openPostId: () => (shell?.panel.isConnected ? activePostId : null),
+    isOpen: () => Boolean(shell?.panel.isConnected || fallbackPanel?.isConnected),
+    openPostId: () =>
+      shell?.panel.isConnected || fallbackPanel?.isConnected ? activePostId : null,
     dispose,
   };
 }

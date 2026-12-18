@@ -48,6 +48,38 @@ import {
 
 const SAVE_DEBOUNCE_MS = 600;
 const DELETE_ARM_MS = 3_000;
+const COPY_FEEDBACK_MS = 1_600;
+const EXIT_ANIM_MS = 135;
+const SEARCH_BACKDROP_EXIT_CLASS = 'fs-adv-backdrop-exiting';
+const SEARCH_DIALOG_EXIT_CLASS = 'fs-adv-dialog-exiting';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function makeLinearIcon(paths: readonly string[], size = 14): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.5');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of paths) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+  }
+  return svg;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
 
 const LANGS: ReadonlyArray<readonly [string, string]> = [
   ['', '不限'],
@@ -185,11 +217,16 @@ const COPY = {
       indigo: '靛青',
     } satisfies Record<ChannelColorId, string>,
     savedChannelsHeading: '常驻频道',
-    templatesHeading: '一键示范模板',
+    templatesHeading: '暂无常驻频道 · 一键示范模板',
+    emptyChannelsHeading: '暂无常驻频道',
+    emptyNoPresets: '暂无常驻频道与预设模板',
+    emptyCtaBuild: '自定义筛选',
+    emptyCtaSave: '存为首个频道',
     importCurrent: '导入当前搜索',
     runChannel: (name: string) => `直接搜索「${name}」`,
     previewEmpty: '填写任意条件后实时预览 X 搜索式',
     copyQuery: '复制',
+    copiedShort: '已复制',
     copiedQuery: '已复制搜索式',
     copyFailed: '复制失败',
     saveAsChannel: '存为频道',
@@ -321,11 +358,16 @@ const COPY = {
       indigo: 'Indigo',
     } satisfies Record<ChannelColorId, string>,
     savedChannelsHeading: 'Saved channels',
-    templatesHeading: 'Starter templates',
+    templatesHeading: 'No saved channels · Starter templates',
+    emptyChannelsHeading: 'No saved channels',
+    emptyNoPresets: 'No saved channels or presets yet',
+    emptyCtaBuild: 'Start building',
+    emptyCtaSave: 'Save first channel',
     importCurrent: 'Import current search',
     runChannel: (name: string) => `Run "${name}"`,
     previewEmpty: 'Fill in any field to preview the X search query',
     copyQuery: 'Copy',
+    copiedShort: 'Copied',
     copiedQuery: 'Query copied',
     copyFailed: 'Copy failed',
     saveAsChannel: 'Save channel',
@@ -364,6 +406,7 @@ export interface SearchAssistDialogDeps {
   loadPrefs?: () => Promise<SearchAssistPrefs>;
   savePrefs?: (prefs: SearchAssistPrefs) => Promise<void>;
   getChannels?: () => readonly SavedSearchChannel[];
+  getTemplates?: () => typeof SAVED_SEARCH_TEMPLATES;
   createChannel?: (input: {
     name: string;
     color: ChannelColorId;
@@ -499,6 +542,9 @@ export function createSearchAssistDialog(
   let deleteTimer: number | undefined;
 
   let backdrop: HTMLElement | null = null;
+  let exitingBackdrop: HTMLElement | null = null;
+  let exitTimer: number | undefined;
+  let copyTimer: number | undefined;
   let prevFocused: HTMLElement | null = null;
   let onDocumentKeyDown: ((event: KeyboardEvent) => void) | null = null;
   let mutating = false;
@@ -506,7 +552,20 @@ export function createSearchAssistDialog(
   let scrollLocked = false;
   let saveTimer: number | undefined;
 
+  const getTemplates = () => deps.getTemplates?.() ?? SAVED_SEARCH_TEMPLATES;
   const copy = () => COPY[deps.getLanguage()];
+
+  function clearExiting(): void {
+    if (exitTimer !== undefined) {
+      window.clearTimeout(exitTimer);
+      exitTimer = undefined;
+    }
+    exitingBackdrop?.remove();
+    exitingBackdrop = null;
+    for (const stale of document.querySelectorAll(`.${SEARCH_BACKDROP_EXIT_CLASS}`)) {
+      stale.remove();
+    }
+  }
 
   function unbindDocumentKeyDown(): void {
     if (!onDocumentKeyDown) return;
@@ -647,6 +706,12 @@ export function createSearchAssistDialog(
     const previewText = dialog.querySelector<HTMLElement>('.fs-adv-preview-text');
     if (previewText) {
       previewText.textContent = hasQuery ? `${query} · ${c.sort[prefs.sort]}` : c.previewEmpty;
+      previewText.setAttribute('data-empty', String(!hasQuery));
+    }
+    const emptyCta = dialog.querySelector<HTMLButtonElement>('[data-fs-empty-cta]');
+    if (emptyCta) {
+      emptyCta.textContent = hasQuery ? c.emptyCtaSave : c.emptyCtaBuild;
+      emptyCta.setAttribute('data-fs-empty-mode', hasQuery ? 'save' : 'build');
     }
     const copyBtn = dialog.querySelector<HTMLButtonElement>('.fs-adv-copy');
     if (copyBtn) copyBtn.disabled = !hasQuery;
@@ -684,6 +749,7 @@ export function createSearchAssistDialog(
     if (!backdrop) return;
     const prevScrollTop = backdrop.querySelector<HTMLElement>('.fs-adv-body')?.scrollTop ?? 0;
     const next = buildDialog();
+    next.setAttribute('data-fs-rebuilt', '1');
     backdrop.replaceWith(next);
     backdrop = next;
     const nextBody = backdrop.querySelector<HTMLElement>('.fs-adv-body');
@@ -843,7 +909,7 @@ export function createSearchAssistDialog(
   }
 
   function applyTemplate(templateId: string): void {
-    const template = SAVED_SEARCH_TEMPLATES.find((item) => item.id === templateId);
+    const template = getTemplates().find((item) => item.id === templateId);
     if (!template) return;
     disarmDelete();
     editingChannelId = null;
@@ -879,12 +945,14 @@ export function createSearchAssistDialog(
     });
   }
 
-  function close(): void {
+  function close(animateOut = true): void {
     if (!backdrop) return;
     unbindDocumentKeyDown();
     disarmDelete();
     saveBarMode = null;
     window.clearTimeout(saveTimer);
+    window.clearTimeout(copyTimer);
+    copyTimer = undefined;
     if (!editingChannelId) {
       draftPrefs = { ...prefs };
       void savePrefs(draftPrefs).catch(() => undefined);
@@ -896,8 +964,26 @@ export function createSearchAssistDialog(
     }
     const returnFocus = prevFocused;
     prevFocused = null;
-    backdrop.remove();
+    const closingBackdrop = backdrop;
     backdrop = null;
+    clearExiting();
+    if (!animateOut || prefersReducedMotion() || !closingBackdrop.isConnected) {
+      closingBackdrop.remove();
+    } else {
+      closingBackdrop.classList.remove(SEARCH_ASSIST_BACKDROP_CLASS);
+      closingBackdrop.classList.add(SEARCH_BACKDROP_EXIT_CLASS);
+      const closingDialog = closingBackdrop.querySelector<HTMLElement>('.fs-adv-dialog');
+      if (closingDialog) {
+        closingDialog.classList.remove('fs-adv-dialog');
+        closingDialog.classList.add(SEARCH_DIALOG_EXIT_CLASS);
+        closingDialog.removeAttribute('role');
+        closingDialog.removeAttribute('aria-modal');
+      }
+      exitingBackdrop = closingBackdrop;
+      exitTimer = window.setTimeout(() => {
+        clearExiting();
+      }, EXIT_ANIM_MS);
+    }
     unlockBodyScroll();
     deps.onExpandedChange?.(false);
     deps.hideTips?.();
@@ -906,6 +992,7 @@ export function createSearchAssistDialog(
 
   function open(options?: SearchDialogOpenOptions): void {
     if (!deps.isEnabled()) return;
+    clearExiting();
     channels = [...(deps.getChannels?.() ?? channels)];
     if (options?.editChannelId) {
       const target = channels.find((item) => item.id === options.editChannelId);
@@ -1049,6 +1136,7 @@ export function createSearchAssistDialog(
 
   function buildChannelsHeader(): HTMLElement {
     const c = copy();
+    const templates = getTemplates();
     const bar = document.createElement('div');
     bar.className = 'fs-adv-channels';
 
@@ -1056,17 +1144,62 @@ export function createSearchAssistDialog(
     head.className = 'fs-adv-channels-head';
     const label = document.createElement('span');
     label.className = 'fs-adv-channels-label';
-    label.textContent = channels.length > 0 ? c.savedChannelsHeading : c.templatesHeading;
+    const labelIcon = makeLinearIcon(
+      channels.length > 0
+        ? ['m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z']
+        : [
+            'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z',
+            'm16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36Z',
+          ],
+      13,
+    );
+    label.append(
+      labelIcon,
+      document.createTextNode(
+        channels.length > 0
+          ? c.savedChannelsHeading
+          : templates.length > 0
+            ? c.templatesHeading
+            : c.emptyChannelsHeading,
+      ),
+    );
     head.appendChild(label);
+
+    const headActions = document.createElement('div');
+    headActions.className = 'fs-adv-channels-head-actions';
+    if (channels.length === 0) {
+      const hasQuery = Boolean(buildQuery().trim());
+      const emptyCta = document.createElement('button');
+      emptyCta.type = 'button';
+      emptyCta.className = 'fs-adv-empty-cta';
+      emptyCta.setAttribute('data-fs-empty-cta', '1');
+      emptyCta.setAttribute('data-fs-empty-mode', hasQuery ? 'save' : 'build');
+      emptyCta.textContent = hasQuery ? c.emptyCtaSave : c.emptyCtaBuild;
+      emptyCta.addEventListener('click', () => {
+        if (emptyCta.getAttribute('data-fs-empty-mode') === 'save') {
+          openSaveBar('create');
+        } else {
+          backdrop?.querySelector<HTMLInputElement>('input[name="allWords"]')?.focus();
+        }
+      });
+      headActions.appendChild(emptyCta);
+    }
 
     if (currentPageSearchInfo()) {
       const importBtn = document.createElement('button');
       importBtn.type = 'button';
       importBtn.className = 'fs-adv-import-btn';
-      importBtn.textContent = c.importCurrent;
+      importBtn.append(
+        makeLinearIcon(
+          ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 10 5 5 5-5', 'M12 15V3'],
+          12,
+        ),
+        document.createTextNode(c.importCurrent),
+      );
       importBtn.addEventListener('click', importCurrentSearch);
-      head.appendChild(importBtn);
+      headActions.appendChild(importBtn);
     }
+    if (headActions.childElementCount > 0) head.appendChild(headActions);
 
     const list = document.createElement('div');
     list.className = 'fs-adv-channels-list';
@@ -1094,7 +1227,7 @@ export function createSearchAssistDialog(
         const run = document.createElement('button');
         run.type = 'button';
         run.className = 'fs-adv-chip-run';
-        run.textContent = '↗';
+        run.appendChild(makeLinearIcon(['M7 7h10v10', 'M7 17 17 7'], 13));
         run.setAttribute('aria-label', c.runChannel(channel.name));
         run.setAttribute('title', c.runChannel(channel.name));
         run.addEventListener('click', (event) => {
@@ -1105,8 +1238,8 @@ export function createSearchAssistDialog(
         wrap.append(chip, run);
         list.appendChild(wrap);
       }
-    } else {
-      for (const template of SAVED_SEARCH_TEMPLATES) {
+    } else if (templates.length > 0) {
+      for (const template of templates) {
         const tpl = document.createElement('button');
         tpl.type = 'button';
         tpl.className = 'fs-adv-tpl';
@@ -1121,6 +1254,17 @@ export function createSearchAssistDialog(
         tpl.addEventListener('click', () => applyTemplate(template.id));
         list.appendChild(tpl);
       }
+    } else {
+      const empty = document.createElement('div');
+      empty.className = 'fs-adv-empty-state';
+      const info = document.createElement('span');
+      info.className = 'fs-adv-empty-info';
+      info.append(
+        makeLinearIcon(['M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z', 'm21 21-4.35-4.35'], 14),
+        document.createTextNode(c.emptyNoPresets),
+      );
+      empty.appendChild(info);
+      list.appendChild(empty);
     }
 
     bar.append(head, list);
@@ -1132,13 +1276,35 @@ export function createSearchAssistDialog(
     const bar = document.createElement('div');
     bar.className = 'fs-adv-preview';
 
+    const ico = document.createElement('span');
+    ico.className = 'fs-adv-preview-ico';
+    ico.appendChild(
+      makeLinearIcon(['M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z', 'm21 21-4.35-4.35'], 13),
+    );
+
     const text = document.createElement('span');
     text.className = 'fs-adv-preview-text';
+
+    const renderCopyBtn = (copied: boolean): void => {
+      copyBtn.setAttribute('data-copied', String(copied));
+      copyBtn.replaceChildren(
+        makeLinearIcon(
+          copied
+            ? ['M20 6 9 17l-5-5']
+            : [
+                'M9 9h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z',
+                'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1',
+              ],
+          12,
+        ),
+        document.createTextNode(copied ? c.copiedShort : c.copyQuery),
+      );
+    };
 
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
     copyBtn.className = 'fs-adv-copy';
-    copyBtn.textContent = c.copyQuery;
+    renderCopyBtn(false);
     copyBtn.addEventListener('click', () => {
       const query = buildQuery().trim();
       if (!query) return;
@@ -1148,11 +1314,21 @@ export function createSearchAssistDialog(
       }
       void navigator.clipboard
         .writeText(query)
-        .then(() => showSearchToast(c.copiedQuery))
+        .then(() => {
+          showSearchToast(c.copiedQuery);
+          if (copyBtn.isConnected) {
+            renderCopyBtn(true);
+            window.clearTimeout(copyTimer);
+            copyTimer = window.setTimeout(() => {
+              copyTimer = undefined;
+              if (copyBtn.isConnected) renderCopyBtn(false);
+            }, COPY_FEEDBACK_MS);
+          }
+        })
         .catch(() => showSearchToast(c.copyFailed));
     });
 
-    bar.append(text, copyBtn);
+    bar.append(ico, text, copyBtn);
     return bar;
   }
 
@@ -1260,7 +1436,7 @@ export function createSearchAssistDialog(
       const left = document.createElement('button');
       left.type = 'button';
       left.className = 'fs-adv-order-btn';
-      left.textContent = '←';
+      left.appendChild(makeLinearIcon(['m12 19-7-7 7-7', 'M19 12H5'], 14));
       left.disabled = editingIndex <= 0;
       left.setAttribute('aria-label', c.moveLeft);
       left.addEventListener('click', () => void handleMoveEditing(-1));
@@ -1268,7 +1444,7 @@ export function createSearchAssistDialog(
       const right = document.createElement('button');
       right.type = 'button';
       right.className = 'fs-adv-order-btn';
-      right.textContent = '→';
+      right.appendChild(makeLinearIcon(['M5 12h14', 'm12 5 7 7-7 7'], 14));
       right.disabled = editingIndex === -1 || editingIndex >= channels.length - 1;
       right.setAttribute('aria-label', c.moveRight);
       right.addEventListener('click', () => void handleMoveEditing(1));
@@ -1384,8 +1560,8 @@ export function createSearchAssistDialog(
     closeBtn.type = 'button';
     closeBtn.className = 'fs-adv-close';
     closeBtn.setAttribute('aria-label', c.close);
-    closeBtn.textContent = '×';
-    closeBtn.addEventListener('click', close);
+    closeBtn.appendChild(makeLinearIcon(['M18 6 6 18', 'm6 6 12 12'], 15));
+    closeBtn.addEventListener('click', () => close());
     header.appendChild(closeBtn);
 
     const channelsHeader = buildChannelsHeader();
@@ -1643,13 +1819,16 @@ export function createSearchAssistDialog(
   function stop(): void {
     disarmDelete();
     window.clearTimeout(saveTimer);
-    close();
+    window.clearTimeout(copyTimer);
+    copyTimer = undefined;
+    close(false);
+    clearExiting();
   }
 
   return {
     ready: () => loaded,
     open,
-    close,
+    close: () => close(true),
     syncLocation,
     syncBackdrop,
     reopenForLanguage,

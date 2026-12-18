@@ -1055,5 +1055,9 @@ it('瞬时 lookup 网络失败不永久锁死缓存，下一次重查可正常�
     expect(document.querySelector('#fs-ai-panel .fs-ai-level')).not.toBeNull(),
   );
   expect(calls).toBe(2);
+  const styleText = document.getElementById('feedsieve-ai-check-styles')?.textContent ?? '';
+  expect(styleText).toContain("html[data-feedsieve-theme='dim'] #fs-ai-panel");
+  expect(styleText).toContain('prefers-reduced-motion: reduce');
+  expect(btn.querySelector('svg')?.getAttribute('stroke-width')).toBe('1.5');
   ai.stop();
 });

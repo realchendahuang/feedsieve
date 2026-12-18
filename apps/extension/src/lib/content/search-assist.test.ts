@@ -13,6 +13,7 @@ import {
   SEARCH_CHANNELS_CARD_CLASS,
   type SearchAssist,
 } from './search-assist';
+import { createSearchAssistDialog } from './search-assist-dialog';
 import type { SearchChannelsStoreAdapter } from './search-assist-trigger';
 
 let assist: SearchAssist | null = null;
@@ -798,5 +799,40 @@ describe('常驻频道（Saved Searches）', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(assist!.isOpen()).toBe(false);
     expect(document.activeElement).toBe(btn);
+  });
+
+  it('无已存频道与无预设时展示 1.5px 矢量图标空态与直达操作，弹窗图标统一为 1.5px SVG', () => {
+    const dlg = createSearchAssistDialog({
+      getLanguage: () => 'zh',
+      isEnabled: () => true,
+      getPath: () => '/home',
+      getSearch: () => '',
+      openUrl: vi.fn(),
+      openTab: vi.fn(),
+      loadPrefs: async () => ({ ...DEFAULT_SEARCH_ASSIST_PREFS }),
+      savePrefs: async () => undefined,
+      getChannels: () => [],
+      getTemplates: () => [],
+    });
+    dlg.open();
+
+    const root = document.querySelector<HTMLElement>(`.${SEARCH_ASSIST_BACKDROP_CLASS}`)!;
+    expect(root.querySelector('.fs-adv-close svg')?.getAttribute('stroke-width')).toBe('1.5');
+    expect(root.querySelector('.fs-adv-empty-state svg')?.getAttribute('stroke-width')).toBe('1.5');
+    expect(root.querySelector('.fs-adv-empty-state')?.textContent).toContain('暂无常驻频道');
+
+    const cta = root.querySelector<HTMLButtonElement>('[data-fs-empty-cta]')!;
+    expect(cta.getAttribute('data-fs-empty-mode')).toBe('build');
+    cta.click();
+    const wordsInput = root.querySelector<HTMLInputElement>('input[name="allWords"]')!;
+    expect(document.activeElement).toBe(wordsInput);
+
+    // 填完条件后 CTA 自动切为「存为首个频道」，点击直达保存条
+    wordsInput.value = 'Tone UI';
+    wordsInput.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(cta.getAttribute('data-fs-empty-mode')).toBe('save');
+    cta.click();
+    expect(document.querySelector('.fs-adv-save-bar')).not.toBeNull();
+    dlg.stop();
   });
 });

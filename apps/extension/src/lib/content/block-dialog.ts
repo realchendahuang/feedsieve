@@ -13,7 +13,54 @@ import {
 import type { UiLanguage } from '../platform/i18n';
 
 export const BLOCK_DIALOG_BACKDROP_CLASS = 'fs-block-backdrop';
+const BLOCK_DIALOG_BACKDROP_EXIT_CLASS = 'fs-block-backdrop-exiting';
+const BLOCK_DIALOG_EXIT_CLASS = 'fs-block-dialog-exiting';
+const EXIT_ANIM_MS = 135;
 const MAX_SNIPPET_CHARS = 180;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function makeLinearIcon(paths: readonly string[], size = 15, className?: string): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.5');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  if (className) svg.setAttribute('class', className);
+  for (const d of paths) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+  }
+  return svg;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+let activeExitTimer: number | undefined;
+let activeExitBackdrop: HTMLElement | null = null;
+
+function clearExitingBlockDialogs(): void {
+  if (activeExitTimer !== undefined) {
+    window.clearTimeout(activeExitTimer);
+    activeExitTimer = undefined;
+  }
+  activeExitBackdrop?.remove();
+  activeExitBackdrop = null;
+  for (const stale of document.querySelectorAll(`.${BLOCK_DIALOG_BACKDROP_EXIT_CLASS}`)) {
+    stale.remove();
+  }
+}
 
 export interface BlockDialogTarget {
   handle: string;
@@ -49,6 +96,7 @@ export function openBlockDialog(
   anchor: HTMLElement | null,
   options: BlockDialogOptions,
 ): () => void {
+  clearExitingBlockDialogs();
   const { language, target, autoContribute, onConfirm, onClose } = options;
   const zh = language === 'zh';
   const handle = target.handle.trim().replace(/^@+/, '');
@@ -72,7 +120,7 @@ export function openBlockDialog(
   closeBtn.type = 'button';
   closeBtn.className = 'fs-block-close';
   closeBtn.setAttribute('aria-label', zh ? '关闭' : 'Close');
-  closeBtn.textContent = '×';
+  closeBtn.appendChild(makeLinearIcon(['M18 6 6 18', 'm6 6 12 12'], 15));
   header.append(title, closeBtn);
 
   const body = document.createElement('div');
@@ -162,7 +210,9 @@ export function openBlockDialog(
     button.setAttribute('role', 'radio');
     button.setAttribute('aria-checked', 'false');
     button.dataset.fsReason = reason;
-    button.textContent = manualReasonLabel(reason, language);
+    const labelSpan = document.createElement('span');
+    labelSpan.textContent = manualReasonLabel(reason, language);
+    button.append(labelSpan, makeLinearIcon(['M20 6 9 17l-5-5'], 14, 'fs-reason-check'));
     button.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -182,7 +232,9 @@ export function openBlockDialog(
   personal.setAttribute('role', 'radio');
   personal.setAttribute('aria-checked', 'false');
   personal.dataset.fsReason = 'personal';
-  personal.textContent = zh ? '仅拉黑，不参与社区' : 'Block only, no community vote';
+  const personalLabel = document.createElement('span');
+  personalLabel.textContent = zh ? '仅拉黑，不参与社区' : 'Block only, no community vote';
+  personal.append(personalLabel, makeLinearIcon(['M20 6 9 17l-5-5'], 14, 'fs-reason-check'));
   personal.addEventListener('click', (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -200,14 +252,34 @@ export function openBlockDialog(
   if (scrollLocked) document.body.style.overflow = 'hidden';
 
   let closed = false;
-  const cleanup = (restoreFocus = false): void => {
+  const cleanup = (restoreFocus = false, animateOut = true): void => {
     if (closed) return;
     closed = true;
     document.removeEventListener('keydown', onDocumentKeyDown, true);
     if (scrollLocked && document.body.style.overflow === 'hidden') {
       document.body.style.overflow = previousOverflow;
     }
-    backdrop.remove();
+    clearExitingBlockDialogs();
+    if (!animateOut || prefersReducedMotion() || !backdrop.isConnected) {
+      backdrop.remove();
+    } else {
+      backdrop.classList.remove(BLOCK_DIALOG_BACKDROP_CLASS);
+      backdrop.classList.add(BLOCK_DIALOG_BACKDROP_EXIT_CLASS);
+      backdrop.setAttribute('aria-hidden', 'true');
+      dialog.classList.remove('fs-block-dialog');
+      dialog.classList.add(BLOCK_DIALOG_EXIT_CLASS);
+      dialog.removeAttribute('role');
+      dialog.removeAttribute('aria-modal');
+      for (const option of optionButtons) {
+        option.removeAttribute('data-fs-reason');
+        option.disabled = true;
+      }
+      confirmBtn.disabled = true;
+      activeExitBackdrop = backdrop;
+      activeExitTimer = window.setTimeout(() => {
+        clearExitingBlockDialogs();
+      }, EXIT_ANIM_MS);
+    }
     onClose?.();
     if (restoreFocus && anchor?.isConnected && !(anchor as HTMLButtonElement).disabled) {
       anchor.focus({ preventScroll: true });
@@ -300,5 +372,5 @@ export function openBlockDialog(
   // 焦点落在弹窗容器本身，不落到任何选项或提交按钮：误触打开后按回车/空格不会误拉黑
   dialog.focus({ preventScroll: true });
 
-  return () => cleanup(false);
+  return () => cleanup(false, false);
 }

@@ -76,7 +76,7 @@ export function ensureStyles(): void {
     /* 标黄：左侧 3px 琥珀警示条 + 极浅暖黄底，融入 X 时间线 */
     [${MARK_ATTRIBUTE}] {
       box-shadow: inset 3px 0 0 var(--fs-tone-warning);
-      background-color: rgba(255, 197, 61, 0.08);
+      background-color: color-mix(in srgb, var(--fs-tone-warning) 8%, transparent);
     }
     /* 嵌套命中（引用帖/媒体也自成 cellInnerDiv）只保留最外层的标记 */
     [${MARK_ATTRIBUTE}] [${MARK_ATTRIBUTE}] {
@@ -100,6 +100,11 @@ export function ensureStyles(): void {
       line-height: 1.4;
     }
     .fs-badge > svg { flex: none; color: var(--fs-tone-warning-ink); }
+    .fs-badge .fs-check-pop {
+      flex: none;
+      margin-right: 3px;
+      animation: fs-check-pop 160ms var(--fs-tone-ease-press) both;
+    }
     .fs-reason {
       flex: 0 1 auto;
       min-width: 0;
@@ -121,7 +126,16 @@ export function ensureStyles(): void {
       text-decoration: none;
       display: inline-flex;
       align-items: center;
-      transition: background-color 140ms var(--fs-tone-ease), border-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease);
+      transition:
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        border-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
+    }
+    .fs-block-now:active:not(:disabled),
+    .fs-allow:active:not(:disabled) {
+      transform: scale(0.97);
+      transition-duration: var(--fs-tone-dur-press-in);
     }
     .fs-block-now {
       border: 1px solid var(--fs-tone-warning-border);
@@ -148,6 +162,30 @@ export function ensureStyles(): void {
     .fs-allow:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
     ${ACTION_SLOT_CSS}
     @keyframes fs-pulse { 50% { opacity: 0.35; } }
+    @keyframes fs-backdrop-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes fs-backdrop-out {
+      from { opacity: 1; }
+      to { opacity: 0; }
+    }
+    @keyframes fs-overlay-enter {
+      from { opacity: 0; transform: translateY(4px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes fs-overlay-exit {
+      from { opacity: 1; transform: translateY(0) scale(1); }
+      to { opacity: 0; transform: translateY(4px) scale(0.985); }
+    }
+    @keyframes fs-toast-in {
+      from { opacity: 0; transform: translate(-50%, 4px) scale(0.985); }
+      to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    }
+    @keyframes fs-check-pop {
+      from { opacity: 0; transform: scale(0.72); }
+      to { opacity: 1; transform: scale(1); }
+    }
     /* 流速徽章：平稳 = Tone Success 绿字；火了 = Tone Danger 浅红胶囊；爆了 = Tone Accent/Danger 实心胶囊 */
     .fs-velocity {
       align-self: center;
@@ -499,7 +537,7 @@ export function ensureStyles(): void {
     .fs-fill-stop-count {
       padding: 2px 7px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.14);
+      background: color-mix(in srgb, var(--fs-tone-floating-dark-fg) 14%, transparent);
       font-variant-numeric: tabular-nums;
     }
     /* 高级搜索入口：塞进搜索胶囊内部 */
@@ -525,7 +563,8 @@ export function ensureStyles(): void {
     .fs-search-trigger[aria-expanded='true'] { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
 
     /* 高级搜索弹窗：Tone 浮层毛玻璃弹窗 */
-    .fs-adv-backdrop {
+    .fs-adv-backdrop,
+    .fs-adv-backdrop-exiting {
       position: fixed;
       inset: 0;
       z-index: var(--fs-z-modal);
@@ -537,14 +576,22 @@ export function ensureStyles(): void {
       backdrop-filter: blur(6px);
       -webkit-backdrop-filter: blur(6px);
     }
-    .fs-adv-dialog {
+    .fs-adv-backdrop:not([data-fs-rebuilt='1']) {
+      animation: fs-backdrop-in 160ms var(--fs-tone-ease) both;
+    }
+    .fs-adv-backdrop-exiting {
+      pointer-events: none;
+      animation: fs-backdrop-out var(--fs-tone-dur-exit) var(--fs-tone-ease-exit) forwards;
+    }
+    .fs-adv-dialog,
+    .fs-adv-dialog-exiting {
       display: flex;
       flex-direction: column;
       width: min(620px, 100%);
       max-height: min(86vh, 780px);
       overflow: hidden;
       border: 1px solid var(--fs-tone-glass-border);
-      border-radius: 20px;
+      border-radius: var(--fs-tone-radius-lg);
       corner-shape: var(--fs-tone-corner);
       background: var(--fs-tone-glass-bg);
       backdrop-filter: blur(18px) saturate(165%);
@@ -554,16 +601,26 @@ export function ensureStyles(): void {
       color-scheme: light;
       font: 14px/1.45 var(--fs-tone-sans);
     }
+    .fs-adv-backdrop:not([data-fs-rebuilt='1']) .fs-adv-dialog {
+      animation: fs-overlay-enter 180ms var(--fs-tone-ease-press) both;
+    }
+    .fs-adv-dialog-exiting {
+      pointer-events: none;
+      animation: fs-overlay-exit var(--fs-tone-dur-exit) var(--fs-tone-ease-exit) forwards;
+    }
     .fs-adv-head {
       display: flex;
       flex: none;
       align-items: center;
       gap: 8px;
-      padding: 16px 18px 12px;
+      padding: 14px 18px 12px;
       border-bottom: 1px solid var(--fs-tone-border-subtle);
     }
-    .fs-adv-head h2 { flex: 1 1 auto; margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.015em; }
+    .fs-adv-head h2 { flex: 1 1 auto; margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.015em; }
     .fs-adv-close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       width: 30px;
       height: 30px;
       padding: 0;
@@ -571,12 +628,15 @@ export function ensureStyles(): void {
       border-radius: 999px;
       background: none;
       color: var(--fs-tone-ink-muted);
-      font-size: 20px;
       line-height: 1;
       cursor: pointer;
-      transition: background-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease);
+      transition:
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
     }
     .fs-adv-close:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
+    .fs-adv-close:active { transform: scale(0.94); transition-duration: var(--fs-tone-dur-press-in); }
     .fs-adv-close:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-adv-body {
       overflow-x: hidden;
@@ -613,14 +673,16 @@ export function ensureStyles(): void {
       min-width: 0;
       padding: 0 10px;
       border: 1px solid var(--fs-tone-border-control-soft);
-      border-radius: 8px;
+      border-radius: var(--fs-tone-radius-md);
       corner-shape: var(--fs-tone-corner);
       background: var(--fs-tone-surface);
       box-shadow: var(--fs-tone-input-trough);
       color: var(--fs-tone-ink);
       font: inherit;
       font-size: 13px;
-      transition: border-color 140ms var(--fs-tone-ease), box-shadow 140ms var(--fs-tone-ease);
+      transition:
+        border-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        box-shadow var(--fs-tone-dur-control) var(--fs-tone-ease);
     }
     .fs-adv-field input:hover,
     .fs-adv-field select:hover {
@@ -670,7 +732,15 @@ export function ensureStyles(): void {
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
-      transition: background-color 140ms var(--fs-tone-ease), border-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease);
+      transition:
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        border-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
+    }
+    .fs-adv-foot button:active:not(:disabled) {
+      transform: scale(0.97);
+      transition-duration: var(--fs-tone-dur-press-in);
     }
     .fs-adv-foot button:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-adv-reset { padding-left: 0; border: 0; background: none; color: var(--fs-tone-ink-muted); font-weight: 500; }
@@ -711,7 +781,7 @@ export function ensureStyles(): void {
     [data-fs-color='amber'] { --fs-ch-accent: var(--fs-tone-warning-ink); --fs-ch-tint: var(--fs-tone-warning-soft); --fs-ch-ring: var(--fs-tone-warning-border); }
     [data-fs-color='rose'] { --fs-ch-accent: var(--fs-tone-danger-ink); --fs-ch-tint: var(--fs-tone-danger-soft); --fs-ch-ring: var(--fs-tone-danger-border); }
     [data-fs-color='violet'] { --fs-ch-accent: var(--fs-tone-ai-ink); --fs-ch-tint: var(--fs-tone-ai-soft); --fs-ch-ring: var(--fs-tone-ai-border); }
-    [data-fs-color='cyan'] { --fs-ch-accent: #0c7792; --fs-ch-tint: rgba(12, 119, 146, 0.11); --fs-ch-ring: rgba(12, 119, 146, 0.42); }
+    [data-fs-color='cyan'] { --fs-ch-accent: #0b748f; --fs-ch-tint: color-mix(in srgb, #0b748f 11%, transparent); --fs-ch-ring: color-mix(in srgb, #0b748f 38%, transparent); }
     [data-fs-color='indigo'] { --fs-ch-accent: var(--fs-tone-info-ink); --fs-ch-tint: var(--fs-tone-info-soft); --fs-ch-ring: var(--fs-tone-info-border); }
 
     /* X 右侧栏常驻频道卡片：布局卡片保持利落无毛玻璃 */
@@ -810,12 +880,71 @@ export function ensureStyles(): void {
       gap: 8px;
     }
     .fs-adv-channels-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       color: var(--fs-tone-ink-muted);
       font-size: 12px;
       font-weight: 600;
     }
+    .fs-adv-channels-label svg { flex: none; color: var(--fs-tone-ink-faint); }
+    .fs-adv-channels-head-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .fs-adv-empty-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 9px;
+      border: 1px solid var(--fs-tone-border);
+      border-radius: 999px;
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-accent-ink);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition:
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        border-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
+    }
+    .fs-adv-empty-cta:hover {
+      background: var(--fs-tone-accent-soft);
+      border-color: var(--fs-tone-accent-border);
+    }
+    .fs-adv-empty-cta:active { transform: scale(0.97); transition-duration: var(--fs-tone-dur-press-in); }
+    .fs-adv-empty-cta:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
+    .fs-adv-empty-state {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px dashed var(--fs-tone-border-strong);
+      border-radius: var(--fs-tone-radius-md);
+      corner-shape: var(--fs-tone-corner);
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink-muted);
+      font-size: 12px;
+    }
+    .fs-adv-empty-info {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .fs-adv-empty-info svg { flex: none; color: var(--fs-tone-ink-faint); }
     .fs-adv-import-btn {
-      padding: 2px 9px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 9px;
       border: 1px solid var(--fs-tone-border);
       border-radius: 999px;
       background: var(--fs-tone-surface);
@@ -824,8 +953,13 @@ export function ensureStyles(): void {
       font-size: 12px;
       font-weight: 500;
       cursor: pointer;
+      transition:
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        border-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        color var(--fs-tone-dur-control) var(--fs-tone-ease);
     }
     .fs-adv-import-btn:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
+    .fs-adv-import-btn:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-adv-channels-list { display: flex; flex-wrap: wrap; gap: 6px; }
     .fs-adv-chip-wrap {
       display: inline-flex;
@@ -835,6 +969,9 @@ export function ensureStyles(): void {
       border-radius: 999px;
       background: var(--fs-tone-surface);
       overflow: hidden;
+      transition:
+        border-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease);
     }
     .fs-adv-chip-wrap[data-editing='true'] {
       border-color: var(--fs-ch-ring, var(--fs-tone-accent-border));
@@ -853,8 +990,10 @@ export function ensureStyles(): void {
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
+      transition: background-color var(--fs-tone-dur-control) var(--fs-tone-ease);
     }
     .fs-adv-chip:hover { background: var(--fs-tone-hover); }
+    .fs-adv-chip:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-adv-chip-run {
       display: inline-flex;
       align-items: center;
@@ -866,10 +1005,13 @@ export function ensureStyles(): void {
       border-left: 1px solid var(--fs-tone-border-subtle);
       background: transparent;
       color: var(--fs-tone-ink-muted);
-      font-size: 12px;
       cursor: pointer;
+      transition:
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        color var(--fs-tone-dur-control) var(--fs-tone-ease);
     }
     .fs-adv-chip-run:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
+    .fs-adv-chip-run:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-adv-tpl {
       display: inline-flex;
       align-items: center;
@@ -884,8 +1026,14 @@ export function ensureStyles(): void {
       font-size: 12px;
       font-weight: 500;
       cursor: pointer;
+      transition:
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        border-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
     }
     .fs-adv-tpl:hover { border-style: solid; background: var(--fs-tone-hover); }
+    .fs-adv-tpl:active { transform: scale(0.97); transition-duration: var(--fs-tone-dur-press-in); }
+    .fs-adv-tpl:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-adv-preview {
       flex: none;
       display: flex;
@@ -895,18 +1043,30 @@ export function ensureStyles(): void {
       border-top: 1px solid var(--fs-tone-border-subtle);
       background: var(--fs-tone-recessed);
     }
+    .fs-adv-preview-ico {
+      flex: none;
+      display: inline-flex;
+      color: var(--fs-tone-ink-faint);
+    }
     .fs-adv-preview-text {
       flex: 1 1 auto;
       min-width: 0;
       overflow: hidden;
-      color: var(--fs-tone-ink-muted);
+      color: var(--fs-tone-ink-secondary);
       font-family: var(--fs-tone-mono);
       font-size: 12px;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .fs-adv-preview-text[data-empty='true'] {
+      color: var(--fs-tone-ink-muted);
+      font-family: var(--fs-tone-sans);
+    }
     .fs-adv-copy {
       flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       height: 24px;
       padding: 0 9px;
       border: 1px solid var(--fs-tone-border);
@@ -917,9 +1077,24 @@ export function ensureStyles(): void {
       font-size: 12px;
       font-weight: 500;
       cursor: pointer;
+      transition:
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        border-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
     }
     .fs-adv-copy:hover:not(:disabled) { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
+    .fs-adv-copy:active:not(:disabled) { transform: scale(0.96); transition-duration: var(--fs-tone-dur-press-in); }
+    .fs-adv-copy:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-adv-copy:disabled { opacity: 0.45; cursor: default; }
+    .fs-adv-copy[data-copied='true'] {
+      border-color: var(--fs-tone-success-border);
+      background: var(--fs-tone-success-soft);
+      color: var(--fs-tone-success-ink);
+    }
+    .fs-adv-copy[data-copied='true'] svg {
+      animation: fs-check-pop 160ms var(--fs-tone-ease-press) both;
+    }
     .fs-adv-save-bar {
       flex: none;
       display: flex;
@@ -928,6 +1103,7 @@ export function ensureStyles(): void {
       padding: 10px 18px;
       border-top: 1px solid var(--fs-tone-border-subtle);
       background: var(--fs-tone-subtle);
+      animation: fs-overlay-enter 160ms var(--fs-tone-ease) both;
     }
     .fs-adv-save-row {
       display: flex;
@@ -968,7 +1144,13 @@ export function ensureStyles(): void {
       border-radius: 50%;
       background: transparent;
       cursor: pointer;
+      transition:
+        border-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
     }
+    .fs-adv-color-dot:hover { transform: scale(1.1); }
+    .fs-adv-color-dot:active { transform: scale(0.92); transition-duration: var(--fs-tone-dur-press-in); }
+    .fs-adv-color-dot:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-adv-color-dot::after {
       content: '';
       width: 10px;
@@ -1033,6 +1215,9 @@ export function ensureStyles(): void {
       color: var(--fs-tone-ink-on-danger);
     }
     .fs-adv-foot .fs-adv-order-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       width: 30px;
       padding: 0;
       border: 1px solid var(--fs-tone-border);
@@ -1078,6 +1263,7 @@ export function ensureStyles(): void {
       font: 500 13px/1.4 var(--fs-tone-sans);
       box-shadow: var(--fs-tone-glass-shadow);
       pointer-events: none;
+      animation: fs-toast-in 170ms var(--fs-tone-ease-press) both;
     }
     /* 量级：@handle 那一行末尾 */
     .fs-tier {
@@ -1101,17 +1287,19 @@ export function ensureStyles(): void {
     .fs-tier-count { font-variant-numeric: tabular-nums; }
     /* 窄推文：只留档位图标，粉丝数在悬停卡片里 */
     article[data-fs-size='narrow'] .fs-tier-count { display: none; }
-    /* 悬停卡片：Tone 浮层毛玻璃卡片，不拦截鼠标 */
+    /* 悬停卡片：Tone 浮层毛玻璃卡片，不拦截鼠标，进退场微动效 */
     .fs-hovercard {
       position: fixed;
+      top: -9999px;
+      left: -9999px;
       z-index: var(--fs-z-tooltip);
-      display: none;
+      display: block;
       box-sizing: border-box;
       min-width: 204px;
       max-width: min(324px, calc(100vw - 16px));
       padding: 10px 12px;
       border: 1px solid var(--fs-tone-floating-dark-border);
-      border-radius: 14px;
+      border-radius: var(--fs-tone-radius-md);
       corner-shape: var(--fs-tone-corner);
       background: var(--fs-tone-floating-dark-bg);
       backdrop-filter: blur(18px) saturate(160%);
@@ -1121,8 +1309,23 @@ export function ensureStyles(): void {
       font: 13px/1.45 var(--fs-tone-sans);
       overflow-wrap: anywhere;
       pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(4px) scale(0.985);
+      transition:
+        opacity var(--fs-tone-dur-exit) var(--fs-tone-ease-exit),
+        transform var(--fs-tone-dur-exit) var(--fs-tone-ease-exit),
+        visibility 0s linear var(--fs-tone-dur-exit);
     }
-    .fs-hovercard[data-open] { display: block; }
+    .fs-hovercard[data-open] {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0) scale(1);
+      transition:
+        opacity var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-control) var(--fs-tone-ease),
+        visibility 0s linear 0s;
+    }
     .fs-hc-title { font-weight: 600; color: var(--fs-tone-floating-dark-fg); margin-bottom: 6px; }
     .fs-hc-rows {
       display: grid;
@@ -1145,10 +1348,10 @@ export function ensureStyles(): void {
       color: var(--fs-tone-floating-dark-muted);
       font-size: 12px;
     }
-    /* ---- 暗色与 X Dim 模式补充（色板与 color-scheme） ---- */
+    /* ---- 暗色与 X Dim 模式补充（色板、Dim 柔和蓝炭层级与 color-scheme） ---- */
     html[${CONTENT_THEME_ATTRIBUTE}='dark'] [${MARK_ATTRIBUTE}],
     html[${CONTENT_THEME_ATTRIBUTE}='dim'] [${MARK_ATTRIBUTE}] {
-      background-color: rgba(255, 197, 61, 0.12);
+      background-color: color-mix(in srgb, var(--fs-tone-warning) 12%, transparent);
     }
     html[${CONTENT_THEME_ATTRIBUTE}='dark'] .fs-adv-dialog,
     html[${CONTENT_THEME_ATTRIBUTE}='dark'] .fs-block-dialog,
@@ -1160,15 +1363,27 @@ export function ensureStyles(): void {
     html[${CONTENT_THEME_ATTRIBUTE}='dim'] .fs-post-insight {
       color-scheme: dark;
     }
+    html[${CONTENT_THEME_ATTRIBUTE}='dim'] .fs-adv-dialog,
+    html[${CONTENT_THEME_ATTRIBUTE}='dim'] .fs-block-dialog,
+    html[${CONTENT_THEME_ATTRIBUTE}='dim'] .fs-note-popover,
+    html[${CONTENT_THEME_ATTRIBUTE}='dim'] .fs-hovercard,
+    html[${CONTENT_THEME_ATTRIBUTE}='dim'] .fs-toast,
+    html[${CONTENT_THEME_ATTRIBUTE}='dim'] .fs-fill-stop {
+      box-shadow:
+        inset 0 1px 0 0 rgba(218, 232, 245, 0.12),
+        0 20px 44px -10px rgba(6, 13, 21, 0.56),
+        0 0 0 1px rgba(218, 232, 245, 0.08);
+    }
     html[${CONTENT_THEME_ATTRIBUTE}='dark'] [data-fs-color='cyan'],
     html[${CONTENT_THEME_ATTRIBUTE}='dim'] [data-fs-color='cyan'] {
-      --fs-ch-accent: #5eead4;
-      --fs-ch-tint: rgba(94, 234, 212, 0.16);
-      --fs-ch-ring: rgba(94, 234, 212, 0.45);
+      --fs-ch-accent: #58c7d4;
+      --fs-ch-tint: color-mix(in srgb, #58c7d4 15%, transparent);
+      --fs-ch-ring: color-mix(in srgb, #58c7d4 40%, transparent);
     }
 
     /* 手动拉黑的居中确认弹窗：Tone 浮层毛玻璃弹窗 */
-    .fs-block-backdrop {
+    .fs-block-backdrop,
+    .fs-block-backdrop-exiting {
       position: fixed;
       inset: 0;
       z-index: var(--fs-z-modal);
@@ -1180,14 +1395,22 @@ export function ensureStyles(): void {
       backdrop-filter: blur(6px);
       -webkit-backdrop-filter: blur(6px);
     }
-    .fs-block-dialog {
+    .fs-block-backdrop {
+      animation: fs-backdrop-in 160ms var(--fs-tone-ease) both;
+    }
+    .fs-block-backdrop-exiting {
+      pointer-events: none;
+      animation: fs-backdrop-out var(--fs-tone-dur-exit) var(--fs-tone-ease-exit) forwards;
+    }
+    .fs-block-dialog,
+    .fs-block-dialog-exiting {
       display: flex;
       flex-direction: column;
       width: min(420px, 100%);
       max-height: min(86vh, 620px);
       overflow: hidden;
       border: 1px solid var(--fs-tone-glass-border);
-      border-radius: 18px;
+      border-radius: var(--fs-tone-radius-lg);
       corner-shape: var(--fs-tone-corner);
       background: var(--fs-tone-glass-bg);
       backdrop-filter: blur(18px) saturate(165%);
@@ -1197,6 +1420,13 @@ export function ensureStyles(): void {
       color-scheme: light;
       font: 14px/1.45 var(--fs-tone-sans);
       text-align: left;
+    }
+    .fs-block-dialog {
+      animation: fs-overlay-enter 180ms var(--fs-tone-ease-press) both;
+    }
+    .fs-block-dialog-exiting {
+      pointer-events: none;
+      animation: fs-overlay-exit var(--fs-tone-dur-exit) var(--fs-tone-ease-exit) forwards;
     }
     .fs-block-dialog:focus-visible { outline: none; box-shadow: var(--fs-tone-focus), var(--fs-tone-glass-shadow); }
     .fs-block-head {
@@ -1220,6 +1450,9 @@ export function ensureStyles(): void {
     }
     .fs-block-close {
       flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       width: 30px;
       height: 30px;
       padding: 0;
@@ -1227,11 +1460,15 @@ export function ensureStyles(): void {
       border-radius: 999px;
       background: none;
       color: var(--fs-tone-ink-muted);
-      font-size: 20px;
       line-height: 1;
       cursor: pointer;
+      transition:
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
     }
     .fs-block-close:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
+    .fs-block-close:active { transform: scale(0.94); transition-duration: var(--fs-tone-dur-press-in); }
     .fs-block-close:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-block-body {
       overflow-y: auto;
@@ -1286,10 +1523,14 @@ export function ensureStyles(): void {
       gap: 6px;
     }
     .fs-reason-option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       min-height: 36px;
       padding: 6px 12px;
       border: 1px solid var(--fs-tone-border);
-      border-radius: 10px;
+      border-radius: var(--fs-tone-radius-md);
       corner-shape: var(--fs-tone-corner);
       background: var(--fs-tone-surface);
       color: var(--fs-tone-ink);
@@ -1297,7 +1538,27 @@ export function ensureStyles(): void {
       font-size: 13px;
       text-align: left;
       cursor: pointer;
-      transition: background-color 140ms var(--fs-tone-ease), border-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease);
+      transition:
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        border-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
+    }
+    .fs-reason-option:active {
+      transform: scale(0.985);
+      transition-duration: var(--fs-tone-dur-press-in);
+    }
+    .fs-reason-check {
+      flex: none;
+      opacity: 0;
+      transform: scale(0.75);
+      transition:
+        opacity var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-control) var(--fs-tone-ease-press);
+    }
+    .fs-reason-option[aria-checked='true'] .fs-reason-check {
+      opacity: 1;
+      transform: scale(1);
     }
     .fs-reason-option:hover {
       border-color: var(--fs-tone-warning-border);
@@ -1434,7 +1695,16 @@ export function ensureStyles(): void {
       font-weight: 500;
       text-decoration: none;
       cursor: pointer;
-      transition: background-color 140ms var(--fs-tone-ease), border-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease);
+      transition:
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        border-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
+    }
+    .fs-crm-note-btn:active,
+    .fs-crm-conv-link:active {
+      transform: scale(0.97);
+      transition-duration: var(--fs-tone-dur-press-in);
     }
     .fs-crm-note-btn:hover,
     .fs-crm-conv-link:hover {
@@ -1512,7 +1782,8 @@ export function ensureStyles(): void {
     article[data-fs-size='narrow'] .fs-note-chip .fs-note-text { display: none; }
 
     /* 备注轻编辑浮层（Tone 浮层毛玻璃） */
-    .fs-note-popover {
+    .fs-note-popover,
+    .fs-note-popover-exiting {
       position: fixed;
       z-index: var(--fs-z-popover);
       box-sizing: border-box;
@@ -1521,7 +1792,7 @@ export function ensureStyles(): void {
       max-height: min(84vh, 520px);
       overflow: hidden;
       border: 1px solid var(--fs-tone-glass-border);
-      border-radius: 16px;
+      border-radius: var(--fs-tone-radius-lg);
       corner-shape: var(--fs-tone-corner);
       background: var(--fs-tone-glass-bg);
       backdrop-filter: blur(18px) saturate(165%);
@@ -1531,6 +1802,13 @@ export function ensureStyles(): void {
       color-scheme: light;
       font: 13px/1.45 var(--fs-tone-sans);
       text-align: left;
+    }
+    .fs-note-popover {
+      animation: fs-overlay-enter 180ms var(--fs-tone-ease-press) both;
+    }
+    .fs-note-popover-exiting {
+      pointer-events: none;
+      animation: fs-overlay-exit var(--fs-tone-dur-exit) var(--fs-tone-ease-exit) forwards;
     }
     .fs-np-head {
       display: flex;
@@ -1542,12 +1820,16 @@ export function ensureStyles(): void {
     }
     .fs-np-title-wrap { min-width: 0; flex: 1 1 auto; }
     .fs-np-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
       font-size: 14px;
       font-weight: 600;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .fs-np-title svg { flex: none; color: var(--fs-tone-ink-muted); }
     .fs-np-prev {
       margin-top: 2px;
       color: var(--fs-tone-ink-muted);
@@ -1555,6 +1837,9 @@ export function ensureStyles(): void {
     }
     .fs-np-close {
       flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       width: 26px;
       height: 26px;
       padding: 0;
@@ -1562,12 +1847,62 @@ export function ensureStyles(): void {
       border-radius: 999px;
       background: transparent;
       color: var(--fs-tone-ink-muted);
-      font-size: 19px;
       line-height: 1;
       cursor: pointer;
+      transition:
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
     }
     .fs-np-close:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
+    .fs-np-close:active { transform: scale(0.94); transition-duration: var(--fs-tone-dur-press-in); }
     .fs-np-close:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
+    .fs-np-empty-bar,
+    .fs-np-tags-empty {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px dashed var(--fs-tone-border-strong);
+      border-radius: var(--fs-tone-radius-md);
+      corner-shape: var(--fs-tone-corner);
+      background: var(--fs-tone-recessed);
+      color: var(--fs-tone-ink-muted);
+      font-size: 12px;
+    }
+    .fs-np-empty-bar[hidden] { display: none; }
+    .fs-np-empty-info {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .fs-np-empty-info svg { flex: none; color: var(--fs-tone-ink-faint); }
+    .fs-np-empty-cta {
+      flex: none;
+      height: 24px;
+      padding: 0 9px;
+      border: 1px solid var(--fs-tone-border);
+      border-radius: 999px;
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-accent-ink);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition:
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        border-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
+    }
+    .fs-np-empty-cta:hover {
+      background: var(--fs-tone-accent-soft);
+      border-color: var(--fs-tone-accent-border);
+    }
+    .fs-np-empty-cta:active { transform: scale(0.96); transition-duration: var(--fs-tone-dur-press-in); }
+    .fs-np-empty-cta:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-np-body {
       overflow-y: auto;
       padding: 12px 14px;
@@ -1625,13 +1960,22 @@ export function ensureStyles(): void {
     }
     .fs-np-tag-btn {
       cursor: pointer;
-      opacity: 0.65;
-      transition: opacity 140ms var(--fs-tone-ease), box-shadow 140ms var(--fs-tone-ease);
+      opacity: 0.72;
+      transition:
+        opacity var(--fs-tone-dur-control) var(--fs-tone-ease),
+        box-shadow var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
     }
-    .fs-np-tag-btn:hover { opacity: 0.92; }
+    .fs-np-tag-btn:hover { opacity: 0.96; }
+    .fs-np-tag-btn:active { transform: scale(0.95); transition-duration: var(--fs-tone-dur-press-in); }
+    .fs-np-tag-btn:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-np-tag-btn.is-selected {
       opacity: 1;
       box-shadow: inset 0 0 0 1px var(--fs-tag-dot, var(--fs-tone-ink-muted));
+    }
+    .fs-np-tag-check {
+      flex: none;
+      animation: fs-check-pop 160ms var(--fs-tone-ease-press) both;
     }
     .fs-np-new-tag {
       display: flex;
@@ -1663,7 +2007,13 @@ export function ensureStyles(): void {
       border-radius: 50%;
       background: transparent;
       cursor: pointer;
+      transition:
+        border-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
     }
+    .fs-np-color:hover { transform: scale(1.12); }
+    .fs-np-color:active { transform: scale(0.92); transition-duration: var(--fs-tone-dur-press-in); }
+    .fs-np-color:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-np-color::after {
       content: '';
       width: 9px;
@@ -1685,19 +2035,31 @@ export function ensureStyles(): void {
       font-size: 12px;
       font-weight: 500;
       cursor: pointer;
+      transition:
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        border-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
     }
     .fs-np-mini-btn:hover { background: var(--fs-tone-hover); }
+    .fs-np-mini-btn:active:not(:disabled) { transform: scale(0.96); transition-duration: var(--fs-tone-dur-press-in); }
+    .fs-np-mini-btn:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-np-url-row {
       display: inline-flex;
       align-items: center;
       gap: 6px;
     }
     .fs-np-url-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
       color: var(--fs-tone-success-ink);
       font-size: 12px;
       font-weight: 600;
     }
     .fs-np-link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
       padding: 0;
       border: 0;
       background: none;
@@ -1709,12 +2071,18 @@ export function ensureStyles(): void {
     }
     .fs-np-link-btn:hover { text-decoration: underline; }
     .fs-np-feedback {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       padding: 6px 9px;
       border-radius: 8px;
       font-size: 12px;
       font-weight: 500;
       line-height: 1.35;
+      animation: fs-overlay-enter 160ms var(--fs-tone-ease) both;
     }
+    .fs-np-feedback[hidden] { display: none; }
     .fs-np-feedback[data-tone='error'] {
       border: 1px solid var(--fs-tone-danger-border);
       background: var(--fs-tone-danger-soft);
@@ -1749,7 +2117,17 @@ export function ensureStyles(): void {
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      transition: background-color 140ms var(--fs-tone-ease), border-color 140ms var(--fs-tone-ease), color 140ms var(--fs-tone-ease);
+      transition:
+        background-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        border-color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        color var(--fs-tone-dur-control) var(--fs-tone-ease),
+        transform var(--fs-tone-dur-press-out) var(--fs-tone-ease-press);
+    }
+    .fs-np-primary-btn:active:not(:disabled),
+    .fs-np-ghost-btn:active:not(:disabled),
+    .fs-np-danger-btn:active:not(:disabled) {
+      transform: scale(0.97);
+      transition-duration: var(--fs-tone-dur-press-in);
     }
     .fs-np-primary-btn:focus-visible,
     .fs-np-ghost-btn:focus-visible,
@@ -1787,8 +2165,11 @@ export function ensureStyles(): void {
     /* 物理降级与减弱动态守卫 */
     @media (prefers-reduced-transparency: reduce) {
       .fs-note-popover,
+      .fs-note-popover-exiting,
       .fs-adv-dialog,
-      .fs-block-dialog {
+      .fs-adv-dialog-exiting,
+      .fs-block-dialog,
+      .fs-block-dialog-exiting {
         background: var(--fs-tone-surface);
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
@@ -1809,7 +2190,9 @@ export function ensureStyles(): void {
         background: var(--fs-tone-surface);
       }
       .fs-adv-backdrop,
-      .fs-block-backdrop {
+      .fs-adv-backdrop-exiting,
+      .fs-block-backdrop,
+      .fs-block-backdrop-exiting {
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
       }
@@ -1817,13 +2200,56 @@ export function ensureStyles(): void {
     @media (prefers-reduced-motion: reduce) {
       .fs-velocity[data-fs-level='rocket'] svg,
       .fs-views-count.fs-views-bump,
+      .fs-badge .fs-check-pop,
+      .fs-adv-backdrop,
+      .fs-adv-backdrop-exiting,
+      .fs-adv-dialog,
+      .fs-adv-dialog-exiting,
+      .fs-adv-save-bar,
+      .fs-adv-copy[data-copied='true'] svg,
+      .fs-block-backdrop,
+      .fs-block-backdrop-exiting,
+      .fs-block-dialog,
+      .fs-block-dialog-exiting,
+      .fs-note-popover,
+      .fs-note-popover-exiting,
+      .fs-np-tag-check,
+      .fs-np-feedback,
+      .fs-toast,
       [data-fs-flash] {
         animation: none;
       }
+      .fs-hovercard,
+      .fs-hovercard[data-open],
       .fs-velocity:active,
-      .fs-views-btn:active {
+      .fs-views-btn:active,
+      .fs-block-now:active,
+      .fs-allow:active,
+      .fs-adv-close:active,
+      .fs-adv-foot button:active,
+      .fs-adv-empty-cta:active,
+      .fs-adv-tpl:active,
+      .fs-adv-copy:active,
+      .fs-adv-color-dot:hover,
+      .fs-adv-color-dot:active,
+      .fs-block-close:active,
+      .fs-reason-option:active,
+      .fs-reason-check,
+      .fs-crm-note-btn:active,
+      .fs-crm-conv-link:active,
+      .fs-np-close:active,
+      .fs-np-empty-cta:active,
+      .fs-np-tag-btn:active,
+      .fs-np-color:hover,
+      .fs-np-color:active,
+      .fs-np-mini-btn:active,
+      .fs-np-primary-btn:active,
+      .fs-np-ghost-btn:active,
+      .fs-np-danger-btn:active {
         transform: none;
       }
+      .fs-hovercard,
+      .fs-hovercard[data-open],
       .fs-block-now,
       .fs-allow,
       .fs-velocity,
@@ -1833,18 +2259,32 @@ export function ensureStyles(): void {
       .fs-views-ico::before,
       .fs-search-trigger,
       .fs-adv-close,
+      .fs-adv-empty-cta,
+      .fs-adv-import-btn,
+      .fs-adv-chip-wrap,
+      .fs-adv-chip,
+      .fs-adv-chip-run,
+      .fs-adv-tpl,
+      .fs-adv-copy,
+      .fs-adv-color-dot,
       .fs-adv-field input,
       .fs-adv-field select,
       .fs-adv-foot button,
       .fs-ch-add,
       .fs-ch-chip,
+      .fs-block-close,
       .fs-reason-option,
+      .fs-reason-check,
       .fs-block-cancel,
       .fs-block-confirm,
       .fs-crm-note-btn,
       .fs-crm-conv-link,
       .fs-note-chip,
+      .fs-np-close,
+      .fs-np-empty-cta,
       .fs-np-tag-btn,
+      .fs-np-color,
+      .fs-np-mini-btn,
       .fs-np-primary-btn,
       .fs-np-ghost-btn,
       .fs-np-danger-btn {

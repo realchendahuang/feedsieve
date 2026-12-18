@@ -460,7 +460,9 @@ export function createAiCheckCore(deps: AiCheckCoreDeps) {
     pill.dataset.tone = mark.tone;
     pill.title = t().markTip(label);
     pill.setAttribute('aria-label', t().markTip(label));
-    pill.append(actionIcon('robot'), document.createTextNode(label));
+    const robotIcon = actionIcon('robot');
+    robotIcon.setAttribute('stroke-width', '1.5');
+    pill.append(robotIcon, document.createTextNode(label));
     pill.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -480,7 +482,12 @@ export function createAiCheckCore(deps: AiCheckCoreDeps) {
     bar.addEventListener('click', (event) => {
       event.stopPropagation();
     });
-    bar.appendChild(
+    const foldIcon = actionIcon('robot');
+    foldIcon.setAttribute('width', '14');
+    foldIcon.setAttribute('height', '14');
+    foldIcon.setAttribute('stroke-width', '1.5');
+    bar.append(
+      foldIcon,
       el(
         'span',
         undefined,
@@ -596,7 +603,9 @@ export function createAiCheckCore(deps: AiCheckCoreDeps) {
           btn.setAttribute('data-fs-action', 'ai');
           btn.title = t().buttonTip;
           btn.setAttribute('aria-label', t().buttonTip);
-          btn.append(actionIcon('robot'));
+          const entryIcon = actionIcon('robot');
+          entryIcon.setAttribute('stroke-width', '1.5');
+          btn.append(entryIcon);
           btn.addEventListener('click', (event) => {
             event.preventDefault();
             event.stopPropagation();

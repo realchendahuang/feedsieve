@@ -668,4 +668,50 @@ describe('createPostInsightPopover', () => {
     lazy.dispose();
     expect(disposeSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('快照缺失或加载异常时展示 1.5px 矢量图标空态与重试 CTA，数据就绪后无缝切换为完整洞察卡', () => {
+    const store = createTweetStatsStore();
+    let mode: 'null' | 'throw' | 'ready' = 'null';
+    const popover = createPostInsightPopover({
+      getLanguage: () => 'zh',
+      getSnapshot: (postId) => {
+        if (mode === 'throw') throw new Error('snapshot boom');
+        if (mode === 'null') return null;
+        const insight = store.insight(postId, NOW);
+        return insight ? { insight, isSelf: false } : null;
+      },
+      getAuthor: (h) => store.author(h),
+    });
+
+    popover.open({ postId: '1800000000000000808' });
+    let panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
+    expect(panel.getAttribute('data-fs-state')).toBe('empty');
+    expect(panel.querySelector('.fs-pi-empty-icon svg')?.getAttribute('stroke-width')).toBe('1.5');
+    expect(panel.textContent).toContain('暂未采到帖子数据');
+
+    // 加载异常时切为错误空态
+    mode = 'throw';
+    panel.querySelector<HTMLButtonElement>('.fs-pi-empty-actions .fs-pi-btn-primary')!.click();
+    panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
+    expect(panel.getAttribute('data-fs-state')).toBe('error');
+    expect(panel.querySelector('.fs-pi-empty-icon.is-error')).not.toBeNull();
+    expect(panel.textContent).toContain('加载帖子数据失败');
+
+    // 数据就绪后点重试无缝进入完整洞察卡，空算分/互动 Tab 带 1.5px 图标与「返回概览」衔接
+    store.recordTweet(
+      { postId: '1800000000000000808', handle: 'empty_post', createdAt: NOW - HOUR, views: 0 },
+      NOW,
+    );
+    mode = 'ready';
+    panel.querySelector<HTMLButtonElement>('.fs-pi-empty-actions .fs-pi-btn-primary')!.click();
+    panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
+    expect(panel.getAttribute('data-fs-state')).toBeNull();
+    expect(panel.querySelector('.fs-pi-close svg')?.getAttribute('stroke-width')).toBe('1.5');
+
+    panel.querySelector<HTMLButtonElement>('[data-fs-tab="algorithm"]')!.click();
+    expect(panel.querySelector('.fs-pi-empty-icon svg')?.getAttribute('stroke-width')).toBe('1.5');
+    panel.querySelector<HTMLButtonElement>('.fs-pi-empty-actions .fs-pi-btn-primary')!.click();
+    expect(panel.querySelector('[data-fs-panel="overview"]')).not.toBeNull();
+    popover.dispose();
+  });
 });
