@@ -3,11 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_UI_SETTINGS,
   getUiSettings,
+  nextUiThemeMode,
   normalizeUiSettings,
+  readCachedUiThemeMode,
+  resolveUiThemeDark,
   setUiSettings,
+  setUiThemeMode,
   subscribeUiSettings,
   UI_SETTINGS_KEY,
   UI_SETTINGS_VERSION,
+  UI_THEME_CACHE_KEY,
+  writeCachedUiThemeMode,
 } from './ui-settings';
 
 let stored: Record<string, unknown>;
@@ -112,5 +118,40 @@ describe('ui-settings', () => {
     expect(seen).toEqual([true]);
     unsubscribe();
     expect(removed).toBe(listener);
+  });
+
+  it('themeMode 默认 system，支持三态读写、旧数据兼容与非法值兜底', async () => {
+    expect(DEFAULT_UI_SETTINGS.themeMode).toBe('system');
+    expect(normalizeUiSettings({ themeMode: 'sepia' }).themeMode).toBe('system');
+    expect(normalizeUiSettings({ themeMode: 'dark' }).themeMode).toBe('dark');
+
+    // 旧版 v2 数据缺少 themeMode 时默认 system 且保留其它开关
+    stored[UI_SETTINGS_KEY] = { v: UI_SETTINGS_VERSION, cleanUi: true, hideTrends: true };
+    expect((await getUiSettings()).themeMode).toBe('system');
+
+    const darkNext = await setUiThemeMode('dark');
+    expect(darkNext.themeMode).toBe('dark');
+    expect(darkNext.cleanUi).toBe(true);
+    expect(darkNext.hideTrends).toBe(true);
+    expect((await getUiSettings()).themeMode).toBe('dark');
+
+    const lightNext = await setUiThemeMode('light');
+    expect(lightNext.themeMode).toBe('light');
+
+    expect(nextUiThemeMode('system')).toBe('light');
+    expect(nextUiThemeMode('light')).toBe('dark');
+    expect(nextUiThemeMode('dark')).toBe('system');
+
+    expect(resolveUiThemeDark('dark', false)).toBe(true);
+    expect(resolveUiThemeDark('light', true)).toBe(false);
+    expect(resolveUiThemeDark('system', true)).toBe(true);
+    expect(resolveUiThemeDark('system', false)).toBe(false);
+
+    localStorage.removeItem(UI_THEME_CACHE_KEY);
+    expect(readCachedUiThemeMode()).toBe('system');
+    writeCachedUiThemeMode('dark');
+    expect(readCachedUiThemeMode()).toBe('dark');
+    localStorage.setItem(UI_THEME_CACHE_KEY, 'invalid');
+    expect(readCachedUiThemeMode()).toBe('system');
   });
 });

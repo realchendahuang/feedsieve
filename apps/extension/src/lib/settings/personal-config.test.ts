@@ -269,6 +269,7 @@ describe('个人配置备份与迁移', () => {
         dimPremiumReplies: false,
         systemFont: true,
         hideMetrics: true,
+        themeMode: 'system',
       },
       composeSchedule: {
         composeHelper: false,
@@ -642,6 +643,57 @@ describe('个人配置备份与迁移', () => {
         JSON.stringify({
           ...exported,
           crmSettings: { profileCrmBar: true, timelineNoteChips: true, noteDisplayMode: 'bad' },
+        }),
+      ),
+    ).toEqual({ ok: false, error: 'invalid_payload' });
+  });
+
+  it('uiSettings.themeMode 支持导入导出、旧备份缺省兼容并拒绝非法值', () => {
+    const exported = createPersonalConfigDocument(
+      context({
+        uiSettings: {
+          cleanUi: false,
+          hideForYou: false,
+          hideTrends: false,
+          hideWhoToFollow: false,
+          hidePromoted: false,
+          hidePromoteButton: false,
+          hideGrok: false,
+          dimPremiumReplies: false,
+          systemFont: false,
+          hideMetrics: false,
+          themeMode: 'dark',
+        },
+      }),
+      '2026-12-18T00:00:00.000Z',
+    );
+    const parsed = parsePersonalConfigDocument(serializePersonalConfigDocument(exported));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.document.uiSettings?.themeMode).toBe('dark');
+
+    const prepared = preparePersonalConfigImport(parsed.document, context(), 'merge');
+    expect(prepared.preview.sectionChanges).toEqual([{ section: 'uiSettings', changedCount: 1 }]);
+    expect(prepared.next?.uiSettings?.themeMode).toBe('dark');
+
+    // 旧版 v2 备份缺少 themeMode 字段时默认回落到 system
+    const legacy = parsePersonalConfigDocument(
+      JSON.stringify({
+        ...exported,
+        uiSettings: { cleanUi: true },
+      }),
+    );
+    expect(legacy.ok).toBe(true);
+    if (legacy.ok) {
+      expect(legacy.document.uiSettings?.themeMode).toBe('system');
+    }
+
+    // 非法 themeMode 值必须被拒绝
+    expect(
+      parsePersonalConfigDocument(
+        JSON.stringify({
+          ...exported,
+          uiSettings: { cleanUi: false, themeMode: 'neon' },
         }),
       ),
     ).toEqual({ ok: false, error: 'invalid_payload' });

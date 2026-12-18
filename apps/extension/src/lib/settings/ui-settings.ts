@@ -9,8 +9,15 @@ import { enqueueStorageWrite } from '../platform/storage-mutex';
 
 export const UI_SETTINGS_KEY = 'uiSettingsV1';
 
+/** 弹窗首帧零闪烁本地主题缓存键（仅弹窗 / 侧边栏使用，绝不写内容脚本页面）。 */
+export const UI_THEME_CACHE_KEY = 'feedsieve:uiThemeMode';
+
 /** 存储结构版本：v1 时代细项默认是开的，读取时按新默认重置（见 readUiSettings）。 */
 export const UI_SETTINGS_VERSION = 2;
+
+export type UiThemeMode = 'system' | 'light' | 'dark';
+
+export const UI_THEME_MODES: readonly UiThemeMode[] = ['system', 'light', 'dark'];
 
 export interface UiSettings {
   /** 总开关 */
@@ -33,6 +40,8 @@ export interface UiSettings {
   systemFont: boolean;
   /** 隐藏全站浏览量、互动数、粉丝数、通知红点与福滤娃流速/量级标签（静心模式） */
   hideMetrics: boolean;
+  /** 弹窗 / 侧边栏外观主题：跟随系统、浅色或深色 */
+  themeMode: UiThemeMode;
 }
 
 export const DEFAULT_UI_SETTINGS: UiSettings = {
@@ -46,7 +55,49 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   dimPremiumReplies: false,
   systemFont: false,
   hideMetrics: false,
+  themeMode: 'system',
 };
+
+export function isUiThemeMode(raw: unknown): raw is UiThemeMode {
+  return raw === 'light' || raw === 'dark' || raw === 'system';
+}
+
+export function normalizeUiThemeMode(raw: unknown): UiThemeMode {
+  return isUiThemeMode(raw) ? raw : 'system';
+}
+
+export function nextUiThemeMode(current: UiThemeMode): UiThemeMode {
+  switch (current) {
+    case 'system':
+      return 'light';
+    case 'light':
+      return 'dark';
+    case 'dark':
+      return 'system';
+  }
+}
+
+export function resolveUiThemeDark(mode: UiThemeMode, systemDark: boolean): boolean {
+  if (mode === 'dark') return true;
+  if (mode === 'light') return false;
+  return systemDark;
+}
+
+export function readCachedUiThemeMode(): UiThemeMode {
+  try {
+    return normalizeUiThemeMode(globalThis.localStorage?.getItem(UI_THEME_CACHE_KEY));
+  } catch {
+    return 'system';
+  }
+}
+
+export function writeCachedUiThemeMode(mode: UiThemeMode): void {
+  try {
+    globalThis.localStorage?.setItem(UI_THEME_CACHE_KEY, normalizeUiThemeMode(mode));
+  } catch {
+    // 隐私模式或受限环境静默忽略缓存失败
+  }
+}
 
 export function normalizeUiSettings(raw: unknown): UiSettings {
   const value = (raw ?? {}) as Partial<UiSettings>;
@@ -61,6 +112,7 @@ export function normalizeUiSettings(raw: unknown): UiSettings {
     dimPremiumReplies: value.dimPremiumReplies === true,
     systemFont: value.systemFont === true,
     hideMetrics: value.hideMetrics === true,
+    themeMode: normalizeUiThemeMode(value.themeMode),
   };
 }
 
@@ -76,7 +128,7 @@ export function readUiSettings(raw: unknown): UiSettings {
   const value = (raw ?? {}) as { v?: unknown };
   const settings = normalizeUiSettings(raw);
   if (value.v === UI_SETTINGS_VERSION) return settings;
-  return { ...DEFAULT_UI_SETTINGS, cleanUi: settings.cleanUi };
+  return { ...DEFAULT_UI_SETTINGS, cleanUi: settings.cleanUi, themeMode: settings.themeMode };
 }
 
 export async function getUiSettings(): Promise<UiSettings> {
@@ -93,6 +145,10 @@ export async function setUiSettings(patch: Partial<UiSettings>): Promise<UiSetti
     });
     return next;
   });
+}
+
+export async function setUiThemeMode(mode: UiThemeMode): Promise<UiSettings> {
+  return setUiSettings({ themeMode: normalizeUiThemeMode(mode) });
 }
 
 export function subscribeUiSettings(onChange: (settings: UiSettings) => void): () => void {

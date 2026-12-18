@@ -51,7 +51,12 @@ import {
   normalizeSearchAssistPrefs,
   type SearchAssistPrefs,
 } from './search-assist';
-import { DEFAULT_UI_SETTINGS, normalizeUiSettings, type UiSettings } from './ui-settings';
+import {
+  DEFAULT_UI_SETTINGS,
+  isUiThemeMode,
+  normalizeUiSettings,
+  type UiSettings,
+} from './ui-settings';
 
 /**
  * 用户主动下载的本地配置文件。它只含可移植的规则与纯偏好设置，
@@ -64,7 +69,9 @@ export const MAX_PERSONAL_CONFIG_BYTES = 256 * 1024;
 // 跟关键词包目录使用相同格式。未知 ID 会在预览中忽略，而不是因命名风格不同拒绝整份备份。
 const OFFICIAL_ID_RE = /^[a-z][a-z0-9_-]{1,95}$/;
 
-const UI_SETTING_KEYS: ReadonlyArray<keyof UiSettings> = [
+type UiBooleanKey = Exclude<keyof UiSettings, 'themeMode'>;
+
+const UI_SETTING_BOOL_KEYS: ReadonlyArray<UiBooleanKey> = [
   'cleanUi',
   'hideForYou',
   'hideTrends',
@@ -318,6 +325,16 @@ function parseBooleanGroup<K extends string, T>(
     if (entry !== undefined && typeof entry !== 'boolean') return null;
   }
   return normalize(raw);
+}
+
+function parseUiSettings(raw: unknown): UiSettings | null {
+  if (!isRecord(raw)) return null;
+  for (const key of UI_SETTING_BOOL_KEYS) {
+    const entry = raw[key];
+    if (entry !== undefined && typeof entry !== 'boolean') return null;
+  }
+  if (raw.themeMode !== undefined && !isUiThemeMode(raw.themeMode)) return null;
+  return normalizeUiSettings(raw);
 }
 
 function parseComposeSchedule(raw: unknown): ScheduleSettings | null {
@@ -640,10 +657,7 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
     return { ok: false, error: 'invalid_payload' };
   }
 
-  const uiSettings =
-    raw.uiSettings !== undefined
-      ? parseBooleanGroup(raw.uiSettings, UI_SETTING_KEYS, normalizeUiSettings)
-      : undefined;
+  const uiSettings = raw.uiSettings !== undefined ? parseUiSettings(raw.uiSettings) : undefined;
   const modules =
     raw.modules !== undefined
       ? parseBooleanGroup(raw.modules, MODULE_SETTING_KEYS, normalizeModuleSettings)
@@ -791,7 +805,9 @@ export function preparePersonalConfigImport(
   const sectionChanges: PersonalConfigSectionChange[] = [];
   if (document.uiSettings) {
     const currentUi = normalizeUiSettings(context.uiSettings ?? DEFAULT_UI_SETTINGS);
-    const changedCount = countBooleanDiffs(UI_SETTING_KEYS, currentUi, document.uiSettings);
+    const changedCount =
+      countBooleanDiffs(UI_SETTING_BOOL_KEYS, currentUi, document.uiSettings) +
+      (currentUi.themeMode !== document.uiSettings.themeMode ? 1 : 0);
     if (changedCount > 0) sectionChanges.push({ section: 'uiSettings', changedCount });
   }
   if (document.modules) {

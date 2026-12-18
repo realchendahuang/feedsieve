@@ -55,6 +55,16 @@ import {
   type ModuleGroupId,
   type ModuleId,
 } from '../../src/lib/settings/modules';
+import {
+  getUiSettings,
+  nextUiThemeMode,
+  readCachedUiThemeMode,
+  resolveUiThemeDark,
+  setUiThemeMode,
+  subscribeUiSettings,
+  writeCachedUiThemeMode,
+  type UiThemeMode,
+} from '../../src/lib/settings/ui-settings';
 import HotView from './views/HotView';
 import { isProfileUrl } from './views/profile-model';
 import {
@@ -305,8 +315,66 @@ function fitPopupToScreen(): void {
 
 fitPopupToScreen();
 
+function ThemeModeIcon({ mode }: { mode: UiThemeMode }) {
+  return (
+    <svg
+      key={mode}
+      aria-hidden="true"
+      focusable="false"
+      className="app-icon theme-mode-icon"
+      width={16}
+      height={16}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {mode === 'light' ? (
+        <>
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2.5v2M12 19.5v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2.5 12h2M19.5 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </>
+      ) : mode === 'dark' ? (
+        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+      ) : (
+        <>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 3.5a8.5 8.5 0 0 1 0 17V3.5Z" fill="currentColor" stroke="none" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function themeToggleCopy(
+  mode: UiThemeMode,
+  language: UiLanguage,
+): { label: string; tooltip: string } {
+  if (language === 'zh') {
+    switch (mode) {
+      case 'light':
+        return { label: '切换外观：浅色', tooltip: '外观：浅色（点按切深色）' };
+      case 'dark':
+        return { label: '切换外观：深色', tooltip: '外观：深色（点按跟随系统）' };
+      case 'system':
+        return { label: '切换外观：跟随系统', tooltip: '外观：跟随系统（点按切浅色）' };
+    }
+  }
+  switch (mode) {
+    case 'light':
+      return { label: 'Theme: Light', tooltip: 'Theme: Light (switch to Dark)' };
+    case 'dark':
+      return { label: 'Theme: Dark', tooltip: 'Theme: Dark (switch to System)' };
+    case 'system':
+      return { label: 'Theme: System', tooltip: 'Theme: System (switch to Light)' };
+  }
+}
+
 export default function App() {
   const [language, setLanguage] = useState<UiLanguage>(defaultUiLanguage);
+  const [themeMode, setThemeMode] = useState<UiThemeMode>(readCachedUiThemeMode);
   const [route] = useState(initialRoute);
   const [view, setView] = useState<PopupView>(route.view);
   const [settings, setSettings] = useState<SettingsRoute | null>(route.settings);
@@ -509,6 +577,11 @@ export default function App() {
     void getUiLanguage().then((value) => {
       if (active) setLanguage(value);
     });
+    void getUiSettings()
+      .then((value) => {
+        if (active) setThemeMode(value.themeMode);
+      })
+      .catch(() => undefined);
     void getCommunitySettings().then((value) => {
       if (active) setCommunity(value);
     });
@@ -585,6 +658,9 @@ export default function App() {
       subscribeUiLanguage((value) => {
         if (active) setLanguage(value);
       }),
+      subscribeUiSettings((value) => {
+        if (active) setThemeMode(value.themeMode);
+      }),
       subscribeBlocked((value) => {
         if (active) setBlocked(value);
       }),
@@ -626,6 +702,32 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
   }, [language]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const media =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : null;
+    const apply = (): void => {
+      const isDark = resolveUiThemeDark(themeMode, media?.matches ?? false);
+      root.classList.toggle('dark', isDark);
+      root.dataset.toneMode = isDark ? 'dark' : 'light';
+      root.dataset.toneThemePref = themeMode;
+    };
+    writeCachedUiThemeMode(themeMode);
+    apply();
+    if (themeMode !== 'system' || !media?.addEventListener) return;
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, [themeMode]);
+
+  const handleCycleTheme = useCallback((): void => {
+    const next = nextUiThemeMode(themeMode);
+    setThemeMode(next);
+    writeCachedUiThemeMode(next);
+    void setUiThemeMode(next).catch(() => undefined);
+  }, [themeMode]);
 
   const activeSettingsSection = settings?.section ?? null;
   const settingsOpen = settings !== null;
@@ -825,6 +927,22 @@ export default function App() {
     settings?.section !== null && settings?.section !== undefined
       ? settingsSectionTitle(t, settings.section)
       : t.globalNav;
+  const themeCopy = themeToggleCopy(themeMode, language);
+  const themeToggleButton = (
+    <ToneTooltip content={themeCopy.tooltip} side="bottom">
+      <ToneButton
+        variant="ghost"
+        size="icon-xs"
+        className="icon-button masthead-tool nav-theme"
+        data-theme-mode={themeMode}
+        aria-label={themeCopy.label}
+        onClick={handleCycleTheme}
+      >
+        <ThemeModeIcon mode={themeMode} />
+      </ToneButton>
+    </ToneTooltip>
+  );
+
   // 进入设置页时隐藏底部浮岛 Dock，消除底部设置项遮挡并释出完整可视高度
   const showDock = !settingsOpen && groups.length >= 2;
 
@@ -846,6 +964,7 @@ export default function App() {
               </ToneButton>
               <span className="masthead-title masthead-settings-title">{settingsHeaderTitle}</span>
               <div className="masthead-tools">
+                {themeToggleButton}
                 {canOpenSidePanel && !isSidePanel ? (
                   <ToneTooltip content={t.openSidePanel} side="bottom">
                     <ToneButton
@@ -922,6 +1041,7 @@ export default function App() {
                 <span className="masthead-title">{subTabLabel(effectiveView)}</span>
               )}
               <div className="masthead-tools">
+                {themeToggleButton}
                 {canOpenSidePanel && !isSidePanel ? (
                   <ToneTooltip content={t.openSidePanel} side="bottom">
                     <ToneButton

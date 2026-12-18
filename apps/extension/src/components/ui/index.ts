@@ -49,6 +49,12 @@ export {
   type ToneDropdownMenuItem,
   type ToneDropdownMenuProps,
 } from './dropdown-menu';
+export {
+  EmptyIllustration,
+  ToneEmptyIllustration,
+  type EmptyIllustrationKind,
+  type ToneEmptyIllustrationProps,
+} from './empty-illustrations';
 export { EmptyState, ToneEmptyState, type ToneEmptyStateProps } from './empty-state';
 export {
   Field,

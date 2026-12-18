@@ -5,6 +5,7 @@ import ReactDOM from 'react-dom/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { showToast } from '../../src/lib/platform/toast';
 import type { PersistentBlockQueueState } from '../../src/lib/queue/block-queue-store';
+import { UI_THEME_CACHE_KEY } from '../../src/lib/settings/ui-settings';
 import App from './App';
 
 let storageSet: ReturnType<typeof vi.fn>;
@@ -16,6 +17,10 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   for (const root of mountedRoots.splice(0)) root.unmount();
   document.body.replaceChildren();
+  document.documentElement.classList.remove('dark');
+  delete document.documentElement.dataset.toneMode;
+  delete document.documentElement.dataset.toneThemePref;
+  localStorage.removeItem(UI_THEME_CACHE_KEY);
   storageSet = vi.fn().mockResolvedValue(undefined);
   runtimeSendMessage = vi.fn().mockResolvedValue({ status: 'up_to_date' });
   tabSendMessage = vi.fn().mockResolvedValue({ blocked: [], failed: [] });
@@ -1373,5 +1378,61 @@ describe('popup App 渲染冒烟', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     expect(rootEl.querySelector('.settings-ios-root')).toBeNull();
+  });
+
+  it('顶栏三态主题按钮可在任意页面一键切换 system / light / dark 并同步 DOM 与存储', async () => {
+    const store: Record<string, unknown> = {
+      uiLanguage: 'zh',
+      communitySnapshotV2: communitySnapshot([]),
+    };
+    (browser.storage.local.get as ReturnType<typeof vi.fn>).mockImplementation(
+      async (key?: string) => (typeof key === 'string' ? { [key]: store[key] } : { ...store }),
+    );
+    storageSet.mockImplementation(async (patch: Record<string, unknown>) => {
+      Object.assign(store, patch);
+    });
+
+    const rootEl = renderApp();
+    await waitForLazy(() => rootEl.querySelector('.masthead .nav-theme') !== null);
+
+    const getThemeBtn = () => rootEl.querySelector<HTMLButtonElement>('.masthead .nav-theme')!;
+    expect(getThemeBtn().dataset.themeMode).toBe('system');
+    expect(getThemeBtn().getAttribute('aria-label')).toBe('切换外观：跟随系统');
+
+    // system -> light
+    await act(async () => {
+      getThemeBtn().click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(getThemeBtn().dataset.themeMode).toBe('light');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(document.documentElement.dataset.toneMode).toBe('light');
+    expect(localStorage.getItem(UI_THEME_CACHE_KEY)).toBe('light');
+    expect(storageSet).toHaveBeenCalledWith({
+      uiSettingsV1: expect.objectContaining({ themeMode: 'light' }),
+    });
+
+    // light -> dark
+    await act(async () => {
+      getThemeBtn().click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(getThemeBtn().dataset.themeMode).toBe('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(document.documentElement.dataset.toneMode).toBe('dark');
+    expect(localStorage.getItem(UI_THEME_CACHE_KEY)).toBe('dark');
+    expect(storageSet).toHaveBeenCalledWith({
+      uiSettingsV1: expect.objectContaining({ themeMode: 'dark' }),
+    });
+
+    // 进入设置页后顶栏依然保留一键切换按钮，点击 dark -> system
+    await openSettingsRoot(rootEl);
+    expect(getThemeBtn().dataset.themeMode).toBe('dark');
+    await act(async () => {
+      getThemeBtn().click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(getThemeBtn().dataset.themeMode).toBe('system');
+    expect(localStorage.getItem(UI_THEME_CACHE_KEY)).toBe('system');
   });
 });
