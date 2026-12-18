@@ -1358,4 +1358,95 @@ describe('clean-ui 选择器', () => {
       clean.stop();
     }
   });
+
+  it('增量扫描：新增子树时只扫描新节点、绝不清空或重标页面已有标记；配置变更与路由切换才全量重评', async () => {
+    vi.useFakeTimers();
+    const FakeObserver = fakeObserverClass();
+    vi.stubGlobal('MutationObserver', FakeObserver);
+    const listeners = stubBrowser({
+      hideGrok: true,
+      hidePromoted: true,
+      hideForYou: false,
+      hideTrends: false,
+      hideWhoToFollow: false,
+      hidePromoteButton: false,
+      dimPremiumReplies: false,
+      hideMetrics: false,
+    });
+
+    const timeline = document.createElement('div');
+    timeline.id = 'timeline';
+    const existingAd = tweet({ name: 'old_ad', meta: '推广', text: '旧广告' });
+    const nav = document.createElement('nav');
+    nav.innerHTML = '<a id="nav-grok" href="/i/grok">Grok</a>';
+    document.body.append(nav, timeline);
+    timeline.append(existingAd);
+
+    const clean = createCleanUi();
+    clean.start();
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      const navGrok = document.getElementById('nav-grok')!;
+      expect(existingAd.getAttribute('data-fs-clean')).toBe('promoted');
+      expect(navGrok.getAttribute('data-fs-clean')).toBe('grok');
+
+      const removeAdSpy = vi.spyOn(existingAd, 'removeAttribute');
+      const setAdSpy = vi.spyOn(existingAd, 'setAttribute');
+      const removeGrokSpy = vi.spyOn(navGrok, 'removeAttribute');
+
+      // 滚动追加一条新的推广帖：仅走增量子树扫描，不触碰已有广告和导航标记
+      const newAd = tweet({ name: 'new_ad', meta: 'Promoted', text: '新广告' });
+      timeline.append(newAd);
+      const observer = FakeObserver.all[0]!;
+      observer.callback(
+        [{ addedNodes: [newAd] as unknown as NodeList } as MutationRecord],
+        observer,
+      );
+      await vi.advanceTimersByTimeAsync(500);
+
+      expect(newAd.getAttribute('data-fs-clean')).toBe('promoted');
+      expect(removeAdSpy).not.toHaveBeenCalled();
+      expect(setAdSpy).not.toHaveBeenCalled();
+      expect(removeGrokSpy).not.toHaveBeenCalled();
+
+      // 开关变更：触发全量重评，关闭 hidePromoted 后清掉已有广告标记
+      pushSettings(listeners, {
+        hideGrok: true,
+        hidePromoted: false,
+        hideForYou: false,
+        hideTrends: false,
+        hideWhoToFollow: false,
+        hidePromoteButton: false,
+        dimPremiumReplies: false,
+        hideMetrics: false,
+      });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(existingAd.hasAttribute('data-fs-clean')).toBe(false);
+      expect(newAd.hasAttribute('data-fs-clean')).toBe(false);
+      expect(navGrok.getAttribute('data-fs-clean')).toBe('grok');
+
+      // 路由切换：重新打开 hidePromoted 并切到新路由时全量重评
+      pushSettings(listeners, {
+        hideGrok: true,
+        hidePromoted: true,
+        hideForYou: false,
+        hideTrends: false,
+        hideWhoToFollow: false,
+        hidePromoteButton: false,
+        dimPremiumReplies: false,
+        hideMetrics: false,
+      });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(existingAd.getAttribute('data-fs-clean')).toBe('promoted');
+
+      removeAdSpy.mockClear();
+      window.history.pushState({}, '', '/explore');
+      observer.callback([], observer);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(removeAdSpy).toHaveBeenCalledWith('data-fs-clean');
+      expect(existingAd.getAttribute('data-fs-clean')).toBe('promoted');
+    } finally {
+      clean.stop();
+    }
+  });
 });

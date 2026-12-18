@@ -2,15 +2,18 @@
 import React, { act } from 'react';
 import ReactDOM from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_COMMUNITY_SETTINGS } from '../../../../src/lib/community/community-settings';
 import { DEFAULT_SCHEDULE_SETTINGS } from '../../../../src/lib/compose/schedule-slots';
 import { UI_COPY } from '../../../../src/lib/platform/i18n';
 import { DEFAULT_MODULE_SETTINGS } from '../../../../src/lib/settings/module-settings';
+import { getRolePresetModules } from '../../../../src/lib/settings/role-presets';
 import { AllNotesDirectory } from '../ProfileCrmSection';
 import AllowlistPage from './AllowlistPage';
 import ArticleBackups from './ArticleBackups';
 import CadencePage from './CadencePage';
 import FollowingPage from './FollowingPage';
 import { GeneralDetail } from './SettingsSections';
+import SettingsView from './SettingsView';
 
 const mounted: Array<{ unmount: () => void }> = [];
 let localStore: Record<string, unknown>;
@@ -39,6 +42,10 @@ function installBrowserMock(): void {
           }
           Object.assign(localStore, items);
           for (const fn of storageListeners) fn(changes, 'local');
+        }),
+        remove: vi.fn(async (keys: string | string[]) => {
+          const list = Array.isArray(keys) ? keys : [keys];
+          for (const k of list) delete localStore[k];
         }),
       },
       onChanged: {
@@ -260,5 +267,72 @@ describe('Settings subpages Tone UI alignment & empty states', () => {
       );
     });
     expect(el.querySelector('.crm-editor')).not.toBeNull();
+  });
+
+  it('renders 3-tier role presets at top of SettingsView, applies batch module patches, and detects custom state', async () => {
+    const notify = vi.fn();
+    const onUpdateModule = vi.fn();
+    const baseProps = {
+      language: 'zh' as const,
+      notify,
+      section: null,
+      listTab: 'blocked' as const,
+      onSelectSection: vi.fn(),
+      onSelectListTab: vi.fn(),
+      community: DEFAULT_COMMUNITY_SETTINGS,
+      onUpdateCommunity: vi.fn().mockResolvedValue(undefined),
+      onLanguageChange: vi.fn(),
+      onSyncCommunity: vi.fn().mockResolvedValue(undefined),
+      modules: DEFAULT_MODULE_SETTINGS,
+      onUpdateModule,
+      sendToXPage: vi.fn().mockResolvedValue(null),
+      refreshPageMarked: vi.fn().mockResolvedValue(undefined),
+      pauseDestructive: false,
+      counts: { blocked: 0, allowlist: 0, following: 0 },
+      recommendList: [],
+    };
+
+    const el = await mount(React.createElement(SettingsView, baseProps));
+
+    const readerBtn = el.querySelector<HTMLButtonElement>('[data-testid="role-preset-reader"]');
+    const hunterBtn = el.querySelector<HTMLButtonElement>('[data-testid="role-preset-hunter"]');
+    const creatorBtn = el.querySelector<HTMLButtonElement>('[data-testid="role-preset-creator"]');
+    expect(readerBtn?.textContent).toContain('纯净阅读');
+    expect(hunterBtn?.textContent).toContain('情报猎手');
+    expect(creatorBtn?.textContent).toContain('创作者全能');
+    expect(creatorBtn?.getAttribute('data-tone-glass-surface')).toBe('true');
+    expect(el.querySelector('[data-testid="preset-custom"]')).toBeNull();
+
+    // 切换到「纯净阅读」：批量套用模块开关并弹出瞬时提示
+    await act(async () => {
+      readerBtn!.click();
+    });
+    expect(onUpdateModule).toHaveBeenCalledWith(getRolePresetModules('reader'));
+    expect(notify).toHaveBeenCalledWith('已切换至「纯净阅读」');
+
+    // 切换到「情报猎手」
+    await act(async () => {
+      hunterBtn!.click();
+    });
+    expect(onUpdateModule).toHaveBeenCalledWith(getRolePresetModules('hunter'));
+    expect(notify).toHaveBeenCalledWith('已切换至「情报猎手」');
+
+    // 自定义组合：展示「自定义」徽章且三档均不高亮
+    const customEl = await mount(
+      React.createElement(SettingsView, {
+        ...baseProps,
+        modules: { ...DEFAULT_MODULE_SETTINGS, studio: false, write: true },
+      }),
+    );
+    expect(customEl.querySelector('[data-testid="preset-custom"]')?.textContent).toContain(
+      '自定义',
+    );
+    for (const id of ['reader', 'hunter', 'creator']) {
+      expect(
+        customEl
+          .querySelector(`[data-testid="role-preset-${id}"]`)
+          ?.getAttribute('data-tone-glass-surface'),
+      ).toBeNull();
+    }
   });
 });

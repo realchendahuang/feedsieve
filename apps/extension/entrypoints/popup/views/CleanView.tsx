@@ -9,7 +9,13 @@ import {
   ToneTooltip,
 } from '../../../src/components/ui';
 import { addAllowlist } from '../../../src/lib/community/allowlist';
-import { syncLocalLabels } from '../../../src/lib/community/contribute';
+import { subscribeCommunity } from '../../../src/lib/community/community-settings';
+import {
+  getContributionStats,
+  hasAnyContribution,
+  syncLocalLabels,
+  type ContributionStats,
+} from '../../../src/lib/community/contribute';
 import { createTrainingSample } from '../../../src/lib/community/training-samples';
 import { categoryLabel, UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
 import {
@@ -201,6 +207,7 @@ export default function CleanView({
   // 安全额度：滚动 24h 已用数（账本事件驱动更新，渲染期不调 Date.now）
   const [safety, setSafety] = useState<SafetyLedger | null>(null);
   const [safetyUsed, setSafetyUsed] = useState(0);
+  const [contributionStats, setContributionStats] = useState<ContributionStats | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   /** 纯成功结果自动清理；含失败明细时保留到下次操作或刷新，避免用户来不及查看失败原因 */
@@ -252,6 +259,14 @@ export default function CleanView({
       setSafety(ledger);
       setSafetyUsed(usedInWindow(ledger, Date.now()));
     });
+    const refreshContributionStats = (): void => {
+      void getContributionStats()
+        .then((stats) => {
+          if (active) setContributionStats(stats);
+        })
+        .catch(() => undefined);
+    };
+    refreshContributionStats();
     const unsubs = [
       subscribePersistentBlockQueue((next) => {
         if (active) handleQueueChange(next);
@@ -260,6 +275,9 @@ export default function CleanView({
         if (!active) return;
         setSafety(ledger);
         setSafetyUsed(usedInWindow(ledger, Date.now()));
+      }),
+      subscribeCommunity(() => {
+        if (active) refreshContributionStats();
       }),
     ];
     return () => {
@@ -700,6 +718,22 @@ export default function CleanView({
             {isArmed('community') ? t.confirmBlockAll(communityEligible.length) : t.blockAll}
           </ToneButton>
         </div>
+        {hasAnyContribution(contributionStats) ? (
+          <div className="contribution-stats-bar" data-testid="contribution-stats">
+            <span className="contribution-stats-text tone-tabular">
+              {language === 'zh'
+                ? `已上报 ${contributionStats.reports} · 采纳 ${contributionStats.adopted} · 抢救 ${contributionStats.rescues}`
+                : `Reported ${contributionStats.reports} · Adopted ${contributionStats.adopted} · Rescued ${contributionStats.rescues}`}
+            </span>
+            <ToneHelpIcon
+              text={
+                language === 'zh'
+                  ? '你的拉黑与误标纠错已匿名参与社区共建，每 10 分钟刷新一次；开启「仅本地运行」后不再请求。'
+                  : 'Anonymous count of your reports, adopted entries, and rescues (cached 10 min; disabled in local-only mode).'
+              }
+            />
+          </div>
+        ) : null}
         {queuePanel('community-batch')}
         {failedTasks('community-batch').length > 0 ? (
           <FailedList items={failedTasks('community-batch')} language={language} />

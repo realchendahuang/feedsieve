@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { syncLocalLabels } from './contribute';
+import {
+  CONTRIBUTION_STATS_CACHE_KEY,
+  CONTRIBUTION_STATS_CACHE_TTL_MS,
+  getContributionStats,
+  hasAnyContribution,
+  syncLocalLabels,
+} from './contribute';
 
 let storage: Record<string, unknown>;
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -271,5 +277,57 @@ describe('本地黑白名单同步', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('社区贡献统计缓存与仅本地保护', () => {
+  it('10 分钟 TTL 内命中本地缓存零请求，过期后再请求后端', async () => {
+    storage.installationId = 'install-uuid-12345678';
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ reports: 12, adopted: 5, rescues: 2 }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+
+    const t0 = 1_700_000_000_000;
+    const first = await getContributionStats({ now: t0 });
+    expect(first).toEqual({ reports: 12, adopted: 5, rescues: 2 });
+    expect(hasAnyContribution(first)).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(storage[CONTRIBUTION_STATS_CACHE_KEY]).toMatchObject({
+      stats: { reports: 12, adopted: 5, rescues: 2 },
+      fetchedAt: t0,
+    });
+
+    // 5 分钟后仍在 TTL 内：直接返回缓存，零网络请求
+    const cached = await getContributionStats({ now: t0 + 5 * 60 * 1000 });
+    expect(cached).toEqual({ reports: 12, adopted: 5, rescues: 2 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // 超过 10 分钟 TTL：重新请求后端并刷新缓存
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ reports: 15, adopted: 7, rescues: 3 }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    const refreshed = await getContributionStats({ now: t0 + CONTRIBUTION_STATS_CACHE_TTL_MS });
+    expect(refreshed).toEqual({ reports: 15, adopted: 7, rescues: 3 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('仅本地模式（autoContribute=false）直接返回 null 且零网络请求', async () => {
+    storage.installationId = 'install-uuid-12345678';
+    storage.communitySettings = { enabled: true, strength: 'standard', autoContribute: false };
+
+    await expect(getContributionStats()).resolves.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('全 0 统计判定为无贡献，用于界面静默隐藏', () => {
+    expect(hasAnyContribution(null)).toBe(false);
+    expect(hasAnyContribution({ reports: 0, adopted: 0, rescues: 0 })).toBe(false);
+    expect(hasAnyContribution({ reports: 0, adopted: 1, rescues: 0 })).toBe(true);
   });
 });

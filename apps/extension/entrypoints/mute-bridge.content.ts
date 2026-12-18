@@ -13,7 +13,9 @@ import { installMuteBridge, type MuteBridgeWindow } from '../src/lib/mute/mute-b
 export default defineContentScript({
   matches: ['https://x.com/*'],
   world: 'MAIN',
-  runAt: 'document_start',
+  // 静音词桥只在用户打开弹窗静音词页时按需调用，不拦截首屏请求；
+  // 放到 document_idle 可在 2026-12 新版无 webpack 的 x-web 上当场识别 __INITIAL_DATA__ 并零监听短路退出。
+  runAt: 'document_idle',
   main() {
     installMuteBridge({
       window: window as unknown as MuteBridgeWindow,

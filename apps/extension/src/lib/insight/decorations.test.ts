@@ -1,6 +1,6 @@
 import { extractFeedItem } from '@feedsieve/x-adapter';
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { REDESIGN_TWEET_HTML } from '../../../../../fixtures/x/timeline/redesign';
 import { createInsightDecorations } from './decorations';
 import { createTweetStatsStore } from './tweet-stats';
@@ -641,14 +641,56 @@ describe('reply page layout guards', () => {
     decorations.decorate(article, { postId: '101', author: { handle: 'alice' } });
     expect(article.querySelectorAll('.fs-views')).toHaveLength(1);
 
-    // 同一帖子曝光量上涨时触发微刷新动画
+    // 同一帖子曝光量上涨时走 Web Animations API 微刷新，绝不读取 offsetWidth 触发强制同步回流
+    const countEl = views!.querySelector<HTMLElement>('.fs-views-count')!;
+    const cancelSpy = vi.fn();
+    const animateSpy = vi.fn(() => ({ cancel: cancelSpy }) as unknown as Animation);
+    countEl.animate = animateSpy;
+    const offsetWidthGetter = vi.fn(() => 42);
+    Object.defineProperty(countEl, 'offsetWidth', {
+      configurable: true,
+      get: offsetWidthGetter,
+    });
     store.recordTweet(
       { postId: '101', handle: 'alice', createdAt: NOW - 4 * HOUR, views: 15_500, likes: 125 },
       NOW + 60_000,
     );
     decorations.decorate(article, { postId: '101', author: { handle: 'alice' } });
-    expect(views?.querySelector('.fs-views-count')?.textContent).toBe('15.5K');
-    expect(views?.querySelector('.fs-views-count')?.classList.contains('fs-views-bump')).toBe(true);
+    expect(countEl.textContent).toBe('15.5K');
+    expect(offsetWidthGetter).not.toHaveBeenCalled();
+    expect(animateSpy).toHaveBeenCalledTimes(1);
+
+    // 再次上涨时先 cancel 旧动画再重播，同样零强制回流
+    store.recordTweet(
+      { postId: '101', handle: 'alice', createdAt: NOW - 4 * HOUR, views: 16_000, likes: 130 },
+      NOW + 120_000,
+    );
+    decorations.decorate(article, { postId: '101', author: { handle: 'alice' } });
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    expect(animateSpy).toHaveBeenCalledTimes(2);
+    expect(offsetWidthGetter).not.toHaveBeenCalled();
+
+    // prefers-reduced-motion: reduce 下跳过动画
+    const origMatchMedia = window.matchMedia;
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query.includes('prefers-reduced-motion'),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+    try {
+      store.recordTweet(
+        { postId: '101', handle: 'alice', createdAt: NOW - 4 * HOUR, views: 16_500, likes: 135 },
+        NOW + 180_000,
+      );
+      decorations.decorate(article, { postId: '101', author: { handle: 'alice' } });
+      expect(animateSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.stubGlobal('matchMedia', origMatchMedia);
+    }
 
     // 已有原生 /analytics 的推文不重复注入
     document.body.innerHTML = REDESIGN_TWEET_HTML;

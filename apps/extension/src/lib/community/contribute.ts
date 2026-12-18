@@ -40,6 +40,8 @@ const INSTALLATION_KEY = 'installationId';
 const BACKLOG_KEY = 'pendingContributions';
 const LABEL_SYNC_STATE_KEY = 'communityLabelSyncStateV1';
 const RATE_LIMIT_UNTIL_KEY = 'communityRateLimitUntilV1';
+export const CONTRIBUTION_STATS_CACHE_KEY = 'communityContributionStatsCacheV1';
+export const CONTRIBUTION_STATS_CACHE_TTL_MS = 10 * 60 * 1000;
 const MAX_BATCH = 50;
 const RATE_LIMIT_FALLBACK_MIN_MS = 30 * 60 * 1000;
 const RATE_LIMIT_MAX_MS = 24 * 60 * 60 * 1000;
@@ -110,12 +112,83 @@ export interface ContributionStats {
   adopted: number;
 }
 
-export async function getContributionStats(): Promise<ContributionStats | null> {
+interface CachedContributionStats {
+  stats: ContributionStats;
+  fetchedAt: number;
+}
+
+function normalizeCount(value: unknown): number {
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0 ? Math.floor(num) : 0;
+}
+
+function normalizeContributionStats(raw: unknown): ContributionStats | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const body = raw as Partial<ContributionStats>;
+  return {
+    reports: normalizeCount(body.reports),
+    rescues: normalizeCount(body.rescues),
+    adopted: normalizeCount(body.adopted),
+  };
+}
+
+/** 是否有任一项非零社区贡献（全 0 或不可用时返回 false，弹窗静默隐藏）。 */
+export function hasAnyContribution(stats: ContributionStats | null): stats is ContributionStats {
+  return stats !== null && stats.reports + stats.adopted + stats.rescues > 0;
+}
+
+async function readContributionStatsCache(now: number): Promise<ContributionStats | null> {
   try {
+    const result = await browser.storage.local.get(CONTRIBUTION_STATS_CACHE_KEY);
+    const entry = result[CONTRIBUTION_STATS_CACHE_KEY] as
+      | Partial<CachedContributionStats>
+      | undefined;
+    if (
+      !entry ||
+      typeof entry.fetchedAt !== 'number' ||
+      !Number.isFinite(entry.fetchedAt) ||
+      now < entry.fetchedAt ||
+      now - entry.fetchedAt >= CONTRIBUTION_STATS_CACHE_TTL_MS
+    ) {
+      return null;
+    }
+    return normalizeContributionStats(entry.stats);
+  } catch {
+    return null;
+  }
+}
+
+export async function invalidateContributionStatsCache(): Promise<void> {
+  try {
+    if (typeof browser.storage.local.remove === 'function') {
+      await browser.storage.local.remove(CONTRIBUTION_STATS_CACHE_KEY);
+    } else {
+      await browser.storage.local.set({ [CONTRIBUTION_STATS_CACHE_KEY]: null });
+    }
+  } catch {
+    // 清理缓存失败静默忽略
+  }
+}
+
+export async function getContributionStats(options?: {
+  force?: boolean;
+  now?: number;
+}): Promise<ContributionStats | null> {
+  try {
+    // 仅本地运行模式（autoContribute=false）：绝不发网络请求、不展示云端贡献统计
+    const settings = await getCommunitySettings();
+    if (!settings.autoContribute) {
+      return null;
+    }
     const installationId = await peekInstallationId();
     // 本机从未同步过名单（无安装 ID）：零网络请求
     if (!installationId) {
       return null;
+    }
+    const now = options?.now ?? Date.now();
+    if (!options?.force) {
+      const cached = await readContributionStatsCache(now);
+      if (cached) return cached;
     }
     // POST body：原始 UUID 不进 URL，避免边缘/访问日志暂存
     const response = await fetch(`${COMMUNITY_API_BASE}/v1/contributions/stats`, {
@@ -126,12 +199,14 @@ export async function getContributionStats(): Promise<ContributionStats | null> 
     if (!response.ok) {
       return null;
     }
-    const body = (await response.json()) as Partial<ContributionStats>;
-    return {
-      reports: Number(body.reports) || 0,
-      rescues: Number(body.rescues) || 0,
-      adopted: Number(body.adopted) || 0,
-    };
+    const stats = normalizeContributionStats(await response.json());
+    if (!stats) return null;
+    await browser.storage.local
+      .set({
+        [CONTRIBUTION_STATS_CACHE_KEY]: { stats, fetchedAt: now } satisfies CachedContributionStats,
+      })
+      .catch(() => undefined);
+    return stats;
   } catch {
     return null; // 网络失败静默：战报不因统计不可用而崩
   }
@@ -454,6 +529,9 @@ async function runLocalLabelSync(): Promise<LabelSyncSummary> {
     }
   }
 
+  if (summary.blocked > 0 || summary.allowed > 0 || summary.retracted > 0) {
+    await invalidateContributionStatsCache();
+  }
   summary.pending =
     [...desired.values()].filter((label) => state[label.handle] !== labelSignature(label)).length +
     Object.keys(state).filter((handle) => !desired.has(handle)).length;

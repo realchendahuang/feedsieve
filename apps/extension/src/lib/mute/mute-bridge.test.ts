@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   installMuteBridge,
+  MUTE_BRIDGE_STATE_ATTR,
+  MUTE_BRIDGE_UNSUPPORTED,
   MUTE_TID_REQUEST_EVENT,
   MUTE_TID_RESULT_EVENT,
   type MuteBridgeWindow,
 } from './mute-bridge';
+import { listNativeMutes } from './native-mutes';
 
 function createMockRuntime(options: {
   cached?: Record<string, { exports?: Record<string, unknown> }>;
@@ -149,17 +152,63 @@ describe('mute-bridge (MAIN world transaction signer)', () => {
     expect(errToken).toEqual({ id: 'c2', error: 'signer_failed' });
   });
 
-  it('fails fast with signer_unavailable on Vite/Rolldown x-web without waiting for webpack retries', async () => {
+  it('short-circuits immediately on Vite/Rolldown x-web with zero persistent listeners and instant native-mutes fallback', async () => {
     const doc = document.implementation.createHTMLDocument('t4');
+    const addSpy = vi.spyOn(doc, 'addEventListener');
     const win: MuteBridgeWindow = { __INITIAL_DATA__: {} };
-    installMuteBridge({ window: win, document: doc, retryDelayMs: 500, maxRetries: 6 });
 
+    const installed = installMuteBridge({
+      window: win,
+      document: doc,
+      retryDelayMs: 500,
+      maxRetries: 6,
+    });
+
+    expect(installed).toBe(false);
+    expect(addSpy).not.toHaveBeenCalled();
+    expect(doc.documentElement.getAttribute(MUTE_BRIDGE_STATE_ATTR)).toBe(MUTE_BRIDGE_UNSUPPORTED);
+
+    // 隔离世界 native-mutes 读到 unsupported 标记后 0ms 直接回退 signer_unavailable，不等 6s 超时
+    const prevAttr = document.documentElement.getAttribute(MUTE_BRIDGE_STATE_ATTR);
+    const prevCookie = document.cookie;
+    document.documentElement.setAttribute(MUTE_BRIDGE_STATE_ATTR, MUTE_BRIDGE_UNSUPPORTED);
+    document.cookie = 'ct0=test_csrf_token';
+    const dispatchSpy = vi.spyOn(document, 'dispatchEvent');
+    try {
+      const start = Date.now();
+      const res = await listNativeMutes();
+      expect(res).toEqual({ ok: false, code: 'signer_unavailable' });
+      expect(Date.now() - start).toBeLessThan(200);
+      expect(dispatchSpy).not.toHaveBeenCalled();
+    } finally {
+      dispatchSpy.mockRestore();
+      if (prevAttr === null) document.documentElement.removeAttribute(MUTE_BRIDGE_STATE_ATTR);
+      else document.documentElement.setAttribute(MUTE_BRIDGE_STATE_ATTR, prevAttr);
+      document.cookie = prevCookie;
+    }
+  });
+
+  it('tears down listener and stops probing when __INITIAL_DATA__ arrives after cold-start install', async () => {
+    const doc = document.implementation.createHTMLDocument('t4b');
+    const removeSpy = vi.spyOn(doc, 'removeEventListener');
+    const win: MuteBridgeWindow = {};
+
+    const installed = installMuteBridge({
+      window: win,
+      document: doc,
+      retryDelayMs: 500,
+      maxRetries: 6,
+    });
+    expect(installed).toBe(true);
+
+    // 页面随后水合为新版 x-web
+    win.__INITIAL_DATA__ = {};
     const start = Date.now();
     const res = await sendBridgeRequest(doc, 'xweb1', '/1.1/mutes/keywords/list.json', 'GET');
-    const elapsed = Date.now() - start;
-
     expect(res).toEqual({ id: 'xweb1', error: 'signer_unavailable' });
-    expect(elapsed).toBeLessThan(200);
+    expect(Date.now() - start).toBeLessThan(200);
+    expect(doc.documentElement.getAttribute(MUTE_BRIDGE_STATE_ATTR)).toBe(MUTE_BRIDGE_UNSUPPORTED);
+    expect(removeSpy).toHaveBeenCalledWith(MUTE_TID_REQUEST_EVENT, expect.any(Function));
   });
 
   it('does not invoke unrelated 1-arg exports in req.c when resolving signer', async () => {

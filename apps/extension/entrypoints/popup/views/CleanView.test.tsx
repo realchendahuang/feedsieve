@@ -351,3 +351,62 @@ describe('CleanView 恢复与边界状态', () => {
     ).not.toBeNull();
   });
 });
+
+describe('CleanView 社区贡献正反馈', () => {
+  it('有非零贡献时展示极简数字行，全 0 或仅本地模式时静默隐藏且仅本地零请求', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ reports: 9, adopted: 4, rescues: 2 }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const browserMock = (
+      globalThis as unknown as {
+        browser: { storage: { local: { get: ReturnType<typeof vi.fn> } } };
+      }
+    ).browser;
+
+    // 1. 有非零贡献
+    browserMock.storage.local.get.mockResolvedValue({
+      uiLanguage: 'zh',
+      installationId: 'install-uuid-12345678',
+      communitySettings: { enabled: true, strength: 'standard', autoContribute: true },
+    });
+    const activeEl = renderCleanView([]);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    const bar = activeEl.querySelector('[data-testid="contribution-stats"]');
+    expect(bar?.textContent).toContain('已上报 9 · 采纳 4 · 抢救 2');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // 2. 全 0 时静默隐藏不占空间
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ reports: 0, adopted: 0, rescues: 0 }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    const zeroEl = renderCleanView([]);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(zeroEl.querySelector('[data-testid="contribution-stats"]')).toBeNull();
+
+    // 3. 仅本地模式（autoContribute=false）：静默隐藏且零请求
+    fetchMock.mockClear();
+    browserMock.storage.local.get.mockResolvedValue({
+      uiLanguage: 'zh',
+      installationId: 'install-uuid-12345678',
+      communitySettings: { enabled: true, strength: 'standard', autoContribute: false },
+    });
+    const localEl = renderCleanView([]);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(localEl.querySelector('[data-testid="contribution-stats"]')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

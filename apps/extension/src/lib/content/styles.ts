@@ -458,13 +458,6 @@ export function ensureStyles(): void {
     .fs-views[data-fs-views-tier='mega'] .fs-views-btn:focus-visible {
       box-shadow: var(--fs-tone-focus);
     }
-    .fs-views-count.fs-views-bump {
-      animation: fs-views-bump 220ms var(--fs-tone-ease);
-    }
-    @keyframes fs-views-bump {
-      0% { opacity: 0.45; transform: translateY(2px); }
-      100% { opacity: 1; transform: translateY(0); }
-    }
     /* 主页倍数：暖灰数字；≥3× Tone 琥珀胶囊（爆款） */
     .fs-multiple {
       align-self: center;
@@ -2199,7 +2192,6 @@ export function ensureStyles(): void {
     }
     @media (prefers-reduced-motion: reduce) {
       .fs-velocity[data-fs-level='rocket'] svg,
-      .fs-views-count.fs-views-bump,
       .fs-badge .fs-check-pop,
       .fs-adv-backdrop,
       .fs-adv-backdrop-exiting,

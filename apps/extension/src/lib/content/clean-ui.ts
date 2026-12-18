@@ -523,18 +523,76 @@ function applyFlags(next: UiSettings): void {
   root.toggleAttribute('data-fs-clean-metrics', on && next.hideMetrics);
 }
 
-function mark(el: Element | null, kind: string): void {
-  el?.setAttribute(MARK_ATTR, kind);
+function mark(el: Element | null, kind: string, tracker?: Set<Element>): void {
+  if (!el) return;
+  tracker?.add(el);
+  if (el.getAttribute(MARK_ATTR) !== kind) {
+    el.setAttribute(MARK_ATTR, kind);
+  }
 }
 
-function markMiddotBefore(el: Element): void {
+function queryAllIn(root: ParentNode, selector: string): Element[] {
+  const result: Element[] = [];
+  if (root instanceof Element && root.matches(selector)) {
+    result.push(root);
+  }
+  for (const el of root.querySelectorAll(selector)) {
+    result.push(el);
+  }
+  return result;
+}
+
+function outermostArticle(el: Element): Element | null {
+  let current = el.closest('article');
+  if (!current) return null;
+  let parent = current.parentElement?.closest('article') ?? null;
+  while (parent) {
+    current = parent;
+    parent = current.parentElement?.closest('article') ?? null;
+  }
+  return current;
+}
+
+function normalizeDirtyRoot(node: Node): Element | null {
+  const el = node.nodeType === 1 ? (node as Element) : node.parentElement;
+  if (!el || !el.isConnected) return null;
+  if (el.id === STYLE_ID) return null;
+  const article = outermostArticle(el);
+  if (article) return article;
+  const modal = el.closest('[aria-modal="true"]');
+  if (modal) return modal;
+  const navHost = el.closest(NAV_BADGE_HOST_SELECTOR);
+  if (navHost) return navHost;
+  const followLink = el.closest(FOLLOW_METRIC_LINK_SELECTOR);
+  if (followLink) return followLink;
+  return el;
+}
+
+function coalesceRoots(roots: Iterable<Element>): Element[] {
+  const list = [...roots].filter((el) => el.isConnected);
+  if (list.length <= 1) return list;
+  return list.filter(
+    (candidate) => !list.some((other) => other !== candidate && other.contains(candidate)),
+  );
+}
+
+function pruneStaleMarksIn(root: Element, keep: ReadonlySet<Element>): void {
+  if (root.hasAttribute(MARK_ATTR) && !keep.has(root)) {
+    root.removeAttribute(MARK_ATTR);
+  }
+  for (const el of root.querySelectorAll(`[${MARK_ATTR}]`)) {
+    if (!keep.has(el)) el.removeAttribute(MARK_ATTR);
+  }
+}
+
+function markMiddotBefore(el: Element, tracker?: Set<Element>): void {
   const directPrev = el.previousElementSibling;
   if (
     directPrev &&
     !directPrev.closest('[data-testid="User-Name"], .x-middot-group') &&
     MIDDOT_SEPARATORS.has(textOf(directPrev))
   ) {
-    mark(directPrev, 'metric');
+    mark(directPrev, 'metric', tracker);
     return;
   }
   const wrapper = el.parentElement;
@@ -546,13 +604,13 @@ function markMiddotBefore(el: Element): void {
     !wrapperPrev.closest('[data-testid="User-Name"], .x-middot-group') &&
     MIDDOT_SEPARATORS.has(textOf(wrapperPrev))
   ) {
-    mark(wrapperPrev, 'metric');
+    mark(wrapperPrev, 'metric', tracker);
   }
 }
 
-function markMiddotAfter(el: Element): void {
+function markMiddotAfter(el: Element, tracker?: Set<Element>): void {
   const next = el.nextElementSibling;
-  if (next && MIDDOT_SEPARATORS.has(textOf(next))) mark(next, 'metric');
+  if (next && MIDDOT_SEPARATORS.has(textOf(next))) mark(next, 'metric', tracker);
 }
 
 function directSlotInGroup(el: Element, group: Element): Element {
@@ -564,8 +622,8 @@ function directSlotInGroup(el: Element, group: Element): Element {
 /**
  * 标记推文与图片灯箱内的详情指标、浏览量槽位（豁免正文与引用卡内用户贴出的链接，保留时间戳）。
  */
-function markTweetMetrics(): void {
-  for (const container of document.querySelectorAll('article, [aria-modal="true"]')) {
+function markTweetMetrics(root: ParentNode, tracker?: Set<Element>): void {
+  for (const container of queryAllIn(root, 'article, [aria-modal="true"]')) {
     const isArticle = container.tagName === 'ARTICLE';
     for (const link of container.querySelectorAll('a[href*="/status/"]')) {
       if (isArticle && isEmbeddedOrBodyNode(link, container)) continue;
@@ -578,12 +636,12 @@ function markTweetMetrics(): void {
       const group = link.closest(tweetSelectors.actionGroup);
       if (group) {
         if (/\/analytics(?:[/?#].*)?$/i.test(href)) {
-          mark(directSlotInGroup(link, group), 'metric');
+          mark(directSlotInGroup(link, group), 'metric', tracker);
         }
         continue;
       }
-      mark(link, 'metric');
-      markMiddotBefore(link);
+      mark(link, 'metric', tracker);
+      markMiddotBefore(link, tracker);
     }
 
     if (!isArticle) continue;
@@ -601,8 +659,8 @@ function markTweetMetrics(): void {
       }
       for (let sib = item.nextElementSibling; sib; sib = sib.nextElementSibling) {
         if (VIEW_COUNT_TEXT_RE.test(textOf(sib))) {
-          mark(sib, 'metric');
-          markMiddotBefore(sib);
+          mark(sib, 'metric', tracker);
+          markMiddotBefore(sib, tracker);
         }
       }
     }
@@ -612,8 +670,8 @@ function markTweetMetrics(): void {
 /**
  * 个人主页与悬停卡的关注/粉丝数兜底标记：只藏纯数字子节点，保留「正在关注 / 关注者」链接可点击。
  */
-function markFollowerCounts(): void {
-  for (const link of document.querySelectorAll(FOLLOW_METRIC_LINK_SELECTOR)) {
+function markFollowerCounts(root: ParentNode, tracker?: Set<Element>): void {
+  for (const link of queryAllIn(root, FOLLOW_METRIC_LINK_SELECTOR)) {
     if (link.closest('nav, [role="tablist"], article')) continue;
     const linkText = textOf(link);
     if (!linkText) continue;
@@ -621,33 +679,42 @@ function markFollowerCounts(): void {
       if (span.childElementCount > 0) continue;
       const value = textOf(span);
       if (!value || value === linkText) continue;
-      if (COMPACT_METRIC_NUMBER_RE.test(value)) mark(span, 'metric');
+      if (COMPACT_METRIC_NUMBER_RE.test(value)) mark(span, 'metric', tracker);
     }
   }
 }
 
+const PROFILE_HEADER_ROOT_SELECTOR =
+  '[data-testid="primaryColumn"] > div > div:first-of-type, main > div > div:first-of-type, main > div.sticky, main > div:nth-of-type(-n+3), header[data-page-header]';
+
 /** 个人主页顶部吸顶栏里的发帖总数（如「1,234 帖子」「12.5K posts」），不碰博主名称与返回按钮。 */
-function markProfileHeaderPostCount(): void {
-  const headerRoots = document.querySelectorAll(
-    '[data-testid="primaryColumn"] > div > div:first-of-type, main > div > div:first-of-type, main > div.sticky, main > div:nth-of-type(-n+3), header[data-page-header]',
-  );
-  for (const root of headerRoots) {
-    for (const el of root.querySelectorAll('div, span')) {
+function markProfileHeaderPostCount(root: ParentNode, tracker?: Set<Element>): void {
+  if (root instanceof Element && root.closest('article, nav, [role="tablist"]')) return;
+  const headerRoots = new Set<Element>();
+  if (root instanceof Element) {
+    const ancestorHeader = root.closest(PROFILE_HEADER_ROOT_SELECTOR);
+    if (ancestorHeader) headerRoots.add(root);
+  }
+  for (const el of queryAllIn(root, PROFILE_HEADER_ROOT_SELECTOR)) {
+    headerRoots.add(el);
+  }
+  for (const headerRoot of headerRoots) {
+    for (const el of queryAllIn(headerRoot, 'div, span')) {
       if (el.childElementCount > 0) continue;
       if (el.closest('article, nav, [role="tablist"]')) continue;
-      if (POST_COUNT_TEXT_RE.test(textOf(el))) mark(el, 'metric');
+      if (POST_COUNT_TEXT_RE.test(textOf(el))) mark(el, 'metric', tracker);
     }
   }
 }
 
 /** 左侧主导航与账号切换未读红点/计数胶囊兜底标记：严防误伤 <svg> 图标与「通知」等菜单文字。 */
-function markNavNotificationBadges(): void {
-  for (const host of document.querySelectorAll(NAV_BADGE_HOST_SELECTOR)) {
+function markNavNotificationBadges(root: ParentNode, tracker?: Set<Element>): void {
+  for (const host of queryAllIn(root, NAV_BADGE_HOST_SELECTOR)) {
     for (const el of host.querySelectorAll('[aria-live], [aria-label]')) {
       if (el.matches('svg') || el.closest('svg') || el.querySelector('svg')) continue;
       const label = el.getAttribute('aria-label') ?? '';
       if (el.hasAttribute('aria-live') || UNREAD_LABEL_RE.test(label)) {
-        mark(el, 'metric-dot');
+        mark(el, 'metric-dot', tracker);
       }
     }
     for (const svg of host.querySelectorAll('svg')) {
@@ -657,34 +724,40 @@ function markNavNotificationBadges(): void {
         if (sib === svg || sib.querySelector('svg')) continue;
         const text = textOf(sib);
         if (/^\d+\+?$/.test(text)) {
-          mark(sib, 'metric-dot');
+          mark(sib, 'metric-dot', tracker);
         } else if (
           text === '' &&
           (sib.hasAttribute('aria-label') ||
             sib.getAttribute('role') === 'status' ||
             sib.classList.contains('bg-btn-brand'))
         ) {
-          mark(sib, 'metric-dot');
+          mark(sib, 'metric-dot', tracker);
         }
       }
     }
   }
 }
 
+const TREND_METRIC_SCOPE_SELECTOR =
+  '[data-testid="trend"], [data-testid="sidebarColumn"], aside, [role="complementary"]';
+
 /** 推文投票百分比/总票数，以及未隐藏趋势时的热度帖数行（保留选项文案、剩余时间与话题名）。 */
-function markPollAndTrendMetrics(hideTrends: boolean): void {
-  for (const poll of document.querySelectorAll(
-    'article [data-testid="cardPoll"], article [role="radiogroup"]',
-  )) {
+function markPollAndTrendMetrics(
+  root: ParentNode,
+  hideTrends: boolean,
+  tracker?: Set<Element>,
+): void {
+  for (const poll of queryAllIn(root, '[data-testid="cardPoll"], [role="radiogroup"]')) {
+    if (!poll.closest('article')) continue;
     if (poll.closest('aside, [data-testid="sidebarColumn"]')) continue;
     for (const el of poll.querySelectorAll('span, div')) {
       if (el.childElementCount > 0) continue;
       const text = textOf(el);
       if (POLL_PERCENT_RE.test(text)) {
-        mark(el, 'metric');
+        mark(el, 'metric', tracker);
       } else if (POLL_VOTES_ONLY_RE.test(text)) {
-        mark(el, 'metric');
-        markMiddotAfter(el);
+        mark(el, 'metric', tracker);
+        markMiddotAfter(el, tracker);
       }
     }
     // 新版投票的总票数行可能排在 [role="radiogroup"] 紧邻之后，只看后续兄弟，绝不回扫正文
@@ -695,8 +768,8 @@ function markPollAndTrendMetrics(hideTrends: boolean): void {
           if (el.childElementCount > 0) continue;
           if (el.closest(`${tweetSelectors.actionGroup}, a[href*="/status/"]`)) continue;
           if (POLL_VOTES_ONLY_RE.test(textOf(el))) {
-            mark(el, 'metric');
-            markMiddotAfter(el);
+            mark(el, 'metric', tracker);
+            markMiddotAfter(el, tracker);
           }
         }
       }
@@ -704,14 +777,19 @@ function markPollAndTrendMetrics(hideTrends: boolean): void {
   }
 
   if (!hideTrends) {
-    for (const scope of document.querySelectorAll(
-      '[data-testid="trend"], [data-testid="sidebarColumn"], aside, [role="complementary"]',
-    )) {
+    const scopes = new Set<Element>();
+    if (root instanceof Element && root.closest(TREND_METRIC_SCOPE_SELECTOR)) {
+      scopes.add(root);
+    }
+    for (const scope of queryAllIn(root, TREND_METRIC_SCOPE_SELECTOR)) {
+      scopes.add(scope);
+    }
+    for (const scope of scopes) {
       if (scope.closest('article, nav')) continue;
-      for (const span of scope.querySelectorAll('span')) {
+      for (const span of queryAllIn(scope, 'span')) {
         if (span.childElementCount > 0) continue;
         if (span.closest('article, nav, form, a[href*="/status/"]')) continue;
-        if (POST_COUNT_TEXT_RE.test(textOf(span))) mark(span, 'metric');
+        if (POST_COUNT_TEXT_RE.test(textOf(span))) mark(span, 'metric', tracker);
       }
     }
   }
@@ -727,6 +805,21 @@ export function createCleanUi() {
   let lastPath = location.pathname;
   let unsubscribe: (() => void) | null = null;
   let active = false;
+  let needsFullScan = true;
+  let focalTweetSeen = false;
+  let focalMatchedOnPage = false;
+  const pendingRoots = new Set<Element>();
+
+  function onMutations(records: MutationRecord[]): void {
+    for (const record of records) {
+      if (record.addedNodes.length === 0) continue;
+      for (const node of record.addedNodes) {
+        const root = normalizeDirtyRoot(node);
+        if (root) pendingRoots.add(root);
+      }
+    }
+    schedule();
+  }
 
   /**
    * 观察器跟着总开关走：默认关闭时不该常驻监听整页 DOM，设置关掉后也不该继续跑，
@@ -736,7 +829,7 @@ export function createCleanUi() {
     if (on && active) {
       if (observing) return;
       // 懒创建：没打开过界面净化就一个观察器都不建
-      observer ??= new MutationObserver(schedule);
+      observer ??= new MutationObserver(onMutations);
       observer.observe(document.documentElement, { childList: true, subtree: true });
       observing = true;
       return;
@@ -746,45 +839,59 @@ export function createCleanUi() {
     observing = false;
   }
 
-  function scan(): void {
-    timer = undefined;
-    if (!settings?.cleanUi) {
-      // 总开关关闭：没有观察的必要，顺手断开
-      syncObserver(false);
-      clearMarks();
-      return;
+  function scanForYouTabs(tracker?: Set<Element>): void {
+    const tabs = [
+      ...document.querySelectorAll('#ScrollSnap-List [role="tab"], [role="tablist"] [role="tab"]'),
+    ];
+    const forYou = tabs.find(isForYouTab) ?? null;
+    const following = tabs.find(isFollowingTab) ?? null;
+    // 当前选中的 Tab 绝不隐藏：藏掉的是自己正在看的那个，标签栏会像 X 坏了。
+    // 停在「为你推荐」时先切到「正在关注」，切过去之后下一轮扫描再隐藏。
+    if (
+      forYou &&
+      (forYou.getAttribute('aria-selected') === 'true' ||
+        (forYou.hasAttribute('data-active') && forYou.getAttribute('data-active') !== 'false'))
+    ) {
+      if (!switchedToFollowing) {
+        switchedToFollowing = true;
+        (following as HTMLElement | null)?.click();
+      }
+    } else {
+      mark(forYou, 'foryou', tracker);
     }
-    syncObserver(true);
-    // 换了页面（SPA 路由）就重新给「为你推荐」一次自动切换的机会
-    if (location.pathname !== lastPath) {
-      lastPath = location.pathname;
-      switchedToFollowing = false;
-    }
-    ensureStyle();
-    clearMarks();
+  }
 
-    if (settings.hideGrok) {
+  function scanScope(root: ParentNode, current: UiSettings, isFull: boolean): void {
+    const tracker = isFull ? undefined : new Set<Element>();
+
+    if (current.hideGrok) {
       // 只藏左侧导航里的入口（整行 50px）。全页匹配 a[href="/i/grok"] 会连推文、
       // 引用卡片、下拉菜单里同 href 的链接一起藏掉——那些是用户内容。
       // 导航外层是整个左侧 NAV，不能连坐，所以只标记 <a> 本身。
-      for (const link of document.querySelectorAll('nav a[href="/i/grok"]')) {
-        mark(link, 'grok');
+      for (const link of queryAllIn(root, 'a[href="/i/grok"]')) {
+        if (!link.closest('nav')) continue;
+        mark(link, 'grok', tracker);
       }
       // 2026-12 x-web 个人主页吸顶顶栏右侧的 Grok 按钮（排除推文正文与菜单）
-      for (const button of document.querySelectorAll(
-        'main > div.sticky button[aria-label="Grok"], main > div:nth-of-type(-n+3) button[aria-label="Grok"]',
-      )) {
+      for (const button of queryAllIn(root, 'button[aria-label="Grok"]')) {
         if (button.closest('article, [role="menu"]')) continue;
-        mark(button, 'grok');
+        if (
+          !button.matches(
+            'main > div.sticky button[aria-label="Grok"], main > div:nth-of-type(-n+3) button[aria-label="Grok"]',
+          )
+        ) {
+          continue;
+        }
+        mark(button, 'grok', tracker);
       }
       // 右下角独立 Grok 悬浮抽屉入口（不动聊天/私信抽屉）
-      for (const drawer of document.querySelectorAll('[data-testid="GrokDrawer"]')) {
-        mark(drawer, 'grok');
+      for (const drawer of queryAllIn(root, '[data-testid="GrokDrawer"]')) {
+        mark(drawer, 'grok', tracker);
       }
       // 帖子头部及底部动作栏的 Grok 操作按钮（2026-12 X 将时间线曝光量槽位换成了 Grok 按钮）：
       // 旧版挂 aria-label="Grok 操作"/"Grok actions"，新版挂 aria-label="解释这个帖子"。
       // 正文、引用卡片和下拉菜单里的同名字样不碰；动作栏内优先藏独生槽位，避免留下空白洞。
-      for (const article of document.querySelectorAll(tweetSelectors.article)) {
+      for (const article of queryAllIn(root, tweetSelectors.article)) {
         const actionGroup = findTweetActionGroup(article);
         for (const button of article.querySelectorAll('button[aria-label]')) {
           const label = button.getAttribute('aria-label') ?? '';
@@ -800,147 +907,213 @@ export function createCleanUi() {
           if (actionGroup && actionGroup.contains(button)) {
             const slot = directSlotInGroup(button, actionGroup);
             const interactiveCount = slot.querySelectorAll('button, a, [role="button"]').length;
-            mark(interactiveCount === 1 ? slot : button, 'grok');
+            mark(interactiveCount === 1 ? slot : button, 'grok', tracker);
           } else {
-            mark(button, 'grok');
+            mark(button, 'grok', tracker);
           }
         }
       }
     }
 
-    if (settings.hideForYou) {
-      const tabs = [
-        ...document.querySelectorAll(
-          '#ScrollSnap-List [role="tab"], [role="tablist"] [role="tab"]',
-        ),
-      ];
-      const forYou = tabs.find(isForYouTab) ?? null;
-      const following = tabs.find(isFollowingTab) ?? null;
-      // 当前选中的 Tab 绝不隐藏：藏掉的是自己正在看的那个，标签栏会像 X 坏了。
-      // 停在「为你推荐」时先切到「正在关注」，切过去之后下一轮扫描再隐藏。
-      if (
-        forYou &&
-        (forYou.getAttribute('aria-selected') === 'true' ||
-          (forYou.hasAttribute('data-active') && forYou.getAttribute('data-active') !== 'false'))
-      ) {
-        if (!switchedToFollowing) {
-          switchedToFollowing = true;
-          (following as HTMLElement | null)?.click();
-        }
-      } else {
-        mark(forYou, 'foryou');
-      }
-    }
-
-    if (settings.hideTrends) {
+    if (current.hideTrends) {
       // 设置文案是「隐藏右侧栏的趋势模块」，就只动侧栏：探索页主栏也有一模一样的
       // [data-testid="trend"]，跟着 section[role=region] 上溯会把主页内容整块藏掉。
       const sidebar = document.querySelector('[data-testid="sidebarColumn"]');
       if (sidebar) {
-        const trends = sidebar.querySelectorAll('[data-testid="trend"]');
-        if (trends.length > 0) {
-          for (const trend of trends) {
-            mark(trend.closest('section[role="region"]') ?? trend.parentElement, 'trends');
+        const trendsInRoot = queryAllIn(root, '[data-testid="trend"]').filter((el) =>
+          sidebar.contains(el),
+        );
+        if (trendsInRoot.length > 0) {
+          for (const trend of trendsInRoot) {
+            mark(trend.closest('section[role="region"]') ?? trend.parentElement, 'trends', tracker);
           }
-        } else {
-          for (const heading of sidebar.querySelectorAll(SIDEBAR_HEADING_SELECTOR)) {
-            if (!isTrendHeading(heading)) continue;
-            mark(trendsCard(heading), 'trends');
+        } else if (sidebar.querySelector('[data-testid="trend"]') === null) {
+          for (const heading of queryAllIn(root, SIDEBAR_HEADING_SELECTOR)) {
+            if (!sidebar.contains(heading) || !isTrendHeading(heading)) continue;
+            mark(trendsCard(heading), 'trends', tracker);
           }
         }
       } else {
-        for (const heading of document.querySelectorAll(
-          'aside h1, aside h2, aside h3, aside [role="heading"], [role="complementary"] h1, [role="complementary"] h2, [role="complementary"] h3, [role="complementary"] [role="heading"]',
-        )) {
-          if (!isTrendHeading(heading) || heading.closest('[data-testid="primaryColumn"], article'))
+        for (const heading of queryAllIn(root, SIDEBAR_HEADING_SELECTOR)) {
+          if (
+            !heading.closest(SIDEBAR_FALLBACK_SELECTOR) ||
+            !isTrendHeading(heading) ||
+            heading.closest('[data-testid="primaryColumn"], article')
+          ) {
             continue;
-          mark(trendsCard(heading), 'trends');
+          }
+          mark(trendsCard(heading), 'trends', tracker);
         }
       }
     }
 
-    if (settings.hideWhoToFollow) {
+    if (current.hideWhoToFollow) {
       const sidebar = document.querySelector('[data-testid="sidebarColumn"]');
-      const headings = sidebar
-        ? sidebar.querySelectorAll(SIDEBAR_HEADING_SELECTOR)
-        : document.querySelectorAll(
-            'aside h1, aside h2, aside h3, aside [role="heading"], [role="complementary"] h1, [role="complementary"] h2, [role="complementary"] h3, [role="complementary"] [role="heading"]',
-          );
-      for (const heading of headings) {
+      for (const heading of queryAllIn(root, SIDEBAR_HEADING_SELECTOR)) {
+        const inSidebar = sidebar
+          ? sidebar.contains(heading)
+          : Boolean(heading.closest(SIDEBAR_FALLBACK_SELECTOR));
         if (
+          !inSidebar ||
           !isWhoToFollowHeading(heading) ||
           heading.closest('[data-testid="primaryColumn"], article')
         ) {
           continue;
         }
-        mark(whoToFollowCard(heading), 'follow');
+        mark(whoToFollowCard(heading), 'follow', tracker);
       }
     }
 
-    if (settings.hidePromoted) {
+    if (current.hidePromoted) {
       // 详情页的主帖是用户自己点进来的，藏掉等于把整页清空：优先按 URL 的 status id
       // 认主帖（兼容前面渲染了父帖、置顶帖或广告的线程详情页）；若旧版推广主帖完全不带
       // 本帖状态 id，排除已知属于其它 id 的推文后优先匹配 URL 作者 handle 的推文豁免。
       const focalId = focalStatusId();
-      const focalHandle = focalId ? extractHandleFromPath(location.pathname) : null;
-      const articles = [...document.querySelectorAll('article')];
-      const isOwnFocal = (article: Element) =>
-        isFocalTweet(article, focalId, { includeQuoted: false });
-      const hasMatchedFocal = focalId !== null && articles.some(isOwnFocal);
-      let fallbackFocal: Element | null = null;
-      if (focalId !== null && !hasMatchedFocal) {
-        const statusless = articles.filter((article) => ownPostIdOf(article) === null);
-        const tweetCandidates = statusless.filter(
-          (article) =>
-            article.matches(tweetSelectors.article) ||
-            Boolean(article.querySelector('[data-testid="User-Name"]')),
-        );
-        const pool = tweetCandidates.length > 0 ? tweetCandidates : statusless;
-        fallbackFocal =
-          (focalHandle
-            ? pool.find((article) => articleAuthorHandle(article) === focalHandle)
-            : undefined) ??
-          pool[0] ??
-          null;
-      }
-      for (const article of articles) {
-        if (hasMatchedFocal ? isOwnFocal(article) : article === fallbackFocal) continue;
-        if (isPromotedArticle(article)) mark(article, 'promoted');
-      }
-    }
-
-    if (settings.hidePromoteButton) {
-      // 按钮挂在帖子头部右侧，和 Grok、浏览速度同一行；只藏按钮本身。
-      // 不限定详情页：X 以后在时间线里给作者显示时也一起处理。
-      for (const article of document.querySelectorAll(tweetSelectors.article)) {
-        for (const el of article.querySelectorAll('button, [role="button"]')) {
-          if (isPromoteButton(el)) mark(el, 'promote-btn');
-        }
-      }
-    }
-
-    if (settings.dimPremiumReplies) {
-      const focalId = focalStatusId();
-      // 只在详情页淡化回复：主帖是用户自己点进来的，不能压暗
-      if (focalId) {
-        const tweets = [...document.querySelectorAll(tweetSelectors.article)];
-        // 认不出主帖（比如 X 没给时间戳挂状态链接）就整页不淡化：
-        // 宁可不生效，也不能靠顺序猜、把主帖当回复一起压暗。
-        if (tweets.some((article) => isFocalTweet(article, focalId))) {
-          for (const article of tweets) {
-            if (article.getAttribute(MARK_ATTR) === 'promoted') continue;
-            if (isThinPremiumReply(article, focalId)) mark(article, 'premium');
+      const articles = queryAllIn(root, 'article');
+      if (articles.length > 0) {
+        if (focalId === null) {
+          for (const article of articles) {
+            if (isPromotedArticle(article)) mark(article, 'promoted', tracker);
+          }
+        } else {
+          const isOwnFocal = (article: Element) =>
+            isFocalTweet(article, focalId, { includeQuoted: false });
+          const rootHasFocal = articles.some(isOwnFocal);
+          if (rootHasFocal) focalMatchedOnPage = true;
+          if (focalMatchedOnPage) {
+            for (const article of articles) {
+              if (isOwnFocal(article)) continue;
+              if (isPromotedArticle(article)) mark(article, 'promoted', tracker);
+            }
+          } else {
+            const allArticles = isFull ? articles : [...document.querySelectorAll('article')];
+            const focalHandle = extractHandleFromPath(location.pathname);
+            const hasMatchedFocal = allArticles.some(isOwnFocal);
+            if (hasMatchedFocal) focalMatchedOnPage = true;
+            let fallbackFocal: Element | null = null;
+            if (!hasMatchedFocal) {
+              const statusless = allArticles.filter((article) => ownPostIdOf(article) === null);
+              const tweetCandidates = statusless.filter(
+                (article) =>
+                  article.matches(tweetSelectors.article) ||
+                  Boolean(article.querySelector('[data-testid="User-Name"]')),
+              );
+              const pool = tweetCandidates.length > 0 ? tweetCandidates : statusless;
+              fallbackFocal =
+                (focalHandle
+                  ? pool.find((article) => articleAuthorHandle(article) === focalHandle)
+                  : undefined) ??
+                pool[0] ??
+                null;
+            }
+            for (const article of articles) {
+              if (hasMatchedFocal ? isOwnFocal(article) : article === fallbackFocal) continue;
+              if (isPromotedArticle(article)) mark(article, 'promoted', tracker);
+            }
           }
         }
       }
     }
 
-    if (settings.hideMetrics) {
-      markTweetMetrics();
-      markFollowerCounts();
-      markProfileHeaderPostCount();
-      markNavNotificationBadges();
-      markPollAndTrendMetrics(settings.hideTrends);
+    if (current.hidePromoteButton) {
+      // 按钮挂在帖子头部右侧，和 Grok、浏览速度同一行；只藏按钮本身。
+      // 不限定详情页：X 以后在时间线里给作者显示时也一起处理。
+      for (const article of queryAllIn(root, tweetSelectors.article)) {
+        for (const el of article.querySelectorAll('button, [role="button"]')) {
+          if (isPromoteButton(el)) mark(el, 'promote-btn', tracker);
+        }
+      }
+    }
+
+    if (current.dimPremiumReplies) {
+      const focalId = focalStatusId();
+      // 只在详情页淡化回复：主帖是用户自己点进来的，不能压暗
+      if (focalId) {
+        const tweets = queryAllIn(root, tweetSelectors.article);
+        if (tweets.length > 0) {
+          // 认不出主帖（比如 X 没给时间戳挂状态链接）就整页不淡化：
+          // 宁可不生效，也不能靠顺序猜、把主帖当回复一起压暗。
+          const justFoundFocal =
+            !focalTweetSeen && tweets.some((article) => isFocalTweet(article, focalId));
+          if (justFoundFocal) focalTweetSeen = true;
+          if (focalTweetSeen) {
+            // 主帖刚晚到时补扫一次页面已渲染的回复；之后增量只扫本次新增/变动的推文
+            const targetTweets =
+              justFoundFocal && !isFull
+                ? [...document.querySelectorAll(tweetSelectors.article)]
+                : tweets;
+            for (const article of targetTweets) {
+              if (article.getAttribute(MARK_ATTR) === 'promoted') continue;
+              if (isThinPremiumReply(article, focalId)) mark(article, 'premium', tracker);
+            }
+          }
+        }
+      }
+    }
+
+    if (current.hideMetrics) {
+      markTweetMetrics(root, tracker);
+      markFollowerCounts(root, tracker);
+      markProfileHeaderPostCount(root, tracker);
+      markNavNotificationBadges(root, tracker);
+      markPollAndTrendMetrics(root, current.hideTrends, tracker);
+    }
+
+    if (tracker && root instanceof Element) {
+      pruneStaleMarksIn(root, tracker);
+    }
+  }
+
+  function scan(): void {
+    timer = undefined;
+    if (!settings?.cleanUi) {
+      // 总开关关闭：没有观察的必要，顺手断开
+      syncObserver(false);
+      pendingRoots.clear();
+      needsFullScan = true;
+      focalTweetSeen = false;
+      focalMatchedOnPage = false;
+      clearMarks();
+      return;
+    }
+    syncObserver(true);
+    // 换了页面（SPA 路由）就重新给「为你推荐」一次自动切换的机会并全量重评
+    if (location.pathname !== lastPath) {
+      lastPath = location.pathname;
+      switchedToFollowing = false;
+      focalTweetSeen = false;
+      focalMatchedOnPage = false;
+      needsFullScan = true;
+    }
+    ensureStyle();
+
+    if (needsFullScan) {
+      needsFullScan = false;
+      pendingRoots.clear();
+      focalTweetSeen = false;
+      focalMatchedOnPage = false;
+      clearMarks();
+      if (settings.hideForYou) scanForYouTabs();
+      scanScope(document, settings, true);
+      return;
+    }
+
+    // 增量扫描：不调用 clearMarks()，仅针对 MutationObserver 新增/变更子树重评
+    const roots = coalesceRoots(pendingRoots);
+    pendingRoots.clear();
+    if (settings.hideForYou) {
+      const hasTabChange = roots.some(
+        (root) =>
+          root.matches('#ScrollSnap-List, [role="tablist"], [role="tab"]') ||
+          Boolean(root.closest('#ScrollSnap-List, [role="tablist"]')) ||
+          Boolean(root.querySelector('[role="tab"]')),
+      );
+      if (hasTabChange || document.querySelector(`[${MARK_ATTR}="foryou"]`) === null) {
+        scanForYouTabs();
+      }
+    }
+    for (const root of roots) {
+      scanScope(root, settings, false);
     }
   }
 
@@ -956,6 +1129,8 @@ export function createCleanUi() {
     // stop 之后到达的异步结果不能再改页面
     if (!active) return;
     settings = next;
+    needsFullScan = true;
+    pendingRoots.clear();
     applyFlags(next);
     syncObserver(next.cleanUi);
     if (next.cleanUi) ensureStyle();
@@ -964,11 +1139,15 @@ export function createCleanUi() {
 
   function start(): void {
     active = true;
+    needsFullScan = true;
     // 先不观察：等设置读回来、确认总开关打开再挂，默认关闭时别常驻监听整页
     void getUiSettings().then(apply);
     unsubscribe = subscribeUiSettings(apply);
-    // X 首屏渲染比 content script 晚，补一次
-    initialTimer = window.setTimeout(schedule, 1500);
+    // X 首屏渲染比 content script 晚，补一次全量首屏扫描
+    initialTimer = window.setTimeout(() => {
+      needsFullScan = true;
+      schedule();
+    }, 1500);
   }
 
   function stop(): void {
@@ -981,6 +1160,10 @@ export function createCleanUi() {
     window.clearTimeout(initialTimer);
     timer = undefined;
     initialTimer = undefined;
+    pendingRoots.clear();
+    needsFullScan = true;
+    focalTweetSeen = false;
+    focalMatchedOnPage = false;
     // 置空后，万一还有排队的 scan 也只会清标记，不会重新注入
     settings = null;
     document.getElementById(STYLE_ID)?.remove();

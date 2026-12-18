@@ -2233,6 +2233,21 @@
     font-weight: 600;
   }
 
+  .contribution-stats-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 0 2px;
+    border-top: 1px solid var(--line);
+    color: var(--tone-ink-muted);
+    font-size: var(--fs-sm);
+  }
+
+  .contribution-stats-text {
+    min-width: 0;
+  }
+
   /* ---------- 设置：分组列表 ---------- */
   .group {
     margin-bottom: var(--space-section);

@@ -7,6 +7,7 @@
  *
  * 所有失败都返回结构化结果，不抛异常：原生同步不可用时，本地折叠继续工作。
  */
+import { MUTE_BRIDGE_STATE_ATTR, MUTE_BRIDGE_UNSUPPORTED } from './mute-bridge';
 import { normalizeMutePhrase, normalizeNativeMute, type NativeMute } from './mute-store';
 
 const BEARER =
@@ -46,6 +47,11 @@ function readCsrfToken(): string | null {
 }
 
 function requestTransactionId(path: string, method: string): Promise<string> {
+  // 新版无 webpack 的 x-web 已在 MAIN world 标记短路退出：0ms 直接返回 signer_unavailable，
+  // 零事件派发、零 6 秒超时空等，MuteView 立刻无缝落到本地关键词过滤。
+  if (document.documentElement?.getAttribute(MUTE_BRIDGE_STATE_ATTR) === MUTE_BRIDGE_UNSUPPORTED) {
+    return Promise.reject(new Error('signer_unavailable'));
+  }
   const id =
     globalThis.crypto?.randomUUID?.() ??
     `tid_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;

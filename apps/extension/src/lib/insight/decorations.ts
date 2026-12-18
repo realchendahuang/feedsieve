@@ -84,6 +84,41 @@ const VIEWS_MEGA_MIN = 500_000;
 const VIEWS_BREAKOUT_NOTABLE_VIEWS = 3_000;
 const VIEWS_BREAKOUT_HIGH_VIEWS = 20_000;
 const VIEWS_BREAKOUT_HIGH_RATIO = 10;
+const VIEWS_BUMP_KEYFRAMES: Keyframe[] = [
+  { opacity: 0.45, transform: 'translateY(2px)' },
+  { opacity: 1, transform: 'translateY(0)' },
+];
+const VIEWS_BUMP_OPTIONS: KeyframeAnimationOptions = {
+  duration: 220,
+  easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+};
+const activeViewsBumpAnimations = new WeakMap<HTMLElement, Animation>();
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+/**
+ * 同一条帖子实测曝光上涨时用 Web Animations API 触发合成层微闪：
+ * 不读取 offsetWidth 等同步布局属性，消除 refreshAll 循环中的强制回流；
+ * 自动尊重 prefers-reduced-motion。
+ */
+export function triggerViewsBump(el: HTMLElement): boolean {
+  if (prefersReducedMotion()) return false;
+  if (typeof el.animate !== 'function') return false;
+  try {
+    activeViewsBumpAnimations.get(el)?.cancel();
+    const animation = el.animate(VIEWS_BUMP_KEYFRAMES, VIEWS_BUMP_OPTIONS);
+    if (animation) activeViewsBumpAnimations.set(el, animation);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export type ViewsTier = 'normal' | 'notable' | 'high' | 'mega';
 
@@ -885,11 +920,9 @@ export function createInsightDecorations(deps: {
       const nextText = compact(nextRaw);
       const changed = countEl.textContent !== nextText;
       if (changed) countEl.textContent = nextText;
-      // 同一条帖子实测曝光上涨时轻柔微闪一次，不触发整棵树重排
+      // 同一条帖子实测曝光上涨时用 WAAPI 轻柔微闪一次，不触发强制同步回流
       if (prevPostId === postId && Number.isFinite(prevRaw) && nextRaw > prevRaw) {
-        countEl.classList.remove('fs-views-bump');
-        void countEl.offsetWidth;
-        countEl.classList.add('fs-views-bump');
+        triggerViewsBump(countEl);
       }
     }
   }

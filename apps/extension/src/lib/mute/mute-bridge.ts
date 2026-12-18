@@ -11,6 +11,9 @@
 
 export const MUTE_TID_REQUEST_EVENT = 'feedsieve:mute-transaction-id';
 export const MUTE_TID_RESULT_EVENT = 'feedsieve:mute-transaction-id-result';
+/** MAIN world 与隔离世界共享的降级标记：新版无 webpack 的 x-web 尽早标为 unsupported，零常驻监听。 */
+export const MUTE_BRIDGE_STATE_ATTR = 'data-fs-mute-bridge';
+export const MUTE_BRIDGE_UNSUPPORTED = 'unsupported';
 
 const ALLOWED = new Map<string, 'GET' | 'POST'>([
   ['/1.1/mutes/keywords/list.json', 'GET'],
@@ -74,6 +77,13 @@ function isTransactionFactory(factory: unknown): boolean {
   }
 }
 
+/** 判断是否处于 2026-12 新版 Vite/Rolldown x-web（无 webpack 运行时，已挂出 __INITIAL_DATA__）。 */
+export function isUnsupportedXWeb(win: MuteBridgeWindow): boolean {
+  return (
+    !Array.isArray(win.webpackChunk_twitter_responsive_web) && win.__INITIAL_DATA__ !== undefined
+  );
+}
+
 export interface InstallMuteBridgeOptions {
   window: MuteBridgeWindow;
   document: Document;
@@ -81,7 +91,7 @@ export interface InstallMuteBridgeOptions {
   maxRetries?: number;
 }
 
-export function installMuteBridge(options: InstallMuteBridgeOptions): void {
+export function installMuteBridge(options: InstallMuteBridgeOptions): boolean {
   const {
     window: win,
     document: doc,
@@ -89,11 +99,26 @@ export function installMuteBridge(options: InstallMuteBridgeOptions): void {
     maxRetries = COLD_START_RETRIES,
   } = options;
 
-  if (win.__fsMuteBridge) return;
+  if (win.__fsMuteBridge) return false;
   win.__fsMuteBridge = true;
+
+  function markUnsupported(): void {
+    try {
+      doc.documentElement?.setAttribute(MUTE_BRIDGE_STATE_ATTR, MUTE_BRIDGE_UNSUPPORTED);
+    } catch {
+      // 页面冻结 DOM 时静默
+    }
+  }
+
+  // 2026-12 新版 x-web 无 webpack 运行时：直接标为 unsupported 并零监听短路退出，不做任何常驻挂载与探测
+  if (isUnsupportedXWeb(win)) {
+    markUnsupported();
+    return false;
+  }
 
   let runtimeRequire: WebpackRequire | null = null;
   let signer: Signer | null = null;
+  let tornDown = false;
 
   function getRequire(): WebpackRequire | null {
     if (runtimeRequire) return runtimeRequire;
@@ -153,18 +178,32 @@ export function installMuteBridge(options: InstallMuteBridgeOptions): void {
     }
   }
 
+  function teardownUnsupported(): void {
+    if (tornDown) return;
+    tornDown = true;
+    markUnsupported();
+    try {
+      doc.removeEventListener(MUTE_TID_REQUEST_EVENT, onRequest);
+    } catch {
+      // ignore
+    }
+  }
+
   async function resolveSignerWithRetry(): Promise<Signer | null> {
+    if (tornDown) return null;
     const immediate = getSigner();
     if (immediate) return immediate;
-    // 新版 Vite/Rolldown x-web 没有 webpack 运行时，无需空等 2 秒冷启动重试
-    if (
-      !Array.isArray(win.webpackChunk_twitter_responsive_web) &&
-      win.__INITIAL_DATA__ !== undefined
-    ) {
+    // 新版 Vite/Rolldown x-web 没有 webpack 运行时，立刻卸载监听并短路，无需空等 2 秒重试或后续重复探测
+    if (isUnsupportedXWeb(win)) {
+      teardownUnsupported();
       return null;
     }
     for (let attempt = 0; attempt < maxRetries; attempt += 1) {
       await new Promise<void>((resolve) => setTimeout(resolve, retryDelayMs));
+      if (isUnsupportedXWeb(win)) {
+        teardownUnsupported();
+        return null;
+      }
       const next = getSigner();
       if (next) return next;
     }
@@ -197,33 +236,46 @@ export function installMuteBridge(options: InstallMuteBridgeOptions): void {
     }
   }
 
+  function onRequest(event: Event): void {
+    let detail: { id?: unknown; path?: unknown; method?: unknown };
+    try {
+      detail = JSON.parse((event as CustomEvent<string>).detail) as {
+        id?: unknown;
+        path?: unknown;
+        method?: unknown;
+      };
+    } catch {
+      return;
+    }
+    const id = typeof detail.id === 'string' ? detail.id : '';
+    const path = typeof detail.path === 'string' ? detail.path : '';
+    const method = typeof detail.method === 'string' ? detail.method.toUpperCase() : '';
+    if (!id) return;
+    if (ALLOWED.get(path) !== method) {
+      respond(id, { error: 'unsupported_path' });
+      return;
+    }
+    void transactionId(path, method)
+      .then((tid) => respond(id, { tid }))
+      .catch((error: unknown) => {
+        respond(id, { error: error instanceof Error ? error.message : String(error) });
+      });
+  }
+
   try {
-    doc.addEventListener(MUTE_TID_REQUEST_EVENT, (event) => {
-      let detail: { id?: unknown; path?: unknown; method?: unknown };
-      try {
-        detail = JSON.parse((event as CustomEvent<string>).detail) as {
-          id?: unknown;
-          path?: unknown;
-          method?: unknown;
-        };
-      } catch {
-        return;
-      }
-      const id = typeof detail.id === 'string' ? detail.id : '';
-      const path = typeof detail.path === 'string' ? detail.path : '';
-      const method = typeof detail.method === 'string' ? detail.method.toUpperCase() : '';
-      if (!id) return;
-      if (ALLOWED.get(path) !== method) {
-        respond(id, { error: 'unsupported_path' });
-        return;
-      }
-      void transactionId(path, method)
-        .then((tid) => respond(id, { tid }))
-        .catch((error: unknown) => {
-          respond(id, { error: error instanceof Error ? error.message : String(error) });
-        });
-    });
+    doc.addEventListener(MUTE_TID_REQUEST_EVENT, onRequest);
+    if (doc.readyState === 'loading') {
+      doc.addEventListener(
+        'DOMContentLoaded',
+        () => {
+          if (isUnsupportedXWeb(win)) teardownUnsupported();
+        },
+        { once: true },
+      );
+    }
+    return true;
   } catch {
     // 页面冻结 document：桥静默失效，隔离世界按超时处理
+    return false;
   }
 }
