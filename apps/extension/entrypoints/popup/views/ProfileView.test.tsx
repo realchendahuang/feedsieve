@@ -917,4 +917,51 @@ describe('profile-model', () => {
     );
     expect(ownConvBtn).toBeUndefined();
   });
+
+  it('rolls back profile-line toggle and notifies when storage write fails', async () => {
+    localStored.insightProfileLineV1 = false;
+    const { el, notify } = await render();
+    const toggle = el.querySelector<HTMLButtonElement>('.profile-line-prompt [role="switch"]')!;
+    expect(toggle).not.toBeNull();
+    (browser.storage.local.set as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error('quota'),
+    );
+    await act(async () => {
+      toggle.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(notify).toHaveBeenCalledWith('操作失败，请重试');
+    expect(el.querySelector('.profile-line-prompt')).not.toBeNull();
+  });
+
+  it('shows filtered match ratio and one-click reset in AllNotesDirectory', async () => {
+    tabUrl = 'https://x.com/home';
+    localStored.accountNotesV1 = {
+      'h:bob': {
+        id: 'h:bob',
+        handle: 'bob',
+        alias: '老张',
+        tagIds: [],
+        note: '上海见过',
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+    };
+    const { el } = await render();
+    const search = el.querySelector<HTMLInputElement>('.notes-search input')!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(search, '不存在的备注');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(el.querySelector('.notes-dir-count')?.textContent).toBe('0/1');
+    const resetBtn = [...el.querySelectorAll<HTMLButtonElement>('.notes-directory button')].find(
+      (b) => b.textContent === '重置筛选',
+    )!;
+    expect(resetBtn).toBeTruthy();
+    await act(async () => {
+      resetBtn.click();
+    });
+    expect(el.textContent).toContain('老张');
+  });
 });

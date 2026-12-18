@@ -5,6 +5,8 @@
  * 关掉 = 停用界面与行为，不删本地数据；重新打开即恢复。
  * 存 browser.storage.local，不上传。
  */
+import { enqueueStorageWrite } from '../platform/storage-mutex';
+
 export const MODULE_SETTINGS_KEY = 'moduleSettingsV1';
 
 export interface ModuleSettings {
@@ -54,9 +56,11 @@ export async function getModuleSettings(): Promise<ModuleSettings> {
 }
 
 export async function setModuleSettings(patch: Partial<ModuleSettings>): Promise<ModuleSettings> {
-  const next = normalizeModuleSettings({ ...(await getModuleSettings()), ...patch });
-  await browser.storage.local.set({ [MODULE_SETTINGS_KEY]: next });
-  return next;
+  return enqueueStorageWrite(async () => {
+    const next = normalizeModuleSettings({ ...(await getModuleSettings()), ...patch });
+    await browser.storage.local.set({ [MODULE_SETTINGS_KEY]: next });
+    return next;
+  });
 }
 
 export function subscribeModuleSettings(onChange: (settings: ModuleSettings) => void): () => void {

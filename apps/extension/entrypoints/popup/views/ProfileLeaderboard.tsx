@@ -7,7 +7,7 @@ import { accountTier } from '@feedsieve/metrics';
  * - 「我看过的」由后台从本机 profileCatalog 汇总，离线可用。
  * - 点击任意博主直接在侧边栏调出他的完整洞察与导出页；右侧外链按钮可一键跳转 X 主页。
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ToneButton,
   ToneInput,
@@ -38,6 +38,7 @@ import {
 import { AppIcon, EmptyState, HelpIcon, SkeletonList } from './shared';
 
 const PAGE_SIZE = 20;
+const CLOCK_MS = 60_000;
 const GLOBAL_CACHE_KEY = 'profileLeaderboardCacheV1';
 const SCOPE_KEY = 'profileBoardScopeV1';
 const SORT_KEY = 'profileBoardSortV1';
@@ -70,6 +71,7 @@ export default function ProfileLeaderboard({
   const [sort, setSort] = useState<LeaderboardSort>('medianViews');
   const [langFilter, setLangFilter] = useState<LeaderboardLang>('all');
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [prefsReady, setPrefsReady] = useState(false);
   const [autoContribute, setAutoContribute] = useState(true);
   // undefined = 加载中；null = 拉取失败且无缓存
@@ -119,8 +121,10 @@ export default function ProfileLeaderboard({
       }
     };
     browser.storage?.onChanged?.addListener(onStorageChange);
+    const clock = window.setInterval(() => setNow(Date.now()), CLOCK_MS);
     return () => {
       active = false;
+      window.clearInterval(clock);
       browser.storage?.onChanged?.removeListener(onStorageChange);
     };
   }, []);
@@ -130,6 +134,7 @@ export default function ProfileLeaderboard({
     if (!prefsReady || scope !== 'global' || !autoContribute) return;
     let active = true;
     let fetched = false;
+    const controller = new AbortController();
     void browser.storage.local
       .get(GLOBAL_CACHE_KEY)
       .then((stored) => {
@@ -140,11 +145,23 @@ export default function ProfileLeaderboard({
       .catch(() => undefined);
 
     const cacheMode: RequestCache = reloadTick > 0 ? 'no-cache' : 'default';
-    void fetch(`${API_BASE}/v1/profile-leaderboard`, { credentials: 'omit', cache: cacheMode })
+    void fetch(`${API_BASE}/v1/profile-leaderboard`, {
+      credentials: 'omit',
+      cache: cacheMode,
+      signal: controller.signal,
+    })
       .then((response) => (response.ok ? response.json() : null))
-      .catch(() => null)
+      .catch((error: unknown) => {
+        if (
+          controller.signal.aborted ||
+          (error instanceof DOMException && error.name === 'AbortError')
+        ) {
+          return undefined;
+        }
+        return null;
+      })
       .then((body: unknown) => {
-        if (!active) return;
+        if (!active || controller.signal.aborted || body === undefined) return;
         const at = Date.now();
         const parsed = asProfileLeaderboard(body);
         if (parsed) {
@@ -162,6 +179,7 @@ export default function ProfileLeaderboard({
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, [prefsReady, scope, autoContribute, reloadTick]);
 
@@ -199,13 +217,14 @@ export default function ProfileLeaderboard({
     [scope, globalBoard, localList],
   );
   const filtered = useMemo(
-    () => filterAndSortCreators(rawList, { sort: activeSort, lang: langFilter, query }),
-    [rawList, activeSort, langFilter, query],
+    () =>
+      filterAndSortCreators(rawList, { sort: activeSort, lang: langFilter, query: deferredQuery }),
+    [rawList, activeSort, langFilter, deferredQuery],
   );
 
   // 切范围、切排序、改过滤时重置分页条数
   const [listKey, setListKey] = useState('');
-  const nextListKey = `${scope}|${activeSort}|${langFilter}|${query}`;
+  const nextListKey = `${scope}|${activeSort}|${langFilter}|${deferredQuery}`;
   if (listKey !== nextListKey) {
     setListKey(nextListKey);
     setVisibleCount(PAGE_SIZE);
@@ -418,6 +437,12 @@ export default function ProfileLeaderboard({
             placeholder={t.profileBoardSearch}
             aria-label={t.profileBoardSearch}
             onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && query) {
+                event.stopPropagation();
+                setQuery('');
+              }
+            }}
           />
         </div>
       ) : null}
@@ -447,7 +472,26 @@ export default function ProfileLeaderboard({
           {t.profileBoardUnavailable}
         </EmptyState>
       ) : filtered.length === 0 ? (
-        <EmptyState hint={t.profileNotOnProfileHint}>
+        <EmptyState
+          hint={t.profileNotOnProfileHint}
+          extra={
+            rawList.length > 0 && (query.trim() || langFilter !== 'all') ? (
+              <ToneButton
+                variant="secondary"
+                size="xs"
+                onClick={() => {
+                  setQuery('');
+                  if (langFilter !== 'all') {
+                    setLangFilter('all');
+                    void browser.storage.local.set({ [LANG_KEY]: 'all' }).catch(() => undefined);
+                  }
+                }}
+              >
+                {language === 'zh' ? '重置筛选' : 'Reset filters'}
+              </ToneButton>
+            ) : undefined
+          }
+        >
           {rawList.length > 0 ? t.allFiltered : t.profileNotOnProfile}
         </EmptyState>
       ) : (

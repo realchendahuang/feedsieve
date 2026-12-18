@@ -1,12 +1,13 @@
 import { computeContentFunnel, DAY_MS, summarizeContentMetrics } from '@feedsieve/metrics';
 import type { StudioContentItem } from '@feedsieve/x-adapter';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ToneBadge,
   ToneButton,
   ToneCard,
   ToneEmptyState,
   ToneHelpIcon,
+  ToneInput,
   ToneSegmentedControl,
   ToneSelect,
 } from '../../../src/components/ui';
@@ -24,6 +25,7 @@ import {
   type StudioAccountData,
 } from '../../../src/lib/studio/studio-store';
 import { AppIcon, formatAgo, IconButton, SkeletonList } from './shared';
+import { useListPosition } from './use-list-position';
 
 type ContentRange = '7' | '14' | '30' | '90' | 'all';
 type ContentKindFilter = 'all' | 'original' | 'article' | 'reply';
@@ -39,8 +41,31 @@ type ContentSort =
   | 'recent';
 
 const PAGE_SIZE = 20;
+const CLOCK_MS = 60_000;
+const RANGE_PREF_KEY = 'studioContentRangeV1';
+const KIND_PREF_KEY = 'studioContentKindV1';
+const SORT_PREF_KEY = 'studioContentSortV1';
+const POSITION_KEY = 'studioContentPositionV1';
 const CONTENT_URL =
   'https://x.com/i/account_analytics/content?type=all&sort=impressions&dir=desc&days=90';
+
+const VALID_RANGES: ReadonlySet<string> = new Set(['7', '14', '30', '90', 'all']);
+const VALID_KINDS: ReadonlySet<string> = new Set(['all', 'original', 'article', 'reply']);
+const VALID_SORTS: ReadonlySet<string> = new Set([
+  'follows',
+  'followsPer1k',
+  'impressions',
+  'profileVisitRate',
+  'profileToFollowRate',
+  'urlClicks',
+  'bookmarks',
+  'shares',
+  'recent',
+]);
+
+function savePref(key: string, value: unknown): void {
+  void Promise.resolve(browser.storage?.local?.set({ [key]: value })).catch(() => undefined);
+}
 
 const COPY = {
   zh: {
@@ -58,8 +83,11 @@ const COPY = {
     exportCsv: '导出 15 项 CSV',
     copyMd: '复制复盘 MD',
     copiedMd: '已复制复盘 Markdown',
+    downloadedMd: '已下载复盘 Markdown',
     exportedCsv: (n: number) => `已导出 ${n} 条帖子 CSV`,
-    updated: (ago: string, n: number) => `${ago}前 · ${n} 条`,
+    updated: (ago: string, n: number) => `${ago} · ${n} 条`,
+    searchPlaceholder: '搜索帖子正文或标题',
+    resetFilters: '重置筛选',
     ranges: { '7': '7 天', '14': '14 天', '30': '30 天', '90': '90 天', all: '全部' },
     kinds: { all: '全部', original: '原帖', article: '长文', reply: '回复' },
     sorts: {
@@ -113,8 +141,11 @@ const COPY = {
     exportCsv: 'Export 15-metric CSV',
     copyMd: 'Copy MD report',
     copiedMd: 'Copied Markdown report',
+    downloadedMd: 'Downloaded Markdown report',
     exportedCsv: (n: number) => `Exported ${n} posts to CSV`,
-    updated: (ago: string, n: number) => `${ago} ago · ${n}`,
+    updated: (ago: string, n: number) => `${ago} · ${n}`,
+    searchPlaceholder: 'Search post text or title',
+    resetFilters: 'Reset filters',
     ranges: { '7': '7D', '14': '14D', '30': '30D', '90': '90D', all: 'All' },
     kinds: { all: 'All', original: 'Posts', article: 'Articles', reply: 'Replies' },
     sorts: {
@@ -220,16 +251,61 @@ export default function StudioContentView({ language, notify }: StudioContentVie
   const [range, setRange] = useState<ContentRange>('90');
   const [kind, setKind] = useState<ContentKindFilter>('all');
   const [sort, setSort] = useState<ContentSort>('follows');
+  const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [shown, setShown] = useState(PAGE_SIZE);
+  const [now, setNow] = useState(() => Date.now());
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const mountedRef = useRef(true);
+  const loadGenRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const timer = window.setInterval(() => setNow(Date.now()), CLOCK_MS);
+    return () => {
+      mountedRef.current = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve(
+      browser.storage?.local?.get([RANGE_PREF_KEY, KIND_PREF_KEY, SORT_PREF_KEY]),
+    )
+      .then((stored) => {
+        if (!active || !stored) return;
+        if (
+          typeof stored[RANGE_PREF_KEY] === 'string' &&
+          VALID_RANGES.has(stored[RANGE_PREF_KEY])
+        ) {
+          setRange(stored[RANGE_PREF_KEY] as ContentRange);
+        }
+        if (typeof stored[KIND_PREF_KEY] === 'string' && VALID_KINDS.has(stored[KIND_PREF_KEY])) {
+          setKind(stored[KIND_PREF_KEY] as ContentKindFilter);
+        }
+        if (typeof stored[SORT_PREF_KEY] === 'string' && VALID_SORTS.has(stored[SORT_PREF_KEY])) {
+          setSort(stored[SORT_PREF_KEY] as ContentSort);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const reload = useCallback(() => {
+    const gen = ++loadGenRef.current;
     setLoadError(false);
     setData(undefined);
     return getStudioData()
       .then((d) => {
+        if (!mountedRef.current || loadGenRef.current !== gen) return;
         setData(d);
+        setNow(Date.now());
       })
       .catch(() => {
+        if (!mountedRef.current || loadGenRef.current !== gen) return;
         setLoadError(true);
         setData(null);
       });
@@ -265,24 +341,41 @@ export default function StudioContentView({ language, notify }: StudioContentVie
   const rangedItems = useMemo(() => {
     const all = data?.contentItems ?? [];
     if (range === 'all') return all;
-    const cutoff = Date.now() - Number(range) * DAY_MS;
+    const cutoff = now - Number(range) * DAY_MS;
     return all.filter((item) => item.createdAt >= cutoff);
-  }, [data, range]);
+  }, [data, range, now]);
 
   const summary = useMemo(() => summarizeContentMetrics(rangedItems), [rangedItems]);
 
   const filteredSorted = useMemo(() => {
+    const q = deferredQuery.trim().toLowerCase();
     const subset = rangedItems.filter((item) => {
-      if (kind === 'original') return !item.isReply && !item.isArticle;
-      if (kind === 'article') return !item.isReply && item.isArticle;
-      if (kind === 'reply') return item.isReply;
+      if (kind === 'original' && (item.isReply || item.isArticle)) return false;
+      if (kind === 'article' && (item.isReply || !item.isArticle)) return false;
+      if (kind === 'reply' && !item.isReply) return false;
+      if (q) {
+        const textHit = item.text.toLowerCase().includes(q);
+        const titleHit = item.articleTitle?.toLowerCase().includes(q) ?? false;
+        if (!textHit && !titleHit) return false;
+      }
       return true;
     });
     return subset.toSorted(
       (a, b) =>
         sortValue(b, sort) - sortValue(a, sort) || b.metrics.impressions - a.metrics.impressions,
     );
-  }, [rangedItems, kind, sort]);
+  }, [rangedItems, kind, sort, deferredQuery]);
+
+  const positionPageKey = `${range}|${kind}|${sort}|${deferredQuery.trim().toLowerCase()}`;
+  useListPosition({
+    storageKey: POSITION_KEY,
+    pageKey: positionPageKey,
+    rootRef,
+    ready: Boolean(data && data.contentItems.length > 0),
+    count: shown,
+    restoreCount: setShown,
+    minCount: PAGE_SIZE,
+  });
 
   if (data === undefined) {
     return (
@@ -321,18 +414,31 @@ export default function StudioContentView({ language, notify }: StudioContentVie
 
   async function handleCopyMarkdown(): Promise<void> {
     if (filteredSorted.length === 0) return;
-    const md = studioContentToMarkdown(filteredSorted, handle, { label: c.ranges[range] });
+    const md = studioContentToMarkdown(filteredSorted, handle, {
+      label: c.ranges[range],
+      lang: language,
+    });
     try {
       await navigator.clipboard.writeText(md);
       notify(c.copiedMd);
     } catch {
       downloadTextFile(`feedsieve-studio-${Date.now()}.md`, md, 'text/markdown;charset=utf-8');
-      notify(c.copiedMd);
+      notify(c.downloadedMd);
     }
   }
 
+  const hasActiveFilters = query.trim().length > 0 || kind !== 'all' || range !== 'all';
+  function resetFilters(): void {
+    setQuery('');
+    setKind('all');
+    setRange('all');
+    setShown(PAGE_SIZE);
+    savePref(KIND_PREF_KEY, 'all');
+    savePref(RANGE_PREF_KEY, 'all');
+  }
+
   return (
-    <div className="view studio-view">
+    <div className="view studio-view" ref={rootRef}>
       <div className="view-bar">
         <span className="view-title">{c.title}</span>
         {data?.contentUpdatedAt ? (
@@ -343,8 +449,18 @@ export default function StudioContentView({ language, notify }: StudioContentVie
         <div className="view-tools">
           {hasContent ? (
             <>
-              <IconButton icon="download" label={c.exportCsv} onClick={handleExportCsv} />
-              <IconButton icon="copy" label={c.copyMd} onClick={() => void handleCopyMarkdown()} />
+              <IconButton
+                icon="download"
+                label={c.exportCsv}
+                disabled={filteredSorted.length === 0}
+                onClick={handleExportCsv}
+              />
+              <IconButton
+                icon="copy"
+                label={c.copyMd}
+                disabled={filteredSorted.length === 0}
+                onClick={() => void handleCopyMarkdown()}
+              />
               <IconButton
                 icon="refresh"
                 label={c.refresh}
@@ -376,6 +492,7 @@ export default function StudioContentView({ language, notify }: StudioContentVie
               onChange={(r) => {
                 setRange(r);
                 setShown(PAGE_SIZE);
+                savePref(RANGE_PREF_KEY, r);
               }}
               items={(['7', '14', '30', '90', 'all'] as const).map((r) => ({
                 value: r,
@@ -389,6 +506,7 @@ export default function StudioContentView({ language, notify }: StudioContentVie
               onValueChange={(next) => {
                 setSort(next);
                 setShown(PAGE_SIZE);
+                savePref(SORT_PREF_KEY, next);
               }}
               options={(Object.keys(c.sorts) as ContentSort[]).map((key) => ({
                 value: key,
@@ -479,7 +597,7 @@ export default function StudioContentView({ language, notify }: StudioContentVie
                     : k === 'article'
                       ? summary.articleCount
                       : summary.replyCount;
-              if (k === 'article' && count === 0) return null;
+              if (k === 'article' && count === 0 && kind !== 'article') return null;
               return (
                 <ToneButton
                   key={k}
@@ -491,6 +609,7 @@ export default function StudioContentView({ language, notify }: StudioContentVie
                   onClick={() => {
                     setKind(k);
                     setShown(PAGE_SIZE);
+                    savePref(KIND_PREF_KEY, k);
                   }}
                 >
                   <span>{c.kinds[k]}</span>
@@ -500,8 +619,41 @@ export default function StudioContentView({ language, notify }: StudioContentVie
             })}
           </div>
 
+          <ToneInput
+            size="sm"
+            type="search"
+            value={query}
+            clearable
+            onClear={() => {
+              setQuery('');
+              setShown(PAGE_SIZE);
+            }}
+            placeholder={c.searchPlaceholder}
+            aria-label={c.searchPlaceholder}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setShown(PAGE_SIZE);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && query) {
+                event.stopPropagation();
+                setQuery('');
+                setShown(PAGE_SIZE);
+              }
+            }}
+          />
+
           {filteredSorted.length === 0 ? (
-            <ToneEmptyState title={c.noMatch} />
+            <ToneEmptyState
+              title={c.noMatch}
+              action={
+                hasActiveFilters ? (
+                  <ToneButton variant="secondary" size="xs" onClick={resetFilters}>
+                    {c.resetFilters}
+                  </ToneButton>
+                ) : undefined
+              }
+            />
           ) : (
             <div className="studio-post-list">
               {filteredSorted.slice(0, shown).map((item) => {
@@ -558,7 +710,7 @@ export default function StudioContentView({ language, notify }: StudioContentVie
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      {item.text || '—'}
+                      {item.articleTitle || item.text || '—'}
                     </a>
                     <div className="studio-post-metrics tone-tabular">
                       <span>

@@ -4,6 +4,7 @@
  * - 已排期帖子缓存：X 打开「预排期」列表、或你在 X 里新建 / 改 / 删预排期帖子时顺带记下
  * - 上一次在「安排表」里确认的时间（「同上一条」按钮用）
  */
+import { enqueueStorageWrite } from '../platform/storage-mutex';
 import {
   DEFAULT_SCHEDULE_SETTINGS,
   normalizeScheduleSettings,
@@ -235,9 +236,11 @@ export async function getScheduleSettings(): Promise<ScheduleSettings> {
 export async function setScheduleSettings(
   patch: Partial<ScheduleSettings>,
 ): Promise<ScheduleSettings> {
-  const next = normalizeScheduleSettings({ ...(await getScheduleSettings()), ...patch });
-  await browser.storage.local.set({ [SCHEDULE_SETTINGS_KEY]: next });
-  return next;
+  return enqueueStorageWrite(async () => {
+    const next = normalizeScheduleSettings({ ...(await getScheduleSettings()), ...patch });
+    await browser.storage.local.set({ [SCHEDULE_SETTINGS_KEY]: next });
+    return next;
+  });
 }
 
 export function subscribeScheduleSettings(onChange: (settings: ScheduleSettings) => void) {
@@ -327,21 +330,27 @@ async function saveDrafts(list: ComposeDraft[]): Promise<ComposeDraft[]> {
 export async function addDraft(text: string, now = Date.now()): Promise<ComposeDraft[]> {
   const clean = text.split('\u0000').join('').trim().slice(0, DRAFT_TEXT_MAX);
   if (!clean) return getDrafts();
-  const id = `${now.toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-  return saveDrafts([...(await getDrafts()), { id, text: clean, createdAt: now }]);
+  return enqueueStorageWrite(async () => {
+    const id = `${now.toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+    return saveDrafts([...(await getDrafts()), { id, text: clean, createdAt: now }]);
+  });
 }
 
 export async function removeDraft(id: string): Promise<ComposeDraft[]> {
-  return saveDrafts((await getDrafts()).filter((d) => d.id !== id));
+  return enqueueStorageWrite(async () =>
+    saveDrafts((await getDrafts()).filter((d) => d.id !== id)),
+  );
 }
 
 export async function moveDraft(id: string, delta: -1 | 1): Promise<ComposeDraft[]> {
-  const list = await getDrafts();
-  const index = list.findIndex((d) => d.id === id);
-  const target = index + delta;
-  if (index < 0 || target < 0 || target >= list.length) return list;
-  [list[index], list[target]] = [list[target]!, list[index]!];
-  return saveDrafts(list);
+  return enqueueStorageWrite(async () => {
+    const list = await getDrafts();
+    const index = list.findIndex((d) => d.id === id);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= list.length) return list;
+    [list[index], list[target]] = [list[target]!, list[index]!];
+    return saveDrafts(list);
+  });
 }
 
 /** 比较用：去掉首尾空白、统一换行，只看前 280 字（X 的预排期列表只给这么多）。 */
@@ -353,9 +362,11 @@ export function draftKey(text: string): string {
 export async function removeDraftsMatching(text: string): Promise<void> {
   const key = draftKey(text);
   if (!key) return;
-  const list = await getDrafts();
-  const next = list.filter((d) => draftKey(d.text) !== key);
-  if (next.length !== list.length) await saveDrafts(next);
+  await enqueueStorageWrite(async () => {
+    const list = await getDrafts();
+    const next = list.filter((d) => draftKey(d.text) !== key);
+    if (next.length !== list.length) await saveDrafts(next);
+  });
 }
 
 export function subscribeDrafts(onChange: (drafts: ComposeDraft[]) => void) {
@@ -448,15 +459,19 @@ export async function getBackups(): Promise<ArticleBackup[]> {
 }
 
 export async function saveBackup(id: string, version: ArticleBackupVersion): Promise<void> {
-  const list = await getBackups();
-  const next = reduceBackups(list, id, version);
-  if (next !== list) await browser.storage.local.set({ [ARTICLE_BACKUPS_KEY]: next });
+  await enqueueStorageWrite(async () => {
+    const list = await getBackups();
+    const next = reduceBackups(list, id, version);
+    if (next !== list) await browser.storage.local.set({ [ARTICLE_BACKUPS_KEY]: next });
+  });
 }
 
 export async function removeBackup(id: string): Promise<ArticleBackup[]> {
-  const next = (await getBackups()).filter((b) => b.id !== id);
-  await browser.storage.local.set({ [ARTICLE_BACKUPS_KEY]: next });
-  return next;
+  return enqueueStorageWrite(async () => {
+    const next = (await getBackups()).filter((b) => b.id !== id);
+    await browser.storage.local.set({ [ARTICLE_BACKUPS_KEY]: next });
+    return next;
+  });
 }
 
 export function subscribeBackups(onChange: (backups: ArticleBackup[]) => void) {

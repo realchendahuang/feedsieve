@@ -200,7 +200,14 @@ describe('发帖页只读排期台', () => {
     expect(onAdjustCadence).toHaveBeenCalled();
   });
 
-  it('可以翻到下一周', async () => {
+  it('可以翻到下一周并一键返回本周，且支持键盘切换与 Esc 关闭详情卡', async () => {
+    (browser.storage.local.get as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      async (key: string) => {
+        if (key === 'scheduledPostsV1') return { scheduledPostsV1: scheduledPosts(3) };
+        if (key === 'scheduleSetupV1') return { scheduleSetupV1: true };
+        return {};
+      },
+    );
     const rootEl = await renderWriteView();
     const before = rootEl.querySelector('.write-week-head')?.textContent;
     const next = rootEl.querySelector<HTMLButtonElement>('.write-week-arrow:not(.is-prev)');
@@ -208,6 +215,72 @@ describe('发帖页只读排期台', () => {
     await act(async () => next.click());
     const after = rootEl.querySelector('.write-week-head')?.textContent;
     expect(after).not.toBe(before);
+
+    // 跨周后出现「本周」快捷返回按钮
+    const backToday = [
+      ...rootEl.querySelectorAll<HTMLButtonElement>('.write-week-arrows button'),
+    ].find((b) => b.textContent === '本周');
+    expect(backToday).toBeTruthy();
+    await act(async () => backToday!.click());
+    expect(rootEl.querySelector('.write-week-head')?.textContent).toBe(before);
+
+    // 7 天 tablist 仅 1 个 roving tabstop，支持 ArrowRight 切换
+    const tabs = [...rootEl.querySelectorAll<HTMLButtonElement>('.write-week [role="tab"]')];
+    expect(tabs.filter((t) => t.tabIndex === 0).length).toBe(1);
+    const selectedIdx = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true');
+    await act(async () => {
+      tabs[selectedIdx]!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      );
+    });
+    expect(tabs[(selectedIdx + 1) % tabs.length]!.getAttribute('aria-selected')).toBe('true');
+
+    // 打开详情卡后按 Escape 关闭
+    await act(async () => tabs[selectedIdx]!.click());
+    const item = rootEl.querySelector<HTMLButtonElement>('.write-item.is-post');
+    await act(async () => item!.click());
+    expect(rootEl.querySelector('.write-detail')).not.toBeNull();
+    await act(async () => {
+      rootEl
+        .querySelector('.write-view')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(rootEl.querySelector('.write-detail')).toBeNull();
+  });
+
+  it('定节奏自定义条数允许清空重写并在超限时显示上限警告', async () => {
+    (browser.storage.local.get as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      async () => ({}),
+    );
+    const rootEl = await renderWriteView();
+    const openBtn = [...rootEl.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent === '定个节奏',
+    )!;
+    await act(async () => {
+      openBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const customBtn = [...document.querySelectorAll<HTMLButtonElement>('.setup-dialog .chip')].find(
+      (button) => button.textContent === '自定义',
+    )!;
+    await act(async () => customBtn.click());
+
+    const input = document.querySelector<HTMLInputElement>('.setup-count-input')!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    // 清空输入不会强制弹回 1
+    await act(async () => {
+      setter.call(input, '');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(input.value).toBe('');
+
+    // 输入超过时段上限（13 小时 × 4 = 52）的值，触发警告徽章
+    await act(async () => {
+      setter.call(input, '99');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(document.querySelector('.setup-dialog')?.textContent).toContain('这段时长最多 52 条');
   });
 
   it('有创作者受众 7×24 数据时显示受众高峰并可一键套用', async () => {

@@ -3,7 +3,7 @@
  * - ProfileCrmBar：当前博主的「历史对话」入口（含被动记录的来往摘录）+ 本地私密备注与内联编辑；
  * - AllNotesDirectory：按备注名 / @handle / 曾用名 / 标签 / 认识来源搜索全部本地备注。
  */
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { ToneButton, ToneCard, ToneInput, ToneTextarea } from '../../../src/components/ui';
 import { getSelfHandle } from '../../../src/lib/community/following-allowlist';
 import { getUserId } from '../../../src/lib/community/user-ids';
@@ -131,29 +131,58 @@ function InlineNoteEditor({
   const [newTagLabel, setNewTagLabel] = useState('');
   const [newTagColor, setNewTagColor] = useState<NoteTagColor>('blue');
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [addingTag, setAddingTag] = useState(false);
   const { isArmed, arm, reset } = useArmedConfirm();
+  const atTagLimit = tagIds.length >= MAX_TAGS_PER_NOTE;
 
   function toggleTag(id: string): void {
-    setTagIds((prev) => {
-      if (prev.includes(id)) return prev.filter((item) => item !== id);
-      if (prev.length >= MAX_TAGS_PER_NOTE) return prev;
-      return [...prev, id];
-    });
+    if (tagIds.includes(id)) {
+      setTagIds((prev) => prev.filter((item) => item !== id));
+      return;
+    }
+    if (atTagLimit) {
+      notify(
+        language === 'zh'
+          ? `最多选择 ${MAX_TAGS_PER_NOTE} 个标签`
+          : `Up to ${MAX_TAGS_PER_NOTE} tags`,
+      );
+      return;
+    }
+    setTagIds((prev) =>
+      prev.includes(id) || prev.length >= MAX_TAGS_PER_NOTE ? prev : [...prev, id],
+    );
   }
 
   async function addTag(): Promise<void> {
     const label = newTagLabel.trim();
-    if (!label) return;
-    const created = await upsertAccountNoteTag({ label, color: newTagColor });
-    if (!created) return;
-    setNewTagLabel('');
-    setTagIds((prev) =>
-      prev.includes(created.id) || prev.length >= MAX_TAGS_PER_NOTE ? prev : [...prev, created.id],
-    );
+    if (!label || addingTag) return;
+    setAddingTag(true);
+    try {
+      const created = await upsertAccountNoteTag({ label, color: newTagColor });
+      if (!created) return;
+      setNewTagLabel('');
+      setTagIds((prev) => {
+        if (prev.includes(created.id)) return prev;
+        if (prev.length >= MAX_TAGS_PER_NOTE) {
+          notify(
+            language === 'zh'
+              ? `标签已创建，单条备注最多选 ${MAX_TAGS_PER_NOTE} 个`
+              : `Tag created (max ${MAX_TAGS_PER_NOTE} per note)`,
+          );
+          return prev;
+        }
+        return [...prev, created.id];
+      });
+    } catch {
+      notify(language === 'zh' ? '创建标签失败' : 'Could not create tag');
+    } finally {
+      setAddingTag(false);
+    }
   }
 
   async function save(): Promise<void> {
-    if (saving) return;
+    if (saving || deleting) return;
     setSaving(true);
     try {
       await upsertAccountNote({
@@ -169,18 +198,27 @@ function InlineNoteEditor({
       });
       notify(t.crmNoteSaved);
       onClose();
+    } catch {
+      notify(language === 'zh' ? '保存备注失败' : 'Could not save note');
     } finally {
       setSaving(false);
     }
   }
 
   async function remove(): Promise<void> {
-    if (!existing) return;
+    if (!existing || deleting || saving) return;
     if (!arm('delete')) return;
     reset();
-    await deleteAccountNote(existing.id);
-    notify(t.crmNoteDeleted);
-    onClose();
+    setDeleting(true);
+    try {
+      await deleteAccountNote(existing.id);
+      notify(t.crmNoteDeleted);
+      onClose();
+    } catch {
+      notify(language === 'zh' ? '删除备注失败' : 'Could not delete note');
+    } finally {
+      setDeleting(false);
+    }
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>): void {
@@ -221,10 +259,12 @@ function InlineNoteEditor({
           <div className="crm-tag-list">
             {index.tagList.map((tag) => {
               const selected = tagIds.includes(tag.id);
+              const disabled = !selected && atTagLimit;
               return (
                 <button
                   key={tag.id}
                   type="button"
+                  disabled={disabled}
                   className={`crm-tag-pill is-choice tone-focus tone-pressable${selected ? ' is-selected' : ''}`}
                   data-fs-tag-color={tag.color}
                   aria-pressed={selected}
@@ -265,7 +305,8 @@ function InlineNoteEditor({
             variant="ghost"
             size="xs"
             className="text-button"
-            disabled={!newTagLabel.trim()}
+            disabled={!newTagLabel.trim() || addingTag}
+            loading={addingTag}
             onClick={() => void addTag()}
           >
             {t.crmAddTag}
@@ -304,7 +345,14 @@ function InlineNoteEditor({
       </div>
 
       <label className="crm-field tone-field">
-        <span>{t.crmNoteLabel}</span>
+        <div className="crm-field-head">
+          <span>{t.crmNoteLabel}</span>
+          {note.length >= Math.floor(MAX_NOTE_LEN * 0.8) ? (
+            <span className="tone-tabular text-[12px] text-[var(--tone-ink-muted)]">
+              {note.length}/{MAX_NOTE_LEN}
+            </span>
+          ) : null}
+        </div>
         <ToneTextarea
           rows={3}
           maxLength={MAX_NOTE_LEN}
@@ -319,6 +367,8 @@ function InlineNoteEditor({
           <ToneButton
             variant={isArmed('delete') ? 'destructive' : 'ghost'}
             size="xs"
+            disabled={saving || deleting}
+            loading={deleting}
             className={`text-button${isArmed('delete') ? ' is-danger' : ''}`}
             onClick={() => void remove()}
           >
@@ -326,14 +376,21 @@ function InlineNoteEditor({
           </ToneButton>
         ) : null}
         <div className="crm-editor-actions">
-          <ToneButton variant="ghost" size="xs" className="text-button" onClick={onClose}>
+          <ToneButton
+            variant="ghost"
+            size="xs"
+            className="text-button"
+            disabled={saving || deleting}
+            onClick={onClose}
+          >
             {t.cancel}
           </ToneButton>
           <ToneButton
             variant="primary"
             size="sm"
             className="primary-button"
-            disabled={saving}
+            disabled={saving || deleting}
+            loading={saving}
             onClick={() => void save()}
           >
             {t.crmSave}
@@ -585,12 +642,16 @@ export function AllNotesDirectory({
   const index = useAccountNotesIndex();
   const selfHandle = useSelfHandle();
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
 
+  const activeTagFilter = tagFilter && index.tagsById.has(tagFilter) ? tagFilter : null;
+  const isFiltering = deferredQuery.trim().length > 0 || activeTagFilter !== null;
+
   const filtered = useMemo(
-    () => filterAccountNotes(index, query, tagFilter),
-    [index, query, tagFilter],
+    () => filterAccountNotes(index, deferredQuery, activeTagFilter),
+    [index, deferredQuery, activeTagFilter],
   );
 
   if (hideWhenEmpty && index.list.length === 0) return null;
@@ -600,7 +661,11 @@ export function AllNotesDirectory({
       <div className="notes-dir-head">
         <h3 className="section-title">
           {t.crmAllNotes}
-          <span className="notes-dir-count tone-tabular">{t.crmNotesCount(index.list.length)}</span>
+          <span className="notes-dir-count tone-tabular">
+            {isFiltering
+              ? `${filtered.length}/${index.list.length}`
+              : t.crmNotesCount(index.list.length)}
+          </span>
         </h3>
       </div>
 
@@ -610,7 +675,7 @@ export function AllNotesDirectory({
         <>
           <ToneInput
             size="sm"
-            type="text"
+            type="search"
             wrapperClassName="notes-search"
             value={query}
             clearable
@@ -618,15 +683,21 @@ export function AllNotesDirectory({
             placeholder={t.crmSearchNotesPlaceholder}
             aria-label={t.crmSearchNotesPlaceholder}
             onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && query) {
+                event.stopPropagation();
+                setQuery('');
+              }
+            }}
           />
           {index.tagList.length > 0 ? (
             <div className="notes-tag-filter">
               <ToneButton
-                variant={tagFilter === null ? 'secondary' : 'ghost'}
+                variant={activeTagFilter === null ? 'secondary' : 'ghost'}
                 size="xs"
                 pill
-                className={`chip${tagFilter === null ? ' is-on' : ''}`}
-                aria-pressed={tagFilter === null}
+                className={`chip${activeTagFilter === null ? ' is-on' : ''}`}
+                aria-pressed={activeTagFilter === null}
                 onClick={() => setTagFilter(null)}
               >
                 {t.crmAllTags}
@@ -635,9 +706,9 @@ export function AllNotesDirectory({
                 <button
                   key={tag.id}
                   type="button"
-                  className={`crm-tag-pill is-choice tone-focus tone-pressable${tagFilter === tag.id ? ' is-selected' : ''}`}
+                  className={`crm-tag-pill is-choice tone-focus tone-pressable${activeTagFilter === tag.id ? ' is-selected' : ''}`}
                   data-fs-tag-color={tag.color}
-                  aria-pressed={tagFilter === tag.id}
+                  aria-pressed={activeTagFilter === tag.id}
                   onClick={() => setTagFilter((cur) => (cur === tag.id ? null : tag.id))}
                 >
                   <span className="crm-tag-dot" />
@@ -648,7 +719,24 @@ export function AllNotesDirectory({
           ) : null}
 
           {filtered.length === 0 ? (
-            <EmptyState>{t.crmNoMatchNotes}</EmptyState>
+            <EmptyState
+              extra={
+                isFiltering ? (
+                  <ToneButton
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => {
+                      setQuery('');
+                      setTagFilter(null);
+                    }}
+                  >
+                    {language === 'zh' ? '重置筛选' : 'Reset filters'}
+                  </ToneButton>
+                ) : undefined
+              }
+            >
+              {t.crmNoMatchNotes}
+            </EmptyState>
           ) : (
             <ul className="notes-dir-list">
               {filtered.map((item) => {

@@ -73,11 +73,25 @@ export default function ScheduleSetup({
   const c = COPY[language];
   const [perDay, setPerDay] = useState(10);
   const [custom, setCustom] = useState(false);
+  const [customText, setCustomText] = useState('10');
   const [startHour, setStartHour] = useState(9);
   const [endHour, setEndHour] = useState(22);
 
+  // 每次重新打开时复位默认草稿，避免残留上次取消前的半成品
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setPerDay(10);
+      setCustom(false);
+      setCustomText('10');
+      setStartHour(9);
+      setEndHour(22);
+    }
+  }
+
   const max = maxPerDay(startHour, endHour);
-  const count = Math.min(perDay, max);
+  const count = Math.max(1, Math.min(perDay, max));
   const windows = useMemo(
     () => evenWindows(count, startHour, endHour),
     [count, startHour, endHour],
@@ -102,13 +116,24 @@ export default function ScheduleSetup({
     const nextEnd = Math.max(endHour, hour + 1);
     setStartHour(hour);
     setEndHour(nextEnd);
-    setPerDay((current) => Math.min(current, maxPerDay(hour, nextEnd)));
+    if (!custom) {
+      const nextMax = maxPerDay(hour, nextEnd);
+      setPerDay((current) => Math.min(current, nextMax));
+    }
   };
   const setEnd = (hour: number): void => {
     const nextStart = Math.min(startHour, hour - 1);
     setStartHour(nextStart);
     setEndHour(hour);
-    setPerDay((current) => Math.min(current, maxPerDay(nextStart, hour)));
+    if (!custom) {
+      const nextMax = maxPerDay(nextStart, hour);
+      setPerDay((current) => Math.min(current, nextMax));
+    }
+  };
+
+  const handleApply = (): void => {
+    if (windows.length === 0) return;
+    onApply(windows);
   };
 
   return (
@@ -128,7 +153,7 @@ export default function ScheduleSetup({
           <ToneButton variant="ghost" size="sm" onClick={onDismiss}>
             {c.later}
           </ToneButton>
-          <ToneButton variant="primary" size="sm" onClick={() => onApply(windows)}>
+          <ToneButton variant="primary" size="sm" onClick={handleApply}>
             {c.apply}
           </ToneButton>
         </>
@@ -154,6 +179,7 @@ export default function ScheduleSetup({
                   onClick={() => {
                     setCustom(false);
                     setPerDay(value);
+                    setCustomText(String(value));
                   }}
                 >
                   {value}
@@ -167,7 +193,10 @@ export default function ScheduleSetup({
                 pill
                 className={`chip${custom ? ' is-on' : ''}`}
                 aria-pressed={custom}
-                onClick={() => setCustom(true)}
+                onClick={() => {
+                  setCustom(true);
+                  setCustomText(String(count));
+                }}
               >
                 {c.custom}
               </ToneButton>
@@ -176,19 +205,31 @@ export default function ScheduleSetup({
                   size="sm"
                   wrapperClassName="w-20"
                   className="setup-count-input tone-tabular"
-                  type="number"
+                  type="text"
                   inputMode="numeric"
-                  min={1}
-                  max={max}
-                  value={String(perDay)}
+                  value={customText}
                   aria-label={c.perDay}
                   autoFocus
                   onChange={(event) => {
-                    const next = Number(event.target.value);
-                    setPerDay(
-                      Number.isFinite(next) ? Math.max(1, Math.min(max, Math.round(next))) : 1,
-                    );
+                    const digits = event.target.value.replace(/\D/g, '').slice(0, 3);
+                    setCustomText(digits);
+                    if (digits) {
+                      const parsed = Number(digits);
+                      if (Number.isFinite(parsed) && parsed >= 1) {
+                        setPerDay(parsed);
+                      }
+                    }
                   }}
+                  onBlur={() => {
+                    const parsed = Number(customText);
+                    const normalized =
+                      Number.isFinite(parsed) && parsed >= 1
+                        ? Math.max(1, Math.min(max, Math.round(parsed)))
+                        : count;
+                    setPerDay(normalized);
+                    setCustomText(String(normalized));
+                  }}
+                  onEnter={handleApply}
                 />
               ) : null}
             </span>

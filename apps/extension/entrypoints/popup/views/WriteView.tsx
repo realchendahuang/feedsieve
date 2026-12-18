@@ -7,7 +7,7 @@
  * 你在 X 里新建 / 改 / 删预排期帖子时也会顺带更新。全部只存本机。
  */
 import { buildAudienceHeatmap, recommendWindowsFromAudience } from '@feedsieve/metrics';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ToneBadge,
   ToneButton,
@@ -88,6 +88,7 @@ const COPY = {
     week: '一周',
     prevWeek: '上一周',
     nextWeek: '下一周',
+    backToday: '本周',
     capacityValue: (used: number, cap: number) => `${used}/${cap}`,
     dayCount: (n: number) => `${n} 条`,
     noScheduleDay: '不排',
@@ -97,6 +98,8 @@ const COPY = {
     editInX: '在 X 里改时间',
     copyDraft: '复制文案',
     copied: '已复制',
+    copyFailed: '复制失败',
+    saveFailed: '保存节奏失败',
     audiencePeaks: '受众高峰',
     applyAudiencePeaks: '套用时段',
     appliedAudiencePeaks: (list: string) => `已按受众高峰套用 ${list}`,
@@ -128,6 +131,7 @@ const COPY = {
     week: 'Week',
     prevWeek: 'Previous week',
     nextWeek: 'Next week',
+    backToday: 'This week',
     capacityValue: (used: number, cap: number) => `${used}/${cap}`,
     dayCount: (n: number) => `${n} post${n === 1 ? '' : 's'}`,
     noScheduleDay: '—',
@@ -137,6 +141,8 @@ const COPY = {
     editInX: 'Change time on X',
     copyDraft: 'Copy',
     copied: 'Copied',
+    copyFailed: 'Copy failed',
+    saveFailed: 'Could not save cadence',
     audiencePeaks: 'Audience peaks',
     applyAudiencePeaks: 'Apply',
     appliedAudiencePeaks: (list: string) => `Applied audience peaks: ${list}`,
@@ -197,11 +203,22 @@ interface WeekDay {
   hasConflict: boolean;
 }
 
-function hasConflict(items: readonly DayItem[], gapMinutes: number): boolean {
+function conflictingIds(items: readonly DayItem[], gapMinutes: number): Set<string> {
   const gap = Math.max(1, gapMinutes) * MINUTE_MS;
-  return items.some((item, index) =>
-    items.some((other, otherIndex) => otherIndex !== index && Math.abs(item.at - other.at) < gap),
-  );
+  const ids = new Set<string>();
+  for (let i = 0; i < items.length; i += 1) {
+    for (let j = i + 1; j < items.length; j += 1) {
+      if (Math.abs(items[i]!.at - items[j]!.at) < gap) {
+        ids.add(items[i]!.id);
+        ids.add(items[j]!.id);
+      }
+    }
+  }
+  return ids;
+}
+
+function hasConflict(items: readonly DayItem[], gapMinutes: number): boolean {
+  return conflictingIds(items, gapMinutes).size > 0;
 }
 
 function MediaThumbs({
@@ -217,7 +234,8 @@ function MediaThumbs({
   size: number;
   label?: string;
 }) {
-  const safe = (urls ?? []).filter((url) => MEDIA_URL_RE.test(url));
+  const [failed, setFailed] = useState<Set<string>>(() => new Set());
+  const safe = (urls ?? []).filter((url) => MEDIA_URL_RE.test(url) && !failed.has(url));
   if (safe.length === 0) {
     if (!count) return null;
     return (
@@ -241,6 +259,14 @@ function MediaThumbs({
           decoding="async"
           referrerPolicy="no-referrer"
           style={{ width: size, height: size }}
+          onError={() =>
+            setFailed((prev) => {
+              if (prev.has(url)) return prev;
+              const next = new Set(prev);
+              next.add(url);
+              return next;
+            })
+          }
         />
       ))}
       {extra > 0 ? <span className="write-thumb-more">+{extra}</span> : null}
@@ -269,7 +295,10 @@ export function WriteView({
   const [needsSetup, setNeedsSetup] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [studioData, setStudioData] = useState<StudioAccountData | null>(null);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [applyingPeaks, setApplyingPeaks] = useState(false);
   const rootRef = useRef<HTMLElement | null>(null);
+  const dayTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   // 切走再回来：回到上次看的位置
   useListPosition({
@@ -316,11 +345,16 @@ export function WriteView({
 
   async function applySetup(windows: ScheduleWindow[]): Promise<void> {
     const perDay = windows.reduce((sum, window) => sum + window.perHour, 0);
-    setSetupOpen(false);
-    setNeedsSetup(false);
-    setSettings(await setScheduleSettings({ windows, randomize: false }));
-    await setScheduleSetupDone();
-    notify(c.setupDone(perDay));
+    try {
+      const saved = await setScheduleSettings({ windows, randomize: false });
+      await setScheduleSetupDone();
+      setSetupOpen(false);
+      setNeedsSetup(false);
+      setSettings(saved);
+      notify(c.setupDone(perDay));
+    } catch {
+      notify(c.saveFailed);
+    }
   }
 
   function dismissSetup(): void {
@@ -345,22 +379,29 @@ export function WriteView({
   }, [studioData]);
 
   async function applyAudiencePeaks(): Promise<void> {
-    if (audiencePeaks.length === 0) return;
-    const windows: ScheduleWindow[] = audiencePeaks.map((w, index) => ({
-      id: `aud${index + 1}-${Date.now().toString(36)}`,
-      days: [0, 1, 2, 3, 4, 5, 6],
-      start: formatClock(w.startHour * 60),
-      end: formatClock(Math.min(w.endHour * 60, 23 * 60 + 59)),
-      perHour: 1,
-    }));
-    setNeedsSetup(false);
-    setSettings(await setScheduleSettings({ windows }));
-    await setScheduleSetupDone();
-    const labels = audiencePeaks.map(
-      (w) =>
-        `${formatClock(w.startHour * 60)}–${formatClock(Math.min(w.endHour * 60, 23 * 60 + 59))}`,
-    );
-    notify(c.appliedAudiencePeaks(labels.join(language === 'zh' ? '、' : ', ')));
+    if (audiencePeaks.length === 0 || applyingPeaks) return;
+    setApplyingPeaks(true);
+    try {
+      const windows: ScheduleWindow[] = audiencePeaks.map((w, index) => ({
+        id: `aud${index + 1}-${Date.now().toString(36)}`,
+        days: [0, 1, 2, 3, 4, 5, 6],
+        start: formatClock(w.startHour * 60),
+        end: formatClock(Math.min(w.endHour * 60, 24 * 60)),
+        perHour: 1,
+      }));
+      const saved = await setScheduleSettings({ windows });
+      await setScheduleSetupDone();
+      setNeedsSetup(false);
+      setSettings(saved);
+      const labels = audiencePeaks.map(
+        (w) => `${formatClock(w.startHour * 60)}–${formatClock(Math.min(w.endHour * 60, 24 * 60))}`,
+      );
+      notify(c.appliedAudiencePeaks(labels.join(language === 'zh' ? '、' : ', ')));
+    } catch {
+      notify(c.saveFailed);
+    } finally {
+      setApplyingPeaks(false);
+    }
   }
 
   const days = useMemo(() => {
@@ -452,17 +493,25 @@ export function WriteView({
     () => days.find((day) => day.key === activeKey)?.items ?? [],
     [days, activeKey],
   );
+  const activeConflictIds = useMemo(
+    () => conflictingIds(activeItems, settings.minGapMinutes),
+    [activeItems, settings.minGapMinutes],
+  );
   const selectedItem = activeItems.find((item) => item.id === selectedItemId) ?? null;
   const totalUpcoming = cache.posts.filter((post) => post.executeAt > now).length;
   const hasAnySchedule = weekDays.some((day) => day.hasItems || day.hasCapacity);
   const noCadence = settings.windows.length === 0 || isDefaultWindows(settings.windows);
 
   async function sync(): Promise<void> {
+    if (syncBusy) return;
+    setSyncBusy(true);
     try {
       await sendToXPage({ type: OPEN_SCHEDULED_MESSAGE });
       notify(c.syncing);
     } catch {
       notify(c.needXTab);
+    } finally {
+      setSyncBusy(false);
     }
   }
 
@@ -472,15 +521,46 @@ export function WriteView({
     setSelectedItemId(null);
   }
 
+  function jumpToCurrentWeek(): void {
+    setWeekOffset(0);
+    setSelectedDayKey(null);
+    setSelectedItemId(null);
+  }
+
+  function handleDayTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number): void {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % weekDays.length;
+    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + weekDays.length) % weekDays.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = weekDays.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const target = weekDays[nextIndex];
+    if (!target) return;
+    setSelectedDayKey(target.key);
+    setSelectedItemId(null);
+    dayTabRefs.current[nextIndex]?.focus();
+  }
+
   function copyText(text: string): void {
+    if (!text) return;
     void navigator.clipboard.writeText(text).then(
       () => notify(c.copied),
-      () => undefined,
+      () => notify(c.copyFailed),
     );
   }
 
   return (
-    <section className="view write-view" ref={rootRef}>
+    <section
+      className="view write-view"
+      ref={rootRef}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && selectedItemId !== null) {
+          event.stopPropagation();
+          setSelectedItemId(null);
+        }
+      }}
+    >
       <section className="block" aria-label={c.upcoming}>
         <div className="block-head">
           <h2>{c.upcoming}</h2>
@@ -499,7 +579,12 @@ export function WriteView({
             {cache.account ? `@${cache.account} · ` : ''}
             {cache.syncedAt ? c.synced(formatAgo(cache.syncedAt, language)) : c.neverSynced}
           </TipText>
-          <IconButton icon="refresh" label={c.sync} onClick={() => void sync()} />
+          <IconButton
+            icon="refresh"
+            label={c.sync}
+            disabled={syncBusy}
+            onClick={() => void sync()}
+          />
         </div>
 
         {needsSetup ? (
@@ -549,12 +634,17 @@ export function WriteView({
                 .map(
                   (w) =>
                     `${formatClock(w.startHour * 60)}–${formatClock(
-                      Math.min(w.endHour * 60, 23 * 60 + 59),
+                      Math.min(w.endHour * 60, 24 * 60),
                     )}`,
                 )
                 .join(' · ')}
             </span>
-            <ToneButton variant="ghost" size="xs" onClick={() => void applyAudiencePeaks()}>
+            <ToneButton
+              variant="ghost"
+              size="xs"
+              loading={applyingPeaks}
+              onClick={() => void applyAudiencePeaks()}
+            >
               {c.applyAudiencePeaks}
             </ToneButton>
           </div>
@@ -567,6 +657,11 @@ export function WriteView({
                 {weekRangeLabel(weekWindow.start, weekWindow.end, language)}
               </span>
               <span className="write-week-arrows">
+                {weekOffset > 0 ? (
+                  <ToneButton variant="ghost" size="xs" onClick={jumpToCurrentWeek}>
+                    {c.backToday}
+                  </ToneButton>
+                ) : null}
                 <ToneTooltip content={c.prevWeek}>
                   <ToneButton
                     variant="ghost"
@@ -594,7 +689,8 @@ export function WriteView({
               </span>
             </div>
             <div className="write-week" role="tablist" aria-label={c.week}>
-              {weekDays.map((day) => {
+              {weekDays.map((day, index) => {
+                const selected = day.key === activeKey;
                 const count =
                   day.capacity > 0
                     ? c.capacityValue(day.used, day.capacity)
@@ -603,14 +699,18 @@ export function WriteView({
                       : c.noScheduleDay;
                 const dayTip = `${dayLabel(day.at, now, language)} · ${count}${
                   day.mediaCount ? ` · ${c.media(day.mediaCount)}` : ''
-                }`;
+                }${day.hasConflict ? ` · ${c.tooClose}` : ''}`;
                 return (
                   <ToneTooltip key={day.key} content={dayTip}>
                     <button
+                      ref={(node) => {
+                        dayTabRefs.current[index] = node;
+                      }}
                       type="button"
                       role="tab"
-                      aria-selected={day.key === activeKey}
-                      className={`write-weekday tone-focus tone-pressable${day.key === activeKey ? ' is-selected' : ''}${
+                      tabIndex={selected ? 0 : -1}
+                      aria-selected={selected}
+                      className={`write-weekday tone-focus tone-pressable${selected ? ' is-selected' : ''}${
                         day.isToday ? ' is-today' : ''
                       }${day.full ? ' is-full' : ''}${
                         day.capacity > 0 && day.used > day.capacity ? ' is-over' : ''
@@ -619,6 +719,7 @@ export function WriteView({
                         setSelectedDayKey(day.key);
                         setSelectedItemId(null);
                       }}
+                      onKeyDown={(event) => handleDayTabKeyDown(event, index)}
                     >
                       <span className="write-weekday-name">
                         {day.isToday
@@ -662,22 +763,33 @@ export function WriteView({
               <ToneEmptyState title={c.noScheduleDay} className="is-clean" />
             ) : (
               <div className="write-timeline">
-                {activeItems.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`write-item is-post tone-focus${
-                      item.id === selectedItemId ? ' is-selected' : ''
-                    }`}
-                    onClick={() =>
-                      setSelectedItemId((current) => (current === item.id ? null : item.id))
-                    }
-                  >
-                    <span className="write-time tone-tabular">{clockOf(item.at)}</span>
-                    <MediaThumbs urls={item.mediaUrls} count={item.media} limit={2} size={24} />
-                    <span className="write-text">{item.text || (item.media ? c.noText : '')}</span>
-                  </button>
-                ))}
+                {activeItems.map((item) => {
+                  const isConflicting = activeConflictIds.has(item.id);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-expanded={item.id === selectedItemId}
+                      className={`write-item is-post tone-focus${
+                        item.id === selectedItemId ? ' is-selected' : ''
+                      }`}
+                      onClick={() =>
+                        setSelectedItemId((current) => (current === item.id ? null : item.id))
+                      }
+                    >
+                      <span className="write-time tone-tabular">{clockOf(item.at)}</span>
+                      <MediaThumbs urls={item.mediaUrls} count={item.media} limit={2} size={24} />
+                      <span className="write-text">
+                        {item.text || (item.media ? c.noText : '')}
+                      </span>
+                      {isConflicting ? (
+                        <ToneBadge tone="warning" className="write-warn-inline shrink-0">
+                          {c.tooClose}
+                        </ToneBadge>
+                      ) : null}
+                    </button>
+                  );
+                })}
               </div>
             )}
 

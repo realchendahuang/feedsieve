@@ -47,4 +47,23 @@ describe('studio-export', () => {
     expect(md).toContain('总涨粉 +25（2.50/千展）');
     expect(md).toContain('外链点击 110');
   });
+
+  it('neutralizes CSV formula injection prefixes and supports English Markdown export', () => {
+    const dangerous: StudioContentItem[] = [
+      {
+        ...SAMPLE[0]!,
+        postId: '10002',
+        isArticle: true,
+        articleTitle: '=SUM(A1:A2)',
+        text: '@bob fallback',
+      },
+    ];
+    const csv = studioContentToCsv(dangerous, 'alice');
+    expect(csv).toContain("'=SUM(A1:A2)");
+
+    const enMd = studioContentToMarkdown(dangerous, 'alice', { label: '90D', lang: 'en' });
+    expect(enMd).toContain('# @alice Creator Content Funnel Report (90D)');
+    expect(enMd).toContain('**[Article]');
+    expect(enMd).toContain('> =SUM(A1:A2)');
+  });
 });

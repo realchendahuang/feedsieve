@@ -119,24 +119,26 @@ function fallbackAccountFromCreator(creator: CreatorListItem): Partial<CatalogAc
 async function fetchRemoteProfileEntry(
   handle: string,
   fallbackAccount?: Partial<CatalogAccount>,
+  signal?: AbortSignal,
 ): Promise<CatalogEntry | null> {
   const settings = await getCommunitySettings().catch(() => ({ autoContribute: true }));
-  if (!settings.autoContribute) return null;
+  if (!settings.autoContribute || signal?.aborted) return null;
   const pages: RemoteProfilePage[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < REMOTE_PREVIEW_MAX_PAGES; page++) {
+    if (signal?.aborted) return null;
     const url = `${API_BASE}/v1/profiles/${encodeURIComponent(handle)}${
       cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''
     }`;
-    const response = await fetch(url, { credentials: 'omit' }).catch(() => null);
-    if (!response?.ok) break;
+    const response = await fetch(url, { credentials: 'omit', signal }).catch(() => null);
+    if (signal?.aborted || !response?.ok) break;
     const body = (await response.json().catch(() => null)) as RemoteProfilePage | null;
-    if (!body || typeof body !== 'object') break;
+    if (signal?.aborted || !body || typeof body !== 'object') break;
     pages.push(body);
     if (body.complete !== false || typeof body.cursor !== 'string' || !body.cursor) break;
     cursor = body.cursor;
   }
-  if (pages.length === 0) return null;
+  if (signal?.aborted || pages.length === 0) return null;
   return remoteProfileToCatalogEntry(handle, pages, Date.now(), fallbackAccount);
 }
 
@@ -556,6 +558,7 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
   const [exportOpen, setExportOpen] = useState(false);
   const remoteCacheRef = useRef(new Map<string, { at: number; entry: CatalogEntry }>());
   const [profileLine, setProfileLine] = useState<boolean | null>(null);
+  const [shareBusy, setShareBusy] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [visited, setVisited] = useState<Set<string>>(() => new Set());
   const [fillingHandle, setFillingHandle] = useState<string | null>(null);
@@ -599,6 +602,7 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
     async (
       target: string,
       selectedFallback: CreatorListItem | null = null,
+      signal?: AbortSignal,
     ): Promise<CatalogEntry | null> => {
       const local = await browser.runtime
         .sendMessage({ type: 'feedsieve:profile-get', handle: target })
@@ -606,6 +610,7 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
           (value: unknown) => asCatalogEntry(value, target),
           () => null,
         );
+      if (signal?.aborted) return null;
       if (local && Object.keys(local.posts).length > 0) return local;
       // 榜单里点进未在本机访问过的博主：只读拉取服务端众包帖子库预览，不写本机 storage.local
       if (selectedFallback && selectedFallback.handle === target) {
@@ -614,8 +619,9 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
         const remote = await fetchRemoteProfileEntry(
           target,
           fallbackAccountFromCreator(selectedFallback),
+          signal,
         );
-        if (remote) {
+        if (remote && !signal?.aborted) {
           remoteCacheRef.current.set(target, { at: Date.now(), entry: remote });
           return remote;
         }
@@ -638,9 +644,13 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
     if (!handle) return;
     let active = true;
     let debounce: number | undefined;
+    let controller: AbortController | null = null;
     const refresh = (): void => {
-      void load(handle, selectedCreator).then((next) => {
-        if (!active) return;
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      void load(handle, selectedCreator, signal).then((next) => {
+        if (!active || signal.aborted) return;
         setEntry(next);
         setNow(Date.now());
       });
@@ -657,6 +667,7 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
     const clock = window.setInterval(() => setNow(Date.now()), CLOCK_MS);
     return () => {
       active = false;
+      controller?.abort();
       window.clearTimeout(debounce);
       window.clearInterval(clock);
       browser.runtime.onMessage.removeListener(onMessage);
@@ -878,7 +889,8 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
   }
 
   async function shareImage(): Promise<void> {
-    if (!handle || !entry) return;
+    if (!handle || !entry || shareBusy) return;
+    setShareBusy(true);
     const postCount = Object.keys(entry.posts).length;
     const cardPosts = pickSharePosts(Object.values(entry.posts)).map((post) => ({
       post,
@@ -914,6 +926,8 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
       }
     } catch {
       notify(t.profileActionFailed);
+    } finally {
+      setShareBusy(false);
     }
   }
 
@@ -980,10 +994,16 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
             checked={false}
             label={t.profileLine}
             onChange={(enabled) => {
+              const previous = profileLine;
               setProfileLine(enabled);
-              void setProfileLineEnabled(enabled).then(() => {
-                if (enabled) notify(t.profileLineEnabled);
-              });
+              void setProfileLineEnabled(enabled)
+                .then(() => {
+                  if (enabled) notify(t.profileLineEnabled);
+                })
+                .catch(() => {
+                  setProfileLine(previous);
+                  notify(t.profileActionFailed);
+                });
             }}
           />
         </div>
@@ -1079,6 +1099,7 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
           icon="image"
           label={t.profileShareImage}
           hint={t.profileShareImageHint}
+          disabled={shareBusy}
           onClick={() => void shareImage()}
         />
       ) : null}
@@ -1139,13 +1160,18 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
       className="google-search"
       onSubmit={searchGoogle}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') setGoogleOpen(false);
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          setGoogleOpen(false);
+        }
       }}
     >
       <ToneInput
         size="sm"
         // 用户主动点开的小面板：直接聚焦输入框
         autoFocus
+        clearable
+        onClear={() => setGoogleKeyword('')}
         value={googleKeyword}
         placeholder={t.profileGoogleKeyword}
         aria-label={t.profileGoogleKeyword}
@@ -1274,7 +1300,28 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
       </div>
 
       {list.length === 0 ? (
-        <EmptyState>{t.allFiltered}</EmptyState>
+        <EmptyState
+          extra={
+            range !== 'all' || !includeReplies ? (
+              <ToneButton
+                variant="secondary"
+                size="xs"
+                onClick={() => {
+                  setRange('all');
+                  save(RANGE_KEY, 'all');
+                  if (!includeReplies) {
+                    setIncludeReplies(true);
+                    save(REPLIES_KEY, true);
+                  }
+                }}
+              >
+                {language === 'zh' ? '重置筛选' : 'Reset filters'}
+              </ToneButton>
+            ) : undefined
+          }
+        >
+          {t.allFiltered}
+        </EmptyState>
       ) : (
         <ol className="hot-list profile-list" aria-label={`@${handle}`}>
           {shown.map((post) => {

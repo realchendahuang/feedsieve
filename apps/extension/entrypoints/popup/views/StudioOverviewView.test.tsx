@@ -104,6 +104,13 @@ describe('StudioOverviewView', () => {
     expect(el.textContent).toContain('收益与个人 RPM 校准');
     expect(el.textContent).toContain('$0.85–$0.95 / 1K 蓝V展');
     expect(el.textContent).toContain('累计实发 $600');
+    // 相对时间不再出现「前前」重复拼接
+    expect(el.querySelector('.view-meta')?.textContent).not.toContain('前前');
+    // 受众与视频均未同步时不渲染空的 diag-strip
+    const audienceCard = [...el.querySelectorAll('.studio-card')].find((c) =>
+      c.textContent?.includes('受众与视频'),
+    );
+    expect(audienceCard?.querySelector('.studio-diag-strip')).toBeNull();
   });
 
   it('switches to eligibility sprint progress without guessing dollars when no payouts exist', async () => {
@@ -176,5 +183,13 @@ describe('StudioOverviewView', () => {
     expect(el.textContent).toContain('碳黑');
     expect(el.textContent).toContain('鎏金黑');
     expect(el.textContent).toContain('填入 X 发帖框');
+
+    // 按 Escape 关闭战报设置面板
+    await act(async () => {
+      el.querySelector('.studio-view')?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+    });
+    expect(el.querySelector('.studio-share-panel')).toBeNull();
   });
 });

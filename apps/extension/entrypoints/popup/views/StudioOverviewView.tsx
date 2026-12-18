@@ -2,11 +2,12 @@ import {
   buildYearHeatmap,
   calibratePersonalRpm,
   computeEligibilityProgress,
+  DAY_MS,
   summarizeContentMetrics,
   summarizeVideoFunnel,
   type ProfilePost,
 } from '@feedsieve/metrics';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ToneBadge,
   ToneButton,
@@ -15,6 +16,7 @@ import {
   ToneEmptyState,
   ToneHelpIcon,
   ToneSegmentedControl,
+  ToneTooltip,
 } from '../../../src/components/ui';
 import { getSelfHandle } from '../../../src/lib/community/following-allowlist';
 import { COMPOSE_ATTACH_IMAGE_MESSAGE } from '../../../src/lib/compose/compose-image';
@@ -41,12 +43,30 @@ import {
 } from '../../../src/lib/studio/studio-store';
 import { asCatalogEntry } from './profile-model';
 import { AppIcon, formatAgo, IconButton, SkeletonList } from './shared';
+import { useListPosition } from './use-list-position';
 import YearHeatmapCard from './YearHeatmapCard';
 
 const OVERVIEW_URL = 'https://x.com/i/account_analytics/overview';
 const AUDIENCE_URL = 'https://x.com/i/account_analytics/audience';
 const VIDEO_URL = 'https://x.com/i/account_analytics/video';
 const COMPOSE_URL = 'https://x.com/compose/post';
+const WINDOW_PREF_KEY = 'studioOverviewWindowV1';
+const THEME_PREF_KEY = 'studioShareThemeV1';
+const RATIO_PREF_KEY = 'studioShareRatioV1';
+const POSITION_KEY = 'studioOverviewPositionV1';
+const CLOCK_MS = 60_000;
+
+function isCardTheme(value: unknown): value is StudioCardTheme {
+  return value === 'paper' || value === 'carbon' || value === 'obsidian-gold';
+}
+
+function isCardRatio(value: unknown): value is StudioCardRatio {
+  return value === '16:9' || value === '4:5';
+}
+
+function savePref(key: string, value: unknown): void {
+  void Promise.resolve(browser.storage?.local?.set({ [key]: value })).catch(() => undefined);
+}
 
 const COPY = {
   zh: {
@@ -63,7 +83,10 @@ const COPY = {
     startGuideHint:
       '激活 X 页面右下角轻步骤条，按顺序打开概览、内容(90天)、原创内容奖励页即可在本机完成同步；绝不后台轮询，数据不出设备。',
     refresh: '打开 X 数据分析概览更新',
-    syncedAt: (ago: string) => `${ago}前`,
+    syncedAt: (ago: string) => ago,
+    closeShare: '关闭战报设置',
+    payoutBarTip: (date: string, amount: string, estimated: boolean) =>
+      estimated ? `本期预估约 $${amount}` : `${date} 实发 $${amount}`,
     window14: '14 天',
     window90: '90 天',
     kpiViews: '总曝光',
@@ -133,7 +156,10 @@ const COPY = {
     startGuideHint:
       'Shows a compact corner guide on X to visit Overview, Content (90D), and Rewards once. Zero background polling; stays on device.',
     refresh: 'Open X Analytics overview to refresh',
-    syncedAt: (ago: string) => `${ago} ago`,
+    syncedAt: (ago: string) => ago,
+    closeShare: 'Close share panel',
+    payoutBarTip: (date: string, amount: string, estimated: boolean) =>
+      estimated ? `Cycle estimate ~$${amount}` : `${date} paid $${amount}`,
     window14: '14D',
     window90: '90D',
     kpiViews: 'Impressions',
@@ -239,15 +265,57 @@ export default function StudioOverviewView({
   const [shareRatio, setShareRatio] = useState<StudioCardRatio>('16:9');
   const [includeDollars, setIncludeDollars] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
+  const [, setClockTick] = useState(0);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const mountedRef = useRef(true);
+  const loadGenRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const timer = window.setInterval(() => setClockTick((n) => n + 1), CLOCK_MS);
+    return () => {
+      mountedRef.current = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve(
+      browser.storage?.local?.get([WINDOW_PREF_KEY, THEME_PREF_KEY, RATIO_PREF_KEY]),
+    )
+      .then((stored) => {
+        if (!active || !stored) return;
+        if (stored[WINDOW_PREF_KEY] === 14 || stored[WINDOW_PREF_KEY] === 90) {
+          setDaysWindow(stored[WINDOW_PREF_KEY]);
+        }
+        if (isCardTheme(stored[THEME_PREF_KEY])) setShareTheme(stored[THEME_PREF_KEY]);
+        if (isCardRatio(stored[RATIO_PREF_KEY])) setShareRatio(stored[RATIO_PREF_KEY]);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useListPosition({
+    storageKey: POSITION_KEY,
+    pageKey: 'studioOverview',
+    rootRef,
+    ready: data !== undefined,
+  });
 
   const loadStudio = useCallback(() => {
+    const gen = ++loadGenRef.current;
     setLoadError(false);
     setData(undefined);
     return getStudioData()
       .then((d) => {
+        if (!mountedRef.current || loadGenRef.current !== gen) return;
         setData(d);
       })
       .catch(() => {
+        if (!mountedRef.current || loadGenRef.current !== gen) return;
         setLoadError(true);
         setData(null);
       });
@@ -327,7 +395,21 @@ export default function StudioOverviewView({
   }, [selfCatalog, data?.contentItems]);
 
   const windowStats = useMemo(() => {
-    const rows = (data?.daily ?? []).slice(-daysWindow);
+    const daily = data?.daily ?? [];
+    let rows = daily;
+    if (daily.length > 0) {
+      const latestDate = daily[daily.length - 1]!.date;
+      const latestMs = Date.parse(`${latestDate}T00:00:00Z`);
+      if (Number.isFinite(latestMs)) {
+        const cutoffMs = latestMs - (daysWindow - 1) * DAY_MS;
+        rows = daily.filter((row) => {
+          const ms = Date.parse(`${row.date}T00:00:00Z`);
+          return Number.isFinite(ms) ? ms >= cutoffMs : true;
+        });
+      } else {
+        rows = daily.slice(-daysWindow);
+      }
+    }
     let impressions = 0;
     let verifiedImpressions = 0;
     let follows = 0;
@@ -439,6 +521,8 @@ export default function StudioOverviewView({
       .slice(0, 5)
       .toReversed()
       .map((p) => ({
+        key: p.payoutDate,
+        date: p.payoutDate,
         label: p.payoutDate.slice(5).replace('-', '/'),
         amount: p.amountUsd,
         estimated: false,
@@ -449,6 +533,8 @@ export default function StudioOverviewView({
       calibration.estimatedHighUsd !== null
     ) {
       list.push({
+        key: 'est',
+        date: c.estLabel,
         label: c.estLabel,
         amount:
           Math.round(((calibration.estimatedLowUsd + calibration.estimatedHighUsd) / 2) * 100) /
@@ -486,9 +572,18 @@ export default function StudioOverviewView({
   const displayName = selfCatalog?.account.displayName ?? guideIdentity.displayName;
   const avatarUrl = selfCatalog?.account.avatarUrl ?? guideIdentity.avatarUrl;
 
+  const canShareReport = hasOverview;
+  const canShareHeatmap = mergedYearPosts.length > 0;
+  const effectiveShareLayout: 'report' | 'heatmap' =
+    shareLayout === 'heatmap' && !canShareHeatmap && canShareReport
+      ? 'report'
+      : shareLayout === 'report' && !canShareReport && canShareHeatmap
+        ? 'heatmap'
+        : shareLayout;
+
   async function renderSelectedPoster(): Promise<{ canvas: HTMLCanvasElement; filename: string }> {
     const stamp = new Date().toISOString().slice(0, 10);
-    if (shareLayout === 'heatmap') {
+    if (effectiveShareLayout === 'heatmap') {
       const heatmap = buildYearHeatmap(mergedYearPosts);
       const canvas = await drawYearHeatmapPoster({
         handle: rawHandle,
@@ -595,7 +690,16 @@ export default function StudioOverviewView({
     Boolean(calibration?.calibrated) || data?.rewards?.totalEarnedUsd !== undefined;
 
   return (
-    <div className="view studio-view">
+    <div
+      className="view studio-view"
+      ref={rootRef}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && shareOpen) {
+          event.stopPropagation();
+          setShareOpen(false);
+        }
+      }}
+    >
       <div className="view-bar">
         <span className="view-title">
           {displayHandle ? `${c.title} · ${displayHandle}` : c.title}
@@ -629,23 +733,29 @@ export default function StudioOverviewView({
             <ToneSegmentedControl
               ariaLabel={c.layoutGroup}
               size="sm"
-              value={shareLayout}
+              value={effectiveShareLayout}
               onChange={setShareLayout}
               items={[
-                { value: 'report', label: c.shareLayoutReport },
-                { value: 'heatmap', label: c.shareLayoutHeatmap },
+                { value: 'report', label: c.shareLayoutReport, disabled: !canShareReport },
+                { value: 'heatmap', label: c.shareLayoutHeatmap, disabled: !canShareHeatmap },
               ]}
             />
-            <ToneSegmentedControl
-              ariaLabel={c.ratioGroup}
-              size="sm"
-              value={shareRatio}
-              onChange={setShareRatio}
-              items={[
-                { value: '16:9', label: '16:9' },
-                { value: '4:5', label: '4:5' },
-              ]}
-            />
+            <div className="inline-flex items-center gap-1">
+              <ToneSegmentedControl
+                ariaLabel={c.ratioGroup}
+                size="sm"
+                value={shareRatio}
+                onChange={(next) => {
+                  setShareRatio(next);
+                  savePref(RATIO_PREF_KEY, next);
+                }}
+                items={[
+                  { value: '16:9', label: '16:9' },
+                  { value: '4:5', label: '4:5' },
+                ]}
+              />
+              <IconButton icon="x" label={c.closeShare} onClick={() => setShareOpen(false)} />
+            </div>
           </div>
 
           <div className="studio-share-themes" role="group" aria-label={c.themeGroup}>
@@ -663,14 +773,17 @@ export default function StudioOverviewView({
                 pill
                 className={`studio-chip${shareTheme === themeId ? ' is-active' : ''}`}
                 aria-pressed={shareTheme === themeId}
-                onClick={() => setShareTheme(themeId)}
+                onClick={() => {
+                  setShareTheme(themeId);
+                  savePref(THEME_PREF_KEY, themeId);
+                }}
               >
                 {label}
               </ToneButton>
             ))}
           </div>
 
-          {shareLayout === 'report' && hasDollarData ? (
+          {effectiveShareLayout === 'report' && hasDollarData ? (
             <div className="studio-share-opt">
               <ToneCheckbox
                 checked={includeDollars}
@@ -756,7 +869,11 @@ export default function StudioOverviewView({
               ariaLabel={c.windowGroup}
               size="sm"
               value={String(daysWindow)}
-              onChange={(next) => setDaysWindow(next === '90' ? 90 : 14)}
+              onChange={(next) => {
+                const win: 14 | 90 = next === '90' ? 90 : 14;
+                setDaysWindow(win);
+                savePref(WINDOW_PREF_KEY, win);
+              }}
               items={[
                 { value: '14', label: c.window14 },
                 { value: '90', label: c.window90 },
@@ -880,14 +997,21 @@ export default function StudioOverviewView({
                   aria-label={c.payoutHistory}
                 >
                   {recentPayoutBars.map((bar) => (
-                    <div key={bar.label} className="studio-bar-col">
-                      <span className="studio-bar-amt">${Math.round(bar.amount)}</span>
-                      <div
-                        className={`studio-bar-stick${bar.estimated ? ' is-est' : ''}`}
-                        style={{ height: `${Math.round((bar.heightPct / 100) * 34)}px` }}
-                      />
-                      <span className="studio-bar-date">{bar.label}</span>
-                    </div>
+                    <ToneTooltip
+                      key={bar.key}
+                      content={c.payoutBarTip(bar.date, bar.amount.toFixed(2), bar.estimated)}
+                      side="top"
+                      delay={120}
+                    >
+                      <div className="studio-bar-col" tabIndex={0}>
+                        <span className="studio-bar-amt">${Math.round(bar.amount)}</span>
+                        <div
+                          className={`studio-bar-stick${bar.estimated ? ' is-est' : ''}`}
+                          style={{ height: `${Math.round((bar.heightPct / 100) * 34)}px` }}
+                        />
+                        <span className="studio-bar-date">{bar.label}</span>
+                      </div>
+                    </ToneTooltip>
                   ))}
                 </div>
               ) : null}
@@ -992,24 +1116,28 @@ export default function StudioOverviewView({
                 </ToneButton>
               </div>
             </div>
-            <div className="studio-diag-strip tone-tabular">
-              {outOfNetPct ? (
-                <ToneBadge tone="neutral">{c.outOfNetwork(outOfNetPct)}</ToneBadge>
-              ) : null}
-              {(data?.audience?.countries ?? []).slice(0, 3).map((country) => (
-                <ToneBadge key={country.code} tone="neutral">
-                  {country.code}
-                </ToneBadge>
-              ))}
-              {videoFunnel && videoFunnel.completionRate !== null ? (
-                <ToneBadge tone="neutral">
-                  {c.videoComplete(
-                    `${(videoFunnel.completionRate * 100).toFixed(1)}%`,
-                    videoFunnel.avgWatchSec,
-                  )}
-                </ToneBadge>
-              ) : null}
-            </div>
+            {outOfNetPct ||
+            (data?.audience?.countries?.length ?? 0) > 0 ||
+            (videoFunnel && videoFunnel.completionRate !== null) ? (
+              <div className="studio-diag-strip tone-tabular">
+                {outOfNetPct ? (
+                  <ToneBadge tone="neutral">{c.outOfNetwork(outOfNetPct)}</ToneBadge>
+                ) : null}
+                {(data?.audience?.countries ?? []).slice(0, 3).map((country) => (
+                  <ToneBadge key={country.code} tone="neutral">
+                    {country.code}
+                  </ToneBadge>
+                ))}
+                {videoFunnel && videoFunnel.completionRate !== null ? (
+                  <ToneBadge tone="neutral">
+                    {c.videoComplete(
+                      `${(videoFunnel.completionRate * 100).toFixed(1)}%`,
+                      videoFunnel.avgWatchSec,
+                    )}
+                  </ToneBadge>
+                ) : null}
+              </div>
+            ) : null}
           </ToneCard>
         </>
       ) : null}

@@ -5,6 +5,8 @@
  *   有东西消失，否则会以为 X 坏了或插件出故障。
  * - 只存 browser.storage.local，不上传。
  */
+import { enqueueStorageWrite } from '../platform/storage-mutex';
+
 export const UI_SETTINGS_KEY = 'uiSettingsV1';
 
 /** 存储结构版本：v1 时代细项默认是开的，读取时按新默认重置（见 readUiSettings）。 */
@@ -83,12 +85,14 @@ export async function getUiSettings(): Promise<UiSettings> {
 }
 
 export async function setUiSettings(patch: Partial<UiSettings>): Promise<UiSettings> {
-  const stored = await browser.storage.local.get(UI_SETTINGS_KEY);
-  const next = normalizeUiSettings({ ...readUiSettings(stored[UI_SETTINGS_KEY]), ...patch });
-  await browser.storage.local.set({
-    [UI_SETTINGS_KEY]: { ...next, v: UI_SETTINGS_VERSION },
+  return enqueueStorageWrite(async () => {
+    const stored = await browser.storage.local.get(UI_SETTINGS_KEY);
+    const next = normalizeUiSettings({ ...readUiSettings(stored[UI_SETTINGS_KEY]), ...patch });
+    await browser.storage.local.set({
+      [UI_SETTINGS_KEY]: { ...next, v: UI_SETTINGS_VERSION },
+    });
+    return next;
   });
-  return next;
 }
 
 export function subscribeUiSettings(onChange: (settings: UiSettings) => void): () => void {

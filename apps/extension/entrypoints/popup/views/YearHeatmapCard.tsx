@@ -6,7 +6,15 @@
  * - 默认滚到最右侧（最近周），悬停任意方格显示日期、发帖数、浏览量与最高成熟爆款倍数。
  */
 import { buildYearHeatmap, type ProfileBaseline, type ProfilePost } from '@feedsieve/metrics';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { ToneButton, ToneCard, ToneTooltip } from '../../../src/components/ui';
 import { formatCount } from '../../../src/lib/insight/format';
@@ -81,12 +89,15 @@ export default function YearHeatmapCard({
 }: YearHeatmapCardProps) {
   const c = COPY[language];
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const cellRefs = useRef<Map<string, HTMLSpanElement>>(new Map());
+  const tipNodeRef = useRef<HTMLSpanElement | null>(null);
   const [busyRatio, setBusyRatio] = useState<StudioCardRatio | null>(null);
+  const [focusedDate, setFocusedDate] = useState<string | null>(null);
   const [activeTip, setActiveTip] = useState<{
     date: string;
     text: string;
-    left: number;
-    top: number;
+    anchor: { top: number; bottom: number; left: number; width: number };
+    box: { width: number; height: number } | null;
   } | null>(null);
   const tooltipId = useId();
 
@@ -95,21 +106,117 @@ export default function YearHeatmapCard({
     [posts, baseline, now],
   );
 
+  // 计算默认可聚焦格子（最近一个非未来日）用于 roving tabindex，避免 371 格形成 Tab 陷阱
+  const activeDates = useMemo(() => {
+    const list: string[] = [];
+    for (const week of heatmap.weeks) {
+      for (const cell of week) {
+        if (!cell.future) list.push(cell.date);
+      }
+    }
+    return list;
+  }, [heatmap.weeks]);
+
+  const activeFocusDate =
+    focusedDate && activeDates.includes(focusedDate)
+      ? focusedDate
+      : (activeDates[activeDates.length - 1] ?? null);
+
   // 初始与数据变化后滚到最右侧（最近月份）
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollLeft = el.scrollWidth;
+    if (!el) return;
+    el.scrollLeft = el.scrollWidth;
+    const raf = window.requestAnimationFrame(() => {
+      if (scrollRef.current) scrollRef.current.scrollLeft = scrollRef.current.scrollWidth;
+    });
+    return () => window.cancelAnimationFrame(raf);
   }, [heatmap.weeks.length]);
+
+  // 挂载后量取真实提示框尺寸再精确落点，避免按字数估算越界
+  useLayoutEffect(() => {
+    if (!activeTip || activeTip.box) return;
+    const node = tipNodeRef.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    setActiveTip((prev) =>
+      prev && !prev.box ? { ...prev, box: { width: rect.width, height: rect.height } } : prev,
+    );
+  }, [activeTip]);
+
+  const tipOpen = activeTip !== null;
+  useEffect(() => {
+    if (!tipOpen) return;
+    const dismiss = (): void => setActiveTip(null);
+    window.addEventListener('scroll', dismiss, true);
+    window.addEventListener('resize', dismiss);
+    window.addEventListener('blur', dismiss);
+    return () => {
+      window.removeEventListener('scroll', dismiss, true);
+      window.removeEventListener('resize', dismiss);
+      window.removeEventListener('blur', dismiss);
+    };
+  }, [tipOpen]);
 
   if (heatmap.totalPosts === 0) return null;
 
   const showCellTip = (el: HTMLElement, date: string, text: string): void => {
     const rect = el.getBoundingClientRect();
-    const pos = placeTip(
-      { top: rect.top, bottom: rect.bottom, left: rect.left, width: rect.width },
-      { width: Math.min(240, text.length * 9 + 20), height: 28 },
-    );
-    setActiveTip({ date, text, left: pos.left, top: pos.top });
+    setActiveTip({
+      date,
+      text,
+      anchor: { top: rect.top, bottom: rect.bottom, left: rect.left, width: rect.width },
+      box: null,
+    });
+  };
+
+  const focusCell = (date: string): void => {
+    setFocusedDate(date);
+    const target = cellRefs.current.get(date);
+    if (target) {
+      target.focus();
+      target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
+  };
+
+  const handleCellKeyDown = (
+    event: KeyboardEvent<HTMLSpanElement>,
+    colIndex: number,
+    rowIndex: number,
+  ): void => {
+    if (event.key === 'Escape') {
+      setActiveTip(null);
+      return;
+    }
+    let nextDate: string | null = null;
+    if (event.key === 'Home') {
+      nextDate = activeDates[0] ?? null;
+    } else if (event.key === 'End') {
+      nextDate = activeDates[activeDates.length - 1] ?? null;
+    } else if (
+      event.key === 'ArrowLeft' ||
+      event.key === 'ArrowRight' ||
+      event.key === 'ArrowUp' ||
+      event.key === 'ArrowDown'
+    ) {
+      const dCol = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+      const dRow = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+      let cIdx = colIndex + dCol;
+      let rIdx = rowIndex + dRow;
+      while (cIdx >= 0 && cIdx < heatmap.weeks.length && rIdx >= 0 && rIdx < 7) {
+        const candidate = heatmap.weeks[cIdx]?.[rIdx];
+        if (candidate && !candidate.future) {
+          nextDate = candidate.date;
+          break;
+        }
+        cIdx += dCol;
+        rIdx += dRow;
+      }
+    }
+    if (nextDate) {
+      event.preventDefault();
+      focusCell(nextDate);
+    }
   };
 
   const fullHint = heatmap.earliestPostDate
@@ -197,7 +304,7 @@ export default function YearHeatmapCard({
         <div className="year-heatmap-grid" role="grid" aria-label={c.title}>
           {heatmap.weeks.map((week, colIndex) => (
             <div key={week[0]?.date ?? colIndex} className="year-heatmap-col" role="row">
-              {week.map((cell) => {
+              {week.map((cell, rowIndex) => {
                 const cls = [
                   'year-heatmap-cell',
                   cell.future ? 'is-future' : '',
@@ -211,6 +318,9 @@ export default function YearHeatmapCard({
                 ]
                   .filter(Boolean)
                   .join(' ');
+                if (cell.future) {
+                  return <span key={cell.date} className={cls} aria-hidden="true" />;
+                }
                 const tipText =
                   cell.count > 0
                     ? c.cellTip(
@@ -220,21 +330,27 @@ export default function YearHeatmapCard({
                         cell.maxMultiple !== null ? `${cell.maxMultiple.toFixed(1)}×` : null,
                       )
                     : c.emptyCellTip(cell.date);
+                const isTabStop = cell.date === activeFocusDate;
                 return (
                   <span
                     key={cell.date}
+                    ref={(node) => {
+                      if (node) cellRefs.current.set(cell.date, node);
+                      else cellRefs.current.delete(cell.date);
+                    }}
                     role="gridcell"
-                    tabIndex={0}
+                    tabIndex={isTabStop ? 0 : -1}
                     className={cls}
                     aria-label={tipText}
                     aria-describedby={activeTip?.date === cell.date ? tooltipId : undefined}
                     onMouseEnter={(event) => showCellTip(event.currentTarget, cell.date, tipText)}
                     onMouseLeave={() => setActiveTip(null)}
-                    onFocus={(event) => showCellTip(event.currentTarget, cell.date, tipText)}
-                    onBlur={() => setActiveTip(null)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Escape') setActiveTip(null);
+                    onFocus={(event) => {
+                      setFocusedDate(cell.date);
+                      showCellTip(event.currentTarget, cell.date, tipText);
                     }}
+                    onBlur={() => setActiveTip(null)}
+                    onKeyDown={(event) => handleCellKeyDown(event, colIndex, rowIndex)}
                   />
                 );
               })}
@@ -244,18 +360,26 @@ export default function YearHeatmapCard({
       </div>
 
       {activeTip
-        ? createPortal(
-            <span
-              id={tooltipId}
-              role="tooltip"
-              data-slot="tooltip-content"
-              className="help-tooltip tone-glass-floating"
-              style={{ left: activeTip.left, top: activeTip.top }}
-            >
-              {activeTip.text}
-            </span>,
-            document.body,
-          )
+        ? (() => {
+            const pos = placeTip(activeTip.anchor, activeTip.box);
+            return createPortal(
+              <span
+                ref={tipNodeRef}
+                id={tooltipId}
+                role="tooltip"
+                data-slot="tooltip-content"
+                className="help-tooltip tone-glass-floating"
+                style={{
+                  left: pos.left,
+                  top: pos.top,
+                  visibility: activeTip.box ? undefined : 'hidden',
+                }}
+              >
+                {activeTip.text}
+              </span>,
+              document.body,
+            );
+          })()
         : null}
     </ToneCard>
   );

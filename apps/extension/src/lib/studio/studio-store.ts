@@ -524,9 +524,11 @@ export async function getStudioSettings(): Promise<StudioSettings> {
 }
 
 export async function setStudioSettings(patch: Partial<StudioSettings>): Promise<StudioSettings> {
-  const next = normalizeStudioSettings({ ...(await getStudioSettings()), ...patch });
-  await browser.storage.local.set({ [STUDIO_SETTINGS_KEY]: next });
-  return next;
+  return enqueueStorageWrite(async () => {
+    const next = normalizeStudioSettings({ ...(await getStudioSettings()), ...patch });
+    await browser.storage.local.set({ [STUDIO_SETTINGS_KEY]: next });
+    return next;
+  });
 }
 
 export function subscribeStudioSettings(onChange: (settings: StudioSettings) => void): () => void {
@@ -548,9 +550,11 @@ export async function getStudioGuideState(): Promise<StudioGuideState> {
 export async function setStudioGuideState(
   patch: Partial<StudioGuideState>,
 ): Promise<StudioGuideState> {
-  const next = normalizeStudioGuideState({ ...(await getStudioGuideState()), ...patch });
-  await browser.storage.local.set({ [STUDIO_GUIDE_KEY]: next });
-  return next;
+  return enqueueStorageWrite(async () => {
+    const next = normalizeStudioGuideState({ ...(await getStudioGuideState()), ...patch });
+    await browser.storage.local.set({ [STUDIO_GUIDE_KEY]: next });
+    return next;
+  });
 }
 
 export function subscribeStudioGuideState(onChange: (state: StudioGuideState) => void): () => void {

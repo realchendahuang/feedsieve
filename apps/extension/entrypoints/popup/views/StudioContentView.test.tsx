@@ -12,7 +12,10 @@ let mountedRoot: { unmount: () => void } | null = null;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  mountedRoot?.unmount();
+  act(() => {
+    mountedRoot?.unmount();
+  });
+  mountedRoot = null;
   document.body.replaceChildren();
   const now = Date.now();
   const data = {
@@ -117,5 +120,49 @@ describe('StudioContentView', () => {
     expect(el.textContent).toContain('回复占总曝光 20%');
     expect(el.textContent).toContain('我的爆款涨粉帖');
     expect(el.textContent).toContain('外链 220');
+    // 相对时间不出现「前前」重复后缀
+    expect(el.querySelector('.view-meta')?.textContent).not.toContain('前前');
+  });
+
+  it('supports keyword search, disables exports on zero match, and resets filters in one click', async () => {
+    const el = document.createElement('div');
+    document.body.append(el);
+    const root = ReactDOM.createRoot(el);
+    mountedRoot = root;
+    const notify = vi.fn();
+
+    await act(async () => {
+      root.render(
+        React.createElement(StudioContentView, {
+          language: 'zh',
+          notify,
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    const search = el.querySelector<HTMLInputElement>('input[type="search"]')!;
+    expect(search).not.toBeNull();
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(search, '不存在的关键词xyz');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(el.textContent).toContain('当前筛选下没有帖子');
+    expect(
+      el.querySelector<HTMLButtonElement>('button[aria-label="导出 15 项 CSV"]')?.disabled,
+    ).toBe(true);
+
+    const resetBtn = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent === '重置筛选',
+    )!;
+    expect(resetBtn).toBeTruthy();
+    await act(async () => {
+      resetBtn.click();
+    });
+    expect(el.textContent).toContain('我的爆款涨粉帖');
+    expect(
+      el.querySelector<HTMLButtonElement>('button[aria-label="导出 15 项 CSV"]')?.disabled,
+    ).toBe(false);
   });
 });
