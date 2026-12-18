@@ -1,6 +1,10 @@
 import { syncCommunitySnapshot } from '@feedsieve/community-lists';
 import { profileBaseline, type ProfileBaseline } from '@feedsieve/metrics';
 import { handleAiCheckMessage } from '../src/lib/ai-check/client';
+import {
+  BOOKMARK_UPDATED_MESSAGE,
+  createBookmarkWorker,
+} from '../src/lib/bookmarks/bookmark-ingest';
 import { upgradeBlockedCategories } from '../src/lib/community/category-upgrade';
 import {
   COMMUNITY_API_BASE,
@@ -74,6 +78,14 @@ export default defineBackground(() => {
   registerRuntimeDataWorker();
   const communityWorker = createCommunityWorker();
   communityWorker.register();
+  // 本地活体书签与串推库（IndexedDB）：100% 纯本地被动存储，零额外请求、零上传
+  const bookmarkWorker = createBookmarkWorker({
+    broadcast: (detail) => {
+      void browser.runtime.sendMessage({ type: BOOKMARK_UPDATED_MESSAGE, ...detail }).catch(() => {
+        // 没有打开的弹窗 / 侧边栏
+      });
+    },
+  });
 
   // 模块总开关：后台只做防御性兜底（正常路径上内容脚本已经不再发对应消息）。
   // SW 随时可能被回收，这里在每次启动时读一次并订阅变化。
@@ -229,6 +241,8 @@ export default defineBackground(() => {
     if (sender.id !== browser.runtime.id) return undefined;
     const communityReply = communityWorker.handleMessage(message);
     if (communityReply) return communityReply;
+    const bookmarkReply = bookmarkWorker.handleMessage(message);
+    if (bookmarkReply) return bookmarkReply;
     const msg = message as { type?: string; observations?: unknown; sort?: unknown } | null;
     if (msg?.type === RULE_HIT_MESSAGE) {
       if (!modules.filter) return Promise.resolve({ ok: true });

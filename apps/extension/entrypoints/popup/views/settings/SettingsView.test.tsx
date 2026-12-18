@@ -10,7 +10,9 @@ import { getRolePresetModules } from '../../../../src/lib/settings/role-presets'
 import { AllNotesDirectory } from '../ProfileCrmSection';
 import AllowlistPage from './AllowlistPage';
 import ArticleBackups from './ArticleBackups';
+import BookmarksBridgeDetail from './BookmarksBridgeDetail';
 import CadencePage from './CadencePage';
+import CommunityPacksSection from './CommunityPacksSection';
 import FollowingPage from './FollowingPage';
 import { GeneralDetail } from './SettingsSections';
 import SettingsView from './SettingsView';
@@ -334,5 +336,140 @@ describe('Settings subpages Tone UI alignment & empty states', () => {
           ?.getAttribute('data-tone-glass-surface'),
       ).toBeNull();
     }
+  });
+
+  it('renders BookmarksBridgeDetail with bookmark count, Markdown export, and default-off Local Bridge controls', async () => {
+    const notify = vi.fn();
+    const runtimeMock = (
+      browser.runtime as unknown as {
+        sendMessage: ReturnType<typeof vi.fn>;
+      }
+    ).sendMessage;
+    runtimeMock.mockImplementation(async (msg: { type?: string }) => {
+      if (msg?.type === 'feedsieve:bookmarks-stats') {
+        return {
+          total: 5,
+          activeCount: 5,
+          deletedCount: 0,
+          withMediaCount: 2,
+          withThreadCount: 1,
+          withQuoteCount: 0,
+          withArticleCount: 0,
+          withNoteCount: 0,
+          uniqueAuthors: 3,
+          folderCounts: {},
+          tagCounts: {},
+          topAuthors: [],
+        };
+      }
+      if (msg?.type === 'feedsieve:bookmarks-export-markdown') {
+        return {
+          count: 5,
+          exportedAt: Date.UTC(2026, 11, 18),
+          files: [],
+          bundleMarkdown:
+            '---\ntweet_id: "1"\n---\n<!-- feedsieve:start -->\nhi\n<!-- feedsieve:end -->\n',
+        };
+      }
+      return null;
+    });
+
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-md');
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    const el = await mount(
+      React.createElement(BookmarksBridgeDetail, {
+        language: 'zh',
+        notify,
+      }),
+    );
+
+    expect(el.querySelector('[data-testid="bookmarks-active-count"]')?.textContent).toBe('5 条');
+    // 默认关闭：配对码与 5 项 Scope 勾选区默认隐藏
+    expect(el.querySelector('[data-testid="bridge-pair-code"]')).toBeNull();
+    expect(el.querySelector('[data-testid="bridge-scopes-list"]')).toBeNull();
+
+    // 一键导出 Obsidian Markdown
+    const exportBtn = el.querySelector<HTMLButtonElement>(
+      '[data-testid="bookmarks-export-md-btn"]',
+    )!;
+    await act(async () => {
+      exportBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(notify).toHaveBeenCalledWith('已导出 5 条书签（Markdown）');
+
+    // 显式开启 Local Bridge -> 自动生成 6 位配对码并展示 5 个只读 Scope 勾选
+    const enableSwitch = el.querySelector<HTMLElement>('[data-testid="bridge-enable-switch"]')!;
+    await act(async () => {
+      enableSwitch.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const codeText = el.querySelector('[data-testid="bridge-pair-code"]')?.textContent?.trim();
+    expect(codeText).toMatch(/^\d{6}$/);
+    expect(el.querySelectorAll('[data-testid^="bridge-scope-"]')).toHaveLength(5);
+
+    // 勾选 bookmarks 域
+    const bookmarksScope = el.querySelector<HTMLElement>('[data-testid="bridge-scope-bookmarks"]')!;
+    await act(async () => {
+      bookmarksScope.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect((localStore.localBridgeConfigV1 as { scopes?: string[] } | undefined)?.scopes).toEqual([
+      'bookmarks',
+    ]);
+
+    createObjectURL.mockRestore();
+    revokeObjectURL.mockRestore();
+  });
+
+  it('renders CommunityPacksSection and refreshes official pack catalog from feedsieve.win', async () => {
+    const notify = vi.fn();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          schema_version: 1,
+          generated_at: '2026-12-18T11:00:00.000Z',
+          packs: [
+            {
+              id: 'zh_traffic_impersonation_shield',
+              kind: 'filter',
+              version: '2026.12.18.1',
+              path: 'filters/zh-traffic-impersonation-shield.json',
+              sha256: '76180d8364ab886d4304e3e2f00d65a5908d23ff5379f67d400ddac77b4998cd',
+              name: { zh: '中文引流过滤增强包' },
+              description: { zh: '仅标黄，绝不自动拉黑。' },
+              category: 'traffic_impersonation',
+              maintainer: { name: 'FeedSieve Community' },
+              license: 'MIT',
+              item_count: 8,
+              default_action: 'mark',
+              official: true,
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+
+    const el = await mount(
+      React.createElement(CommunityPacksSection, {
+        language: 'zh',
+        notify,
+      }),
+    );
+
+    const refreshBtn = el.querySelector<HTMLButtonElement>('[data-testid="packs-refresh-btn"]')!;
+    await act(async () => {
+      refreshBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(
+      el.querySelector('[data-testid="pack-item-zh_traffic_impersonation_shield"]')?.textContent,
+    ).toContain('中文引流过滤增强包');
+    expect(notify).toHaveBeenCalledWith('目录已更新（1 个规则包）');
+
+    fetchSpy.mockRestore();
   });
 });

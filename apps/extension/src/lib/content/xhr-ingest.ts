@@ -4,7 +4,12 @@
  * 缓存、following 增量入保护名单、selfHandle 同步、Following 分页转交同步器。
  */
 
-import { observeGraphqlRequest, profileFromPath } from '@feedsieve/x-adapter';
+import {
+  observeGraphqlRequest,
+  profileFromPath,
+  type ParsedBookmarkEvent,
+} from '@feedsieve/x-adapter';
+import { sanitizeBookmarkEvent } from '../bookmarks/bookmark-ingest';
 import { setSelfHandle, upsertFollowingAccounts } from '../community/following-allowlist';
 import type { FollowingSync } from '../community/following-sync';
 import { saveUserIds } from '../community/user-ids';
@@ -13,6 +18,7 @@ import type { PageScanController } from '../detection/page-scan-controller';
 import type { InsightDecorations } from '../insight/decorations';
 import { isShareablePath, type InsightObservation } from '../insight/shared-insight';
 import type { TweetStatsStore } from '../insight/tweet-stats';
+import { BOOKMARK_DATA_EVENT } from '../platform/main-world-bridge';
 import { sanitizeBridgePayload, type SanitizedBridgeData } from '../platform/xhr-bridge-guard';
 import type { ContentState } from './page-state';
 import type { StateSync } from './state-sync';
@@ -33,6 +39,8 @@ export function createXhrIngest(deps: {
   onIdentityObserved?: (entries: AccountIdentityObservation[]) => void;
   /** 被动观测到的 X GraphQL 请求 URL 回调；缺省直接喂给共享 defaultGraphqlQueryRegistry。 */
   onGraphqlUrl?: (url: string) => void;
+  /** 被动观测到的书签 / 串推事件回调（经消毒后转交后台写入本地 IndexedDB，零上传）。 */
+  onBookmarkEvent?: (event: ParsedBookmarkEvent) => void;
   now?: () => number;
 }) {
   const { state, controller, followingSync, resetPageDecorationsForHandles } = deps;
@@ -144,6 +152,19 @@ export function createXhrIngest(deps: {
     }
   };
 
+  const onBookmarkData = (event: Event): void => {
+    if (!deps.onBookmarkEvent) return;
+    try {
+      const detail = (event as CustomEvent<string>).detail;
+      if (typeof detail !== 'string') return;
+      const sanitized = sanitizeBookmarkEvent(JSON.parse(detail));
+      if (!sanitized) return;
+      deps.onBookmarkEvent(sanitized);
+    } catch {
+      // detail 非法 JSON：静默，绝不影响 X 页面
+    }
+  };
+
   /**
    * 消费 MAIN world XHR 桥的数据：rest_id 入库（LRU 上限内），bio 进内存缓存。
    * `signal` 中止后不再消费（扩展更新后旧脚本失效，见 content.ts）。
@@ -151,6 +172,13 @@ export function createXhrIngest(deps: {
   function listenXhrBridge(signal?: AbortSignal): void {
     // 注意：桥 dispatch 在共享的 document 上；window 是各 world 独立的，监听 window 收不到
     document.addEventListener('feedsieve:xhr-items', onItems, signal ? { signal } : undefined);
+    if (deps.onBookmarkEvent) {
+      document.addEventListener(
+        BOOKMARK_DATA_EVENT,
+        onBookmarkData,
+        signal ? { signal } : undefined,
+      );
+    }
     // 直接打开帖子链接时，X 的首批接口数据比本脚本的监听先到：请桥补发最近几次
     document.dispatchEvent(new CustomEvent('feedsieve:xhr-replay'));
   }

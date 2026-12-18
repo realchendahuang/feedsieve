@@ -2,6 +2,12 @@ import type { MarkStrength, WhitelistEntry } from '@feedsieve/community-lists';
 import { useEffect, useState } from 'react';
 import { ToneBadge, ToneHelpIcon, ToneSegmentedControl } from '../../../../src/components/ui';
 import { getAiSettings, type AiCheckSettings } from '../../../../src/lib/ai-check/client';
+import { BOOKMARK_STATS_MESSAGE } from '../../../../src/lib/bookmarks/bookmark-ingest';
+import type { BookmarkStats } from '../../../../src/lib/bookmarks/bookmark-store';
+import {
+  getLocalBridgeConfig,
+  subscribeLocalBridgeConfig,
+} from '../../../../src/lib/bridge/local-bridge-client';
 import type { CommunitySettings } from '../../../../src/lib/community/community-store';
 import {
   getScheduleSettings,
@@ -34,6 +40,7 @@ import {
 } from '../../../../src/lib/settings/ui-settings';
 import { useAccountNotesIndex } from '../ProfileCrmSection';
 import { AppIcon, SkeletonList, STRENGTH_LABELS, type AppIconName } from '../shared';
+import BookmarksBridgeDetail from './BookmarksBridgeDetail';
 import type { SettingsListTab, SettingsSection } from './pages';
 import {
   AboutDetail,
@@ -191,6 +198,8 @@ export default function SettingsView({
   const [keywordRules, setKeywordRules] = useState<KeywordRuleSettings | null>(null);
   const [catalog, setCatalog] = useState<KeywordPackCatalog>(BUNDLED_KEYWORD_PACK_CATALOG);
   const [themeMode, setThemeMode] = useState<UiThemeMode>('system');
+  const [bookmarkCount, setBookmarkCount] = useState<number | null>(null);
+  const [bridgeEnabled, setBridgeEnabled] = useState<boolean>(false);
 
   useEffect(() => {
     let active = true;
@@ -215,6 +224,19 @@ export default function SettingsView({
         if (active) setCatalog(next);
       })
       .catch(() => undefined);
+    void browser.runtime
+      .sendMessage({ type: BOOKMARK_STATS_MESSAGE })
+      .then((res: unknown) => {
+        if (active && res && typeof res === 'object' && 'activeCount' in res) {
+          setBookmarkCount((res as BookmarkStats).activeCount);
+        }
+      })
+      .catch(() => undefined);
+    void getLocalBridgeConfig()
+      .then((cfg) => {
+        if (active) setBridgeEnabled(cfg.enabled);
+      })
+      .catch(() => undefined);
 
     const unsubs = [
       subscribeUiSettings((s) => {
@@ -228,6 +250,9 @@ export default function SettingsView({
       }),
       subscribeKeywordPackCatalog((next) => {
         if (active) setCatalog(next);
+      }),
+      subscribeLocalBridgeConfig((cfg) => {
+        if (active) setBridgeEnabled(cfg.enabled);
       }),
     ];
     return () => {
@@ -358,6 +383,17 @@ export default function SettingsView({
         id: 'system',
         title: t.settingsGroupSystem,
         items: [
+          {
+            id: 'bridge',
+            label: t.settingsNavBridge,
+            icon: 'layers',
+            value:
+              bookmarkCount !== null && bookmarkCount > 0
+                ? `${bookmarkCount}${language === 'zh' ? ' 条' : ''}${bridgeEnabled ? ` · ${onLabel}` : ''}`
+                : bridgeEnabled
+                  ? onLabel
+                  : null,
+          },
           {
             id: 'data',
             label: t.groupData,
@@ -502,6 +538,7 @@ export default function SettingsView({
           pauseDestructive={pauseDestructive}
         />
       ) : null}
+      {section === 'bridge' ? <BookmarksBridgeDetail language={language} notify={notify} /> : null}
       {section === 'data' ? (
         <DataDetail
           language={language}

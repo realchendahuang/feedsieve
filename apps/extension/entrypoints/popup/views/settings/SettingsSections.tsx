@@ -98,6 +98,7 @@ import ArticleBackups from './ArticleBackups';
 import BackupRow from './BackupRow';
 import BlockedPage from './BlockedPage';
 import CadencePage from './CadencePage';
+import CommunityPacksSection from './CommunityPacksSection';
 import FollowingPage from './FollowingPage';
 import type { SettingsListTab } from './pages';
 import { ClearProfilesButton, extensionVersion, Row } from './shared';
@@ -788,6 +789,8 @@ export function FilterDetail({
           />
         </Row>
       </SettingsGroupCard>
+
+      <CommunityPacksSection language={language} notify={notify} />
 
       <SettingsGroupCard>
         <Row label={t.moduleClean} hint={t.moduleCleanHint}>

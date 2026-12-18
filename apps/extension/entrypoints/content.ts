@@ -1,6 +1,7 @@
 import { outlierMultiple } from '@feedsieve/metrics';
 import { noteTimelineHealth } from '@feedsieve/x-adapter';
 import { createAiCheckCore } from '../src/lib/ai-check/ai-check-core';
+import { BOOKMARK_INGEST_MESSAGE } from '../src/lib/bookmarks/bookmark-ingest';
 import { subscribeCommunity } from '../src/lib/community/community-settings';
 import { createFollowingSync } from '../src/lib/community/following-sync';
 import { createRuleHitQueue, RULE_HIT_MESSAGE } from '../src/lib/community/rule-hit-uplink';
@@ -574,6 +575,10 @@ export default defineContentScript({
         if (noteIndex.list.length > 0) {
           void reconcileAccountNoteIdentities(entries, noteIndex).catch(() => undefined);
         }
+      },
+      onBookmarkEvent: (event) => {
+        // 100% 被动写入本机扩展 IndexedDB（零额外请求、零云端上传）
+        void send({ type: BOOKMARK_INGEST_MESSAGE, event }).catch(() => undefined);
       },
     });
     // 持久队列生命周期（心跳 / resume 双跑防御 / 孤儿降级）收敛到 queue-supervisor：

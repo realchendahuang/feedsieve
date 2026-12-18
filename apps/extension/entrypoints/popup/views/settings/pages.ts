@@ -14,6 +14,7 @@ export type SettingsSection =
   | 'ai'
   | 'keywords'
   | 'lists'
+  | 'bridge'
   | 'data'
   | 'about';
 
@@ -48,6 +49,8 @@ export function settingsSectionTitle(
       return t.keywords;
     case 'lists':
       return t.settingsNavLists;
+    case 'bridge':
+      return t.settingsNavBridge;
     case 'data':
       return t.groupData;
     case 'about':
