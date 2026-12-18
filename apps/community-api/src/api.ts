@@ -41,6 +41,7 @@ const SITE_PAGES = [
   { path: '/', title: 'FeedSieve｜首页' },
   { path: '/hot', title: 'X 热榜' },
   { path: '/creators', title: '创作者发现' },
+  { path: '/packs', title: '社区规则包与关注清单' },
   { path: '/guide', title: '使用指南' },
   { path: '/ai', title: 'AI 广场' },
   { path: '/lists/blacklist', title: '黑名单公示' },

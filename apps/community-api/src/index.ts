@@ -50,6 +50,7 @@ const loadLabels = lazy(() => import('./labels'));
 const loadApplications = lazy(() => import('./applications'));
 const loadTrainingSamples = lazy(() => import('./training-samples'));
 const loadProfileLeaderboard = lazy(() => import('./profile-leaderboard'));
+const loadPacksCatalog = lazy(() => import('./packs-catalog'));
 
 function staticAssetRequest(request: Request): Request {
   // assets.not_found_handling = single-page-application resolves TanStack routes
@@ -286,6 +287,35 @@ export function createApp() {
       return c.json(result.body, result.status);
     },
   );
+
+  // 社区规则包与关注清单（Starter Pack）只读目录：静态捆绑预检 JSON，带 ETag，零数据库查询
+  app.get('/v1/packs/index.json', async (c) => {
+    const index = (await loadPacksCatalog()).getPacksIndex();
+    const etag = `"packs-idx-${index.generated_at}-${index.packs.length}"`;
+    c.header('Cache-Control', 'public, max-age=300, s-maxage=3600');
+    c.header('ETag', etag);
+    const match = c.req.header('if-none-match');
+    if (match && match.split(',').some((tag) => tag.trim().replace(/^W\//, '') === etag)) {
+      return c.body(null, 304);
+    }
+    return c.json(index);
+  });
+
+  app.get('/v1/packs/:id', async (c) => {
+    const record = (await loadPacksCatalog()).getPackRecordById(c.req.param('id'));
+    if (!record) {
+      c.header('Cache-Control', 'no-store');
+      return c.json({ error: 'pack_not_found' }, 404);
+    }
+    const etag = `"pack-${record.meta.id}-${record.meta.sha256.slice(0, 16)}"`;
+    c.header('Cache-Control', 'public, max-age=300, s-maxage=3600');
+    c.header('ETag', etag);
+    const match = c.req.header('if-none-match');
+    if (match && match.split(',').some((tag) => tag.trim().replace(/^W\//, '') === etag)) {
+      return c.body(null, 304);
+    }
+    return c.json(record.pack);
+  });
 
   // 全站博主排行榜：从 profile_accounts + profile_posts 预计算，每 2 小时刷新一次；带 ETag，没变化回 304
   app.get('/v1/profile-leaderboard', async (c) => {

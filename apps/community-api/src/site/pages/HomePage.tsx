@@ -76,6 +76,7 @@ const CAPABILITIES: ReadonlyArray<{
     to:
       | '/hot'
       | '/creators'
+      | '/packs'
       | '/ai'
       | '/lists/blacklist'
       | '/lists/whitelist'
@@ -152,6 +153,7 @@ const CAPABILITIES: ReadonlyArray<{
       { label: '白名单', to: '/lists/whitelist' },
       { label: '抢救名单', to: '/lists/rescue' },
       { label: '开源词库', to: '/lists/keywords' },
+      { label: '规则包', to: '/packs' },
     ],
   },
 ];

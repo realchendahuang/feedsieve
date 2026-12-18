@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "kind": "filter",
+  "id": "zh_traffic_impersonation_shield",
+  "version": "2026.12.18.1",
+  "name": {
+    "zh": "中文引流与仿冒号过滤增强包",
+    "en": "Chinese Traffic & Impersonation Filter"
+  },
+  "description": {
+    "zh": "识别中文时间流中常见的私信加微引流、仿冒官方客服、假返利抽奖与灰产导流话术；仅标黄待核对，绝不自动拉黑。",
+    "en": "Flags Chinese DM-redirect traffic spam, fake support impersonators, and rebate lures for manual review."
+  },
+  "category": "traffic_impersonation",
+  "maintainer": {
+    "name": "FeedSieve Community",
+    "handle": "realchendahuang",
+    "url": "https://github.com/realchendahuang/feedsieve"
+  },
+  "license": "MIT",
+  "default_action": "mark",
+  "apply_to_following": false,
+  "update_interval_hours": 12,
+  "rules": [
+    {
+      "id": "impersonation-fake-support-dm",
+      "name": {
+        "zh": "仿冒官方客服诱导私信",
+        "en": "Fake official support DM lure"
+      },
+      "terms": ["官方客服", "私信处理"],
+      "max_gap": 14,
+      "fields": ["text", "bio"]
+    },
+    {
+      "id": "impersonation-account-unban-service",
+      "name": {
+        "zh": "仿冒解封与申诉代办",
+        "en": "Fake account unban service"
+      },
+      "terms": ["专业解封", "联系电报"],
+      "max_gap": 12,
+      "fields": ["text", "bio"]
+    },
+    {
+      "id": "traffic-dm-wechat-lead",
+      "name": {
+        "zh": "私信加微与领资料导流",
+        "en": "WeChat DM funnel lure"
+      },
+      "terms": ["私信", "加微", "免费领"],
+      "max_gap": 16,
+      "fields": ["text", "bio"]
+    },
+    {
+      "id": "traffic-profile-pin-redirect",
+      "name": {
+        "zh": "引导点击置顶/主页进群",
+        "en": "Pinned bio group redirect"
+      },
+      "phrase": "看我主页置顶进群",
+      "fields": ["text"]
+    },
+    {
+      "id": "traffic-telegram-handle-lure",
+      "name": {
+        "zh": "高频电报/微信导流暗号",
+        "en": "Telegram / WeChat redirect regex"
+      },
+      "fields": ["text", "bio"],
+      "regex": {
+        "pattern": "(?:加[薇微vV信]|电报|飞机|tg)[\\s:：@]{0,4}[A-Za-z0-9_-]{5,24}",
+        "flags": "i"
+      }
+    },
+    {
+      "id": "traffic-fake-rebate-airdrop",
+      "name": {
+        "zh": "低粉丝账号返利空投导流",
+        "en": "Low-follower rebate airdrop lure"
+      },
+      "when": {
+        "all": [
+          {
+            "field": "text",
+            "op": "contains_any",
+            "value": ["稳赚不赔", "日入过千", "带单回血", "无损套利", "充U返利"]
+          },
+          {
+            "any": [
+              { "field": "author.followers", "op": "lt", "value": 2000 },
+              { "field": "author.account_age_days", "op": "lt", "value": 90 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "traffic-bio-mutual-follow-funnel",
+      "name": {
+        "zh": "互关引流与矩阵小号简介",
+        "en": "Follow-farm funnel bio"
+      },
+      "when": {
+        "all": [
+          {
+            "field": "bio",
+            "op": "contains_any",
+            "value": ["互关必回", "专注引流获客", "全网代发广告", "承接推流买量"]
+          },
+          { "field": "author.following_ratio", "op": "gt", "value": 1.5 }
+        ]
+      }
+    },
+    {
+      "id": "impersonation-official-badge-claim",
+      "name": {
+        "zh": "冒充官方认证派奖回复",
+        "en": "Fake official giveaway reply"
+      },
+      "when": {
+        "all": [
+          { "field": "is_reply", "op": "eq", "value": true },
+          {
+            "field": "text",
+            "op": "contains_any",
+            "value": ["恭喜中奖请私信", "官方唯一领奖通道", "点击链接领取空投奖励"]
+          }
+        ]
+      }
+    }
+  ]
+}

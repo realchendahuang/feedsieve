@@ -7,3 +7,4 @@ export * from './delta';
 export * from './hash';
 export * from './signing';
 export * from './trusted-keys';
+export * from './packs';

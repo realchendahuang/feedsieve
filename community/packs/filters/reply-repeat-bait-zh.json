@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "kind": "filter",
+  "id": "reply_repeat_bait_zh",
+  "version": "2026.12.18.1",
+  "name": {
+    "zh": "评论区复读与签到水贴折叠包",
+    "en": "Reply Repeat & Check-In Bait Folder"
+  },
+  "description": {
+    "zh": "温和折叠评论区中零信息量模板复读与纯签到刷屏回复；默认仅折叠不标黄、不入待拉黑清单。",
+    "en": "Gently folds repetitive low-effort template replies and check-in spam without marking for block."
+  },
+  "category": "engagement_farming",
+  "maintainer": {
+    "name": "FeedSieve Community",
+    "handle": "realchendahuang",
+    "url": "https://github.com/realchendahuang/feedsieve"
+  },
+  "license": "MIT",
+  "default_action": "fold",
+  "apply_to_following": false,
+  "update_interval_hours": 24,
+  "rules": [
+    {
+      "id": "short-verified-reply-repeat",
+      "name": {
+        "zh": "蓝标短句模板复读",
+        "en": "Short verified template reply"
+      },
+      "when": {
+        "all": [
+          { "field": "context", "op": "in", "value": ["reply"] },
+          { "field": "is_reply", "op": "eq", "value": true },
+          { "field": "author.verified", "op": "eq", "value": true },
+          { "field": "media", "op": "in", "value": ["none"] },
+          { "field": "text_length", "op": "lte", "value": 20 },
+          {
+            "field": "text",
+            "op": "contains_any",
+            "value": ["说得太好了", "完全同意", "太真实了", "码住学习", "感谢分享", "确实如此", "受教了"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "reply-pure-checkin-spam",
+      "name": {
+        "zh": "评论区纯签到打卡刷屏",
+        "en": "Pure check-in reply spam"
+      },
+      "when": {
+        "all": [
+          { "field": "is_reply", "op": "eq", "value": true },
+          { "field": "text_length", "op": "lte", "value": 40 },
+          {
+            "field": "text",
+            "op": "regex",
+            "value": "^(?:gm|gn|lfg|wagmi|done|joined|打卡|已参与|已转发)[\\s!！.,🚀🔥]{0,12}$",
+            "flags": "i"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reply-mutual-follow-beg",
+      "name": {
+        "zh": "评论区互关互赞拉票",
+        "en": "Mutual-follow engagement begging"
+      },
+      "when": {
+        "all": [
+          { "field": "is_reply", "op": "eq", "value": true },
+          {
+            "field": "text",
+            "op": "contains_any",
+            "value": ["互关互赞", "互评互转", "回关必赞", "已关求回关", "新人互关"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "reply-ai-template-opener",
+      "name": {
+        "zh": "机械套话式吹捧回复",
+        "en": "Formulaic praise reply"
+      },
+      "terms": ["非常深刻的见解", "值得每个人收藏"],
+      "max_gap": 16,
+      "fields": ["text"]
+    },
+    {
+      "id": "reply-crypto-wallet-drop",
+      "name": {
+        "zh": "评论区纯贴钱包地址撸毛",
+        "en": "Bare wallet address drop in replies"
+      },
+      "when": {
+        "all": [
+          { "field": "is_reply", "op": "eq", "value": true },
+          { "field": "text_length", "op": "lte", "value": 64 },
+          {
+            "field": "text",
+            "op": "regex",
+            "value": "^0x[0-9a-fA-F]{40}$"
+          }
+        ]
+      }
+    }
+  ]
+}

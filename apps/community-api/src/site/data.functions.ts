@@ -7,6 +7,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { env } from 'cloudflare:workers';
 import type { HotBoards } from '../hot';
+import type { PacksCatalogPayload } from '../packs-catalog';
 import type { ProfileLeaderboard } from '../profile-leaderboard';
 import {
   getPublicRoster,
@@ -201,6 +202,19 @@ export const getCreatorsLeaderboardData = createServerFn({ method: 'GET' }).hand
       return await getProfileLeaderboard(env);
     } catch (error) {
       console.error('[community-api] getCreatorsLeaderboardData failed', error);
+      return null;
+    }
+  },
+);
+
+/** 社区规则包与 Starter Pack 目录（/packs）：静态捆绑预检数据，与 GET /v1/packs/* 同源（零数据库查询） */
+export const getPacksCatalogData = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<PacksCatalogPayload | null> => {
+    try {
+      const { getPacksCatalog } = await import('../packs-catalog');
+      return getPacksCatalog();
+    } catch (error) {
+      console.error('[community-api] getPacksCatalogData failed', error);
       return null;
     }
   },

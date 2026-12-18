@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "kind": "starter",
+  "id": "ai_indie_builders_zh",
+  "version": "2026.12.18.1",
+  "name": {
+    "zh": "中文 AI 与独立开发者入门清单",
+    "en": "Chinese AI & Indie Builders Starter Pack"
+  },
+  "description": {
+    "zh": "持续分享 AI 工程实践、开源工具、独立产品复盘与 Agent 工作流的中文创作者清单；仅用于发现与本地白名单保护，绝不做自动关注。",
+    "en": "Curated Chinese AI engineers and indie builders sharing open-source tools, products, and engineering notes."
+  },
+  "category": "ai_indie_dev",
+  "maintainer": {
+    "name": "FeedSieve Community",
+    "handle": "realchendahuang",
+    "url": "https://github.com/realchendahuang/feedsieve"
+  },
+  "license": "CC0-1.0",
+  "pledge": {
+    "free_curation": true,
+    "no_paid_placement": true,
+    "statement": "免费公益策展、不卖推荐、不做商业担保；所有收录均源自开源 PR 公开审阅，任何被收录账号均可随时申请退出。"
+  },
+  "entries": [
+    {
+      "handle": "realchendahuang",
+      "name": "陈大黄",
+      "avatar_url": "https://pbs.twimg.com/profile_images/2066350826617282560/9WSzwx4A_400x400.jpg",
+      "note": "独立开发者与前 AI 产品经理，持续开源维护 FeedSieve、FlareMo 等工具并分享产品工程复盘。",
+      "tags": ["独立开发", "开源", "AI产品"]
+    },
+    {
+      "handle": "ai_xiaomu",
+      "name": "黄小木",
+      "avatar_url": "https://pbs.twimg.com/profile_images/2076716603392323584/v9BMuoo__400x400.jpg",
+      "note": "前大厂资深工程师，长期记录 OPC 实践，分享本地模型、Agent 工作流与开源知识库方案。",
+      "tags": ["本地模型", "Agent", "OPC"]
+    },
+    {
+      "handle": "anion_ex",
+      "name": "anionex",
+      "avatar_url": "https://pbs.twimg.com/profile_images/1726949602950328320/0QaKm7ot_400x400.jpg",
+      "note": "全栈与 AI Native 开源开发者，分享高星开源项目、工程架构与 AI 开发实战经验。",
+      "tags": ["开源", "全栈", "AI工程"]
+    },
+    {
+      "handle": "ai_suxiaole",
+      "name": "苏乐",
+      "avatar_url": "https://pbs.twimg.com/profile_images/2054407349440303104/vwh9uWQu_400x400.jpg",
+      "note": "在职架构师与工具插件作者，持续实测 AI 工具链与工程提效工作流。",
+      "tags": ["架构师", "AI工具", "效率"]
+    },
+    {
+      "handle": "agentbuff_dev",
+      "name": "AgentBuff",
+      "avatar_url": "https://pbs.twimg.com/profile_images/2088064528986808320/mfdCF0pH_400x400.jpg",
+      "note": "SaaS 出海与系统架构实践者，分享 Agent 应用落地、工程设计与独立产品经验。",
+      "tags": ["SaaS出海", "Agent", "架构"]
+    },
+    {
+      "handle": "calvinnotes",
+      "name": "Calvin",
+      "avatar_url": "https://pbs.twimg.com/profile_images/2068630338021330944/HnI-yoWZ_400x400.jpg",
+      "note": "AI-Native Builder 与云架构师，持续公开学习笔记与工程构建实践。",
+      "tags": ["云架构", "AI开发", "公开构建"]
+    },
+    {
+      "handle": "cxjwin",
+      "name": "码良",
+      "avatar_url": "https://pbs.twimg.com/profile_images/2086535099420704768/VSCxzZBA_400x400.jpg",
+      "note": "大厂 iOS Tech Lead，分享客户端工程观察、AI 编程工具深度实测与技术成长路径。",
+      "tags": ["客户端", "AI编程", "工程实践"]
+    },
+    {
+      "handle": "cy_chase_ai",
+      "name": "承越.Chase",
+      "avatar_url": "https://pbs.twimg.com/profile_images/2061461409679155200/5GsfDzXQ_400x400.jpg",
+      "note": "资深工程师与产品负责人，聚焦 Vibe Coding、研发提效方法论与超级个体实践。",
+      "tags": ["VibeCoding", "产品工程", "AI"]
+    },
+    {
+      "handle": "edison_aware",
+      "name": "Edison",
+      "avatar_url": "https://pbs.twimg.com/profile_images/2072151503960444928/BG9XQ4YE_400x400.jpg",
+      "note": "前互联网程序员与高校科研教师，持续折腾 AI 副业项目、技术实验与独立产品思考。",
+      "tags": ["科研", "AI实验", "独立项目"]
+    },
+    {
+      "handle": "erwinwu000",
+      "name": "Erwin",
+      "avatar_url": "https://pbs.twimg.com/profile_images/2077329662649511936/BATq9_PG_400x400.jpg",
+      "note": "AI Builder 与 AI x Design 研究者，分享交互设计、产品构建与学术工程交叉思考。",
+      "tags": ["AI设计", "产品构建", "研究"]
+    }
+  ]
+}

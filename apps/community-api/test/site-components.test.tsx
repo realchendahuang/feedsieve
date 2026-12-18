@@ -8,6 +8,7 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { HotBoards } from '../src/hot';
+import { getPacksCatalog } from '../src/packs-catalog';
 import type { ProfileLeaderboard } from '../src/profile-leaderboard';
 import { sliceBlacklistPage, type RosterPayload } from '../src/roster';
 import { AccountAvatar } from '../src/site/components/AccountAvatar';
@@ -35,6 +36,7 @@ import { BlacklistPanel } from '../src/site/pages/lists/BlacklistPanel';
 import { KeywordsPanel, parseContributePhrases } from '../src/site/pages/lists/KeywordsPanel';
 import { RescuePanel } from '../src/site/pages/lists/RescuePanel';
 import { WhitelistPanel } from '../src/site/pages/lists/WhitelistPanel';
+import { PacksPage, filterCatalogPacks } from '../src/site/pages/PacksPage';
 
 function rosterSample(): RosterPayload {
   return {
@@ -687,6 +689,64 @@ describe('创作者发现页（/creators）', () => {
 
     const noMatchHtml = renderToString(
       <CreatorsPage data={creatorsSample()} initialQuery="nonexistent_creator" />,
+    );
+    expect(noMatchHtml).toContain('data-empty-glyph="search"');
+    expect(noMatchHtml).toContain('清除筛选');
+  });
+});
+
+describe('社区规则包与关注清单页（/packs）', () => {
+  it('filterCatalogPacks 支持按过滤规则包 / Starter Pack 分类切换与关键词检索', () => {
+    const catalog = getPacksCatalog();
+    expect(catalog.packs.length).toBeGreaterThanOrEqual(3);
+
+    const filtersOnly = filterCatalogPacks(catalog.packs, { tab: 'filter', query: '' });
+    expect(filtersOnly.length).toBeGreaterThanOrEqual(2);
+    expect(filtersOnly.every((p) => p.meta.kind === 'filter')).toBe(true);
+
+    const startersOnly = filterCatalogPacks(catalog.packs, { tab: 'starter', query: '' });
+    expect(startersOnly.length).toBeGreaterThanOrEqual(1);
+    expect(startersOnly.every((p) => p.meta.kind === 'starter')).toBe(true);
+
+    const byHandle = filterCatalogPacks(catalog.packs, { tab: 'all', query: '@ai_xiaomu' });
+    expect(byHandle.map((p) => p.meta.id)).toContain('ai_indie_builders_zh');
+
+    const byRule = filterCatalogPacks(catalog.packs, { tab: 'filter', query: '仿冒官方客服' });
+    expect(byRule.map((p) => p.meta.id)).toContain('zh_traffic_impersonation_shield');
+  });
+
+  it('SSR 完整渲染过滤规则包、Starter Pack 公益声明、订阅地址与提交 PR 指引', () => {
+    const catalog = getPacksCatalog();
+    const html = renderToString(<PacksPage data={catalog} />);
+    expect(html).toContain('社区规则包');
+    expect(html).toContain('过滤规则包');
+    expect(html).toContain('关注清单 Starter Pack');
+    expect(html).toContain('中文引流与仿冒号过滤增强包');
+    expect(html).toContain('评论区复读与签到水贴折叠包');
+    expect(html).toContain('中文 AI 与独立开发者入门清单');
+    expect(html).toContain('免费公益策展、不卖推荐');
+    expect(html).toContain('复制订阅地址');
+    expect(html).toContain('https://feedsieve.win/v1/packs/zh_traffic_impersonation_shield.json');
+    expect(html).toContain('https://feedsieve.win/v1/packs/ai_indie_builders_zh.json');
+    expect(html).toContain('提交 PR 维护你的垂直包');
+    expect(html).toContain(
+      'https://github.com/realchendahuang/feedsieve/tree/main/community/packs',
+    );
+    expect(html).toContain('href="/lists/apply"');
+  });
+
+  it('支持初始分类过滤、加载失败空态与搜索无结果空态', () => {
+    const catalog = getPacksCatalog();
+    const starterOnlyHtml = renderToString(<PacksPage data={catalog} initialTab="starter" />);
+    expect(starterOnlyHtml).toContain('data-pack-kind="starter"');
+    expect(starterOnlyHtml).not.toContain('data-pack-kind="filter"');
+
+    const errHtml = renderToString(<PacksPage data={null} />);
+    expect(errHtml).toContain('data-empty-glyph="error"');
+    expect(errHtml).toContain('规则包目录加载失败');
+
+    const noMatchHtml = renderToString(
+      <PacksPage data={catalog} initialQuery="definitely_not_a_real_pack_xyz" />,
     );
     expect(noMatchHtml).toContain('data-empty-glyph="search"');
     expect(noMatchHtml).toContain('清除筛选');

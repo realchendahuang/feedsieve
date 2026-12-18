@@ -21,6 +21,11 @@ const NAV_ITEMS = [
     to: '/creators',
     match: (p: string) => p === '/creators' || p.startsWith('/creators/'),
   },
+  {
+    label: '规则包',
+    to: '/packs',
+    match: (p: string) => p === '/packs' || p.startsWith('/packs/'),
+  },
   { label: 'AI 广场', to: '/ai', match: (p: string) => p === '/ai' || p.startsWith('/ai/') },
   {
     label: '名单公示',

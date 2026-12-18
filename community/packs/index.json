@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-18T11:00:00.000Z",
+  "packs": [
+    {
+      "id": "zh_traffic_impersonation_shield",
+      "kind": "filter",
+      "version": "2026.12.18.1",
+      "path": "filters/zh-traffic-impersonation-shield.json",
+      "sha256": "76180d8364ab886d4304e3e2f00d65a5908d23ff5379f67d400ddac77b4998cd",
+      "name": {
+        "zh": "中文引流与仿冒号过滤增强包",
+        "en": "Chinese Traffic & Impersonation Filter"
+      },
+      "description": {
+        "zh": "识别中文时间流中常见的私信加微引流、仿冒官方客服、假返利抽奖与灰产导流话术；仅标黄待核对，绝不自动拉黑。",
+        "en": "Flags Chinese DM-redirect traffic spam, fake support impersonators, and rebate lures for manual review."
+      },
+      "category": "traffic_impersonation",
+      "maintainer": {
+        "name": "FeedSieve Community",
+        "handle": "realchendahuang",
+        "url": "https://github.com/realchendahuang/feedsieve"
+      },
+      "license": "MIT",
+      "item_count": 8,
+      "default_action": "mark",
+      "official": true
+    },
+    {
+      "id": "reply_repeat_bait_zh",
+      "kind": "filter",
+      "version": "2026.12.18.1",
+      "path": "filters/reply-repeat-bait-zh.json",
+      "sha256": "aa599417ed2ca1dd1a8bb11f0ed0fc2cf024d22a58d420f031be4539f19e1cdf",
+      "name": {
+        "zh": "评论区复读与签到水贴折叠包",
+        "en": "Reply Repeat & Check-In Bait Folder"
+      },
+      "description": {
+        "zh": "温和折叠评论区中零信息量模板复读与纯签到刷屏回复；默认仅折叠不标黄、不入待拉黑清单。",
+        "en": "Gently folds repetitive low-effort template replies and check-in spam without marking for block."
+      },
+      "category": "engagement_farming",
+      "maintainer": {
+        "name": "FeedSieve Community",
+        "handle": "realchendahuang",
+        "url": "https://github.com/realchendahuang/feedsieve"
+      },
+      "license": "MIT",
+      "item_count": 5,
+      "default_action": "fold",
+      "official": true
+    },
+    {
+      "id": "ai_indie_builders_zh",
+      "kind": "starter",
+      "version": "2026.12.18.1",
+      "path": "starters/ai-indie-builders-zh.json",
+      "sha256": "3128f53011aafc0eb57eedda8b3d3265af849f2da76c184ed6deeea81526e10a",
+      "name": {
+        "zh": "中文 AI 与独立开发者入门清单",
+        "en": "Chinese AI & Indie Builders Starter Pack"
+      },
+      "description": {
+        "zh": "持续分享 AI 工程实践、开源工具、独立产品复盘与 Agent 工作流的中文创作者清单；仅用于发现与本地白名单保护，绝不做自动关注。",
+        "en": "Curated Chinese AI engineers and indie builders sharing open-source tools, products, and engineering notes."
+      },
+      "category": "ai_indie_dev",
+      "maintainer": {
+        "name": "FeedSieve Community",
+        "handle": "realchendahuang",
+        "url": "https://github.com/realchendahuang/feedsieve"
+      },
+      "license": "CC0-1.0",
+      "item_count": 10,
+      "official": true
+    }
+  ]
+}

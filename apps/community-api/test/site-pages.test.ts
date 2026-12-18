@@ -76,6 +76,7 @@ describe('正向 SEO：sitemap.xml 与 robots.txt 红线守卫', () => {
     expect(xml).toContain('<loc>https://feedsieve.win/</loc>');
     expect(xml).toContain('<loc>https://feedsieve.win/hot</loc>');
     expect(xml).toContain('<loc>https://feedsieve.win/creators</loc>');
+    expect(xml).toContain('<loc>https://feedsieve.win/packs</loc>');
     expect(xml).toContain('<loc>https://feedsieve.win/guide</loc>');
     expect(xml).toContain('<loc>https://feedsieve.win/ai</loc>');
     expect(xml).toContain('<loc>https://feedsieve.win/lists/whitelist</loc>');
@@ -95,5 +96,44 @@ describe('正向 SEO：sitemap.xml 与 robots.txt 红线守卫', () => {
     expect(body).toContain('Allow: /');
     expect(body).toContain('Disallow: /v1/');
     expect(body).toContain('Disallow: /api/');
+  });
+});
+
+describe('社区规则包只读 API（/v1/packs/*）', () => {
+  it('返回有效 index.json、单包 JSON、ETag 304 与未知包 404', async () => {
+    const idxRes = await handleWorkerRoutes(new Request(`${SITE_ORIGIN}/v1/packs/index.json`), env);
+    expect(idxRes).not.toBeNull();
+    expect(idxRes!.status).toBe(200);
+    const etag = idxRes!.headers.get('etag');
+    expect(etag).toBeTruthy();
+    const index = await idxRes!.json<{ packs: Array<{ id: string; kind: string }> }>();
+    expect(index.packs.map((p) => p.id)).toContain('zh_traffic_impersonation_shield');
+    expect(index.packs.map((p) => p.id)).toContain('ai_indie_builders_zh');
+
+    const notModified = await handleWorkerRoutes(
+      new Request(`${SITE_ORIGIN}/v1/packs/index.json`, {
+        headers: { 'if-none-match': etag! },
+      }),
+      env,
+    );
+    expect(notModified!.status).toBe(304);
+
+    const packRes = await handleWorkerRoutes(
+      new Request(`${SITE_ORIGIN}/v1/packs/ai_indie_builders_zh.json`),
+      env,
+    );
+    expect(packRes!.status).toBe(200);
+    const pack = await packRes!.json<{
+      kind: string;
+      pledge: { no_paid_placement: boolean };
+    }>();
+    expect(pack.kind).toBe('starter');
+    expect(pack.pledge.no_paid_placement).toBe(true);
+
+    const missingRes = await handleWorkerRoutes(
+      new Request(`${SITE_ORIGIN}/v1/packs/nonexistent_pack.json`),
+      env,
+    );
+    expect(missingRes!.status).toBe(404);
   });
 });

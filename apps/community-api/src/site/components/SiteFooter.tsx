@@ -70,6 +70,9 @@ export function SiteFooter() {
           <Link to="/creators" className={LINK_CLS}>
             创作者
           </Link>
+          <Link to="/packs" className={LINK_CLS}>
+            规则包
+          </Link>
           <Link to="/ai" className={LINK_CLS}>
             AI 广场
           </Link>
