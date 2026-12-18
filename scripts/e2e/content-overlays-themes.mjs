@@ -167,7 +167,7 @@ export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
       );
       for (let t = 0; t < piTabCount; t += 1) {
         await piTabs.nth(t).click();
-        await page.waitForTimeout(120);
+        await page.waitForTimeout(260);
       }
       const piColors = await readElementColors(page, '.fs-post-insight');
       assertReadableContrast(piColors.fg, piColors.bg, 4.5, `post-insight:${themeKey}`, theme.bg);

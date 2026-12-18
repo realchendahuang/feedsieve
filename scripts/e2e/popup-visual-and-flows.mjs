@@ -257,10 +257,6 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
         if (view === 'filter') {
           await assertCleanViewActionBarIntegrity(popup, label);
         }
-        if (theme === 'light' && !tooltipVerified) {
-          tooltipVerified = await assertHelpTooltipInteractive(popup, label);
-        }
-
         if (['hot', 'profile', 'studioOverview', 'write', 'filter', 'ai', 'mute'].includes(view)) {
           const shot = await captureScreenshot(
             popup,
@@ -268,6 +264,9 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
             `e2e-popup-${view}-${theme}.png`,
           );
           if (shot) screenshots.push(shot);
+        }
+        if (theme === 'light' && !tooltipVerified) {
+          tooltipVerified = await assertHelpTooltipInteractive(popup, label);
         }
         checkedViews.push(label);
       }
@@ -285,6 +284,11 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
       await assertNoClippedInteractive(popup, 420, dirLabel);
       await assertSettingsNoDockOcclusion(popup, dirLabel);
       await assertSettingsHeadingContrast(popup, theme, dirLabel);
+      assert.equal(
+        await popup.locator('.masthead .nav-settings').count(),
+        0,
+        `[${dirLabel}] Settings header must not render redundant gear button`,
+      );
       const dirShot = await captureScreenshot(
         popup,
         screenshotsDir,
