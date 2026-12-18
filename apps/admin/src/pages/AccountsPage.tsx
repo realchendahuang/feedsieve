@@ -1,8 +1,8 @@
 import { categoryLabel, HANDLE_INPUT_RE } from '@feedsieve/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useSearch } from '@tanstack/react-router';
-import { ExternalLink, Loader2, Plus, Trash2, UserRoundX } from 'lucide-react';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
+import { ExternalLink, Loader2, Plus, Trash2 } from 'lucide-react';
 import React from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -437,7 +437,7 @@ export function AccountsPage() {
   const hasFilters = Boolean(needle || filterCategory !== 'all');
 
   return (
-    <section>
+    <section className="admin-page-enter">
       <PageHeader title="账号黑名单" count={accounts.data ? activeEntries.length : undefined}>
         <RefreshButton fetching={accounts.isFetching} onRefresh={() => void accounts.refetch()} />
         <Button onClick={() => setEditor({ open: true, entry: null })} className="gap-1.5">
@@ -499,8 +499,13 @@ export function AccountsPage() {
         <LoadError error={accounts.error} onRetry={() => void accounts.refetch()} />
       ) : entries.length === 0 ? (
         <EmptyState
-          icon={UserRoundX}
-          message={hasFilters ? '没有匹配的账号' : '名单为空'}
+          variant={hasFilters ? 'search' : 'shield'}
+          message={hasFilters ? '没有匹配的账号' : '维护名单为空'}
+          description={
+            hasFilters
+              ? '可清空筛选条件重新查看维护黑名单。'
+              : '新增账号后将随签名快照下发至扩展端。'
+          }
           action={
             hasFilters ? (
               <Button
@@ -509,6 +514,18 @@ export function AccountsPage() {
                 onClick={() => updateSearch({ q: undefined, filterCategory: undefined })}
               >
                 清除筛选
+              </Button>
+            ) : (
+              <Button size="sm" onClick={() => setEditor({ open: true, entry: null })}>
+                <Plus className="size-3.5" />
+                新增账号
+              </Button>
+            )
+          }
+          secondaryAction={
+            !hasFilters ? (
+              <Button variant="ghost" size="sm" render={<Link to="/community" />}>
+                查看社区候选
               </Button>
             ) : undefined
           }

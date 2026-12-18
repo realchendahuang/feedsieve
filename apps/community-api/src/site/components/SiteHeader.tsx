@@ -317,7 +317,7 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
           aria-label="移动端导航"
           data-tone-glass-surface="true"
           style={{ zIndex: 'var(--tone-z-popover)' }}
-          className="tone-glass-floating absolute inset-x-4 top-[calc(100%+0.5rem)] rounded-[var(--tone-radius-lg)] border p-2 [corner-shape:var(--tone-corner-shape)] md:hidden"
+          className="tone-glass-floating absolute inset-x-4 top-[calc(100%+0.5rem)] tab-in rounded-[var(--tone-radius-lg)] border p-2 [corner-shape:var(--tone-corner-shape)] md:hidden"
         >
           <div className="flex flex-col gap-0.5">
             {NAV_ITEMS.map((item) => {

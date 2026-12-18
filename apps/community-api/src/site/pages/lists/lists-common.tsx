@@ -155,9 +155,13 @@ function ListEmptyRecovery({ message }: { message: string }) {
     }
   };
 
+  const variant = /失败|不可用|异常|错误/.test(message) ? 'error' : 'list';
+
   return (
     <ToneEmptyState
+      variant={variant}
       title={message}
+      description="可尝试重新加载，或先浏览其他公开名单分区。"
       className="mt-6"
       action={
         <ToneButton variant="primary" size="sm" loading={retrying} onClick={handleReload}>

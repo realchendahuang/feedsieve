@@ -2,8 +2,9 @@ import { Link } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import { SITE_NAME } from '../site';
 import { ToneButton } from './ui/button';
+import { ToneEmptyGlyph } from './ui/empty-state';
 
-/** 全站 404 兜底视图（Tone UI v1.2 编辑宽 `max-w-[780px]` + 规范超椭圆按钮） */
+/** 全站 404 兜底视图（Tone UI v1.2 编辑宽 `max-w-[780px]` + 44px 1.5px 几何线稿 + 规范超椭圆按钮） */
 export function NotFound({ title, description }: { title: string; description?: string }) {
   useEffect(() => {
     document.title = `${title} · ${SITE_NAME}`;
@@ -12,8 +13,11 @@ export function NotFound({ title, description }: { title: string; description?: 
   return (
     <main
       id="main-content"
-      className="mx-auto max-w-[780px] px-[var(--tone-page-px)] py-20 text-center sm:py-28"
+      className="tone-empty-enter mx-auto max-w-[780px] px-[var(--tone-page-px)] py-20 text-center sm:py-28"
     >
+      <div className="mb-4 flex justify-center">
+        <ToneEmptyGlyph variant="not-found" />
+      </div>
       <div className="tone-tabular font-mono text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
         404
       </div>

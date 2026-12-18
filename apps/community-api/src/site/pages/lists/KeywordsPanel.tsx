@@ -271,13 +271,39 @@ export function KeywordsPanel({
       {packs.length === 0 ? (
         <ToneCard>
           <ToneEmptyState
+            variant={isSearching ? 'search' : 'list'}
             compact
-            title={`没有匹配「${query.trim()}」的词条`}
-            description="可在上方匿名提交新词"
+            title={isSearching ? `没有匹配「${query.trim()}」的词条` : '暂无公开词库词包'}
+            description={
+              isSearching
+                ? '可清空搜索，或一键将该词条填入上方贡献框提交审核。'
+                : '可在上方匿名提交规则词条，或先查看社区黑名单公示。'
+            }
             action={
-              <ToneButton variant="secondary" size="sm" onClick={() => handleQueryChange('')}>
-                清空搜索
-              </ToneButton>
+              isSearching ? (
+                <ToneButton variant="secondary" size="sm" onClick={() => handleQueryChange('')}>
+                  清空搜索
+                </ToneButton>
+              ) : (
+                <ToneButton variant="secondary" size="sm" render={<a href="/lists/blacklist" />}>
+                  查看黑名单
+                </ToneButton>
+              )
+            }
+            secondaryAction={
+              isSearching ? (
+                <ToneButton
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    const phrase = query.trim();
+                    setContribute((prev) => (prev.trim() ? `${prev.trim()}, ${phrase}` : phrase));
+                    handleQueryChange('');
+                  }}
+                >
+                  填入贡献框
+                </ToneButton>
+              ) : undefined
             }
           />
         </ToneCard>

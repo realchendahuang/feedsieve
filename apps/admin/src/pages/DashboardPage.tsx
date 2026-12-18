@@ -1,12 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ArrowUpRight, Copy, Tag } from 'lucide-react';
+import { ArrowUpRight, Tag } from 'lucide-react';
 import React from 'react';
-import { MetricSkeleton, RefreshButton } from '@/components/admin-primitives';
+import { InlineCopyButton, MetricSkeleton, RefreshButton } from '@/components/admin-primitives';
 import { Hint, LoadError, PageHeader } from '@/components/layout';
 import { getDashboard } from '@/lib/api';
 import { formatAgo, formatDateTime, formatDuration, formatNumber } from '@/lib/format';
-import { copyToClipboard } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 
 type MetricTone = 'neutral' | 'success' | 'warning' | 'danger';
@@ -64,14 +63,17 @@ function MetricTile({ metric }: { metric: Metric }) {
   );
 
   const surfaceCls =
-    'group block rounded-[var(--tone-radius-lg)] bg-[var(--tone-bg-card)] px-4 py-4 shadow-[var(--tone-shadow-border),var(--tone-shadow-card)] transition-colors duration-[var(--tone-dur-micro)] dark:shadow-[var(--tone-specular-top),var(--tone-shadow-border),var(--tone-shadow-card)]';
+    'group block rounded-[var(--tone-radius-lg)] bg-[var(--tone-bg-card)] px-4 py-4 shadow-[var(--tone-shadow-border),var(--tone-shadow-card)] dark:shadow-[var(--tone-specular-top),var(--tone-shadow-border),var(--tone-shadow-card)]';
 
   if (metric.to) {
     return (
       <Link
         to={metric.to}
         search={metric.search as never}
-        className={cn(surfaceCls, 'tone-focus no-underline hover:bg-[var(--tone-bg-hover)]')}
+        className={cn(
+          surfaceCls,
+          'admin-tile-interactive tone-focus no-underline hover:bg-[var(--tone-bg-hover)]',
+        )}
       >
         {body}
       </Link>
@@ -145,7 +147,7 @@ export function DashboardPage() {
   ];
 
   return (
-    <section>
+    <section className="admin-page-enter">
       <PageHeader title="概览">
         <RefreshButton fetching={dashboard.isFetching} onRefresh={() => void dashboard.refetch()} />
       </PageHeader>
@@ -168,15 +170,13 @@ export function DashboardPage() {
                 {data?.snapshot_version ?? '—'}
               </strong>
               {data?.snapshot_version ? (
-                <button
-                  type="button"
-                  onClick={() => void copyToClipboard(data.snapshot_version!, '快照版本号')}
-                  aria-label="复制快照版本号"
+                <InlineCopyButton
+                  value={data.snapshot_version}
+                  toastLabel="快照版本号"
+                  ariaLabel="复制快照版本号"
                   title="复制版本号"
-                  className="admin-bare-btn tone-focus inline-flex size-6 min-h-0 cursor-pointer items-center justify-center rounded-[var(--tone-radius-sm)] border-0 bg-transparent p-0 text-[var(--tone-ink-faint)] shadow-none transition-colors hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]"
-                >
-                  <Copy className="size-3" strokeWidth={1.5} />
-                </button>
+                  className="size-6"
+                />
               ) : null}
             </span>
             {data?.snapshot_generated_at ? (

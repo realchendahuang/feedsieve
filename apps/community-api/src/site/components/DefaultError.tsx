@@ -4,8 +4,9 @@ import { SITE_NAME } from '../site';
 import { ToneBadge } from './ui/badge';
 import { ToneButton } from './ui/button';
 import { ToneCard, ToneCardContent } from './ui/card';
+import { ToneEmptyGlyph } from './ui/empty-state';
 
-/** 全站默认错误兜底（Tone UI v1.2 克制排版 `max-w-[780px]`） */
+/** 全站默认错误兜底（Tone UI v1.2 克制排版 `max-w-[780px]` + 44px 1.5px 几何线稿） */
 export function DefaultError({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   const [retrying, setRetrying] = useState(false);
@@ -34,11 +35,14 @@ export function DefaultError({ error, reset }: ErrorComponentProps) {
   };
 
   return (
-    <div className="mx-auto max-w-[780px] px-[var(--tone-page-px)] py-16 sm:py-24">
-      <ToneBadge tone="error" size="md">
-        加载失败
-      </ToneBadge>
-      <h1 className="tone-display-heading mt-3 text-[28px] text-[var(--tone-ink)] sm:text-[34px]">
+    <div className="tone-empty-enter mx-auto max-w-[780px] px-[var(--tone-page-px)] py-16 sm:py-24">
+      <div className="mb-4 flex items-center gap-3">
+        <ToneEmptyGlyph variant="error" />
+        <ToneBadge tone="error" size="md">
+          加载失败
+        </ToneBadge>
+      </div>
+      <h1 className="tone-display-heading text-[28px] text-[var(--tone-ink)] sm:text-[34px]">
         页面出错了
       </h1>
       <p className="mt-2.5 text-[length:var(--tone-text-base)] leading-relaxed text-[var(--tone-ink-muted)]">

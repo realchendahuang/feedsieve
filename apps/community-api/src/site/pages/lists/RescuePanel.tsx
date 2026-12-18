@@ -223,8 +223,14 @@ export function RescuePanel({
             <ToneTableRow className="hover:bg-transparent">
               <ToneTableCell colSpan={5} className="p-0">
                 <ToneEmptyState
+                  variant={hasQuery ? 'search' : 'shield'}
                   compact
-                  title={hasQuery ? `没有匹配「${query.trim()}」的账号` : '暂无记录'}
+                  title={hasQuery ? `没有匹配「${query.trim()}」的账号` : '暂无社区抢救记录'}
+                  description={
+                    hasQuery
+                      ? '可清空搜索重新浏览，或直接为误标账号提交人工复核申诉。'
+                      : '误标账号经社区抢救达标后将归档于此，也可直接提交申诉复核。'
+                  }
                   action={
                     hasQuery ? (
                       <ToneButton
@@ -234,7 +240,34 @@ export function RescuePanel({
                       >
                         清空搜索
                       </ToneButton>
-                    ) : undefined
+                    ) : (
+                      <ToneButton
+                        variant="secondary"
+                        size="sm"
+                        render={<a href="/lists/apply?kind=appeal" />}
+                      >
+                        提交误标申诉
+                      </ToneButton>
+                    )
+                  }
+                  secondaryAction={
+                    hasQuery ? (
+                      <ToneButton
+                        variant="ghost"
+                        size="sm"
+                        render={
+                          <a
+                            href={`/lists/apply?kind=appeal&handle=${encodeURIComponent(query.trim().replace(/^@+/, ''))}`}
+                          />
+                        }
+                      >
+                        提交误标申诉
+                      </ToneButton>
+                    ) : (
+                      <ToneButton variant="ghost" size="sm" render={<a href="/lists/blacklist" />}>
+                        查看黑名单
+                      </ToneButton>
+                    )
                   }
                 />
               </ToneTableCell>

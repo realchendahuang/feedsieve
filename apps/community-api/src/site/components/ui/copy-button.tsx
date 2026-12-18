@@ -104,7 +104,7 @@ export function ToneCopyButton({
       >
         {copied ? (
           <Check
-            className="size-3.5 text-[var(--tone-success-ink)]"
+            className="tone-check-pop size-3.5 text-[var(--tone-success-ink)]"
             strokeWidth={1.5}
             absoluteStrokeWidth
             aria-hidden="true"

@@ -72,11 +72,17 @@ export function AiPublicPage({
         <BackToSquare />
         <ToneCard variant="default" className="mt-4">
           <ToneEmptyState
+            variant="search"
             title="账号格式无效"
             description="请检查链接中的 X 账号名是否有效。"
             action={
               <ToneButton variant="primary" size="sm" render={<Link to="/ai" />}>
                 返回 AI 广场
+              </ToneButton>
+            }
+            secondaryAction={
+              <ToneButton variant="secondary" size="sm" render={<Link to="/" />}>
+                返回首页
               </ToneButton>
             }
           />
@@ -247,7 +253,7 @@ export function AiPublicPage({
               >
                 <div
                   className={cn(
-                    'h-full rounded-full transition-[width] duration-[var(--tone-dur-surface)] ease-[var(--tone-ease-out)]',
+                    'tone-bar-grow h-full rounded-full',
                     flavor.tone === 'ai' ? 'bg-[var(--tone-danger)]' : 'bg-[var(--tone-primary)]',
                   )}
                   style={{ width: `${Math.max(0, Math.min(100, flavor.percent))}%` }}
@@ -572,7 +578,30 @@ function SamplesSection({ entry }: { entry: AiSquareEntry }) {
       </div>
 
       {entry.samples.length === 0 ? (
-        <ToneEmptyState compact title="暂无回复样本" className="mt-3" />
+        <ToneEmptyState
+          variant="ai"
+          compact
+          title="暂无回复样本"
+          description="可直接前往 X 主页查看该账号近期公开回复。"
+          action={
+            <ToneButton
+              variant="secondary"
+              size="sm"
+              render={
+                <a href={xProfileUrl(entry.handle)} target="_blank" rel="noopener noreferrer" />
+              }
+            >
+              在 X 上查看
+              <ExternalLink
+                className="size-3.5"
+                strokeWidth={1.5}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+            </ToneButton>
+          }
+          className="mt-3"
+        />
       ) : (
         <ToneHairlineList className="mt-4">
           {entry.samples.map((sample) => {

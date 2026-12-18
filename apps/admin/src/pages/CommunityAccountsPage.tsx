@@ -1,7 +1,7 @@
 import { categoryLabel } from '@feedsieve/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useNavigate, useSearch } from '@tanstack/react-router';
-import { ChevronLeft, ChevronRight, UserSearch } from 'lucide-react';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import React from 'react';
 import {
   EmptyState,
@@ -32,7 +32,7 @@ import {
 } from '@/components/ui/table';
 import { getCommunityCandidates } from '@/lib/api';
 import { formatAgo, formatDateTime } from '@/lib/format';
-import { useDebouncedValue } from '@/lib/hooks';
+import { useDebouncedSearchSync } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 
 const NET_OPTIONS = [
@@ -58,23 +58,21 @@ type SortField = 'default' | 'net_votes' | 'blocked_installs' | 'allowed_install
 export function CommunityAccountsPage() {
   const navigate = useNavigate({ from: '/community' });
   const search = useSearch({ from: '/community' });
-  const [draftQ, setDraftQ] = React.useState<{ base: string; value: string } | null>(null);
   const urlQ = search.q ?? '';
-  const inputQ = draftQ && draftQ.base === urlQ ? draftQ.value : urlQ;
-  const debouncedQ = useDebouncedValue(inputQ.trim(), 260);
+  const syncUrlQ = React.useCallback(
+    (nextQ: string | undefined) => {
+      void navigate({
+        replace: true,
+        search: (prev) => ({ ...prev, q: nextQ }),
+      });
+    },
+    [navigate],
+  );
+  const { inputQ, setInputQ, clearDraft } = useDebouncedSearchSync(urlQ, syncUrlQ, 260);
   const [sort, setSort] = React.useState<{ field: SortField; dir: SortDir }>({
     field: 'default',
     dir: 'desc',
   });
-
-  // 防抖输入变化同步到 URL
-  React.useEffect(() => {
-    if (debouncedQ === urlQ) return;
-    void navigate({
-      replace: true,
-      search: (prev) => ({ ...prev, q: debouncedQ || undefined }),
-    });
-  }, [debouncedQ, urlQ, navigate]);
 
   const net = search.net ?? 'all';
   const category = search.category ?? 'all';
@@ -124,8 +122,6 @@ export function CommunityAccountsPage() {
     );
   };
 
-  const setInputQ = (value: string) => setDraftQ({ base: urlQ, value });
-
   const updateFilter = (patch: Partial<typeof search>) => {
     setCursors(() => []);
     void navigate({
@@ -138,7 +134,7 @@ export function CommunityAccountsPage() {
   const pageNumber = cursors.length + 1;
 
   return (
-    <section>
+    <section className="admin-page-enter">
       <PageHeader title="社区候选">
         <RefreshButton fetching={response.isFetching} onRefresh={() => void response.refetch()} />
       </PageHeader>
@@ -184,7 +180,7 @@ export function CommunityAccountsPage() {
             variant="ghost"
             size="sm"
             onClick={() => {
-              setDraftQ(null);
+              clearDraft();
               updateFilter({ net: undefined, q: undefined, category: undefined });
             }}
           >
@@ -198,19 +194,35 @@ export function CommunityAccountsPage() {
         <LoadError error={response.error} onRetry={() => void response.refetch()} />
       ) : entries.length === 0 ? (
         <EmptyState
-          icon={UserSearch}
+          variant={hasFilters ? 'search' : 'list'}
           message={hasFilters ? '没有匹配的社区候选' : '暂无社区候选'}
+          description={
+            hasFilters
+              ? '可清除筛选条件浏览全部候选账号。'
+              : '扩展上报并累计净票后将自动汇入此列表。'
+          }
           action={
             hasFilters ? (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  setDraftQ(null);
+                  clearDraft();
                   updateFilter({ net: undefined, q: undefined, category: undefined });
                 }}
               >
                 清除筛选
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => void response.refetch()}>
+                刷新列表
+              </Button>
+            )
+          }
+          secondaryAction={
+            !hasFilters ? (
+              <Button variant="ghost" size="sm" render={<Link to="/accounts" />}>
+                查看维护名单
               </Button>
             ) : undefined
           }
@@ -283,7 +295,7 @@ export function CommunityAccountsPage() {
                   <TableCell className="text-right">
                     <span className="inline-flex items-center justify-end gap-1.5">
                       {entry.listed ? (
-                        <span className="rounded-full bg-[var(--tone-success-soft)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--tone-success-ink)]">
+                        <span className="rounded-full bg-[var(--tone-success-soft)] px-1.5 py-0.5 text-xs font-medium text-[var(--tone-success-ink)]">
                           已上榜
                         </span>
                       ) : null}

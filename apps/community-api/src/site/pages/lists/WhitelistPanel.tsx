@@ -48,7 +48,25 @@ export function WhitelistPanel({
   if (maintained.length === 0) {
     return (
       <ToneCard>
-        <ToneEmptyState title="暂无推荐白名单账号" />
+        <ToneEmptyState
+          variant="shield"
+          title="暂无推荐白名单账号"
+          description="可提交优质创作者申请入册，或先浏览社区抢救记录。"
+          action={
+            <ToneButton
+              variant="primary"
+              size="sm"
+              render={<a href="/lists/apply?kind=whitelist" />}
+            >
+              申请入册
+            </ToneButton>
+          }
+          secondaryAction={
+            <ToneButton variant="secondary" size="sm" render={<a href="/lists/rescue" />}>
+              查看社区抢救
+            </ToneButton>
+          }
+        />
       </ToneCard>
     );
   }
@@ -89,11 +107,26 @@ export function WhitelistPanel({
       {filtered.length === 0 ? (
         <ToneCard>
           <ToneEmptyState
+            variant="search"
             compact
             title={`没有匹配「${query.trim()}」的账号`}
+            description="可清空搜索查看全部推荐账号，或提名该账号申请入册。"
             action={
               <ToneButton variant="secondary" size="sm" onClick={() => handleQueryChange('')}>
                 清空搜索
+              </ToneButton>
+            }
+            secondaryAction={
+              <ToneButton
+                variant="ghost"
+                size="sm"
+                render={
+                  <a
+                    href={`/lists/apply?kind=whitelist&handle=${encodeURIComponent(query.trim().replace(/^@+/, ''))}`}
+                  />
+                }
+              >
+                推荐入册
               </ToneButton>
             }
           />

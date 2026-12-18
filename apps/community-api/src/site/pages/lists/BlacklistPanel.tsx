@@ -1,7 +1,6 @@
 import { categoryLabel } from '@feedsieve/shared';
 import {
   AlertCircle,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -369,21 +368,15 @@ export function BlacklistPanel({
                           onClick={() => toggleRow(entry.handle)}
                           className="tone-focus inline-flex size-5 min-h-0 shrink-0 cursor-pointer items-center justify-center rounded-[var(--tone-radius-sm)] border-0 bg-transparent p-0 text-[var(--tone-ink-muted)] shadow-none transition-colors duration-[var(--tone-dur-micro)] hover:bg-[var(--tone-bg-active)] hover:text-[var(--tone-ink)]"
                         >
-                          {isOpen ? (
-                            <ChevronDown
-                              className="size-3.5"
-                              strokeWidth={1.5}
-                              absoluteStrokeWidth
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <ChevronRight
-                              className="size-3.5"
-                              strokeWidth={1.5}
-                              absoluteStrokeWidth
-                              aria-hidden="true"
-                            />
-                          )}
+                          <ChevronRight
+                            className={cn(
+                              'size-3.5 transition-transform duration-[var(--tone-dur-control)] ease-[var(--tone-ease-out)] motion-reduce:transition-none',
+                              isOpen && 'rotate-90',
+                            )}
+                            strokeWidth={1.5}
+                            absoluteStrokeWidth
+                            aria-hidden="true"
+                          />
                         </button>
                       ) : (
                         <span className="inline-block size-5 shrink-0" aria-hidden="true" />
@@ -428,7 +421,7 @@ export function BlacklistPanel({
                 {isOpen && (
                   <ToneTableRow className="bg-[var(--tone-bg-subtle)] hover:bg-[var(--tone-bg-subtle)]">
                     <ToneTableCell colSpan={7} className="px-4 py-3.5">
-                      <div className="space-y-1.5 pl-6 text-[length:var(--tone-text-sm)]">
+                      <div className="tone-expand-enter space-y-1.5 pl-6 text-[length:var(--tone-text-sm)]">
                         {entry.maintainer_note ? (
                           <DetailLine label="备注说明" value={entry.maintainer_note} />
                         ) : null}
@@ -480,8 +473,14 @@ export function BlacklistPanel({
             <ToneTableRow className="hover:bg-transparent">
               <ToneTableCell colSpan={7} className="p-0">
                 <ToneEmptyState
+                  variant={hasQuery ? 'search' : 'shield'}
                   compact
                   title={hasQuery ? `没有匹配「${query.trim()}」的账号` : '暂无黑名单记录'}
+                  description={
+                    hasQuery
+                      ? '该账号未在黑名单公示中，可清空搜索或提交相关申请。'
+                      : '当前黑名单快照为空或尚未同步，可重试加载或浏览其他名单。'
+                  }
                   action={
                     hasQuery ? (
                       <ToneButton
@@ -491,7 +490,43 @@ export function BlacklistPanel({
                       >
                         清空搜索
                       </ToneButton>
-                    ) : undefined
+                    ) : serverPaging ? (
+                      <ToneButton
+                        variant="secondary"
+                        size="sm"
+                        loading={loading}
+                        onClick={retryLastFetch}
+                      >
+                        重新加载
+                      </ToneButton>
+                    ) : (
+                      <ToneButton
+                        variant="secondary"
+                        size="sm"
+                        render={<a href="/lists/whitelist" />}
+                      >
+                        查看白名单
+                      </ToneButton>
+                    )
+                  }
+                  secondaryAction={
+                    hasQuery ? (
+                      <ToneButton
+                        variant="ghost"
+                        size="sm"
+                        render={
+                          <a
+                            href={`/lists/apply?kind=appeal&handle=${encodeURIComponent(query.trim().replace(/^@+/, ''))}`}
+                          />
+                        }
+                      >
+                        前往申请 / 申诉
+                      </ToneButton>
+                    ) : (
+                      <ToneButton variant="ghost" size="sm" render={<a href="/lists/keywords" />}>
+                        浏览开源词库
+                      </ToneButton>
+                    )
                   }
                 />
               </ToneTableCell>

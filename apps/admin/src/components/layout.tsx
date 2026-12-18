@@ -21,6 +21,7 @@ import { errorText, isAuthError } from '../lib/errors';
 import { useDocumentTitle } from '../lib/hooks';
 import { cycleTheme, type ThemeMode } from '../lib/theme';
 import { cn } from '../lib/utils';
+import { AdminEmptyGlyph } from './admin-primitives';
 import { useTheme } from './theme-provider';
 import { Button } from './ui/button';
 import { Skeleton } from './ui/skeleton';
@@ -63,42 +64,47 @@ function ThemeSwitcher() {
       <Button
         variant="ghost"
         size="icon-sm"
-        className="ml-auto shrink-0 md:hidden"
+        data-testid="sidebar-theme-cycle"
+        className="tone-press-icon ml-auto shrink-0 md:hidden"
         onClick={() => setMode(nextMode)}
         aria-label={`外观：${THEME_LABEL[mode]}，切换为${THEME_LABEL[nextMode]}`}
-        title={`外观：${THEME_LABEL[mode]}`}
+        title={`外观：${THEME_LABEL[mode]}（点击切换为${THEME_LABEL[nextMode]}）`}
       >
         <ActiveIcon className="size-4" strokeWidth={1.5} absoluteStrokeWidth />
       </Button>
-      <div
-        role="radiogroup"
-        aria-label="外观模式"
-        className="mt-auto hidden grid-cols-3 gap-0.5 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5 md:grid"
-      >
-        {THEME_OPTIONS.map(({ value, label, icon: Icon }) => {
-          const active = mode === value;
-          return (
-            <Button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              aria-label={label}
-              title={label}
-              variant="ghost"
-              size="xs"
-              onClick={() => setMode(value)}
-              className={cn(
-                'h-7 w-full rounded-[var(--tone-radius-sm)] px-0 text-[var(--tone-ink-muted)] shadow-none',
-                active
-                  ? 'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)] hover:bg-[var(--tone-bg-surface)]'
-                  : 'hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]',
-              )}
-            >
-              <Icon className="size-3.5" strokeWidth={1.5} absoluteStrokeWidth />
-            </Button>
-          );
-        })}
+      <div className="mt-auto hidden border-t border-[var(--tone-border-subtle)] pt-3 md:block">
+        <div
+          role="radiogroup"
+          aria-label="外观模式"
+          data-testid="sidebar-theme-switcher"
+          className="grid grid-cols-3 gap-0.5 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5"
+        >
+          {THEME_OPTIONS.map(({ value, label, icon: Icon }) => {
+            const active = mode === value;
+            return (
+              <Button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                aria-label={label}
+                title={label}
+                data-theme-option={value}
+                variant="ghost"
+                size="xs"
+                onClick={() => setMode(value)}
+                className={cn(
+                  'h-7 w-full rounded-[var(--tone-radius-sm)] px-0 text-[var(--tone-ink-muted)] shadow-none transition-[background-color,color,box-shadow] duration-[var(--tone-dur-micro)] ease-[var(--tone-ease-out)]',
+                  active
+                    ? 'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)] hover:bg-[var(--tone-bg-surface)] dark:shadow-[var(--tone-specular-top),var(--tone-shadow-xs)]'
+                    : 'hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]',
+                )}
+              >
+                <Icon className="size-3.5" strokeWidth={1.5} absoluteStrokeWidth />
+              </Button>
+            );
+          })}
+        </div>
       </div>
     </>
   );
@@ -143,7 +149,7 @@ export function Layout() {
             <span className="text-[length:var(--tone-text-base)] font-semibold text-[var(--tone-ink)]">
               FeedSieve
             </span>
-            <span className="rounded-full bg-[var(--tone-bg-stage)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--tone-ink-secondary)]">
+            <span className="rounded-full bg-[var(--tone-bg-stage)] px-1.5 py-0.5 text-xs font-medium text-[var(--tone-ink-secondary)]">
               Admin
             </span>
           </div>
@@ -170,7 +176,7 @@ export function Layout() {
                 {badgeCount > 0 ? (
                   <span
                     aria-label={`${badgeCount} 条待处理`}
-                    className="tone-tabular inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--tone-warning-soft)] px-1.5 text-[11px] font-semibold text-[var(--tone-warning-ink)]"
+                    className="tone-tabular inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--tone-warning-soft)] px-1.5 text-xs font-semibold text-[var(--tone-warning-ink)]"
                   >
                     {badgeCount > 99 ? '99+' : badgeCount}
                   </span>
@@ -269,22 +275,32 @@ export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => v
 export function NotFoundView() {
   useDocumentTitle('页面不存在');
   return (
-    <section className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
-      <div className="tone-tabular text-3xl font-semibold text-[var(--tone-ink)]">404</div>
-      <div className="text-[length:var(--tone-text-caption)] text-[var(--tone-ink-muted)]">
+    <section className="admin-empty-enter flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
+      <AdminEmptyGlyph variant="not-found" />
+      <div className="tone-tabular font-mono text-sm text-[var(--tone-ink-muted)]">404</div>
+      <div className="text-[length:var(--tone-text-base)] font-medium text-[var(--tone-ink)]">
         页面不存在
       </div>
-      <Button variant="outline" size="sm" render={<Link to="/" />}>
-        返回概览
-      </Button>
+      <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+        <Button variant="default" size="sm" render={<Link to="/" />}>
+          返回概览
+        </Button>
+        <Button variant="outline" size="sm" render={<Link to="/accounts" />}>
+          账号黑名单
+        </Button>
+      </div>
     </section>
   );
 }
 
 export function RouteErrorView({ error, reset }: { error: unknown; reset: () => void }) {
   return (
-    <section>
-      <PageHeader title="页面异常" />
+    <section className="admin-page-enter">
+      <PageHeader title="页面异常">
+        <Button variant="outline" size="sm" render={<Link to="/" />}>
+          返回概览
+        </Button>
+      </PageHeader>
       <LoadError error={error} onRetry={reset} />
     </section>
   );

@@ -2,6 +2,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  Check,
   Copy,
   ExternalLink,
   RefreshCw,
@@ -16,34 +17,191 @@ import { Input } from './ui/input';
 import { Skeleton } from './ui/skeleton';
 import { TableHead } from './ui/table';
 
-/** 统一空态：极简虚线区域 + 可选重置动作。 */
-export function EmptyState({
-  icon: Icon,
-  message,
-  action,
+export type AdminEmptyVariant =
+  | 'inbox'
+  | 'search'
+  | 'list'
+  | 'shield'
+  | 'ai'
+  | 'error'
+  | 'not-found';
+
+/**
+ * 44px 极简几何线稿 SVG 空态徽章（1.5px 光学线宽，--tone-ink-muted 主线 + 极微 --tone-accent 点缀，明暗双模通透）
+ */
+export function AdminEmptyGlyph({
+  variant = 'inbox',
   className,
 }: {
-  icon?: React.ElementType;
-  message: string;
-  action?: React.ReactNode;
+  variant?: AdminEmptyVariant;
   className?: string;
 }) {
+  const frameStroke = variant === 'error' ? 'var(--tone-danger-border)' : 'var(--tone-border)';
+
+  return (
+    <svg
+      width={44}
+      height={44}
+      viewBox="0 0 44 44"
+      fill="none"
+      aria-hidden="true"
+      data-slot="empty-glyph"
+      data-empty-glyph={variant}
+      className={cn('size-11 shrink-0 select-none', className)}
+    >
+      <rect
+        x="4"
+        y="4"
+        width="36"
+        height="36"
+        rx="11"
+        stroke={frameStroke}
+        strokeWidth="1"
+        opacity="0.75"
+      />
+      {variant === 'search' && (
+        <g strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="20.5" cy="20.5" r="7.25" stroke="var(--tone-ink-muted)" strokeWidth="1.5" />
+          <path d="M25.75 25.75 30.75 30.75" stroke="var(--tone-ink-muted)" strokeWidth="1.5" />
+          <path d="M18 20.5h5" stroke="var(--tone-ink-faint)" strokeWidth="1.5" />
+          <circle cx="29.5" cy="14.5" r="1.75" fill="var(--tone-accent)" />
+        </g>
+      )}
+      {variant === 'list' && (
+        <g strokeLinecap="round" strokeLinejoin="round">
+          <path d="M18 16h12" stroke="var(--tone-ink-muted)" strokeWidth="1.5" />
+          <path d="M18 22h10" stroke="var(--tone-ink-muted)" strokeWidth="1.5" />
+          <path d="M18 28h7" stroke="var(--tone-ink-faint)" strokeWidth="1.5" />
+          <circle cx="14" cy="16" r="1.6" fill="var(--tone-accent)" />
+          <circle cx="14" cy="22" r="1.25" fill="var(--tone-ink-faint)" />
+          <circle cx="14" cy="28" r="1.25" fill="var(--tone-ink-faint)" />
+        </g>
+      )}
+      {variant === 'shield' && (
+        <g strokeLinecap="round" strokeLinejoin="round">
+          <path
+            d="M22 11.75 13.75 15.1v6.25c0 4.95 3.45 8.85 8.25 10.9 4.8-2.05 8.25-5.95 8.25-10.9V15.1L22 11.75Z"
+            stroke="var(--tone-ink-muted)"
+            strokeWidth="1.5"
+          />
+          <path d="m18.5 22.25 2.3 2.3 4.7-4.8" stroke="var(--tone-ink-muted)" strokeWidth="1.5" />
+          <circle cx="22" cy="15.4" r="1.4" fill="var(--tone-accent)" />
+        </g>
+      )}
+      {variant === 'ai' && (
+        <g strokeLinecap="round" strokeLinejoin="round">
+          <path
+            d="M22 12.5 25.1 18.9 31.5 22 25.1 25.1 22 31.5 18.9 25.1 12.5 22 18.9 18.9 22 12.5Z"
+            stroke="var(--tone-ink-muted)"
+            strokeWidth="1.5"
+          />
+          <circle cx="22" cy="22" r="1.9" fill="var(--tone-accent)" />
+          <path
+            d="M29.25 14.75h2.5M30.5 13.5v2.5"
+            stroke="var(--tone-ink-faint)"
+            strokeWidth="1.25"
+          />
+        </g>
+      )}
+      {variant === 'inbox' && (
+        <g strokeLinecap="round" strokeLinejoin="round">
+          <path
+            d="M12.75 23.5 15 15.25h14l2.25 8.25"
+            stroke="var(--tone-ink-muted)"
+            strokeWidth="1.5"
+          />
+          <path
+            d="M12.75 23.5h5.05l1.55 2.4h5.3l1.55-2.4h5.05v3.75a2 2 0 0 1-2 2h-14.5a2 2 0 0 1-2-2V23.5Z"
+            stroke="var(--tone-ink-muted)"
+            strokeWidth="1.5"
+          />
+          <circle cx="22" cy="19.25" r="1.6" fill="var(--tone-accent)" />
+        </g>
+      )}
+      {variant === 'error' && (
+        <g strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="22" cy="22" r="9.25" stroke="var(--tone-ink-muted)" strokeWidth="1.5" />
+          <path d="M22 17.5v5" stroke="var(--tone-danger-ink)" strokeWidth="1.5" />
+          <circle cx="22" cy="26.15" r="1.35" fill="var(--tone-danger-ink)" />
+        </g>
+      )}
+      {variant === 'not-found' && (
+        <g strokeLinecap="round" strokeLinejoin="round">
+          <circle
+            cx="22"
+            cy="22"
+            r="9.25"
+            stroke="var(--tone-ink-muted)"
+            strokeWidth="1.5"
+            strokeDasharray="3 3"
+          />
+          <path
+            d="m18.8 25.2 1.9-4.5 4.5-1.9-1.9 4.5-4.5 1.9Z"
+            stroke="var(--tone-ink-muted)"
+            strokeWidth="1.5"
+          />
+          <circle cx="22" cy="22" r="1.5" fill="var(--tone-accent)" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
+/** 统一空态：44px 光学线稿 SVG + 清晰标题/说明 + 下一步衔接动作（零套框）。 */
+export function EmptyState({
+  variant,
+  icon: Icon,
+  message,
+  description,
+  action,
+  secondaryAction,
+  compact = false,
+  className,
+}: {
+  variant?: AdminEmptyVariant;
+  icon?: React.ElementType;
+  message: string;
+  description?: React.ReactNode;
+  action?: React.ReactNode;
+  secondaryAction?: React.ReactNode;
+  compact?: boolean;
+  className?: string;
+}) {
+  const resolvedVariant = variant ?? 'inbox';
   return (
     <div
+      data-slot="empty-state"
+      data-empty-variant={resolvedVariant}
       className={cn(
-        'mt-5 flex min-h-40 flex-col items-center justify-center gap-2.5 rounded-[var(--tone-radius-lg)] border border-dashed border-[var(--tone-border-strong)] bg-[var(--tone-bg-subtle)] px-4 py-8 text-center text-[length:var(--tone-text-caption)] text-[var(--tone-ink-muted)]',
+        'admin-empty-enter mt-5 flex flex-col items-center justify-center rounded-[var(--tone-radius-lg)] border border-[var(--tone-border-subtle)] bg-[var(--tone-bg-subtle)] px-5 text-center',
+        compact ? 'min-h-28 py-6' : 'min-h-44 py-10',
         className,
       )}
     >
-      {Icon ? (
+      {variant !== undefined || !Icon ? (
+        <AdminEmptyGlyph variant={resolvedVariant} className="mb-3" />
+      ) : (
         <Icon
-          className="size-6 text-[var(--tone-ink-faint)]"
+          className="mb-2.5 size-6 text-[var(--tone-ink-faint)]"
           strokeWidth={1.5}
           absoluteStrokeWidth
+          aria-hidden="true"
         />
+      )}
+      <div className="text-[length:var(--tone-text-base)] font-medium text-[var(--tone-ink)]">
+        {message}
+      </div>
+      {description ? (
+        <p className="mt-1 max-w-md text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-muted)]">
+          {description}
+        </p>
       ) : null}
-      <span>{message}</span>
-      {action ? <div className="mt-0.5">{action}</div> : null}
+      {action || secondaryAction ? (
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+          {action}
+          {secondaryAction}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -92,6 +250,61 @@ export function SearchInput({
   );
 }
 
+/** 带成功微弹反馈的内联复制图标按钮。 */
+export function InlineCopyButton({
+  value,
+  toastLabel,
+  ariaLabel,
+  title,
+  className,
+  iconClassName = 'size-3',
+}: {
+  value: string;
+  toastLabel: string;
+  ariaLabel: string;
+  title?: string;
+  className?: string;
+  iconClassName?: string;
+}) {
+  const [copied, setCopied] = React.useState(false);
+  const timerRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  React.useEffect(() => {
+    return () => clearTimeout(timerRef.current);
+  }, []);
+
+  const handleClick = async () => {
+    await copyToClipboard(value, toastLabel);
+    setCopied(true);
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setCopied(false), 1600);
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={() => void handleClick()}
+      aria-label={ariaLabel}
+      title={title ?? ariaLabel}
+      className={cn(
+        'admin-bare-btn tone-focus inline-flex size-5 min-h-0 shrink-0 cursor-pointer items-center justify-center rounded-[var(--tone-radius-sm)] border-0 bg-transparent p-0 text-[var(--tone-ink-faint)] shadow-none transition-[color,background-color,opacity] duration-[var(--tone-dur-micro)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]',
+        className,
+      )}
+    >
+      {copied ? (
+        <Check
+          className={cn('admin-check-pop text-[var(--tone-success-ink)]', iconClassName)}
+          strokeWidth={1.5}
+          absoluteStrokeWidth
+          aria-hidden="true"
+        />
+      ) : (
+        <Copy className={iconClassName} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+      )}
+    </button>
+  );
+}
+
 /** 账号直达外链 + 悬浮复制按钮（全后台统一交互）。 */
 export function HandleLink({
   handle,
@@ -115,19 +328,16 @@ export function HandleLink({
       >
         <span className="truncate">@{handle}</span>
         <ExternalLink
-          className="size-3 shrink-0 text-[var(--tone-ink-faint)] opacity-0 transition-opacity group-hover/handle:opacity-100"
+          className="size-3 shrink-0 text-[var(--tone-ink-faint)] opacity-0 transition-opacity duration-[var(--tone-dur-micro)] group-hover/handle:opacity-100"
           strokeWidth={1.5}
         />
       </a>
-      <button
-        type="button"
-        onClick={() => void copyToClipboard(`@${handle}`, `@${handle}`)}
-        aria-label={`复制 @${handle}`}
-        title={`复制 @${handle}`}
-        className="admin-bare-btn tone-focus inline-flex size-5 min-h-0 shrink-0 cursor-pointer items-center justify-center rounded-[var(--tone-radius-sm)] border-0 bg-transparent p-0 text-[var(--tone-ink-faint)] opacity-0 shadow-none transition-opacity group-hover/handle:opacity-100 hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)] focus-visible:opacity-100"
-      >
-        <Copy className="size-3" strokeWidth={1.5} />
-      </button>
+      <InlineCopyButton
+        value={`@${handle}`}
+        toastLabel={`@${handle}`}
+        ariaLabel={`复制 @${handle}`}
+        className="opacity-0 group-hover/handle:opacity-100 focus-visible:opacity-100"
+      />
       {subtext ? <span className="ml-1 shrink-0">{subtext}</span> : null}
     </div>
   );

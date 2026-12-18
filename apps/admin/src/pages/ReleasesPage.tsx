@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useSearch } from '@tanstack/react-router';
-import { History } from 'lucide-react';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import React from 'react';
 import { toast } from 'sonner';
 import { EmptyState, RefreshButton, TableSkeleton } from '@/components/admin-primitives';
@@ -92,7 +91,7 @@ export function ReleasesPage() {
   }, [releases.data, kind]);
 
   return (
-    <section>
+    <section className="admin-page-enter">
       <PageHeader title="发布记录" count={releases.data ? visibleReleases.length : undefined}>
         <RefreshButton fetching={releases.isFetching} onRefresh={() => void releases.refetch()} />
       </PageHeader>
@@ -135,7 +134,43 @@ export function ReleasesPage() {
       ) : releases.isError ? (
         <LoadError error={releases.error} onRetry={() => void releases.refetch()} />
       ) : visibleReleases.length === 0 ? (
-        <EmptyState icon={History} message="暂无发布记录" />
+        <EmptyState
+          variant={kind !== 'all' ? 'search' : 'list'}
+          message={
+            kind === 'accounts'
+              ? '暂无名单发布记录'
+              : kind === 'keywords'
+                ? '暂无词库发布记录'
+                : '暂无发布记录'
+          }
+          description={
+            kind !== 'all'
+              ? '可切换回全部类型查看完整发布历史。'
+              : '账号或词库保存生效后将自动归档签名快照版本。'
+          }
+          action={
+            kind !== 'all' ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void navigate({ replace: true, search: { kind: undefined } })}
+              >
+                查看全部发布
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => void releases.refetch()}>
+                刷新记录
+              </Button>
+            )
+          }
+          secondaryAction={
+            kind === 'all' ? (
+              <Button variant="ghost" size="sm" render={<Link to="/accounts" />}>
+                前往账号管理
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <Table containerClassName="mt-4">
           <TableHeader>
@@ -166,7 +201,7 @@ export function ReleasesPage() {
                     <span className="inline-flex items-center gap-1.5">
                       {release.version}
                       {isLatest ? (
-                        <span className="rounded-full bg-[var(--tone-success-soft)] px-1.5 py-0.5 font-sans text-[11px] font-medium text-[var(--tone-success-ink)]">
+                        <span className="rounded-full bg-[var(--tone-success-soft)] px-1.5 py-0.5 font-sans text-xs font-medium text-[var(--tone-success-ink)]">
                           当前
                         </span>
                       ) : null}

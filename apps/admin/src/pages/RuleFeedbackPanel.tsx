@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, ShieldAlert } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import React from 'react';
 import { toast } from 'sonner';
 import {
@@ -104,7 +104,7 @@ export function RuleFeedbackPanel() {
   const pendingRuleId = toggle.isPending ? toggle.variables?.ruleId : null;
 
   return (
-    <div className="mt-5 space-y-4">
+    <div className="admin-page-enter mt-5 space-y-4">
       <div className="flex flex-wrap items-center gap-2.5">
         <div
           role="tablist"
@@ -142,8 +142,13 @@ export function RuleFeedbackPanel() {
 
       {visibleRules.length === 0 ? (
         <EmptyState
-          icon={ShieldAlert}
+          variant={needle || stateFilter !== 'all' ? 'search' : 'shield'}
           message={needle || stateFilter !== 'all' ? '没有匹配的规则' : '暂无规则命中数据'}
+          description={
+            needle || stateFilter !== 'all'
+              ? '可清除筛选条件查看全部规则误伤统计。'
+              : '近 14 天暂无扩展规则命中与误伤反馈记录。'
+          }
           action={
             needle || stateFilter !== 'all' ? (
               <Button
@@ -156,7 +161,11 @@ export function RuleFeedbackPanel() {
               >
                 清除筛选
               </Button>
-            ) : undefined
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+                刷新统计
+              </Button>
+            )
           }
         />
       ) : (

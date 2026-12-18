@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { Check, ClipboardList, Loader2, X } from 'lucide-react';
+import { Check, Loader2, X } from 'lucide-react';
 import React from 'react';
 import { toast } from 'sonner';
 import {
@@ -212,7 +212,7 @@ export function ApplicationsPage() {
   const pendingDecision = decide.isPending ? decide.variables?.decision : null;
 
   return (
-    <section>
+    <section className="admin-page-enter">
       <PageHeader title="公示申请" count={response.data ? entries.length : undefined}>
         <RefreshButton fetching={response.isFetching} onRefresh={() => void response.refetch()} />
       </PageHeader>
@@ -290,8 +290,13 @@ export function ApplicationsPage() {
         <LoadError error={response.error} onRetry={() => void response.refetch()} />
       ) : entries.length === 0 ? (
         <EmptyState
-          icon={ClipboardList}
-          message={needle || status !== 'all' ? '没有匹配的申请' : '暂无申请'}
+          variant={needle || status !== 'all' ? 'search' : 'inbox'}
+          message={needle || status !== 'all' ? '没有匹配的申请' : '暂无公示申请'}
+          description={
+            needle || status !== 'all'
+              ? '可清除状态或搜索条件查看全部申请。'
+              : '来自官网的白名单入册与误标申诉将汇总于此。'
+          }
           action={
             needle || status !== 'all' ? (
               <Button
@@ -301,7 +306,11 @@ export function ApplicationsPage() {
               >
                 清除筛选
               </Button>
-            ) : undefined
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => void response.refetch()}>
+                刷新列表
+              </Button>
+            )
           }
         />
       ) : (

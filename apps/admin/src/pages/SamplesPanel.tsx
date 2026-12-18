@@ -1,14 +1,6 @@
 import { SEMANTIC_TAGS, type SampleVerdict } from '@feedsieve/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  ExternalLink,
-  FileSearch,
-  Loader2,
-  X,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, X } from 'lucide-react';
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { EmptyState, FieldError } from '@/components/admin-primitives';
@@ -140,7 +132,7 @@ export function SamplesPanel() {
   const hasNext = query.data?.next_cursor != null;
 
   return (
-    <div className="mt-5 space-y-4">
+    <div className="admin-page-enter mt-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           role="tablist"
@@ -217,12 +209,39 @@ export function SamplesPanel() {
             ))}
             {visibleEntries.length === 0 ? (
               <EmptyState
-                icon={FileSearch}
-                message={reviewFilter === 'all' ? '暂无样本' : '本页无匹配样本'}
+                variant={reviewFilter === 'all' ? 'inbox' : 'search'}
+                message={reviewFilter === 'all' ? '暂无证据样本' : '本页无匹配样本'}
+                description={
+                  reviewFilter === 'all'
+                    ? '扩展上报的脱敏证据样本将在此展示供维护者复核。'
+                    : '可切换回全部样本，或翻到下一页继续复核。'
+                }
                 action={
                   reviewFilter !== 'all' ? (
                     <Button variant="outline" size="sm" onClick={() => setReviewFilter('all')}>
                       查看本页全部
+                    </Button>
+                  ) : (
+                    <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+                      刷新样本
+                    </Button>
+                  )
+                }
+                secondaryAction={
+                  reviewFilter !== 'all' && hasNext ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        const next = query.data?.next_cursor;
+                        if (next != null) setCursors((prev) => [...prev, next]);
+                      }}
+                    >
+                      查看下一页
+                    </Button>
+                  ) : cursors.length > 0 ? (
+                    <Button variant="ghost" size="sm" onClick={() => setCursors([])}>
+                      返回首页
                     </Button>
                   ) : undefined
                 }

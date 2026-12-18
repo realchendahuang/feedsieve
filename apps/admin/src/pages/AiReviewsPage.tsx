@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bot, Loader2 } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
+import { Loader2 } from 'lucide-react';
 import React from 'react';
 import { toast } from 'sonner';
 import {
@@ -89,7 +90,7 @@ export function AiReviewsPage() {
   const pendingVars = decide.isPending ? decide.variables : null;
 
   return (
-    <section>
+    <section className="admin-page-enter">
       <PageHeader
         title="AI 号复核"
         count={response.data ? rawItemsCount : undefined}
@@ -130,8 +131,13 @@ export function AiReviewsPage() {
 
           {items.length === 0 ? (
             <EmptyState
-              icon={Bot}
+              variant={needle || onlyAppeals ? 'search' : 'ai'}
               message={needle || onlyAppeals ? '没有匹配的账号' : '没有待复核的账号'}
+              description={
+                needle || onlyAppeals
+                  ? '可清除筛选查看全部待复核条目。'
+                  : '模型判定与社区投票自动生效，出现争议或申诉后会汇总至此。'
+              }
               action={
                 needle || onlyAppeals ? (
                   <Button
@@ -143,6 +149,17 @@ export function AiReviewsPage() {
                     }}
                   >
                     清除筛选
+                  </Button>
+                ) : (
+                  <Button variant="outline" size="sm" onClick={() => void response.refetch()}>
+                    刷新列表
+                  </Button>
+                )
+              }
+              secondaryAction={
+                !(needle || onlyAppeals) ? (
+                  <Button variant="ghost" size="sm" render={<Link to="/applications" />}>
+                    查看公示申请
                   </Button>
                 ) : undefined
               }

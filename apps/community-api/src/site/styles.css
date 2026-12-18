@@ -142,27 +142,46 @@ html[data-theme-mode='dark'] .theme-icon-dark {
   }
 }
 
-/* 路由 pending 加载条 */
-@keyframes loadbar {
+/* 路由 pending 加载条（渐进推进 + 完成丝滑收敛） */
+@keyframes loadbar-progress {
   0% {
-    transform: scaleX(0);
-    opacity: 0.9;
+    transform: scaleX(0.06);
+    opacity: 0.92;
   }
-  70% {
-    transform: scaleX(0.85);
+  45% {
+    transform: scaleX(0.62);
     opacity: 1;
   }
+  85% {
+    transform: scaleX(0.86);
+    opacity: 0.95;
+  }
   100% {
-    transform: scaleX(1);
-    opacity: 0.15;
+    transform: scaleX(0.92);
+    opacity: 0.85;
   }
 }
 
-/* Tab / 面板内容入场（SSR 安全：纯 CSS 动画，<= 220ms） */
+@keyframes loadbar-finish {
+  0% {
+    transform: scaleX(0.88);
+    opacity: 1;
+  }
+  65% {
+    transform: scaleX(1);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+/* Tab / 面板内容入场（SSR 安全：纯 CSS 弹簧微位移，<= 220ms） */
 @keyframes tab-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
@@ -170,8 +189,69 @@ html[data-theme-mode='dark'] .theme-icon-dark {
   }
 }
 
+/* 空态容器入场（轻淡入微缩放，<= 200ms） */
+@keyframes tone-empty-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 展开详情平滑过渡（<= 180ms） */
+@keyframes tone-expand-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 复制 / 提交成功微弹动画（Tone UI snappy 弹簧，<= 200ms） */
+@keyframes tone-check-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.76);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* 进度条 GPU 缩放展开（<= 220ms） */
+@keyframes tone-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* 骨架屏柔和呼吸 */
+@keyframes tone-skeleton-breathe {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 0.88;
+  }
+}
+
 .tone-toast-enter {
-  animation: toast-in 180ms var(--tone-ease-out) both;
+  animation: toast-in 180ms var(--tone-ease-spring-snappy, var(--tone-ease-out)) both;
 }
 
 .tone-toast-exit {
@@ -179,16 +259,59 @@ html[data-theme-mode='dark'] .theme-icon-dark {
 }
 
 .tone-loadbar {
-  animation: loadbar 900ms var(--tone-ease-dialog-spring) infinite;
+  animation: loadbar-progress 1400ms var(--tone-ease-out) forwards;
+}
+
+.tone-loadbar-finish {
+  animation: loadbar-finish 180ms var(--tone-ease-out) forwards;
+}
+
+.tone-empty-enter {
+  animation: tone-empty-in 200ms var(--tone-ease-spring-snappy, var(--tone-ease-out)) both;
+}
+
+.tone-expand-enter {
+  animation: tone-expand-in var(--tone-dur-control, 160ms) var(--tone-ease-out) both;
+}
+
+.tone-check-pop {
+  animation: tone-check-pop 200ms var(--tone-ease-spring-snappy, var(--tone-ease-out)) both;
+}
+
+.tone-bar-grow {
+  transform-origin: left center;
+  animation: tone-bar-grow var(--tone-dur-surface, 220ms)
+    var(--tone-ease-spring-snappy, var(--tone-ease-out)) both;
+}
+
+.tone-skeleton-breathe {
+  animation: tone-skeleton-breathe 1.6s ease-in-out infinite;
+}
+
+/* 卡片微交互：仅 GPU transform 与边界/表面色，严格零 transition-all */
+.tone-card-interactive {
+  transition:
+    transform var(--tone-dur-control, 160ms) var(--tone-ease-spring-snappy, var(--tone-ease-out)),
+    border-color var(--tone-dur-micro, 110ms) var(--tone-ease-out),
+    background-color var(--tone-dur-micro, 110ms) var(--tone-ease-out),
+    box-shadow var(--tone-dur-control, 160ms) var(--tone-ease-out);
+}
+.tone-card-interactive:hover {
+  transform: translateY(-1px);
+}
+.tone-card-interactive:active {
+  transform: translateY(0) scale(var(--tone-press-scale-card, 0.99));
+  transition-duration: var(--tone-dur-press-in, 90ms);
 }
 
 @utility tab-in {
-  animation: tab-in var(--tone-dur-surface) var(--tone-ease-out) both;
+  animation: tab-in var(--tone-dur-page-enter, 180ms)
+    var(--tone-ease-spring-snappy, var(--tone-ease-out)) both;
 }
 
 /* FAQ 详情展开动画平滑过渡 */
 details[open] summary ~ * {
-  animation: tab-in var(--tone-dur-control) var(--tone-ease-out) forwards;
+  animation: tone-expand-in var(--tone-dur-control, 160ms) var(--tone-ease-out) forwards;
 }
 
 /* ToneInput 内部裸 <input> 剥离全局 :where(.tone-app input) 的内槽阴影、边框与圆角，由外层 .tone-field-surface 统一承接 */
@@ -221,7 +344,7 @@ details[open] summary ~ * {
   background-color: transparent;
 }
 
-/* 减弱动态效果：0ms transform + 120ms opacity 淡入淡出 */
+/* 减弱动态效果：0ms transform（零位移零缩放） + 120ms opacity 淡入淡出 */
 @media (prefers-reduced-motion: reduce) {
   .tone-toast-enter {
     animation: tone-fade-in 120ms ease-out both;
@@ -234,9 +357,29 @@ details[open] summary ~ * {
     transform: scaleX(1);
     opacity: 0.72;
   }
+  .tone-loadbar-finish {
+    animation: tone-fade-out 120ms ease-out forwards;
+    transform: scaleX(1);
+  }
   .tab-in,
+  .tone-empty-enter,
+  .tone-expand-enter,
+  .tone-check-pop,
   details[open] summary ~ * {
     animation: tone-fade-in 120ms ease-out both;
+  }
+  .tone-bar-grow {
+    animation: none;
+  }
+  .tone-skeleton-breathe {
+    animation: none;
+    opacity: 0.72;
+  }
+  .tone-card-interactive,
+  .tone-card-interactive:hover,
+  .tone-card-interactive:active {
+    transform: none;
+    transition-property: border-color, background-color, box-shadow;
   }
 }
 
@@ -244,7 +387,13 @@ details[open] summary ~ * {
 [data-tone-motion='instant'] .tone-toast-enter,
 [data-tone-motion='instant'] .tone-toast-exit,
 [data-tone-motion='instant'] .tone-loadbar,
+[data-tone-motion='instant'] .tone-loadbar-finish,
 [data-tone-motion='instant'] .tab-in,
+[data-tone-motion='instant'] .tone-empty-enter,
+[data-tone-motion='instant'] .tone-expand-enter,
+[data-tone-motion='instant'] .tone-check-pop,
+[data-tone-motion='instant'] .tone-bar-grow,
+[data-tone-motion='instant'] .tone-skeleton-breathe,
 [data-tone-motion='instant'] details[open] summary ~ * {
   animation: none !important;
   transition-duration: 0ms !important;

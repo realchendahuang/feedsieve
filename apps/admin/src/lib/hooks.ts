@@ -11,6 +11,36 @@ export function useDebouncedValue<T>(value: T, delayMs = 240): T {
   return debounced;
 }
 
+/**
+ * 将搜索草稿防抖同步到 URL 查询参数 `q`：
+ * 仅当 `debouncedQ` 已追平当前输入（`debouncedQ === trimmedInput`）且与 `urlQ` 不同时才回写 URL，
+ * 避免点击「清除筛选 / 重置」或外部修改 URL 时被过期未追平的 `debouncedQ` 弹回旧值。
+ */
+export function useDebouncedSearchSync(
+  urlQ: string,
+  onSync: (nextQ: string | undefined) => void,
+  delayMs = 240,
+): {
+  inputQ: string;
+  setInputQ: (value: string) => void;
+  clearDraft: () => void;
+} {
+  const [draftQ, setDraftQ] = React.useState<{ base: string; value: string } | null>(null);
+  const inputQ = draftQ && draftQ.base === urlQ ? draftQ.value : urlQ;
+  const trimmedInput = inputQ.trim();
+  const debouncedQ = useDebouncedValue(trimmedInput, delayMs);
+
+  React.useEffect(() => {
+    if (debouncedQ !== trimmedInput || debouncedQ === urlQ) return;
+    onSync(debouncedQ || undefined);
+  }, [debouncedQ, trimmedInput, urlQ, onSync]);
+
+  const setInputQ = React.useCallback((value: string) => setDraftQ({ base: urlQ, value }), [urlQ]);
+  const clearDraft = React.useCallback(() => setDraftQ(null), []);
+
+  return { inputQ, setInputQ, clearDraft };
+}
+
 /** 页面有未保存草稿时拦截浏览器刷新/关闭。 */
 export function useBeforeUnload(dirty: boolean): void {
   React.useEffect(() => {

@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { ChevronsDownUp, ChevronsUpDown, Loader2, MessageSquareWarning, Plus } from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, Loader2, Plus } from 'lucide-react';
 import React from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -546,7 +546,7 @@ export function KeywordsPage() {
   const showImport = keywords.data !== undefined && activePacks.length === 0 && !needle;
 
   return (
-    <section>
+    <section className="admin-page-enter">
       <PageHeader title="关键词词库" count={keywords.data ? activeRules.length : undefined}>
         <RefreshButton fetching={keywords.isFetching} onRefresh={() => void keywords.refetch()} />
         {view === 'catalog' ? (
@@ -666,12 +666,37 @@ export function KeywordsPage() {
         <LoadError error={keywords.error} onRetry={() => void keywords.refetch()} />
       ) : visiblePacks.length === 0 ? (
         <EmptyState
-          icon={MessageSquareWarning}
+          variant={needle ? 'search' : 'list'}
           message={needle ? '没有匹配的分类或词组' : '词库为空'}
+          description={
+            needle
+              ? '可清除搜索重新查看全部词库分类。'
+              : '可一键导入公开词库，或手动创建首个规则分类。'
+          }
           action={
             needle ? (
               <Button variant="outline" size="sm" onClick={() => updateSearch({ q: undefined })}>
                 清除搜索
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                disabled={importMutation.isPending}
+                onClick={() => importMutation.mutate()}
+              >
+                {importMutation.isPending ? '导入中…' : '导入公开词库'}
+              </Button>
+            )
+          }
+          secondaryAction={
+            !needle ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPackEditor({ open: true, pack: null })}
+              >
+                <Plus className="size-3.5" />
+                新增分类
               </Button>
             ) : undefined
           }
@@ -746,9 +771,24 @@ export function KeywordsPage() {
                 </div>
                 <AccordionContent>
                   {packRules.length === 0 ? (
-                    <p className="py-2 text-[length:var(--tone-text-caption)] text-[var(--tone-ink-muted)]">
-                      无规则
-                    </p>
+                    <EmptyState
+                      variant="list"
+                      compact
+                      message="该分类下暂无规则"
+                      action={
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setRuleEditor({ open: true, rule: null, defaultPackId: pack.id })
+                          }
+                        >
+                          <Plus className="size-3.5" />
+                          新增规则
+                        </Button>
+                      }
+                      className="mt-1 min-h-24 py-5"
+                    />
                   ) : (
                     <>
                       <Table>

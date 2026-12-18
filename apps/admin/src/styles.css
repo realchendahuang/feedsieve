@@ -107,4 +107,124 @@
     font-weight: 500;
     box-shadow: none;
   }
+
+  /* 管理端卡片微交互：GPU transform + 表面/边线过渡，严禁 transition-all */
+  .admin-tile-interactive {
+    transition:
+      transform var(--tone-dur-control, 160ms) var(--tone-ease-spring-snappy, var(--tone-ease-out)),
+      background-color var(--tone-dur-micro, 110ms) var(--tone-ease-out),
+      border-color var(--tone-dur-micro, 110ms) var(--tone-ease-out),
+      box-shadow var(--tone-dur-control, 160ms) var(--tone-ease-out);
+  }
+  .admin-tile-interactive:hover {
+    transform: translateY(-1px);
+  }
+  .admin-tile-interactive:active {
+    transform: translateY(0) scale(var(--tone-press-scale-card, 0.99));
+    transition-duration: var(--tone-dur-press-in, 90ms);
+  }
+}
+
+/* ============================================================
+   精密微动效（Tone UI 弹簧与缓动契约，<= 220ms，全 GPU 属性）
+   ============================================================ */
+@keyframes admin-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes admin-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes admin-empty-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes admin-check-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.76);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes admin-skeleton-breathe {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 0.88;
+  }
+}
+
+.admin-page-enter {
+  animation: admin-page-in var(--tone-dur-page-enter, 180ms)
+    var(--tone-ease-spring-snappy, var(--tone-ease-out)) both;
+}
+
+.admin-empty-enter {
+  animation: admin-empty-in 200ms var(--tone-ease-spring-snappy, var(--tone-ease-out)) both;
+}
+
+.admin-check-pop {
+  animation: admin-check-pop 200ms var(--tone-ease-spring-snappy, var(--tone-ease-out)) both;
+}
+
+.admin-skeleton-breathe {
+  animation: admin-skeleton-breathe 1.6s ease-in-out infinite;
+}
+
+/* 减弱动态效果：零位移零缩放，仅保留 120ms 轻柔淡入 */
+@media (prefers-reduced-motion: reduce) {
+  .admin-page-enter,
+  .admin-empty-enter,
+  .admin-check-pop {
+    animation: admin-fade-in 120ms ease-out both;
+  }
+  .admin-skeleton-breathe {
+    animation: none;
+    opacity: 0.72;
+  }
+  .admin-tile-interactive,
+  .admin-tile-interactive:hover,
+  .admin-tile-interactive:active {
+    transform: none;
+    transition-property: background-color, border-color, box-shadow;
+  }
+}
+
+[data-tone-motion='instant'] .admin-page-enter,
+[data-tone-motion='instant'] .admin-empty-enter,
+[data-tone-motion='instant'] .admin-check-pop,
+[data-tone-motion='instant'] .admin-skeleton-breathe,
+[data-tone-motion='instant'] .admin-tile-interactive {
+  animation: none !important;
+  transition-duration: 0ms !important;
 }

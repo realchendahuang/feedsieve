@@ -1,6 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useNavigate, useSearch } from '@tanstack/react-router';
-import { ShieldCheck } from 'lucide-react';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import React from 'react';
 import {
   EmptyState,
@@ -23,7 +22,7 @@ import {
 } from '@/components/ui/table';
 import { getVerified } from '@/lib/api';
 import { formatAgo, formatDateTime } from '@/lib/format';
-import { useDebouncedValue } from '@/lib/hooks';
+import { useDebouncedSearchSync } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 
 type SortField = 'net_votes' | 'rescue_count' | 'report_count' | 'updated_at';
@@ -33,22 +32,20 @@ export function VerifiedPage() {
   const navigate = useNavigate({ from: '/verified' });
   const search = useSearch({ from: '/verified' });
   const urlQ = search.q ?? '';
-  const [draftQ, setDraftQ] = React.useState<{ base: string; value: string } | null>(null);
-  const inputQ = draftQ && draftQ.base === urlQ ? draftQ.value : urlQ;
-  const setInputQ = (value: string) => setDraftQ({ base: urlQ, value });
-  const debouncedQ = useDebouncedValue(inputQ.trim(), 240);
+  const syncUrlQ = React.useCallback(
+    (nextQ: string | undefined) => {
+      void navigate({
+        replace: true,
+        search: { q: nextQ },
+      });
+    },
+    [navigate],
+  );
+  const { inputQ, setInputQ, clearDraft } = useDebouncedSearchSync(urlQ, syncUrlQ, 240);
   const [sort, setSort] = React.useState<{ field: SortField; dir: SortDir }>({
     field: 'net_votes',
     dir: 'desc',
   });
-
-  React.useEffect(() => {
-    if (debouncedQ === urlQ) return;
-    void navigate({
-      replace: true,
-      search: { q: debouncedQ || undefined },
-    });
-  }, [debouncedQ, urlQ, navigate]);
 
   const needle = urlQ;
   const response = useQuery({
@@ -72,7 +69,7 @@ export function VerifiedPage() {
   };
 
   return (
-    <section>
+    <section className="admin-page-enter">
       <PageHeader title="验证正常" count={response.data ? entries.length : undefined}>
         <RefreshButton fetching={response.isFetching} onRefresh={() => void response.refetch()} />
       </PageHeader>
@@ -86,12 +83,35 @@ export function VerifiedPage() {
         <LoadError error={response.error} onRetry={() => void response.refetch()} />
       ) : entries.length === 0 ? (
         <EmptyState
-          icon={ShieldCheck}
+          variant={needle ? 'search' : 'shield'}
           message={needle ? '没有匹配的账号' : '还没有验证为正常的账号'}
+          description={
+            needle
+              ? '可清除筛选查看全部验证正常账号。'
+              : '社区抢救达标后的误标账号会归档于此并免疫拉黑。'
+          }
           action={
             needle ? (
-              <Button variant="outline" size="sm" onClick={() => setInputQ('')}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  clearDraft();
+                  syncUrlQ(undefined);
+                }}
+              >
                 清除筛选
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => void response.refetch()}>
+                刷新列表
+              </Button>
+            )
+          }
+          secondaryAction={
+            !needle ? (
+              <Button variant="ghost" size="sm" render={<Link to="/community" />}>
+                查看社区候选
               </Button>
             ) : undefined
           }

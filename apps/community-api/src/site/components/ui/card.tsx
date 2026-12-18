@@ -44,7 +44,7 @@ export function ToneCard({
           'relative isolate border border-[var(--tone-border)] bg-[var(--tone-bg-surface)] shadow-[var(--tone-shadow-xs)] dark:shadow-[var(--tone-specular-top),var(--tone-shadow-xs)]',
         RADIUS_CLS[resolvedRadius],
         interactive &&
-          'transition-[border-color,background-color,box-shadow] duration-[var(--tone-dur-micro)] ease-[var(--tone-ease-out)] hover:border-[var(--tone-border-strong)] hover:bg-[var(--tone-bg-hover)]',
+          'tone-card-interactive hover:border-[var(--tone-border-strong)] hover:bg-[var(--tone-bg-hover)]',
         className,
       )}
       {...props}

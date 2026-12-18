@@ -11,6 +11,11 @@ import { sliceBlacklistPage, type RosterPayload } from '../src/roster';
 import { AccountAvatar } from '../src/site/components/AccountAvatar';
 import { InstallButtons, StoreLinks } from '../src/site/components/InstallButtons';
 import { HelpIcon } from '../src/site/components/SiteHeader';
+import {
+  ToneEmptyGlyph,
+  ToneEmptyState,
+  type ToneEmptyVariant,
+} from '../src/site/components/ui/empty-state';
 import { handlesToClipboard } from '../src/site/pages/AiSquarePage';
 import {
   ERROR_TEXT,
@@ -334,5 +339,78 @@ describe('安装入口 · Chrome 与 Firefox 并列', () => {
     expect(html).toContain('装福滤娃自动折叠');
     expect(html).toContain('chromewebstore.google.com');
     expect(html).toContain('addons.mozilla.org');
+  });
+});
+
+describe('1.5px 光学线稿 SVG 空态体系与下一步衔接', () => {
+  it('ToneEmptyGlyph 覆盖 7 种场景且保持 44px 1.5px 几何线宽', () => {
+    const variants: ToneEmptyVariant[] = [
+      'inbox',
+      'search',
+      'list',
+      'shield',
+      'ai',
+      'error',
+      'not-found',
+    ];
+    for (const variant of variants) {
+      const html = renderToString(<ToneEmptyGlyph variant={variant} />);
+      expect(html).toContain(`data-empty-glyph="${variant}"`);
+      expect(html).toContain('viewBox="0 0 44 44"');
+      expect(html).toContain('stroke-width="1.5"');
+    }
+  });
+
+  it('ToneEmptyState 渲染几何线稿 SVG 与主次衔接动作', () => {
+    const html = renderToString(
+      <ToneEmptyState
+        variant="shield"
+        title="暂无记录"
+        description="可先查看其他名单"
+        action={<a href="/lists/apply">前往申请</a>}
+        secondaryAction={<a href="/lists/whitelist">查看白名单</a>}
+      />,
+    );
+    expect(html).toContain('data-empty-variant="shield"');
+    expect(html).toContain('data-empty-glyph="shield"');
+    expect(html).toContain('前往申请');
+    expect(html).toContain('查看白名单');
+  });
+
+  it('黑名单 / 白名单 / 抢救 / 词库空态均包含线稿 SVG 与下一步动作', () => {
+    const blEmpty = renderToString(<BlacklistPanel entries={[]} />);
+    expect(blEmpty).toContain('data-empty-glyph="shield"');
+    expect(blEmpty).toContain('/lists/whitelist');
+    expect(blEmpty).toContain('/lists/keywords');
+
+    const blSearchEmpty = renderToString(
+      <BlacklistPanel entries={rosterSample().blacklist.entries} initialQuery="ghost_user" />,
+    );
+    expect(blSearchEmpty).toContain('data-empty-glyph="search"');
+    expect(blSearchEmpty).toContain('清空搜索');
+    expect(blSearchEmpty).toContain('/lists/apply?kind=appeal&amp;handle=ghost_user');
+
+    const wlEmpty = renderToString(<WhitelistPanel maintained={[]} />);
+    expect(wlEmpty).toContain('data-empty-glyph="shield"');
+    expect(wlEmpty).toContain('/lists/apply?kind=whitelist');
+
+    const rescueEmpty = renderToString(<RescuePanel verified={[]} />);
+    expect(rescueEmpty).toContain('data-empty-glyph="shield"');
+    expect(rescueEmpty).toContain('/lists/apply?kind=appeal');
+
+    const kwSearchEmpty = renderToString(
+      <KeywordsPanel
+        initialQuery="不存在的新词"
+        data={{
+          pack_version: '2026.09.10.1',
+          signed: true,
+          total_rules: 1,
+          packs: [{ id: 'adult_gray', name: { zh: '黄推' }, rules: [{ phrase: '加微信' }] }],
+        }}
+      />,
+    );
+    expect(kwSearchEmpty).toContain('data-empty-glyph="search"');
+    expect(kwSearchEmpty).toContain('清空搜索');
+    expect(kwSearchEmpty).toContain('填入贡献框');
   });
 });

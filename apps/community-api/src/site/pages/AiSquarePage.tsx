@@ -208,11 +208,17 @@ export function AiSquarePage({
       {!data ? (
         <ToneCard variant="default" className="mt-6">
           <ToneEmptyState
+            variant="error"
             title="广场数据加载失败"
             description="请重试或稍后再访问。"
             action={
               <ToneButton variant="primary" size="sm" loading={retrying} onClick={handleRetry}>
                 重新加载
+              </ToneButton>
+            }
+            secondaryAction={
+              <ToneButton variant="secondary" size="sm" render={<Link to="/" />}>
+                返回首页
               </ToneButton>
             }
           />
@@ -278,18 +284,54 @@ export function AiSquarePage({
           {data.entries.length === 0 ? (
             <ToneCard variant="default" className="mt-6">
               <ToneEmptyState
+                variant="ai"
                 title="暂无可公示账号"
                 description="安装 FeedSieve 扩展检测账号回复，经社区复核后将在此公示。"
+                action={
+                  <ToneButton variant="primary" size="sm" render={<Link to="/guide" />}>
+                    查看安装指南
+                  </ToneButton>
+                }
+                secondaryAction={
+                  <ToneButton variant="secondary" size="sm" render={<Link to="/lists/blacklist" />}>
+                    查看名单公示
+                  </ToneButton>
+                }
               />
             </ToneCard>
           ) : rows.length === 0 ? (
             <ToneCard variant="default" className="mt-6">
               <ToneEmptyState
+                variant="search"
                 title={hasQuery ? `没有匹配「${query.trim()}」的账号` : '当前筛选下没有账号'}
+                description={
+                  hasQuery
+                    ? '可清空筛选浏览全部账号，或对疑似误判提交申诉核查。'
+                    : '该分类下暂无可公示条目，可切换至全部分类查看。'
+                }
                 action={
                   <ToneButton variant="secondary" size="sm" onClick={resetFilters}>
                     清除筛选
                   </ToneButton>
+                }
+                secondaryAction={
+                  hasQuery ? (
+                    <ToneButton
+                      variant="ghost"
+                      size="sm"
+                      render={
+                        <Link
+                          to="/lists/apply"
+                          search={{
+                            kind: 'appeal',
+                            handle: query.trim().replace(/^@+/, ''),
+                          }}
+                        />
+                      }
+                    >
+                      误判申诉
+                    </ToneButton>
+                  ) : undefined
                 }
               />
             </ToneCard>
@@ -421,7 +463,11 @@ function SquareCard({ entry, now }: { entry: AiSquareEntry; now: number }) {
 
   return (
     <article className="h-full">
-      <ToneCard variant="default" radius="lg" className="flex h-full flex-col">
+      <ToneCard
+        variant="default"
+        radius="lg"
+        className="tone-card-interactive flex h-full flex-col hover:border-[var(--tone-border-strong)]"
+      >
         <ToneCardHeader className="items-start gap-3 px-5 pt-5">
           <div className="flex min-w-0 flex-1 items-start gap-3">
             <AccountAvatar

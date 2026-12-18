@@ -170,11 +170,11 @@ export default function HomePage() {
           <InstallButtons size="md" chromeLabel="Chrome 商店安装" firefoxLabel="Firefox 商店安装" />
           <Link
             to="/guide"
-            className="tone-focus inline-flex h-[var(--tone-control-h-md)] items-center gap-1 rounded-[var(--tone-radius-md)] px-3 text-[length:var(--tone-text-caption)] font-medium whitespace-nowrap text-[var(--tone-ink-secondary)] no-underline transition-colors duration-[var(--tone-dur-micro)] hover:text-[var(--tone-ink)]"
+            className="tone-focus group inline-flex h-[var(--tone-control-h-md)] items-center gap-1 rounded-[var(--tone-radius-md)] px-3 text-[length:var(--tone-text-caption)] font-medium whitespace-nowrap text-[var(--tone-ink-secondary)] no-underline transition-colors duration-[var(--tone-dur-micro)] hover:text-[var(--tone-ink)]"
           >
             <span>使用指南</span>
             <ArrowRight
-              className="size-3.5"
+              className="size-3.5 transition-transform duration-[var(--tone-dur-micro)] ease-[var(--tone-ease-out)] group-hover:translate-x-0.5 motion-reduce:transform-none"
               strokeWidth={1.5}
               absoluteStrokeWidth
               aria-hidden="true"
@@ -334,10 +334,10 @@ function HeroShowcase() {
                 />
               )}
               {sampleBlocked ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 py-1">
+                <div className="flex tab-in flex-wrap items-center justify-between gap-3 py-1">
                   <div className="flex items-center gap-2 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-secondary)]">
                     <CheckCircle2
-                      className="size-4 shrink-0 text-[var(--tone-success-ink)]"
+                      className="tone-check-pop size-4 shrink-0 text-[var(--tone-success-ink)]"
                       strokeWidth={1.5}
                       absoluteStrokeWidth
                       aria-hidden="true"

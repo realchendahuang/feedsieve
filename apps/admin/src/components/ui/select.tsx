@@ -116,7 +116,7 @@ function SelectContent({
           {...props}
         >
           <SelectScrollUpButton />
-          <BaseSelect.List className="outline-none">{children}</BaseSelect.List>
+          <BaseSelect.List className="tone-focus">{children}</BaseSelect.List>
           <SelectScrollDownButton />
         </BaseSelect.Popup>
       </BaseSelect.Positioner>
@@ -146,7 +146,7 @@ function SelectItem({
     <BaseSelect.Item
       data-slot="select-item"
       className={cn(
-        'relative flex w-full cursor-pointer items-center gap-2 rounded-[var(--tone-radius-sm)] py-1.5 pr-8 pl-2.5 text-[length:var(--tone-text-caption)] font-normal text-[var(--tone-ink)] outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-45 data-[highlighted]:bg-[var(--tone-bg-hover)] data-[selected]:font-medium [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4 [&_svg:not([class*="text-"])]:text-[var(--tone-ink-muted)]',
+        'tone-focus relative flex w-full cursor-pointer items-center gap-2 rounded-[var(--tone-radius-sm)] py-1.5 pr-8 pl-2.5 text-[length:var(--tone-text-caption)] font-normal text-[var(--tone-ink)] select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-45 data-[highlighted]:bg-[var(--tone-bg-hover)] data-[selected]:font-medium [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4 [&_svg:not([class*="text-"])]:text-[var(--tone-ink-muted)]',
         className,
       )}
       {...props}

@@ -1,7 +1,7 @@
 import { categoryLabel } from '@feedsieve/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { Inbox, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import React from 'react';
 import {
   EmptyState,
@@ -79,7 +79,7 @@ export function FeedbackPage() {
   }, [feedback.data, activeRule, needle]);
 
   return (
-    <section>
+    <section className="admin-page-enter">
       <PageHeader title="用户反馈">
         <RefreshButton
           fetching={tab === 'reports' && feedback.isFetching}
@@ -125,13 +125,24 @@ export function FeedbackPage() {
         ) : feedback.isError ? (
           <LoadError error={feedback.error} onRetry={() => void feedback.refetch()} />
         ) : (
-          <div className="mt-5 space-y-6">
+          <div className="admin-page-enter mt-5 space-y-6">
             <div>
               <h2 className="text-[length:var(--tone-text-caption)] font-semibold text-[var(--tone-ink-secondary)]">
                 规则汇总
               </h2>
               {feedback.data.summary.length === 0 ? (
-                <EmptyState icon={Inbox} message="暂无误标汇总" className="mt-2 min-h-28" />
+                <EmptyState
+                  variant="inbox"
+                  compact
+                  message="暂无误标汇总"
+                  description="最近统计窗口内暂无规则误标聚合记录。"
+                  action={
+                    <Button variant="outline" size="sm" onClick={() => void feedback.refetch()}>
+                      刷新数据
+                    </Button>
+                  }
+                  className="mt-2 min-h-28 py-6"
+                />
               ) : (
                 <Table containerClassName="mt-2">
                   <TableHeader>
@@ -203,8 +214,14 @@ export function FeedbackPage() {
 
               {filteredDetails.length === 0 ? (
                 <EmptyState
-                  icon={Inbox}
+                  variant={activeRule || needle ? 'search' : 'inbox'}
+                  compact
                   message={activeRule || needle ? '没有匹配的误标记录' : '暂无误标明细'}
+                  description={
+                    activeRule || needle
+                      ? '可清除规则或关键词筛选查看全部记录。'
+                      : '可刷新数据，或切换至证据样本查看最新扩展上报。'
+                  }
                   action={
                     activeRule || needle ? (
                       <Button
@@ -217,7 +234,15 @@ export function FeedbackPage() {
                       >
                         清除筛选
                       </Button>
-                    ) : undefined
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => updateSearch({ tab: 'samples' })}
+                      >
+                        查看证据样本
+                      </Button>
+                    )
                   }
                   className="mt-2 min-h-32"
                 />

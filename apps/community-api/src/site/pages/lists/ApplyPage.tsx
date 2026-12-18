@@ -253,7 +253,12 @@ export default function ApplyPage() {
 
       <div className="mt-7">
         {phase === 'form' ? (
-          <form onSubmit={submitApplication} id="apply-form" className="space-y-5" noValidate>
+          <form
+            onSubmit={submitApplication}
+            id="apply-form"
+            className="tab-in space-y-5"
+            noValidate
+          >
             <div className="space-y-2">
               <div className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink-secondary)]">
                 申请类型
@@ -366,7 +371,7 @@ export default function ApplyPage() {
             {msg && <StatusMessage id="apply-msg" text={msg.text} tone={msg.tone} />}
           </form>
         ) : phase === 'verify' ? (
-          <form onSubmit={submitVerify} id="verify-form" className="space-y-5" noValidate>
+          <form onSubmit={submitVerify} id="verify-form" className="tab-in space-y-5" noValidate>
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-subtle)] px-4 py-3 [corner-shape:var(--tone-corner-shape)]">
               <div className="min-w-0 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-secondary)]">
                 {cleanHandle ? (
@@ -457,7 +462,7 @@ export default function ApplyPage() {
           <ToneCard variant="default" radius="lg" className="tab-in p-6 sm:p-8">
             <div className="flex items-start gap-3.5">
               <CheckCircle2
-                className="mt-0.5 size-5 shrink-0 text-[var(--tone-success-ink)]"
+                className="tone-check-pop mt-0.5 size-5 shrink-0 text-[var(--tone-success-ink)]"
                 strokeWidth={1.5}
                 absoluteStrokeWidth
                 aria-hidden="true"

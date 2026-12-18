@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ArrowUpRight, Copy, Monitor, Moon, Sun } from 'lucide-react';
+import { ArrowUpRight, Monitor, Moon, Sun } from 'lucide-react';
 import React from 'react';
+import { InlineCopyButton } from '@/components/admin-primitives';
 import { LoadError, Loading, PageHeader } from '@/components/layout';
 import { useTheme } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
 import { getMe } from '@/lib/api';
-import { copyToClipboard } from '@/lib/hooks';
 import type { ThemeMode } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
@@ -24,7 +24,7 @@ export function SettingsPage() {
   });
 
   return (
-    <section>
+    <section className="admin-page-enter">
       <PageHeader title="后台设置" />
       <div className="mt-5 max-w-2xl divide-y divide-[var(--tone-border)] rounded-[var(--tone-radius-lg)] bg-[var(--tone-bg-card)] shadow-[var(--tone-shadow-border),var(--tone-shadow-card)] dark:shadow-[var(--tone-specular-top),var(--tone-shadow-border),var(--tone-shadow-card)]">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
@@ -41,15 +41,13 @@ export function SettingsPage() {
                 <span className="text-[length:var(--tone-text-caption)] font-semibold break-all text-[var(--tone-ink)]">
                   {me.data.email}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => void copyToClipboard(me.data.email, '邮箱')}
-                  aria-label="复制邮箱"
-                  title="复制邮箱"
-                  className="admin-bare-btn tone-focus inline-flex size-6 min-h-0 cursor-pointer items-center justify-center rounded-[var(--tone-radius-sm)] border-0 bg-transparent p-0 text-[var(--tone-ink-faint)] shadow-none transition-colors hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]"
-                >
-                  <Copy className="size-3.5" strokeWidth={1.5} />
-                </button>
+                <InlineCopyButton
+                  value={me.data.email}
+                  toastLabel="邮箱"
+                  ariaLabel="复制邮箱"
+                  className="size-6"
+                  iconClassName="size-3.5"
+                />
               </div>
             )}
           </div>
