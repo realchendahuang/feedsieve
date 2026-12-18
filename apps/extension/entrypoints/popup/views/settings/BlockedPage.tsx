@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ToneButton, ToneEmptyState, ToneInput, ToneSelect } from '../../../../src/components/ui';
 import {
   getBlockedAccounts,
@@ -21,6 +21,7 @@ interface BlockedPageProps {
   sendToXPage: SubpageSendToXPage;
   refreshPageMarked: () => Promise<void>;
   pauseDestructive: boolean;
+  onOpenFilter?: () => void;
 }
 
 /** 拉黑记录：手动拉黑漏网账号、逐个或全部撤销。 */
@@ -30,8 +31,10 @@ export default function BlockedPage({
   sendToXPage,
   refreshPageMarked,
   pauseDestructive,
+  onOpenFilter,
 }: BlockedPageProps) {
   const t = UI_COPY[language];
+  const inputRef = useRef<HTMLInputElement>(null);
   const [blocked, setBlocked] = useState<BlockedAccount[] | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [handleInput, setHandleInput] = useState('');
@@ -127,6 +130,7 @@ export default function BlockedPage({
         }}
       >
         <ToneInput
+          ref={inputRef}
           id="manual-spam-handle"
           size="sm"
           wrapperClassName="w-full"
@@ -181,7 +185,28 @@ export default function BlockedPage({
       {blocked === null ? (
         <SkeletonList />
       ) : blocked.length === 0 ? (
-        <ToneEmptyState title={t.noBlocked} />
+        <ToneEmptyState
+          illustration="shield"
+          title={t.noBlocked}
+          action={
+            onOpenFilter ? (
+              <ToneButton variant="secondary" size="sm" onClick={onOpenFilter}>
+                {language === 'zh' ? '前往过滤与净化' : 'Filter & clean'}
+              </ToneButton>
+            ) : (
+              <ToneButton variant="secondary" size="sm" onClick={() => inputRef.current?.focus()}>
+                {language === 'zh' ? '手动添加账号' : 'Block an account'}
+              </ToneButton>
+            )
+          }
+          secondaryAction={
+            onOpenFilter ? (
+              <ToneButton variant="ghost" size="sm" onClick={() => inputRef.current?.focus()}>
+                {language === 'zh' ? '手动拉黑' : 'Block handle'}
+              </ToneButton>
+            ) : undefined
+          }
+        />
       ) : (
         <>
           <ul className="account-list">

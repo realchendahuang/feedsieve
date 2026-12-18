@@ -71,6 +71,7 @@ function savePref(key: string, value: unknown): void {
 const COPY = {
   zh: {
     title: '创作概览',
+    emptyTitle: '尚未同步创作者数据',
     guideTitle: '同步进度',
     startGuide: '开始 3 步同步引导',
     loadFailed: '读取创作数据失败',
@@ -144,6 +145,7 @@ const COPY = {
   },
   en: {
     title: 'Overview',
+    emptyTitle: 'Creator analytics not synced',
     guideTitle: 'Sync progress',
     startGuide: 'Start 3-step sync guide',
     loadFailed: 'Could not load studio data',
@@ -469,6 +471,7 @@ export default function StudioOverviewView({
     return (
       <div className="view studio-view">
         <ToneEmptyState
+          illustration="offline"
           title={c.loadFailed}
           action={
             <ToneButton variant="secondary" size="sm" onClick={() => void loadStudio()}>
@@ -822,6 +825,19 @@ export default function StudioOverviewView({
         </ToneCard>
       ) : null}
 
+      {!hasOverview && !hasContent && !hasRewards ? (
+        <ToneEmptyState
+          illustration="studio"
+          title={c.emptyTitle}
+          hint={c.startGuideHint}
+          action={
+            <ToneButton variant="primary" size="sm" onClick={() => void startThreeStepGuide()}>
+              <span>{c.startGuide}</span>
+            </ToneButton>
+          }
+        />
+      ) : null}
+
       {!allThreeSynced ? (
         <ToneCard className="studio-card">
           <div className="studio-card-head">
@@ -829,9 +845,11 @@ export default function StudioOverviewView({
               <span>{c.guideTitle}</span>
               <ToneHelpIcon text={c.startGuideHint} />
             </span>
-            <ToneButton variant="primary" size="xs" onClick={() => void startThreeStepGuide()}>
-              <span>{c.startGuide}</span>
-            </ToneButton>
+            {hasOverview || hasContent || hasRewards ? (
+              <ToneButton variant="primary" size="xs" onClick={() => void startThreeStepGuide()}>
+                <span>{c.startGuide}</span>
+              </ToneButton>
+            ) : null}
           </div>
           <div className="studio-checklist">
             {STUDIO_SYNC_STEPS.map((step, index) => {

@@ -149,6 +149,7 @@ describe('StudioContentView', () => {
       search.dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(el.textContent).toContain('当前筛选下没有帖子');
+    expect(el.querySelector('[data-slot="empty-illustration"][data-kind="search"]')).not.toBeNull();
     expect(
       el.querySelector<HTMLButtonElement>('button[aria-label="导出 15 项 CSV"]')?.disabled,
     ).toBe(true);
@@ -164,5 +165,37 @@ describe('StudioContentView', () => {
     expect(
       el.querySelector<HTMLButtonElement>('button[aria-label="导出 15 项 CSV"]')?.disabled,
     ).toBe(false);
+  });
+
+  it('renders studio illustration and open-X CTA when no content data has been synced', async () => {
+    vi.stubGlobal('browser', {
+      storage: {
+        local: {
+          get: vi.fn(async () => ({})),
+          set: vi.fn(),
+          remove: vi.fn(),
+        },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+      tabs: { query: vi.fn().mockResolvedValue([]), create: vi.fn() },
+    });
+
+    const el = document.createElement('div');
+    document.body.append(el);
+    const root = ReactDOM.createRoot(el);
+    mountedRoot = root;
+
+    await act(async () => {
+      root.render(
+        React.createElement(StudioContentView, {
+          language: 'zh',
+          notify: vi.fn(),
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(el.querySelector('[data-slot="empty-illustration"][data-kind="studio"]')).not.toBeNull();
+    expect(el.textContent).toContain('打开 X 内容分析（90 天）');
   });
 });

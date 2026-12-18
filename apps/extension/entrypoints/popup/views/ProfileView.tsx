@@ -31,6 +31,7 @@ import {
   ToneButton,
   ToneCard,
   ToneDropdownMenu,
+  ToneEmptyState,
   ToneInput,
   ToneSelect,
   ToneTooltip,
@@ -79,9 +80,9 @@ import {
   type ProfileSort,
   type RemoteProfilePage,
 } from './profile-model';
-import { AllNotesDirectory, ProfileCrmBar } from './ProfileCrmSection';
+import { AllNotesDirectory, ProfileCrmBar, useAccountNotesIndex } from './ProfileCrmSection';
 import ProfileLeaderboard from './ProfileLeaderboard';
-import { AppIcon, EmptyState, HelpIcon, IconButton, SkeletonList, Toggle } from './shared';
+import { AppIcon, HelpIcon, IconButton, SkeletonList, Toggle } from './shared';
 import { useListPosition } from './use-list-position';
 import YearHeatmapCard from './YearHeatmapCard';
 
@@ -530,6 +531,7 @@ async function openTab(url: string): Promise<void> {
 
 export default function ProfileView({ language, notify, sendToXPage }: ProfileViewProps) {
   const t = UI_COPY[language];
+  const notesIndex = useAccountNotesIndex();
   const tabHandle = useActiveHandle();
   const [selectedCreator, setSelectedCreator] = useState<CreatorListItem | null>(null);
   const [showingBoard, setShowingBoard] = useState(false);
@@ -1011,6 +1013,16 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
     ) : null;
 
   if (!handle) {
+    const focusNotesDirectory =
+      notesIndex.list.length > 0
+        ? () => {
+            const input = rootRef.current?.querySelector<HTMLInputElement>('.notes-search input');
+            if (input) {
+              input.scrollIntoView?.({ block: 'nearest' });
+              input.focus();
+            }
+          }
+        : undefined;
     return (
       <div className="view profile-view" ref={rootRef}>
         <ProfileLeaderboard
@@ -1020,6 +1032,7 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
             setShowingBoard(false);
           }}
           openTab={openTab}
+          onFocusNotes={focusNotesDirectory}
         />
         {profileLinePrompt}
         <AllNotesDirectory language={language} notify={notify} openTab={openTab} hideWhenEmpty />
@@ -1218,9 +1231,28 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
         {googlePanel}
         {crmBar}
         {profileLinePrompt}
-        <EmptyState hint={t.profileEmptyHint}>
-          {isRemotePreview ? t.profileBoardRemoteUnavailable : t.profileEmpty}
-        </EmptyState>
+        <ToneEmptyState
+          illustration={isRemotePreview ? 'offline' : 'profile'}
+          className="empty-state"
+          title={isRemotePreview ? t.profileBoardRemoteUnavailable : t.profileEmpty}
+          hint={t.profileEmptyHint}
+          action={
+            isRemotePreview ? (
+              <ToneButton
+                variant="secondary"
+                size="sm"
+                onClick={() => void openTab(`https://x.com/${handle}`)}
+              >
+                <span>{t.profileBoardOpenX}</span>
+                <AppIcon name="external" size={14} />
+              </ToneButton>
+            ) : (
+              <ToneButton variant="secondary" size="sm" onClick={() => void fillProfile()}>
+                {filling ? t.profileFillStop : t.profileFill}
+              </ToneButton>
+            )
+          }
+        />
       </div>
     );
   }
@@ -1300,8 +1332,11 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
       </div>
 
       {list.length === 0 ? (
-        <EmptyState
-          extra={
+        <ToneEmptyState
+          illustration="search"
+          className="empty-state"
+          title={t.allFiltered}
+          action={
             range !== 'all' || !includeReplies ? (
               <ToneButton
                 variant="secondary"
@@ -1319,9 +1354,7 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
               </ToneButton>
             ) : undefined
           }
-        >
-          {t.allFiltered}
-        </EmptyState>
+        />
       ) : (
         <ol className="hot-list profile-list" aria-label={`@${handle}`}>
           {shown.map((post) => {

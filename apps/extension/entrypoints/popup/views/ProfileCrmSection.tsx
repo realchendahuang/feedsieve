@@ -4,7 +4,13 @@
  * - AllNotesDirectory：按备注名 / @handle / 曾用名 / 标签 / 认识来源搜索全部本地备注。
  */
 import { useDeferredValue, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
-import { ToneButton, ToneCard, ToneInput, ToneTextarea } from '../../../src/components/ui';
+import {
+  ToneButton,
+  ToneCard,
+  ToneEmptyState,
+  ToneInput,
+  ToneTextarea,
+} from '../../../src/components/ui';
 import { getSelfHandle } from '../../../src/lib/community/following-allowlist';
 import { getUserId } from '../../../src/lib/community/user-ids';
 import {
@@ -37,7 +43,7 @@ import { UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
 import { conversationSearchUrl } from '../../../src/lib/search/conversations';
 import { shortAgo } from './post-parts';
 import { postUrl } from './profile-model';
-import { AppIcon, EmptyState, HelpIcon, useArmedConfirm } from './shared';
+import { AppIcon, HelpIcon, normalizeManualInput, useArmedConfirm } from './shared';
 
 const TAG_COLOR_LABELS: Record<UiLanguage, Record<NoteTagColor, string>> = {
   zh: {
@@ -573,13 +579,14 @@ export function ProfileCrmBar({
         <div className="crm-history">
           <div className="crm-history-head">
             <span>{t.crmInteractionCounts(interaction.meToThem, interaction.themToMe)}</span>
-            <button
-              type="button"
+            <ToneButton
+              variant="link"
+              size="xs"
               className="link-button"
               onClick={() => openConversations('mentions')}
             >
               {t.crmConversationsMentions}
-            </button>
+            </ToneButton>
           </div>
           {interaction.recent.length > 0 ? (
             <ul className="crm-history-list">
@@ -645,6 +652,9 @@ export function AllNotesDirectory({
   const deferredQuery = useDeferredValue(query);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [creatingOpen, setCreatingOpen] = useState(false);
+  const [handleDraft, setHandleDraft] = useState('');
+  const [creatingHandle, setCreatingHandle] = useState<string | null>(null);
 
   const activeTagFilter = tagFilter && index.tagsById.has(tagFilter) ? tagFilter : null;
   const isFiltering = deferredQuery.trim().length > 0 || activeTagFilter !== null;
@@ -653,6 +663,21 @@ export function AllNotesDirectory({
     () => filterAccountNotes(index, deferredQuery, activeTagFilter),
     [index, deferredQuery, activeTagFilter],
   );
+
+  function startCreateNote(): void {
+    const normalized = normalizeManualInput(handleDraft);
+    if (!normalized) {
+      notify(t.invalidHandle);
+      return;
+    }
+    setCreatingHandle(normalized);
+  }
+
+  function cancelCreateNote(): void {
+    setCreatingOpen(false);
+    setHandleDraft('');
+    setCreatingHandle(null);
+  }
 
   if (hideWhenEmpty && index.list.length === 0) return null;
 
@@ -670,7 +695,76 @@ export function AllNotesDirectory({
       </div>
 
       {index.list.length === 0 ? (
-        <EmptyState>{t.crmNoNotes}</EmptyState>
+        creatingHandle ? (
+          <InlineNoteEditor
+            key={`new:${creatingHandle}`}
+            handle={creatingHandle}
+            existing={null}
+            index={index}
+            language={language}
+            notify={notify}
+            onClose={cancelCreateNote}
+          />
+        ) : creatingOpen ? (
+          <form
+            className="inline-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              startCreateNote();
+            }}
+          >
+            <ToneInput
+              size="sm"
+              wrapperClassName="flex-1"
+              type="text"
+              autoFocus
+              value={handleDraft}
+              placeholder={language === 'zh' ? '输入 @handle' : 'Enter @handle'}
+              aria-label={t.crmAddNote}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => setHandleDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.stopPropagation();
+                  cancelCreateNote();
+                }
+              }}
+            />
+            <ToneButton
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={handleDraft.trim().length === 0}
+            >
+              {t.crmAddNote}
+            </ToneButton>
+            <ToneButton variant="ghost" size="xs" onClick={cancelCreateNote}>
+              {t.cancel}
+            </ToneButton>
+          </form>
+        ) : (
+          <ToneEmptyState
+            illustration="inbox"
+            className="empty-state"
+            title={t.crmNoNotes}
+            action={
+              <ToneButton variant="primary" size="sm" onClick={() => setCreatingOpen(true)}>
+                {t.crmAddNote}
+              </ToneButton>
+            }
+            secondaryAction={
+              <ToneButton
+                variant="ghost"
+                size="sm"
+                onClick={() => void openTab('https://x.com/home')}
+              >
+                <span>{language === 'zh' ? '打开 X 主页' : 'Open X'}</span>
+                <AppIcon name="external" size={14} />
+              </ToneButton>
+            }
+          />
+        )
       ) : (
         <>
           <ToneInput
@@ -719,8 +813,11 @@ export function AllNotesDirectory({
           ) : null}
 
           {filtered.length === 0 ? (
-            <EmptyState
-              extra={
+            <ToneEmptyState
+              illustration="search"
+              className="empty-state"
+              title={t.crmNoMatchNotes}
+              action={
                 isFiltering ? (
                   <ToneButton
                     variant="secondary"
@@ -734,9 +831,7 @@ export function AllNotesDirectory({
                   </ToneButton>
                 ) : undefined
               }
-            >
-              {t.crmNoMatchNotes}
-            </EmptyState>
+            />
           ) : (
             <ul className="notes-dir-list">
               {filtered.map((item) => {

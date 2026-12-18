@@ -20,6 +20,11 @@ import {
 } from '../../../../src/lib/detection/keyword-rules';
 import { UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
 import type { ModuleSettings } from '../../../../src/lib/settings/module-settings';
+import {
+  getUiSettings,
+  subscribeUiSettings,
+  type UiThemeMode,
+} from '../../../../src/lib/settings/ui-settings';
 import { useAccountNotesIndex } from '../ProfileCrmSection';
 import { AppIcon, SkeletonList, STRENGTH_LABELS, type AppIconName } from '../shared';
 import type { SettingsListTab, SettingsSection } from './pages';
@@ -85,6 +90,11 @@ const AI_MODE_LABELS = {
   en: { off: 'Ignore', mark: 'Mark', fold: 'Fold' },
 } as const;
 
+const THEME_MODE_LABELS = {
+  zh: { system: '跟随系统', light: '浅色', dark: '深色' },
+  en: { system: 'System', light: 'Light', dark: 'Dark' },
+} as const;
+
 /** 对标 Tone UI ToneListCell（iOS Inset Grouped 单行目录项）。 */
 function SettingsMenuCell({
   icon,
@@ -148,9 +158,15 @@ export default function SettingsView({
   const [aiMode, setAiMode] = useState<AiCheckSettings['mode'] | null>(null);
   const [keywordRules, setKeywordRules] = useState<KeywordRuleSettings | null>(null);
   const [catalog, setCatalog] = useState<KeywordPackCatalog>(BUNDLED_KEYWORD_PACK_CATALOG);
+  const [themeMode, setThemeMode] = useState<UiThemeMode>('system');
 
   useEffect(() => {
     let active = true;
+    void getUiSettings()
+      .then((s) => {
+        if (active) setThemeMode(s.themeMode);
+      })
+      .catch(() => undefined);
     void getScheduleSettings().then((s) => {
       if (active) setWindowCount(s.windows.length);
     });
@@ -169,6 +185,9 @@ export default function SettingsView({
       .catch(() => undefined);
 
     const unsubs = [
+      subscribeUiSettings((s) => {
+        if (active) setThemeMode(s.themeMode);
+      }),
       subscribeScheduleSettings((s) => {
         if (active) setWindowCount(s.windows.length);
       }),
@@ -221,7 +240,7 @@ export default function SettingsView({
             id: 'general',
             label: t.general,
             icon: 'sliders',
-            value: language === 'zh' ? '中文' : 'EN',
+            value: `${language === 'zh' ? '中文' : 'EN'} · ${THEME_MODE_LABELS[language][themeMode]}`,
           },
         ],
       },
@@ -407,6 +426,7 @@ export default function SettingsView({
           notify={notify}
           activeTab={listTab}
           onSelectTab={onSelectListTab}
+          onOpenFilter={() => onSelectSection('filter')}
           counts={counts}
           recommendList={recommendList}
           sendToXPage={sendToXPage}

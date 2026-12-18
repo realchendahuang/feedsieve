@@ -77,6 +77,9 @@ const COPY = {
     noText: '（只有图片）',
     scheduled: '已排期',
     empty: '这一周没有排期',
+    dayEmpty: '当天无排期',
+    neverSyncedEmpty: '尚未同步预排期',
+    syncNow: '立即同步',
     emptyHint: '在 X 发帖框点时钟图标，选「排下一条」，它就会出现在这里。',
     emptyHintNone: '先定个节奏，X 发帖框里的「排下一条」才有空档可排。',
     setup: '定个节奏',
@@ -120,6 +123,9 @@ const COPY = {
     noText: '(media only)',
     scheduled: 'Scheduled',
     empty: 'Nothing scheduled this week',
+    dayEmpty: 'Nothing scheduled this day',
+    neverSyncedEmpty: 'Scheduled posts not synced',
+    syncNow: 'Sync now',
     emptyHint: 'In X’s composer, tap the clock and pick “Schedule next” — it shows up here.',
     emptyHintNone: 'Set a rhythm first — then “Schedule next” in X’s composer has a slot to fill.',
     setup: 'Set rhythm',
@@ -760,7 +766,39 @@ export function WriteView({
             </h3>
 
             {activeItems.length === 0 ? (
-              <ToneEmptyState title={c.noScheduleDay} className="is-clean" />
+              <ToneEmptyState
+                illustration={cache.syncedAt ? 'schedule' : 'inbox'}
+                title={cache.syncedAt ? c.dayEmpty : c.neverSyncedEmpty}
+                hint={c.emptyHint}
+                className="is-clean"
+                action={
+                  cache.syncedAt ? (
+                    <ToneButton variant="secondary" size="sm" onClick={() => void sync()}>
+                      {c.openScheduled}
+                    </ToneButton>
+                  ) : (
+                    <ToneButton
+                      variant="primary"
+                      size="sm"
+                      loading={syncBusy}
+                      onClick={() => void sync()}
+                    >
+                      {c.syncNow}
+                    </ToneButton>
+                  )
+                }
+                secondaryAction={
+                  onAdjustCadence ? (
+                    <ToneButton
+                      variant={cache.syncedAt ? 'ghost' : 'secondary'}
+                      size="sm"
+                      onClick={onAdjustCadence}
+                    >
+                      {c.adjust}
+                    </ToneButton>
+                  ) : undefined
+                }
+              />
             ) : (
               <div className="write-timeline">
                 {activeItems.map((item) => {
@@ -838,6 +876,7 @@ export function WriteView({
           </>
         ) : (
           <ToneEmptyState
+            illustration={noCadence || cache.syncedAt ? 'schedule' : 'inbox'}
             title={c.empty}
             hint={noCadence ? c.emptyHintNone : c.emptyHint}
             className="is-clean write-empty"

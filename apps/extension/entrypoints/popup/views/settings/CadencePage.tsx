@@ -16,6 +16,7 @@ import {
 } from '../../../../src/components/ui';
 import { getSelfHandle } from '../../../../src/lib/community/following-allowlist';
 import {
+  DEFAULT_SCHEDULE_SETTINGS,
   GAP_OPTIONS,
   HORIZON_OPTIONS,
   LEAD_OPTIONS,
@@ -59,6 +60,8 @@ const COPY = {
     minutes: (m: number) => (m % 60 === 0 ? `${m / 60} 小时` : `${m} 分钟`),
     preview: (n: number) => `本周最多 ${n} 条`,
     previewEmpty: '还没有时段，排不了',
+    applyDefault: '套用默认节奏',
+    appliedDefault: '已套用默认节奏',
     recommend: '按受众与数据推荐',
     recommendHint:
       '优先按创作者工作室「受众」页的 7×24 活跃高峰推荐最多 3 个黄金时段；未同步受众时回退到自己主页的发帖爆款时段。',
@@ -93,6 +96,8 @@ const COPY = {
     minutes: (m: number) => (m % 60 === 0 ? `${m / 60}h` : `${m}m`),
     preview: (n: number) => `Up to ${n} posts this week`,
     previewEmpty: 'No window yet, nothing can be scheduled',
+    applyDefault: 'Use default cadence',
+    appliedDefault: 'Default cadence applied',
     recommend: 'Suggest from audience & data',
     recommendHint:
       'Prefers peak hours from Creator Studio Audience (7×24 active times); falls back to your own profile outlier periods.',
@@ -200,6 +205,16 @@ export default function CadencePage({
     save({ windows: schedule.windows.filter((window) => window.id !== id) });
   }
 
+  function applyDefaultCadence(): void {
+    save({
+      windows: DEFAULT_SCHEDULE_SETTINGS.windows.map((window) => ({
+        ...window,
+        days: [...window.days],
+      })),
+    });
+    notify(t.appliedDefault);
+  }
+
   function toggleDay(window: ScheduleWindow, day: number): void {
     updateWindow(window.id, {
       days: window.days.includes(day)
@@ -270,7 +285,22 @@ export default function CadencePage({
           <span>{t.add}</span>
         </ToneButton>
       </Row>
-      {schedule.windows.length === 0 ? <ToneEmptyState title={t.previewEmpty} /> : null}
+      {schedule.windows.length === 0 ? (
+        <ToneEmptyState
+          illustration="schedule"
+          title={t.previewEmpty}
+          action={
+            <ToneButton variant="primary" size="sm" onClick={applyDefaultCadence}>
+              {t.applyDefault}
+            </ToneButton>
+          }
+          secondaryAction={
+            <ToneButton variant="secondary" size="sm" onClick={addWindow}>
+              {t.add}
+            </ToneButton>
+          }
+        />
+      ) : null}
       {schedule.windows.map((window, index) => {
         const slotName = t.windowSlot(index + 1);
         return (

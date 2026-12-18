@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ToneEmptyState, ToneSelect } from '../../../../src/components/ui';
+import { ToneButton, ToneEmptyState, ToneSelect } from '../../../../src/components/ui';
 import {
   getBackups,
   removeBackup,
@@ -7,7 +7,7 @@ import {
   type ArticleBackup,
 } from '../../../../src/lib/compose/schedule-store';
 import type { UiLanguage } from '../../../../src/lib/platform/i18n';
-import { formatAgo, IconButton, useArmedConfirm } from '../shared';
+import { AppIcon, formatAgo, IconButton, useArmedConfirm } from '../shared';
 
 const COPY = {
   zh: {
@@ -15,6 +15,7 @@ const COPY = {
     backupsHint:
       '在 X 文章编辑器里写作时，标题和正文会转成 Markdown 存在本机，每篇留 5 个版本（10 分钟内的修改合并成一版）。X 编辑器出问题或误删时，从这里复制回去。',
     empty: '还没有备份',
+    openEditor: '打开 X 长文编辑器',
     untitled: '（无标题）',
     copy: '复制 Markdown',
     open: '在 X 打开',
@@ -29,6 +30,7 @@ const COPY = {
     backupsHint:
       'While you write in the X article editor, the title and body are saved here as Markdown, 5 versions per article (edits within 10 minutes count as one). Copy them back if the X editor loses your work.',
     empty: 'No backups yet',
+    openEditor: 'Open X Articles',
     untitled: '(untitled)',
     copy: 'Copy Markdown',
     open: 'Open on X',
@@ -40,12 +42,21 @@ const COPY = {
   },
 } as const;
 
+async function openXArticleUrl(url: string): Promise<void> {
+  try {
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id && /^https:\/\/(www\.)?x\.com\//.test(tab.url ?? '')) {
+      await browser.tabs.update(tab.id, { url });
+      return;
+    }
+    await browser.tabs.create({ url });
+  } catch {
+    window.open(url, '_blank', 'noopener');
+  }
+}
+
 async function openArticle(id: string): Promise<void> {
-  const url = `https://x.com/compose/articles/edit/${id}`;
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-  if (tab?.id && /^https:\/\/(www\.)?x\.com\//.test(tab.url ?? ''))
-    await browser.tabs.update(tab.id, { url });
-  else await browser.tabs.create({ url });
+  await openXArticleUrl(`https://x.com/compose/articles/edit/${id}`);
 }
 
 /** 文章备份列表（直接平铺在外部 SettingsGroupCard 中，无重复 h3 与嵌套套框）。 */
@@ -74,7 +85,24 @@ export default function ArticleBackups({
   }
 
   if (backups.length === 0) {
-    return <ToneEmptyState title={c.empty} hint={c.backupsHint} className="is-clean" />;
+    return (
+      <ToneEmptyState
+        illustration="backup"
+        title={c.empty}
+        hint={c.backupsHint}
+        className="is-clean"
+        action={
+          <ToneButton
+            variant="secondary"
+            size="sm"
+            onClick={() => void openXArticleUrl('https://x.com/compose/articles')}
+          >
+            <span>{c.openEditor}</span>
+            <AppIcon name="external" size={14} />
+          </ToneButton>
+        }
+      />
+    );
   }
 
   return (

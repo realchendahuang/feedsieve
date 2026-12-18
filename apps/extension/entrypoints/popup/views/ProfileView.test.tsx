@@ -955,6 +955,9 @@ describe('profile-model', () => {
       search.dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(el.querySelector('.notes-dir-count')?.textContent).toBe('0/1');
+    expect(
+      el.querySelector('.notes-directory [data-slot="empty-illustration"][data-kind="search"]'),
+    ).not.toBeNull();
     const resetBtn = [...el.querySelectorAll<HTMLButtonElement>('.notes-directory button')].find(
       (b) => b.textContent === '重置筛选',
     )!;
@@ -963,5 +966,46 @@ describe('profile-model', () => {
       resetBtn.click();
     });
     expect(el.textContent).toContain('老张');
+  });
+
+  it('renders profile illustration and open-X + notes-directory CTAs on empty non-profile view', async () => {
+    tabUrl = 'https://x.com/home';
+    localStored.accountNotesV1 = {
+      'h:bob': {
+        id: 'h:bob',
+        handle: 'bob',
+        alias: '老张',
+        tagIds: [],
+        note: '上海见过',
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+    };
+    const { el } = await render();
+
+    expect(
+      el.querySelector('.creator-board [data-slot="empty-illustration"][data-kind="profile"]'),
+    ).not.toBeNull();
+    const openXBtn = [
+      ...el.querySelectorAll<HTMLButtonElement>(
+        '.creator-board [data-slot="empty-actions"] button',
+      ),
+    ].find((b) => b.textContent?.includes('打开 X 主页'));
+    expect(openXBtn).toBeTruthy();
+    await act(async () => {
+      openXBtn!.click();
+    });
+    expect(tabsCreate).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://x.com/home' }));
+
+    const allNotesBtn = [
+      ...el.querySelectorAll<HTMLButtonElement>(
+        '.creator-board [data-slot="empty-actions"] button',
+      ),
+    ].find((b) => b.textContent?.trim() === '全部备注');
+    expect(allNotesBtn).toBeTruthy();
+    await act(async () => {
+      allNotesBtn!.click();
+    });
+    expect(document.activeElement).toBe(el.querySelector('.notes-search input'));
   });
 });

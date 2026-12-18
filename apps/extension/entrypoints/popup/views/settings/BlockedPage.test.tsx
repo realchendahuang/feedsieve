@@ -56,6 +56,7 @@ async function pickReason(rootEl: HTMLElement, label: string): Promise<void> {
 
 async function render(
   sendToXPage = vi.fn().mockResolvedValue({ ok: true, handle: 'spam_user' }),
+  onOpenFilter?: () => void,
 ): Promise<{ rootEl: HTMLElement; sendToXPage: ReturnType<typeof vi.fn> }> {
   const rootEl = document.createElement('div');
   document.body.append(rootEl);
@@ -69,6 +70,7 @@ async function render(
         sendToXPage={sendToXPage}
         refreshPageMarked={vi.fn().mockResolvedValue(undefined)}
         pauseDestructive={false}
+        onOpenFilter={onOpenFilter}
       />,
     );
   });
@@ -118,4 +120,30 @@ it('选「仅拉黑」时上报 null，不参与社区计票', async () => {
     handle: 'spam_user',
     reason: null,
   });
+});
+
+it('空态展示矢量盾牌图标，并提供前往过滤与净化及聚焦手动拉黑入口', async () => {
+  const onOpenFilter = vi.fn();
+  const { rootEl } = await render(undefined, onOpenFilter);
+
+  expect(
+    rootEl.querySelector('[data-slot="empty-illustration"][data-kind="shield"]'),
+  ).not.toBeNull();
+  const filterBtn = [
+    ...rootEl.querySelectorAll<HTMLButtonElement>('[data-slot="empty-actions"] button'),
+  ].find((btn) => btn.textContent?.trim() === '前往过滤与净化');
+  expect(filterBtn).toBeTruthy();
+  await act(async () => {
+    filterBtn!.click();
+  });
+  expect(onOpenFilter).toHaveBeenCalledTimes(1);
+
+  const manualBtn = [
+    ...rootEl.querySelectorAll<HTMLButtonElement>('[data-slot="empty-actions"] button'),
+  ].find((btn) => btn.textContent?.trim() === '手动拉黑');
+  expect(manualBtn).toBeTruthy();
+  await act(async () => {
+    manualBtn!.click();
+  });
+  expect(document.activeElement).toBe(rootEl.querySelector('#manual-spam-handle'));
 });

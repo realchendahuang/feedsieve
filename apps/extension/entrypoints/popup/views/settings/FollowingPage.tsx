@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ToneButton, ToneHelpIcon } from '../../../../src/components/ui';
+import { ToneButton, ToneEmptyState, ToneHelpIcon } from '../../../../src/components/ui';
 import {
   getFollowingSyncState,
   subscribeFollowingSyncState,
@@ -68,6 +68,23 @@ export default function FollowingPage({
       : sync.status === 'error'
         ? { text: `${t.syncFailed}: ${sync.error ?? t.unknown}`, failure: true }
         : null;
+
+  const neverSynced = count === 0 && sync.updatedAt === 0 && !active && !status;
+
+  if (neverSynced) {
+    return (
+      <ToneEmptyState
+        illustration="shield"
+        title={language === 'zh' ? '尚未同步关注列表' : 'Following list not synced'}
+        hint={t.followingProtectHint}
+        action={
+          <ToneButton variant="primary" size="sm" loading={starting} onClick={() => void start()}>
+            {t.syncFollowing}
+          </ToneButton>
+        }
+      />
+    );
+  }
 
   return (
     <div className="flex flex-col gap-2">

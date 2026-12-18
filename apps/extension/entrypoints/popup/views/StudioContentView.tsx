@@ -389,6 +389,7 @@ export default function StudioContentView({ language, notify }: StudioContentVie
     return (
       <div className="view studio-view">
         <ToneEmptyState
+          illustration="offline"
           title={c.loadFailed}
           action={
             <ToneButton variant="secondary" size="sm" onClick={() => void reload()}>
@@ -473,6 +474,7 @@ export default function StudioContentView({ language, notify }: StudioContentVie
 
       {!hasContent ? (
         <ToneEmptyState
+          illustration="studio"
           title={c.empty}
           hint={c.emptyHint}
           action={
@@ -645,6 +647,7 @@ export default function StudioContentView({ language, notify }: StudioContentVie
 
           {filteredSorted.length === 0 ? (
             <ToneEmptyState
+              illustration="search"
               title={c.noMatch}
               action={
                 hasActiveFilters ? (

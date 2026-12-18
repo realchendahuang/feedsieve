@@ -192,4 +192,34 @@ describe('StudioOverviewView', () => {
     });
     expect(el.querySelector('.studio-share-panel')).toBeNull();
   });
+
+  it('renders studio empty illustration and primary sync CTA when no studio data exists yet', async () => {
+    vi.stubGlobal('browser', {
+      storage: {
+        local: {
+          get: vi.fn(async () => ({})),
+          set: vi.fn(),
+          remove: vi.fn(),
+        },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+      tabs: { query: vi.fn().mockResolvedValue([]), create: vi.fn() },
+    });
+
+    const el = document.createElement('div');
+    document.body.append(el);
+    const root = ReactDOM.createRoot(el);
+    mountedRoot = root;
+
+    await act(async () => {
+      root.render(React.createElement(StudioOverviewView, { language: 'zh' }));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(el.querySelector('[data-slot="empty-illustration"][data-kind="studio"]')).not.toBeNull();
+    const startBtns = [...el.querySelectorAll<HTMLButtonElement>('button')].filter((b) =>
+      b.textContent?.includes('开始 3 步同步引导'),
+    );
+    expect(startBtns.length).toBe(1);
+  });
 });

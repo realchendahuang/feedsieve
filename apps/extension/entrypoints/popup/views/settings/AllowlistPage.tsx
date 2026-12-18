@@ -1,5 +1,5 @@
 import type { WhitelistEntry } from '@feedsieve/community-lists';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ToneButton, ToneEmptyState, ToneInput, ToneTooltip } from '../../../../src/components/ui';
 import {
   addAllowlist,
@@ -23,11 +23,18 @@ interface AllowlistPageProps {
   notify: (message: string | null) => void;
   /** 推荐白名单（快照 whitelist 段）：只读，含维护者背书理由 */
   recommendList: WhitelistEntry[];
+  onOpenFollowing?: () => void;
 }
 
 /** 白名单：手动添加、移出；底部折叠展示维护者推荐的白名单（平铺在外部卡片内，无嵌套套框）。 */
-export default function AllowlistPage({ language, notify, recommendList }: AllowlistPageProps) {
+export default function AllowlistPage({
+  language,
+  notify,
+  recommendList,
+  onOpenFollowing,
+}: AllowlistPageProps) {
   const t = UI_COPY[language];
+  const inputRef = useRef<HTMLInputElement>(null);
   const [allowlist, setAllowlist] = useState<AllowlistItem[] | null>(null);
   const [handleInput, setHandleInput] = useState('');
   const [adding, setAdding] = useState(false);
@@ -75,6 +82,7 @@ export default function AllowlistPage({ language, notify, recommendList }: Allow
         }}
       >
         <ToneInput
+          ref={inputRef}
           id="allowlist-handle"
           size="sm"
           wrapperClassName="flex-1"
@@ -101,7 +109,22 @@ export default function AllowlistPage({ language, notify, recommendList }: Allow
       {allowlist === null ? (
         <SkeletonList />
       ) : allowlist.length === 0 ? (
-        <ToneEmptyState title={t.allowlistEmpty} />
+        <ToneEmptyState
+          illustration="shield"
+          title={t.allowlistEmpty}
+          action={
+            <ToneButton variant="secondary" size="sm" onClick={() => inputRef.current?.focus()}>
+              {t.allowlistAdd}
+            </ToneButton>
+          }
+          secondaryAction={
+            onOpenFollowing ? (
+              <ToneButton variant="ghost" size="sm" onClick={onOpenFollowing}>
+                {t.syncFollowing}
+              </ToneButton>
+            ) : undefined
+          }
+        />
       ) : (
         <ul className="account-list">
           {allowlist.map((item) => {
@@ -165,7 +188,7 @@ export default function AllowlistPage({ language, notify, recommendList }: Allow
               ))}
             </ul>
           ) : (
-            <ToneEmptyState title={t.recommendListEmpty} />
+            <ToneEmptyState illustration="inbox" title={t.recommendListEmpty} compact />
           )
         ) : null}
       </div>

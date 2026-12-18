@@ -10,6 +10,7 @@ import { accountTier } from '@feedsieve/metrics';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ToneButton,
+  ToneEmptyState,
   ToneInput,
   ToneSegmentedControl,
   ToneSelect,
@@ -35,7 +36,7 @@ import {
   type LeaderboardSort,
   type ProfileLeaderboardData,
 } from './profile-model';
-import { AppIcon, EmptyState, HelpIcon, SkeletonList } from './shared';
+import { AppIcon, HelpIcon, SkeletonList } from './shared';
 
 const PAGE_SIZE = 20;
 const CLOCK_MS = 60_000;
@@ -49,6 +50,7 @@ interface ProfileLeaderboardProps {
   language: UiLanguage;
   onSelect: (creator: CreatorListItem) => void;
   openTab: (url: string) => Promise<void>;
+  onFocusNotes?: () => void;
 }
 
 function effectiveSort(scope: LeaderboardScope, sort: LeaderboardSort): LeaderboardSort {
@@ -65,6 +67,7 @@ export default function ProfileLeaderboard({
   language,
   onSelect,
   openTab,
+  onFocusNotes,
 }: ProfileLeaderboardProps) {
   const t = UI_COPY[language];
   const [scope, setScope] = useState<LeaderboardScope>('global');
@@ -450,50 +453,90 @@ export default function ProfileLeaderboard({
       {loading ? (
         <SkeletonList />
       ) : isGlobal && !autoContribute ? (
-        <EmptyState hint={t.profileBoardLocalOnlyHint}>{t.profileBoardLocalOnly}</EmptyState>
-      ) : isGlobal && globalBoard === null ? (
-        <EmptyState
-          hint={t.profileBoardUnavailableHint}
-          extra={
-            <ToneTooltip content={t.profileBoardRetry} side="bottom">
-              <ToneButton
-                variant="ghost"
-                size="icon-xs"
-                className={`icon-button list-refresh${refreshing ? ' is-spinning' : ''}`}
-                aria-label={t.profileBoardRetry}
-                disabled={refreshing}
-                onClick={refreshGlobal}
-              >
-                <AppIcon name="refresh" size={13} />
-              </ToneButton>
-            </ToneTooltip>
+        <ToneEmptyState
+          illustration="offline"
+          className="empty-state"
+          title={t.profileBoardLocalOnly}
+          hint={t.profileBoardLocalOnlyHint}
+          action={
+            <ToneButton variant="secondary" size="sm" onClick={() => changeScope('local')}>
+              {t.profileBoardScopeLocal}
+            </ToneButton>
           }
-        >
-          {t.profileBoardUnavailable}
-        </EmptyState>
+        />
+      ) : isGlobal && globalBoard === null ? (
+        <ToneEmptyState
+          illustration="offline"
+          className="empty-state"
+          title={t.profileBoardUnavailable}
+          hint={t.profileBoardUnavailableHint}
+          action={
+            <ToneButton
+              variant="secondary"
+              size="sm"
+              aria-label={t.profileBoardRetry}
+              loading={refreshing}
+              onClick={refreshGlobal}
+            >
+              <AppIcon name="refresh" size={14} />
+              <span>{t.profileBoardRetry}</span>
+            </ToneButton>
+          }
+          secondaryAction={
+            <ToneButton variant="ghost" size="sm" onClick={() => changeScope('local')}>
+              {t.profileBoardScopeLocal}
+            </ToneButton>
+          }
+        />
       ) : filtered.length === 0 ? (
-        <EmptyState
-          hint={t.profileNotOnProfileHint}
-          extra={
-            rawList.length > 0 && (query.trim() || langFilter !== 'all') ? (
+        rawList.length > 0 ? (
+          <ToneEmptyState
+            illustration="search"
+            className="empty-state"
+            title={t.allFiltered}
+            action={
+              query.trim() || langFilter !== 'all' ? (
+                <ToneButton
+                  variant="secondary"
+                  size="xs"
+                  onClick={() => {
+                    setQuery('');
+                    if (langFilter !== 'all') {
+                      setLangFilter('all');
+                      void browser.storage.local.set({ [LANG_KEY]: 'all' }).catch(() => undefined);
+                    }
+                  }}
+                >
+                  {language === 'zh' ? '重置筛选' : 'Reset filters'}
+                </ToneButton>
+              ) : undefined
+            }
+          />
+        ) : (
+          <ToneEmptyState
+            illustration="profile"
+            className="empty-state"
+            title={t.profileNotOnProfile}
+            hint={t.profileNotOnProfileHint}
+            action={
               <ToneButton
                 variant="secondary"
-                size="xs"
-                onClick={() => {
-                  setQuery('');
-                  if (langFilter !== 'all') {
-                    setLangFilter('all');
-                    void browser.storage.local.set({ [LANG_KEY]: 'all' }).catch(() => undefined);
-                  }
-                }}
+                size="sm"
+                onClick={() => void openTab('https://x.com/home')}
               >
-                {language === 'zh' ? '重置筛选' : 'Reset filters'}
+                <span>{language === 'zh' ? '打开 X 主页' : 'Open X'}</span>
+                <AppIcon name="external" size={14} />
               </ToneButton>
-            ) : undefined
-          }
-        >
-          {rawList.length > 0 ? t.allFiltered : t.profileNotOnProfile}
-        </EmptyState>
+            }
+            secondaryAction={
+              onFocusNotes ? (
+                <ToneButton variant="ghost" size="sm" onClick={onFocusNotes}>
+                  {t.crmAllNotes}
+                </ToneButton>
+              ) : undefined
+            }
+          />
+        )
       ) : (
         <ol
           className="creator-list"

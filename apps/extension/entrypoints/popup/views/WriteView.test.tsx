@@ -192,12 +192,31 @@ describe('发帖页只读排期台', () => {
     );
     const rootEl = await renderWriteView();
     expect(rootEl.querySelector('[aria-label="排期设置"]')).toBeNull();
+    expect(
+      rootEl.querySelector('[data-slot="empty-illustration"][data-kind="schedule"]'),
+    ).not.toBeNull();
     const adjustBtn = [...rootEl.querySelectorAll<HTMLButtonElement>('button')].find(
       (b) => b.textContent === '调整节奏',
     );
     if (!adjustBtn) throw new Error('adjust cadence button not found');
     await act(async () => adjustBtn.click());
     expect(onAdjustCadence).toHaveBeenCalled();
+  });
+
+  it('未同步且当日无排期时展示 inbox 矢量图标并提供立即同步 CTA', async () => {
+    const rootEl = await renderWriteView();
+    expect(
+      rootEl.querySelector('[data-slot="empty-illustration"][data-kind="inbox"]'),
+    ).not.toBeNull();
+    const syncCta = [
+      ...rootEl.querySelectorAll<HTMLButtonElement>('[data-slot="empty-actions"] button'),
+    ].find((b) => b.textContent?.trim() === '立即同步');
+    expect(syncCta).toBeTruthy();
+    await act(async () => {
+      syncCta!.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(sendToXPage).toHaveBeenCalledWith({ type: OPEN_SCHEDULED_MESSAGE });
   });
 
   it('可以翻到下一周并一键返回本周，且支持键盘切换与 Esc 关闭详情卡', async () => {

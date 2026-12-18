@@ -73,9 +73,13 @@ import {
 } from '../../../../src/lib/settings/search-assist';
 import {
   getUiSettings,
+  resolveUiThemeDark,
   setUiSettings,
+  setUiThemeMode,
   subscribeUiSettings,
+  writeCachedUiThemeMode,
   type UiSettings,
+  type UiThemeMode,
 } from '../../../../src/lib/settings/ui-settings';
 import {
   clearCreatorStudioData,
@@ -137,6 +141,35 @@ async function openTab(url: string): Promise<void> {
   }
 }
 
+const APPEARANCE_COPY = {
+  zh: {
+    group: '外观与语言',
+    theme: '主题模式',
+    modes: { system: '跟随系统', light: '浅色', dark: '深色' },
+  },
+  en: {
+    group: 'Appearance',
+    theme: 'Theme',
+    modes: { system: 'System', light: 'Light', dark: 'Dark' },
+  },
+} as const;
+
+type BooleanUiSettingKey = Exclude<keyof UiSettings, 'themeMode'>;
+
+function applyThemeModeImmediate(mode: UiThemeMode): void {
+  writeCachedUiThemeMode(mode);
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  const prefersDark =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const dark = resolveUiThemeDark(mode, prefersDark);
+  root.classList.toggle('dark', dark);
+  root.dataset.toneMode = dark ? 'dark' : 'light';
+  root.dataset.toneThemePref = mode;
+}
+
 export function GeneralDetail({
   language,
   notify,
@@ -151,6 +184,8 @@ export function GeneralDetail({
   onLanguageChange: (next: UiLanguage) => void;
 }) {
   const t = UI_COPY[language];
+  const appearance = APPEARANCE_COPY[language];
+  const [themeMode, setThemeMode] = useState<UiThemeMode>('system');
   const [shareSettings, setShareSettingsState] = useState<ShareSettings | null>(null);
   const [searchAssist, setSearchAssist] = useState<boolean | null>(null);
   const [searchSidebarChannels, setSearchSidebarChannels] = useState<boolean | null>(null);
@@ -158,6 +193,11 @@ export function GeneralDetail({
 
   useEffect(() => {
     let active = true;
+    void getUiSettings()
+      .then((value) => {
+        if (active) setThemeMode(value.themeMode);
+      })
+      .catch(() => undefined);
     void getShareSettings().then((value) => {
       if (active) setShareSettingsState(value);
     });
@@ -168,6 +208,9 @@ export function GeneralDetail({
       if (active) setSearchSidebarChannels(value);
     });
     const unsubs = [
+      subscribeUiSettings((next) => {
+        if (active) setThemeMode(next.themeMode);
+      }),
       subscribeShareSettings((next) => {
         if (active) setShareSettingsState(next);
       }),
@@ -183,6 +226,13 @@ export function GeneralDetail({
       unsubs.forEach((unsub) => unsub());
     };
   }, []);
+
+  async function selectThemeMode(next: UiThemeMode): Promise<void> {
+    if (next === themeMode) return;
+    setThemeMode(next);
+    applyThemeModeImmediate(next);
+    await setUiThemeMode(next);
+  }
 
   async function selectLanguage(next: UiLanguage): Promise<void> {
     if (next === language) return;
@@ -227,7 +277,19 @@ export function GeneralDetail({
 
   return (
     <div className="settings-ios-stack">
-      <SettingsGroupCard>
+      <SettingsGroupCard title={appearance.group}>
+        <Row label={appearance.theme}>
+          <ToneSegmentedControl
+            ariaLabel={appearance.theme}
+            size="sm"
+            value={themeMode}
+            onChange={(next: UiThemeMode) => void selectThemeMode(next)}
+            items={(['system', 'light', 'dark'] as const).map((mode) => ({
+              value: mode,
+              label: appearance.modes[mode],
+            }))}
+          />
+        </Row>
         <Row label={t.languageSetting}>
           <ToneSegmentedControl
             ariaLabel={t.language}
@@ -641,7 +703,7 @@ export function FilterDetail({
     return subscribeUiSettings(setUi);
   }, []);
 
-  async function updateUi(key: keyof UiSettings, enabled: boolean): Promise<void> {
+  async function updateUi(key: BooleanUiSettingKey, enabled: boolean): Promise<void> {
     setUi((prev) => (prev ? { ...prev, [key]: enabled } : prev));
     await setUiSettings({ [key]: enabled });
   }
@@ -864,6 +926,7 @@ export function ListsDetail({
   notify,
   activeTab,
   onSelectTab,
+  onOpenFilter,
   counts,
   recommendList,
   sendToXPage,
@@ -874,6 +937,7 @@ export function ListsDetail({
   notify: (message: string | null) => void;
   activeTab: SettingsListTab;
   onSelectTab: (tab: SettingsListTab) => void;
+  onOpenFilter?: () => void;
   counts: { blocked: number | null; allowlist: number | null; following: number | null };
   recommendList: WhitelistEntry[];
   sendToXPage: SubpageSendToXPage;
@@ -911,10 +975,16 @@ export function ListsDetail({
             sendToXPage={sendToXPage}
             refreshPageMarked={refreshPageMarked}
             pauseDestructive={pauseDestructive}
+            onOpenFilter={onOpenFilter}
           />
         ) : null}
         {activeTab === 'allowlist' ? (
-          <AllowlistPage language={language} notify={notify} recommendList={recommendList} />
+          <AllowlistPage
+            language={language}
+            notify={notify}
+            recommendList={recommendList}
+            onOpenFollowing={() => onSelectTab('following')}
+          />
         ) : null}
         {activeTab === 'following' ? (
           <FollowingPage
