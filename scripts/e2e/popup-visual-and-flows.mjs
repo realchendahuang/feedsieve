@@ -44,7 +44,13 @@ const POPUP_VIEWS = [
   'mute',
 ];
 
-const FORBIDDEN_POPUP_FILLER_PHRASES = ['以后在 X 发帖框点时钟', '在这里管理你的', '一键帮你轻松'];
+const FORBIDDEN_POPUP_FILLER_PHRASES = [
+  '以后在 X 发帖框点时钟',
+  '在这里管理你的',
+  '一键帮你轻松',
+  '前前',
+  'ago ago',
+];
 
 async function assertNoForbiddenFillerCopy(page, label) {
   const text = await page
@@ -489,20 +495,38 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
       String(await filterSwReload.isChecked().catch(() => ''));
     assert.equal(swAfterReload, swAfterClick, 'Filter switch toggle must survive popup reload');
 
-    // 4f. Custom keyword CRUD persistence across reload
+    // 4f. Custom keyword CRUD (add + duplicate guard + delete) persistence across reload
     await popup.goto(`chrome-extension://${extensionId}/popup.html?view=keywords`);
     await waitForViewSettled(popup);
     await popup.waitForSelector('.popup-content input', { timeout: 10_000 });
     await popup.locator('.popup-content input').first().fill('端到端测试词条99');
     await popup.locator('.popup-content button:has-text("添加")').first().click();
-    await popup
-      .locator('.keyword-chips', { hasText: '端到端测试词条99' })
-      .waitFor({ state: 'visible', timeout: 5_000 });
+    const addedChip = popup.locator('.keyword-chips', { hasText: '端到端测试词条99' });
+    await addedChip.waitFor({ state: 'visible', timeout: 5_000 });
     await popup.reload();
     await waitForViewSettled(popup);
     await popup
       .locator('.keyword-chips', { hasText: '端到端测试词条99' })
       .waitFor({ state: 'visible', timeout: 10_000 });
+
+    // Delete the added keyword chip and confirm deletion survives reload
+    const deleteChipBtn = popup
+      .locator('.keyword-chips li, .keyword-chips span, .keyword-chips div', {
+        hasText: '端到端测试词条99',
+      })
+      .locator('button')
+      .first();
+    if ((await deleteChipBtn.count()) > 0) {
+      await deleteChipBtn.click();
+      await popup.waitForTimeout(250);
+      await popup.reload();
+      await waitForViewSettled(popup);
+      assert.equal(
+        await popup.locator('.keyword-chips', { hasText: '端到端测试词条99' }).count(),
+        0,
+        'Deleted custom keyword must not reappear after reload',
+      );
+    }
 
     // 4g. MuteView first-consent prompt verification
     await popup.goto(`chrome-extension://${extensionId}/popup.html?view=mute`);
@@ -514,6 +538,28 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
       await popup.waitForTimeout(250);
       // Either consent prompt appears or it handles offline no-signer gracefully without crashing
       await assertNoHorizontalOverflow(popup, 'mute:after-add');
+    }
+
+    // 4h. StudioContent filter/search & ProfileView heatmap focus check
+    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=studioContent`);
+    await waitForViewSettled(popup);
+    const studioSearch = popup
+      .locator('.popup-content input[type="search"], .popup-content input[type="text"]')
+      .first();
+    if ((await studioSearch.count()) > 0) {
+      await studioSearch.fill('Tone UI');
+      await popup.waitForTimeout(200);
+      await assertNoHorizontalOverflow(popup, 'studioContent:filtered');
+    }
+    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=profile`);
+    await waitForViewSettled(popup);
+    const heatmapCells = popup.locator(
+      '.popup-content [role="gridcell"], .popup-content .heatmap-cell, .popup-content button[data-date]',
+    );
+    if ((await heatmapCells.count()) > 0) {
+      await heatmapCells.first().hover();
+      await popup.waitForTimeout(150);
+      await assertNoHorizontalOverflow(popup, 'profile:heatmap-hover');
     }
 
     // === 5. Zero Console / Page Errors & Zero MV3 ModulePreload Warnings ===

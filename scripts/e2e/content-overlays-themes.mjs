@@ -48,6 +48,27 @@ async function readElementColors(page, selector) {
   }, selector);
 }
 
+async function assertOverlayInViewport(page, selector, label) {
+  const rect = await page.evaluate((sel) => {
+    const el = globalThis.document.querySelector(sel);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return {
+      left: r.left,
+      top: r.top,
+      right: r.right,
+      bottom: r.bottom,
+      vw: globalThis.window.innerWidth,
+      vh: globalThis.window.innerHeight,
+    };
+  }, selector);
+  assert(rect, `[${label}] Missing overlay element "${selector}"`);
+  assert(
+    rect.left >= -2 && rect.right <= rect.vw + 2 && rect.top >= -2 && rect.bottom <= rect.vh + 2,
+    `[${label}] Overlay "${selector}" overflows viewport: ${JSON.stringify(rect)}`,
+  );
+}
+
 export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
   const { context, worker, extensionId, manifest, cleanup } = await launchExtensionContext();
   const screenshots = [];
@@ -171,6 +192,7 @@ export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
       }
       const piColors = await readElementColors(page, '.fs-post-insight');
       assertReadableContrast(piColors.fg, piColors.bg, 4.5, `post-insight:${themeKey}`, theme.bg);
+      await assertOverlayInViewport(page, '.fs-post-insight', `post-insight:${themeKey}`);
       if (themeKey !== 'dim') {
         const s = await captureScreenshot(
           page,
@@ -256,6 +278,7 @@ export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
       await page.waitForTimeout(450); // allow score count-up animation to settle
       const aiColors = await readElementColors(page, '#fs-ai-panel');
       assertReadableContrast(aiColors.fg, aiColors.bg, 4.5, `ai-panel:${themeKey}`, theme.bg);
+      await assertOverlayInViewport(page, '#fs-ai-panel', `ai-panel:${themeKey}`);
       if (themeKey === 'dark' || themeKey === 'dim') {
         const s = await captureScreenshot(page, screenshotsDir, `e2e-overlay-ai-${themeKey}.png`);
         if (s) screenshots.push(s);
@@ -283,6 +306,7 @@ export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
         `note-popover:${themeKey}`,
         theme.bg,
       );
+      await assertOverlayInViewport(page, '.fs-note-popover', `note-popover:${themeKey}`);
       if (themeKey === 'light') {
         await page.locator('.fs-note-popover input[type="text"]').first().fill('核心技术博主');
         await page.locator('.fs-note-popover .fs-np-primary-btn').click();
@@ -386,6 +410,17 @@ export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
       state: 'attached',
       timeout: 10_000,
     });
+
+    // === 8. SPA route navigation dismisses open overlays cleanly without leaking ===
+    await page.goto('https://x.com/alice?theme=light');
+    await page.waitForSelector('.fs-crm-note-btn', { timeout: 10_000 });
+    await page.locator('.fs-crm-note-btn').click();
+    await page.waitForSelector('.fs-note-popover', { timeout: 10_000 });
+    await page.evaluate(() => {
+      globalThis.history.pushState({}, '', '/home');
+      globalThis.window.dispatchEvent(new globalThis.PopStateEvent('popstate'));
+    });
+    await page.waitForSelector('.fs-note-popover', { state: 'detached', timeout: 5_000 });
 
     assertZeroConsoleErrors(collector, 'content-overlays-suite', {
       allowOfflineNetworkErrors: true,
