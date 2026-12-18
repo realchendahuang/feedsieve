@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  createQueueWakeController,
+  DEFAULT_FALLBACK_CHECK_INTERVAL_MS,
   runQueuedBlocks,
   type QueueRunnerOptions,
   type QueueSession,
@@ -143,16 +145,24 @@ describe('runQueuedBlocks（持久化队列 runner）', () => {
     expect(h.perform).toHaveBeenCalledTimes(1);
   });
 
-  it('successPaceMs 注入生效：成功后分片休眠（≤250ms/片，总量一致）；默认仍为 PACE_FLOOR_MS', async () => {
-    const injected = makeHarness([task('a')], 'running', { successPaceMs: () => 1500 });
+  it('successPaceMs 注入生效：整段等待不再按 250ms 切片轮询，默认仍为 PACE_FLOOR_MS', async () => {
+    let injectedLoads = 0;
+    const injected = makeHarness([task('a')], 'running', {
+      successPaceMs: () => 1500,
+      load: async () => {
+        injectedLoads += 1;
+        return injected.session;
+      },
+    });
     await injected.run();
-    // 1500ms 注入节奏被切成 6 片 250ms，保持总量一致且期间可响应 pause
-    expect(injected.sleeps.filter((ms) => ms === 250).length).toBe(6);
+    // 1500ms <= 3000ms 兜底间隔：整段一次休眠，休眠期间零额外 load 轮询
+    expect(injected.sleeps).toEqual([1500]);
+    // 仅主循环 + 写前复核 + 完成确认，不再出现 6 次 250ms 读盘
+    expect(injectedLoads).toBeLessThanOrEqual(7);
 
     const defaulted = makeHarness([task('a')]);
     await defaulted.run();
-    // 默认 400ms 同样分片（250 + 150）
-    expect(defaulted.sleeps).toContain(250);
+    expect(defaulted.sleeps).toEqual([400]);
   });
 
   it('permanent / unsupported 单任务判死，队列继续其它任务', async () => {
@@ -257,5 +267,234 @@ describe('runQueuedBlocks（持久化队列 runner）', () => {
     // runner 写前复核发现 paused → 放弃写入并退出；任务保持 running 留给下次恢复重做
     expect(h.session.status).toBe('paused');
     expect(h.perform).toHaveBeenCalledTimes(1);
+  });
+
+  it('长退避兜底模式（无事件订阅）相比旧版 250ms 轮询降低 10x 以上存储读取', async () => {
+    let backoffWaitLoads = 0;
+    let inBackoff = false;
+    const h = makeHarness([task('rate-hit')], 'running', {
+      load: async () => {
+        if (inBackoff) backoffWaitLoads += 1;
+        return h.session;
+      },
+      sleep: async (ms) => {
+        h.sleeps.push(ms);
+        if (ms >= DEFAULT_FALLBACK_CHECK_INTERVAL_MS) {
+          inBackoff = true;
+        }
+      },
+    });
+    // 15s 退避（含至多 20% 抖动 -> 15s~18s）：旧版 250ms 切片会读盘 60~72 次；
+    // 新兜底（3000ms）休眠期内仅读盘 4~5 次（>=12x 降幅）
+    h.perform
+      .mockImplementationOnce(async () => ({
+        ok: false,
+        code: 'rate_limited',
+        httpStatus: 429,
+        retryAfterMs: 15_000,
+      }))
+      .mockImplementationOnce(async () => {
+        inBackoff = false;
+        return { ok: true };
+      });
+
+    await h.run();
+    expect(h.perform).toHaveBeenCalledTimes(2);
+    expect(h.session.status).toBe('completed');
+    // 休眠期内兜底读盘 + 重回主循环首读，总共 <= 7 次（旧版 60~72 次，降幅 >= 10x）
+    expect(backoffWaitLoads).toBeLessThanOrEqual(7);
+    expect(
+      h.sleeps.filter((ms) => ms === DEFAULT_FALLBACK_CHECK_INTERVAL_MS).length,
+    ).toBeGreaterThanOrEqual(4);
+  });
+
+  it('事件驱动模式（wakeSignal）：长退避期间零定期读盘，pause/cancel 毫秒级取消定时器退出', async () => {
+    vi.useFakeTimers();
+    try {
+      const wakeController = createQueueWakeController();
+      let loadsDuringSleep = 0;
+      let sleeping = false;
+      const session: QueueSession<FakeTask> = { status: 'running', tasks: [task('a'), task('b')] };
+      const perform = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          code: 'rate_limited',
+          httpStatus: 429,
+          retryAfterMs: 15_000,
+        })
+        .mockResolvedValue({ ok: true });
+
+      const runPromise = runQueuedBlocks({
+        load: async () => {
+          if (sleeping) loadsDuringSleep += 1;
+          return session;
+        },
+        save: async () => undefined,
+        perform,
+        wakeSignal: wakeController,
+      });
+
+      // 推进微任务，让 runner 进入 15s 退避定时器
+      await vi.advanceTimersByTimeAsync(0);
+      sleeping = true;
+
+      // 推进 10 秒：事件驱动模式下休眠期 0 次读盘！
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(loadsDuringSleep).toBe(0);
+      expect(perform).toHaveBeenCalledTimes(1);
+
+      // 宿主在 10s 时刻暂停并通知 wake()：立即取消剩余定时器并退出（无需再等 5s+）
+      session.status = 'paused';
+      wakeController.wake();
+      await runPromise;
+
+      expect(loadsDuringSleep).toBe(1); // 仅唤醒时做 1 次状态确认
+      expect(perform).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0); // 定时器已彻底清理，无泄漏
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('事件驱动模式（subscribe + resume）：退避期间清除 retryAt 并唤醒时立即重试', async () => {
+    vi.useFakeTimers();
+    try {
+      const subscribers = new Set<() => void>();
+      const session: QueueSession<FakeTask> = { status: 'running', tasks: [task('a')] };
+      const perform = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          code: 'rate_limited',
+          httpStatus: 429,
+          retryAfterMs: 15_000,
+        })
+        .mockResolvedValueOnce({ ok: true });
+
+      const runPromise = runQueuedBlocks({
+        load: async () => session,
+        save: async () => undefined,
+        perform,
+        successPaceMs: () => 0,
+        subscribe: (onChange) => {
+          subscribers.add(onChange);
+          return () => {
+            subscribers.delete(onChange);
+          };
+        },
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(perform).toHaveBeenCalledTimes(1);
+      expect(session.tasks[0]?.retryAt).toBeDefined();
+
+      // 仅过 50ms，用户点 resume 清掉 retryAt 并触发 storage 变更通知
+      await vi.advanceTimersByTimeAsync(50);
+      delete session.tasks[0]?.retryAt;
+      for (const notify of subscribers) notify();
+
+      await runPromise;
+      expect(perform).toHaveBeenCalledTimes(2);
+      expect(session.status).toBe('completed');
+      expect(session.tasks[0]?.status).toBe('success');
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('AbortSignal 触发后立即取消休眠定时器并零额外读盘退出', async () => {
+    vi.useFakeTimers();
+    try {
+      const abortListeners = new Set<() => void>();
+      let aborted = false;
+      const fakeSignal = {
+        get aborted() {
+          return aborted;
+        },
+        addEventListener(_type: 'abort', listener: () => void) {
+          abortListeners.add(listener);
+        },
+        removeEventListener(_type: 'abort', listener: () => void) {
+          abortListeners.delete(listener);
+        },
+      };
+      const triggerAbort = (): void => {
+        aborted = true;
+        for (const listener of abortListeners) listener();
+      };
+
+      let loadsAfterSleep = 0;
+      let sleeping = false;
+      const session: QueueSession<FakeTask> = { status: 'running', tasks: [task('a'), task('b')] };
+      const perform = vi.fn().mockResolvedValue({ ok: true });
+
+      const runPromise = runQueuedBlocks({
+        load: async () => {
+          if (sleeping) loadsAfterSleep += 1;
+          return session;
+        },
+        save: async () => undefined,
+        perform,
+        successPaceMs: () => 10_000,
+        signal: fakeSignal,
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(perform).toHaveBeenCalledTimes(1);
+      sleeping = true;
+
+      triggerAbort();
+      await runPromise;
+
+      expect(loadsAfterSleep).toBe(0);
+      expect(perform).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('休眠期收到无关唤醒（队列仍 running 且未到 retryAt）会继续等待剩余时长，不提前重试', async () => {
+    vi.useFakeTimers();
+    try {
+      const wakeController = createQueueWakeController();
+      const session: QueueSession<FakeTask> = { status: 'running', tasks: [task('a')] };
+      const perform = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          code: 'rate_limited',
+          httpStatus: 429,
+          retryAfterMs: 10_000,
+        })
+        .mockResolvedValueOnce({ ok: true });
+
+      const runPromise = runQueuedBlocks({
+        load: async () => session,
+        save: async () => undefined,
+        perform,
+        successPaceMs: () => 0,
+        wakeSignal: wakeController,
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(perform).toHaveBeenCalledTimes(1);
+
+      // 2 秒后触发一次无关唤醒（status 仍为 running，retryAt 尚未到期）
+      await vi.advanceTimersByTimeAsync(2_000);
+      wakeController.wake();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(perform).toHaveBeenCalledTimes(1);
+
+      // 再推进 15 秒（覆盖剩余退避 + 抖动上限）：自然到期后重试成功
+      await vi.advanceTimersByTimeAsync(15_000);
+      await runPromise;
+      expect(perform).toHaveBeenCalledTimes(2);
+      expect(session.status).toBe('completed');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

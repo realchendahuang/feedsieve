@@ -1,5 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  DEFAULT_GRAPHQL_QUERY_FALLBACKS,
+  GraphqlQueryRegistry,
+  USER_BY_SCREEN_NAME_DEFAULT_QUERY_ID,
+} from '../api/graphql-registry';
 import { resolveUserIdByHandle } from './resolve-user-id';
 
 afterEach(() => {
@@ -143,5 +148,124 @@ describe('resolveUserIdByHandle', () => {
       code: 'no_csrf',
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('优先使用 GraphqlQueryRegistry 动态捕获的 queryId 与 features', async () => {
+    document.cookie = 'ct0=csrf-token-123';
+    const registry = new GraphqlQueryRegistry({ defaults: DEFAULT_GRAPHQL_QUERY_FALLBACKS });
+    const capturedFeatures = '{"dynamic_feature_2026":true}';
+    const capturedToggles = '{"withAuxiliaryUserLabels":true}';
+    registry.observeUrl(
+      `https://x.com/i/api/graphql/DynamicQid_9999/UserByScreenName?features=${encodeURIComponent(capturedFeatures)}&fieldToggles=${encodeURIComponent(capturedToggles)}`,
+    );
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: { user: { result: { __typename: 'User', rest_id: '777777' } } },
+      }),
+    });
+
+    const outcome = await resolveUserIdByHandle('fresh_handle', fetchMock, { registry });
+    expect(outcome).toEqual({ ok: true, xUserId: '777777' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url] = fetchMock.mock.calls[0] as [string];
+    expect(url).toContain('/i/api/graphql/DynamicQid_9999/UserByScreenName');
+    expect(url).toContain(`features=${encodeURIComponent(capturedFeatures)}`);
+    expect(url).toContain(`fieldToggles=${encodeURIComponent(capturedToggles)}`);
+  });
+
+  it('动态捕获的 queryId 返回 404 时清除缓存并优雅回退到内置默认参数重试成功', async () => {
+    document.cookie = 'ct0=csrf-token-123';
+    const onPersist = vi.fn();
+    const registry = new GraphqlQueryRegistry({
+      defaults: DEFAULT_GRAPHQL_QUERY_FALLBACKS,
+      onPersist,
+    });
+    registry.register({
+      operationName: 'UserByScreenName',
+      queryId: 'StaleQid_404',
+      features: '{"obsolete":true}',
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 404 })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          data: { user: { result: { __typename: 'User', rest_id: '888888' } } },
+        }),
+      });
+
+    const outcome = await resolveUserIdByHandle('target', fetchMock, {
+      registry,
+    });
+    expect(outcome).toEqual({ ok: true, xUserId: '888888' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect((fetchMock.mock.calls[0] as [string])[0]).toContain('/StaleQid_404/UserByScreenName');
+    expect((fetchMock.mock.calls[1] as [string])[0]).toContain(
+      `/${USER_BY_SCREEN_NAME_DEFAULT_QUERY_ID}/UserByScreenName`,
+    );
+    // 失效缓存已清除并持久化，下次不再打旧 queryId
+    expect(registry.getCaptured('UserByScreenName')).toBeNull();
+    expect(onPersist).toHaveBeenLastCalledWith({});
+  });
+
+  it('动态捕获条目返回非限流 GraphQL errors 时自动失效并回退重试', async () => {
+    document.cookie = 'ct0=csrf-token-123';
+    const registry = new GraphqlQueryRegistry({ defaults: DEFAULT_GRAPHQL_QUERY_FALLBACKS });
+    registry.register({
+      operationName: 'UserByScreenName',
+      queryId: 'BadFeaturesQid',
+      features: '{"missing_required_flag":false}',
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          errors: [{ message: 'The following features cannot be null: ...' }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          data: { user: { result: { __typename: 'User', rest_id: '555555' } } },
+        }),
+      });
+
+    const outcome = await resolveUserIdByHandle('target', fetchMock, {
+      registry,
+    });
+    expect(outcome).toEqual({ ok: true, xUserId: '555555' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(registry.getCaptured('UserByScreenName')).toBeNull();
+  });
+
+  it('动态捕获条目遇到 429 / 403 / 500 / no_user 时不清除缓存也不重复请求', async () => {
+    document.cookie = 'ct0=csrf-token-123';
+    const registry = new GraphqlQueryRegistry({ defaults: DEFAULT_GRAPHQL_QUERY_FALLBACKS });
+    registry.register({ operationName: 'UserByScreenName', queryId: 'HealthyQid_2026' });
+
+    const fetch429 = vi.fn().mockResolvedValue({ ok: false, status: 429 });
+    expect(
+      await resolveUserIdByHandle('a', fetch429 as unknown as typeof fetch, { registry }),
+    ).toEqual({ ok: false, code: 'rate_limited', statusCode: 429 });
+    expect(fetch429).toHaveBeenCalledTimes(1);
+    expect(registry.getCaptured('UserByScreenName')?.queryId).toBe('HealthyQid_2026');
+
+    const fetchUnavailable = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { user: { result: { __typename: 'UserUnavailable' } } } }),
+    });
+    expect(
+      await resolveUserIdByHandle('ghost', fetchUnavailable as unknown as typeof fetch, {
+        registry,
+      }),
+    ).toEqual({ ok: false, code: 'no_user' });
+    expect(fetchUnavailable).toHaveBeenCalledTimes(1);
+    expect(registry.getCaptured('UserByScreenName')?.queryId).toBe('HealthyQid_2026');
   });
 });

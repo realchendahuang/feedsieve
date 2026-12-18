@@ -5,22 +5,31 @@
  * 缓存 miss 时（如某条推文来自未解析的端点），点拉黑不该让用户等刷新——
  * 用页面自身登录会话当场查一次 rest_id，再走 blocks/create.json。
  *
- * TBWL 原样参考：third_party/tbwl/index.user.js `fetch_followers` 里的
- * UserByScreenName 调用（同 queryId、同 features/fieldToggles 串）。
+ * 自愈策略：
+ * - 优先使用 `GraphqlQueryRegistry` 动态捕获到的 `UserByScreenName` queryId 与 features；
+ * - 未捕获时自动使用内置安全默认回退（TBWL 实测参数）；
+ * - 若动态捕获条目返回 404/400/410/422 或非限流 GraphQL errors（queryId/features 轮换失效），
+ *   精准失效该缓存条目并用安全回退重试一次，避免单点硬编码炸弹。
  */
 
+import {
+  defaultGraphqlQueryRegistry,
+  USER_BY_SCREEN_NAME_DEFAULT_FEATURES,
+  USER_BY_SCREEN_NAME_DEFAULT_FIELD_TOGGLES,
+  USER_BY_SCREEN_NAME_DEFAULT_QUERY_ID,
+  type GraphqlQueryFallback,
+  type GraphqlQueryRegistry,
+} from '../api/graphql-registry';
 import { noteResolveTrace } from '../status';
 import { readCsrfToken, X_WEB_BEARER } from './block';
 
-/** TBWL 实测可用的 queryId（对应 web 客户端 UserByScreenName 查询）。 */
-const USER_BY_SCREEN_NAME_QUERY_ID = '32pL5BWe9WKeSK1MoPvFQQ';
+const OPERATION_NAME = 'UserByScreenName';
 
-/** TBWL 对用户类端点使用的 features 串（原样保留，flags 与网页端一致）。 */
-const USER_FEATURES = encodeURIComponent(
-  '{"hidden_profile_subscriptions_enabled":true,"profile_label_improvements_pcf_label_in_post_enabled":true,"rweb_tipjar_consumption_enabled":true,"responsive_web_graphql_exclude_directive_enabled":true,"verified_phone_label_enabled":false,"subscriptions_verification_info_is_identity_verified_enabled":true,"subscriptions_verification_info_verified_since_enabled":true,"highlights_tweets_tab_ui_enabled":true,"responsive_web_twitter_article_notes_tab_enabled":true,"subscriptions_feature_can_gift_premium":true,"creator_subscriptions_tweet_preview_api_enabled":true,"responsive_web_graphql_skip_user_profile_image_extensions_enabled":false,"responsive_web_graphql_timeline_navigation_enabled":true,"longform_notetweets_inline_media_enabled":false,"longform_notetweets_rich_text_read_enabled":false,"communities_web_enable_tweet_community_results_fetch":false,"tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled":false,"responsive_web_grok_analyze_button_fetch_trends_enabled":false,"tweet_awards_web_tipping_enabled":false,"articles_preview_enabled":false,"responsive_web_jetfuel_frame":false,"responsive_web_enhance_cards_enabled":false,"graphql_is_translatable_rweb_tweet_is_translatable_enabled":false,"creator_subscriptions_quote_tweet_preview_enabled":false,"standardized_nudges_misinfo":false,"view_counts_everywhere_api_enabled":false,"rweb_video_timestamps_enabled":false,"responsive_web_grok_analyze_post_followups_enabled":false,"longform_notetweets_consumption_enabled":false,"freedom_of_speech_not_reach_fetch_enabled":false,"responsive_web_grok_share_attachment_enabled":false,"responsive_web_grok_image_annotation_enabled":false,"c9s_tweet_anatomy_moderator_badge_enabled":false,"responsive_web_grok_analysis_button_from_backend":false,"responsive_web_edit_tweet_api_enabled":false,"premium_content_api_read_enabled":false,"responsive_web_twitter_article_tweet_consumption_enabled":false}',
-);
-
-const FIELD_TOGGLES = encodeURIComponent('{"withAuxiliaryUserLabels":false}');
+const DEFAULT_FALLBACK: GraphqlQueryFallback = {
+  queryId: USER_BY_SCREEN_NAME_DEFAULT_QUERY_ID,
+  features: USER_BY_SCREEN_NAME_DEFAULT_FEATURES,
+  fieldToggles: USER_BY_SCREEN_NAME_DEFAULT_FIELD_TOGGLES,
+};
 
 /**
  * 解析失败码（不再把所有失败静默压成 null）：
@@ -44,28 +53,79 @@ export type ResolveUserIdOutcome =
   | { ok: true; xUserId: string }
   | { ok: false; code: ResolveUserIdFailureCode; statusCode?: number };
 
-/**
- * 用页面登录会话按 handle 查 rest_id。
- *
- * 必须在 x.com 页面上下文执行（content script）：需要 ct0 与页面会话凭证。
- * 失败不 throw，返回结构化原因——「查无此人」与「解析失败」必须可区分，
- * 否则队列只能给用户一个没法行动的「缺少用户 ID」。
- */
-export async function resolveUserIdByHandle(
+export interface ResolveUserIdOptions {
+  /** 可选自定义 GraphQL 查询注册表；缺省使用共享 defaultGraphqlQueryRegistry。 */
+  registry?: GraphqlQueryRegistry;
+}
+
+type ResolveTraceReason =
+  | 'ok'
+  | 'no_csrf'
+  | 'http'
+  | 'network'
+  | 'unavailable'
+  | 'parse'
+  | 'rate_limited';
+
+interface ResolveAttempt {
+  outcome: ResolveUserIdOutcome;
+  trace: ResolveTraceReason;
+  /** 响应中是否存在非限流 GraphQL errors（可能是 features/queryId 契约不匹配）。 */
+  fromGraphqlErrors?: boolean;
+}
+
+const STALE_QUERY_HTTP_STATUSES = new Set([400, 404, 410, 422]);
+
+function buildUserByScreenNameUrl(
   handle: string,
-  fetchImpl: typeof fetch = fetch,
-): Promise<ResolveUserIdOutcome> {
-  const csrf = readCsrfToken();
-  if (!csrf) {
-    noteResolveTrace('no_csrf');
-    return { ok: false, code: 'no_csrf' };
-  }
+  query: GraphqlQueryFallback,
+  fallback: GraphqlQueryFallback,
+): string {
   const variables = encodeURIComponent(
     JSON.stringify({ screen_name: handle, withSafetyModeUserFields: true }),
   );
-  const url =
-    `https://x.com/i/api/graphql/${USER_BY_SCREEN_NAME_QUERY_ID}/UserByScreenName` +
-    `?variables=${variables}&features=${USER_FEATURES}&fieldToggles=${FIELD_TOGGLES}`;
+  const features = encodeURIComponent(
+    query.features ?? fallback.features ?? USER_BY_SCREEN_NAME_DEFAULT_FEATURES,
+  );
+  const fieldTogglesRaw = query.fieldToggles ?? fallback.fieldToggles;
+  const fieldTogglesSuffix = fieldTogglesRaw
+    ? `&fieldToggles=${encodeURIComponent(fieldTogglesRaw)}`
+    : '';
+  return (
+    `https://x.com/i/api/graphql/${query.queryId}/${OPERATION_NAME}` +
+    `?variables=${variables}&features=${features}${fieldTogglesSuffix}`
+  );
+}
+
+function isSameQueryConfig(a: GraphqlQueryFallback, b: GraphqlQueryFallback): boolean {
+  return (
+    a.queryId === b.queryId &&
+    (a.features ?? DEFAULT_FALLBACK.features) === (b.features ?? DEFAULT_FALLBACK.features) &&
+    (a.fieldToggles ?? DEFAULT_FALLBACK.fieldToggles) ===
+      (b.fieldToggles ?? DEFAULT_FALLBACK.fieldToggles)
+  );
+}
+
+function isStaleQueryAttempt(attempt: ResolveAttempt): boolean {
+  if (attempt.outcome.ok) return false;
+  if (
+    attempt.outcome.code === 'http_error' &&
+    attempt.outcome.statusCode !== undefined &&
+    STALE_QUERY_HTTP_STATUSES.has(attempt.outcome.statusCode)
+  ) {
+    return true;
+  }
+  return attempt.outcome.code === 'parse' && attempt.fromGraphqlErrors === true;
+}
+
+async function executeResolveRequest(
+  handle: string,
+  csrf: string,
+  query: GraphqlQueryFallback,
+  fallback: GraphqlQueryFallback,
+  fetchImpl: typeof fetch,
+): Promise<ResolveAttempt> {
+  const url = buildUserByScreenNameUrl(handle, query, fallback);
 
   try {
     const response = await fetchImpl(url, {
@@ -81,16 +141,22 @@ export async function resolveUserIdByHandle(
     });
     if (!response.ok) {
       if (response.status === 429) {
-        noteResolveTrace('rate_limited');
-        return { ok: false, code: 'rate_limited', statusCode: response.status };
+        return {
+          outcome: { ok: false, code: 'rate_limited', statusCode: response.status },
+          trace: 'rate_limited',
+        };
       }
       // 401/403 = 会话失效；其余 = 端点契约变化或服务端错误
       if (response.status === 401 || response.status === 403) {
-        noteResolveTrace('no_csrf');
-        return { ok: false, code: 'no_csrf', statusCode: response.status };
+        return {
+          outcome: { ok: false, code: 'no_csrf', statusCode: response.status },
+          trace: 'no_csrf',
+        };
       }
-      noteResolveTrace('http');
-      return { ok: false, code: 'http_error', statusCode: response.status };
+      return {
+        outcome: { ok: false, code: 'http_error', statusCode: response.status },
+        trace: 'http',
+      };
     }
     const body = (await response.json()) as {
       errors?: Array<{ code?: number; message?: string }>;
@@ -105,27 +171,72 @@ export async function resolveUserIdByHandle(
         (error) => error?.code === 88 || /rate limit/i.test(error?.message ?? ''),
       );
       if (rateLimited) {
-        noteResolveTrace('rate_limited');
-        return { ok: false, code: 'rate_limited' };
+        return { outcome: { ok: false, code: 'rate_limited' }, trace: 'rate_limited' };
       }
-      noteResolveTrace('parse');
-      return { ok: false, code: 'parse' };
+      return {
+        outcome: { ok: false, code: 'parse' },
+        trace: 'parse',
+        fromGraphqlErrors: true,
+      };
     }
     const user = body.data?.user ?? body.data?.user_result_by_screen_name;
     if (!user || user.result?.__typename === 'UserUnavailable') {
       // 查无此人 = 解析流程正常工作的确定结论（不算失败）
-      noteResolveTrace('unavailable');
-      return { ok: false, code: 'no_user' };
+      return { outcome: { ok: false, code: 'no_user' }, trace: 'unavailable' };
     }
     if (!user.result?.rest_id) {
       // 账号存在但响应里没有 rest_id：形状迁移期，如实上报，别让用户以为账号没了
-      noteResolveTrace('parse');
-      return { ok: false, code: 'parse' };
+      return { outcome: { ok: false, code: 'parse' }, trace: 'parse' };
     }
-    noteResolveTrace('ok');
-    return { ok: true, xUserId: user.result.rest_id };
+    return { outcome: { ok: true, xUserId: user.result.rest_id }, trace: 'ok' };
   } catch {
-    noteResolveTrace('network');
-    return { ok: false, code: 'network_error' };
+    return { outcome: { ok: false, code: 'network_error' }, trace: 'network' };
   }
+}
+
+/**
+ * 用页面登录会话按 handle 查 rest_id。
+ *
+ * 必须在 x.com 页面上下文执行（content script）：需要 ct0 与页面会话凭证。
+ * 失败不 throw，返回结构化原因——「查无此人」与「解析失败」必须可区分，
+ * 否则队列只能给用户一个没法行动的「缺少用户 ID」。
+ */
+export async function resolveUserIdByHandle(
+  handle: string,
+  fetchImpl: typeof fetch = fetch,
+  options?: ResolveUserIdOptions,
+): Promise<ResolveUserIdOutcome> {
+  const csrf = readCsrfToken();
+  if (!csrf) {
+    noteResolveTrace('no_csrf');
+    return { ok: false, code: 'no_csrf' };
+  }
+
+  const registry = options?.registry ?? defaultGraphqlQueryRegistry;
+  const captured = registry.getCaptured(OPERATION_NAME);
+  const fallback = registry.getFallback(OPERATION_NAME) ?? DEFAULT_FALLBACK;
+
+  if (captured) {
+    const primaryAttempt = await executeResolveRequest(handle, csrf, captured, fallback, fetchImpl);
+    if (isStaleQueryAttempt(primaryAttempt)) {
+      registry.invalidate(OPERATION_NAME, captured.queryId);
+      if (!isSameQueryConfig(captured, fallback)) {
+        const fallbackAttempt = await executeResolveRequest(
+          handle,
+          csrf,
+          fallback,
+          fallback,
+          fetchImpl,
+        );
+        noteResolveTrace(fallbackAttempt.trace);
+        return fallbackAttempt.outcome;
+      }
+    }
+    noteResolveTrace(primaryAttempt.trace);
+    return primaryAttempt.outcome;
+  }
+
+  const attempt = await executeResolveRequest(handle, csrf, fallback, fallback, fetchImpl);
+  noteResolveTrace(attempt.trace);
+  return attempt.outcome;
 }

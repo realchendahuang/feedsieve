@@ -307,7 +307,7 @@ function emptyWith(matchedEndpoints: string[]): ParsedApiData {
 }
 
 /** 单条 tweet result -> ParsedTweet。转推解包到内层（作者/文本取原推）。兼容旧版 legacy 与 2026-12 x-web Relay 结构。 */
-function parseTweetResult(result: Json, isPromoted = false): ParsedTweet | null {
+export function parseTweetResult(result: Json, isPromoted = false): ParsedTweet | null {
   try {
     if (result?.__typename === 'TweetWithVisibilityResults') {
       result = result.tweet;
@@ -520,7 +520,10 @@ function parseSearchTimeline(body: Json): ParsedApiData {
 function parseBookmarkTimeline(body: Json): ParsedApiData {
   const instructions =
     body?.data?.bookmark_timeline_v2?.timeline?.instructions ??
-    body?.data?.bookmark_timeline_v2?.instructions;
+    body?.data?.bookmark_timeline_v2?.instructions ??
+    body?.data?.bookmark_timeline?.timeline?.instructions ??
+    body?.data?.bookmark_search_timeline?.timeline?.instructions ??
+    body?.data?.bookmark_collection_timeline?.timeline?.instructions;
   const all = collectTimelineTweets(instructions);
   const data = emptyWith(['BookmarkTimeline']);
   data.tweets = all.filter((t) => !t.isPromoted);
@@ -575,7 +578,15 @@ const LIST_MEMBERS_OPERATIONS = ['ListMembers', 'listMembersQuery'] as const;
 
 const FOLLOWING_OPERATIONS = ['Following', 'followingQuery'] as const;
 
-const BOOKMARK_TIMELINE_OPERATIONS = ['BookmarkTimeline'] as const;
+const BOOKMARK_TIMELINE_OPERATIONS = [
+  'BookmarkTimeline',
+  'Bookmarks',
+  'BookmarkSearchTimeline',
+  'BookmarkFolderTimeline',
+] as const;
+
+const BOOKMARK_URL_RE =
+  /\/(?:BookmarkTimeline|Bookmarks|BookmarkSearchTimeline|BookmarkFolderTimeline)(?:[/?#]|$)/;
 
 /** 用户列表类 timeline（非推文时间线）：禁止误入个人主页推文解析。 */
 const USER_LIST_TIMELINE_KEYS = new Set([
@@ -843,7 +854,10 @@ function parseGraphqlByShape(body: Json, operationName?: string | null): ParsedA
   }
   if (
     data.bookmark_timeline_v2?.timeline?.instructions ||
-    data.bookmark_timeline_v2?.instructions
+    data.bookmark_timeline_v2?.instructions ||
+    data.bookmark_timeline?.timeline?.instructions ||
+    data.bookmark_search_timeline?.timeline?.instructions ||
+    data.bookmark_collection_timeline?.timeline?.instructions
   ) {
     return attachScreenNameUser(body, parseBookmarkTimeline(body));
   }
@@ -896,12 +910,18 @@ const ENDPOINT_URL_KEYS = [
   ...USER_PROFILE_OPERATIONS.map((op) => `/${op}`),
   ...LIST_MEMBERS_OPERATIONS.map((op) => `/${op}`),
   ...FOLLOWING_OPERATIONS.map((op) => `/${op}`),
-  ...BOOKMARK_TIMELINE_OPERATIONS.map((op) => `/${op}`),
+  '/BookmarkTimeline',
+  '/BookmarkSearchTimeline',
+  '/BookmarkFolderTimeline',
   '/account/settings.json',
 ] as const;
 
 export function mayMatchEndpoint(url: string): boolean {
-  return ENDPOINT_URL_KEYS.some((key) => url.includes(key)) || isBareGraphqlUrl(url);
+  return (
+    ENDPOINT_URL_KEYS.some((key) => url.includes(key)) ||
+    BOOKMARK_URL_RE.test(url) ||
+    isBareGraphqlUrl(url)
+  );
 }
 
 /**
@@ -947,7 +967,7 @@ export function parseXApiResponse(
     if (FOLLOWING_OPERATIONS.some((op) => url.includes(`/${op}`))) {
       return parseFollowing(body);
     }
-    if (BOOKMARK_TIMELINE_OPERATIONS.some((op) => url.includes(`/${op}`))) {
+    if (BOOKMARK_URL_RE.test(url)) {
       return parseBookmarkTimeline(body);
     }
     if (url.includes('/account/settings.json')) {

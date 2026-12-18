@@ -875,6 +875,12 @@ describe('parseXApiResponse', () => {
       parseXApiResponse('https://api.x.com/graphql/qid/BookmarkTimeline', bookmarksBody)
         .matchedEndpoints,
     ).toEqual(['BookmarkTimeline']);
+    expect(
+      parseXApiResponse('https://x.com/i/api/graphql/qid/Bookmarks?variables={}', bookmarksBody)
+        .matchedEndpoints,
+    ).toEqual(['BookmarkTimeline']);
+    expect(mayMatchEndpoint('https://x.com/i/api/graphql/qid/Bookmarks?variables={}')).toBe(true);
+    expect(mayMatchEndpoint('https://x.com/i/api/graphql/qid/BookmarksAllDelete')).toBe(false);
     expect(parseXApiResponse('https://api.x.com/graphql', bookmarksBody).tweets).toHaveLength(1);
   });
 

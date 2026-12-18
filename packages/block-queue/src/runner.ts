@@ -10,7 +10,10 @@
  * - pause 失败暂停队列（认证失效 / 官方暂停 / 安全额度用尽），等用户重登、开关解除或手动继续
  * - permanent / unsupported 单任务判死
  * - 成功后按注入节奏休眠（successPaceMs，默认 400ms），宿主可给「base + 抖动」防固定节拍
- * - 每次迭代重新 load；所有等待均分片（≤250ms/片），pause/cancel 最迟一片内生效
+ * - 零高频轮询等待：使用可取消定时器（setTimeout/clearTimeout）+ 外部唤醒/中止钩子
+ *   （`wakeSignal` / `subscribe` / `signal`）实现 pause/cancel/resume 即时响应且等待期零读盘；
+ *   未接入事件订阅的旧宿主自动回退为长间隔兜底复核（默认 3000ms，较旧版 250ms 降低 12x+ 读盘），
+ *   且末尾切片不再重复 load（由主循环顶部统一复核）
  * - 存储写入前复核队列仍 running：宿主在执行 / 等待期间暂停不会被旧数据覆盖
  * - 宿主动作 / 存储读写异常不逃逸：perform 抛错按瞬时失败分类，存储故障放弃本次写
  */
@@ -39,6 +42,72 @@ export type QueueRunOutcome =
   | { ok: true }
   | { ok: false; code: string; httpStatus?: number; retryAfterMs?: number };
 
+/** 最小结构化 AbortSignal 契约（不引入 DOM / Node 类型依赖）。 */
+export interface AbortSignalLike {
+  readonly aborted: boolean;
+  addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void;
+  removeEventListener(type: 'abort', listener: () => void): void;
+}
+
+/** 队列外部唤醒信号（供宿主把 pause / cancel / storage.onChanged 推给正在休眠的 runner）。 */
+export interface QueueWakeSignal {
+  /** 注册唤醒回调，返回取消订阅函数。 */
+  subscribe(listener: () => void): () => void;
+  /** 可选快路径：为 true 时 runner 立刻取消定时器并退出。 */
+  readonly aborted?: boolean;
+}
+
+export interface QueueWakeController extends QueueWakeSignal {
+  /** 唤醒休眠中的 runner 立即复核队列状态（适用于 pause / cancel / resume / 外部变更）。 */
+  wake(): void;
+  /** 标记中止并立即唤醒所有等待中的 runner。 */
+  abort(): void;
+  /** 重置中止标记（便于同实例在队列恢复后复用）。 */
+  reset(): void;
+}
+
+/**
+ * 创建轻量级内存唤醒控制器：
+ * 宿主可在 pause / cancel / resume 或 `chrome.storage.onChanged` 时调用 `wake()` / `abort()`，
+ * 让等待中的 runner 毫秒级响应且休眠期间零 storage 轮询。
+ */
+export function createQueueWakeController(): QueueWakeController {
+  const listeners = new Set<() => void>();
+  let aborted = false;
+
+  const notify = (): void => {
+    for (const listener of listeners) {
+      try {
+        listener();
+      } catch {
+        // 单个监听异常不影响其它监听者
+      }
+    }
+  };
+
+  return {
+    get aborted() {
+      return aborted;
+    },
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    wake(): void {
+      notify();
+    },
+    abort(): void {
+      aborted = true;
+      notify();
+    },
+    reset(): void {
+      aborted = false;
+    },
+  };
+}
+
 export interface QueueRunnerOptions<T extends TaskRunRecord> {
   load(): Promise<QueueSession<T> | null>;
   save(session: QueueSession<T>): Promise<void>;
@@ -50,24 +119,44 @@ export interface QueueRunnerOptions<T extends TaskRunRecord> {
   successPaceMs?: () => number;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
+  /** 标准 AbortSignal：触发后立即取消休眠定时器并退出 runner。 */
+  signal?: AbortSignalLike;
+  /** 内存唤醒控制器 / 信号：触发后立即取消休眠定时器并复核状态，休眠期零定期读盘。 */
+  wakeSignal?: QueueWakeSignal;
+  /** 轻量订阅钩子（如封装 storage.onChanged）：返回退订函数；提供后休眠期默认零定期读盘。 */
+  subscribe?: (onChange: () => void) => () => void;
+  /**
+   * 兜底校验间隔（ms）：
+   * - 未提供 `wakeSignal` / `subscribe` 时默认 `DEFAULT_FALLBACK_CHECK_INTERVAL_MS`（3000ms）；
+   * - 已提供 `wakeSignal` / `subscribe` 时默认 0（完全事件驱动、零定时读盘）；
+   * - 显式传入 >0 值可作为长等待的安全网复核周期。
+   */
+  fallbackCheckIntervalMs?: number;
 }
 
-// 纯逻辑包不依赖 DOM/node 类型；运行时宿主（浏览器 SW / Node 测试）都提供 setTimeout
-declare function setTimeout(handler: () => void, timeout?: number): number;
+// 纯逻辑包不依赖 DOM/node 类型；运行时宿主（浏览器 SW / Node 测试）都提供 setTimeout / clearTimeout
+declare function setTimeout(handler: () => void, timeout?: number): unknown;
+declare function clearTimeout(id: unknown): void;
 
-function defaultSleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+/** 未接入事件唤醒钩子时的兜底复核间隔（3s，对齐心跳周期，较旧版 250ms 轮询降 12x+ 读盘）。 */
+export const DEFAULT_FALLBACK_CHECK_INTERVAL_MS = 3_000;
 
-/** 调度分片：每次等待至多这么长，便于期间收到 pause/cancel 立即生效。 */
-const SLEEP_SLICE_MS = 250;
+type SleepWakeReason = 'timeout' | 'woken' | 'aborted';
 
 export async function runQueuedBlocks<T extends TaskRunRecord>(
   options: QueueRunnerOptions<T>,
 ): Promise<void> {
   const now = options.now ?? Date.now;
-  const sleep = options.sleep ?? defaultSleep;
   const successPaceMs = options.successPaceMs ?? (() => PACE_FLOOR_MS);
+  const hasStateSubscription = Boolean(options.wakeSignal || options.subscribe);
+  const checkIntervalMs =
+    options.fallbackCheckIntervalMs !== undefined
+      ? Math.max(0, options.fallbackCheckIntervalMs)
+      : hasStateSubscription
+        ? 0
+        : DEFAULT_FALLBACK_CHECK_INTERVAL_MS;
+
+  const isAborted = (): boolean => Boolean(options.signal?.aborted || options.wakeSignal?.aborted);
 
   // perform 是主风险面：网络/会话失败已结构化，但 DOM / 页面异常仍可能裸抛。
   // 一律按瞬时网络失败走统一分类退避，任务不会卡死在 running。
@@ -101,21 +190,129 @@ export async function runQueuedBlocks<T extends TaskRunRecord>(
     }
     return true;
   };
-  /** 分片等待：每片醒来复核队列仍 running，宿主 pause/cancel 最迟一片（≤250ms）生效。 */
-  const sleepSliced = async (totalMs: number): Promise<boolean> => {
-    let remaining = Math.max(0, totalMs);
+
+  /** 可取消定时器等待：到期、外部唤醒或 abort 任一发生即立刻清理定时器与全部监听。 */
+  const sleepCancellable = (ms: number): Promise<SleepWakeReason> => {
+    if (isAborted()) return Promise.resolve('aborted');
+    return new Promise<SleepWakeReason>((resolve) => {
+      let settled = false;
+      let timerId: unknown = undefined;
+      const unsubs: Array<() => void> = [];
+
+      const finish = (reason: SleepWakeReason): void => {
+        if (settled) return;
+        settled = true;
+        if (timerId !== undefined) {
+          clearTimeout(timerId);
+          timerId = undefined;
+        }
+        for (const unsub of unsubs) {
+          try {
+            unsub();
+          } catch {
+            // 清理订阅失败不影响 runner
+          }
+        }
+        resolve(reason);
+      };
+
+      const onWake = (): void => {
+        finish(isAborted() ? 'aborted' : 'woken');
+      };
+      const onAbort = (): void => {
+        finish('aborted');
+      };
+
+      if (options.signal) {
+        options.signal.addEventListener('abort', onAbort, { once: true });
+        unsubs.push(() => options.signal?.removeEventListener('abort', onAbort));
+      }
+      if (options.wakeSignal) {
+        try {
+          unsubs.push(options.wakeSignal.subscribe(onWake));
+        } catch {
+          // 宿主订阅异常时退化为定时到期
+        }
+      }
+      if (options.subscribe) {
+        try {
+          unsubs.push(options.subscribe(onWake));
+        } catch {
+          // 宿主订阅异常时退化为定时到期
+        }
+      }
+
+      if (isAborted()) {
+        finish('aborted');
+        return;
+      }
+
+      if (options.sleep) {
+        void options.sleep(ms).then(
+          () => finish('timeout'),
+          () => finish('timeout'),
+        );
+      } else {
+        timerId = setTimeout(() => finish('timeout'), ms);
+      }
+    });
+  };
+
+  /**
+   * 节流 / 退避等待：
+   * - 事件驱动模式（有 wakeSignal / subscribe）：整段挂单个可取消定时器，休眠期 0 次读盘，
+   *   收到 pause / cancel / resume 唤醒信号立即取消定时器并复核。
+   * - 兜底模式（无事件钩子）：按 `checkIntervalMs`（默认 3000ms）长片复核，
+   *   且最后一片到期后由主循环顶部统一 load，不重复读盘。
+   */
+  const waitFor = async (totalMs: number, backoffHandle?: string): Promise<boolean> => {
+    if (isAborted()) return false;
+    const duration = Math.max(0, totalMs);
+    if (duration <= 0) return true;
+
+    const deadline = now() + duration;
+    let remaining = duration;
+
     while (remaining > 0) {
-      await sleep(Math.min(remaining, SLEEP_SLICE_MS));
-      remaining -= SLEEP_SLICE_MS;
-      const fresh = await load();
-      if (!fresh || fresh.status !== 'running') {
+      const sliceMs = checkIntervalMs > 0 ? Math.min(remaining, checkIntervalMs) : remaining;
+      const reason = await sleepCancellable(sliceMs);
+
+      if (reason === 'aborted' || isAborted()) {
         return false;
       }
+
+      if (reason === 'woken') {
+        const fresh = await load();
+        if (!fresh || fresh.status !== 'running') {
+          return false;
+        }
+        // 退避期间用户显式 resume（清除 retryAt）或移除当前任务：立刻结束等待进入下一轮
+        if (backoffHandle !== undefined) {
+          const pendingTask = fresh.tasks.find((candidate) => candidate.handle === backoffHandle);
+          if (!pendingTask || pendingTask.retryAt === undefined || pendingTask.retryAt <= now()) {
+            return true;
+          }
+        }
+        remaining = Math.min(remaining, Math.max(0, deadline - now()));
+        continue;
+      }
+
+      remaining = Math.max(0, remaining - sliceMs);
+      if (remaining > 0) {
+        const fresh = await load();
+        if (!fresh || fresh.status !== 'running') {
+          return false;
+        }
+      }
     }
-    return true;
+
+    return !isAborted();
   };
 
   for (;;) {
+    if (isAborted()) {
+      return;
+    }
     const session = await load();
     if (!session || session.status !== 'running') {
       return;
@@ -171,7 +368,7 @@ export async function runQueuedBlocks<T extends TaskRunRecord>(
           // 收尾副作用失败不影响已成功的任务状态
         }
       }
-      if (!(await sleepSliced(successPaceMs()))) {
+      if (!(await waitFor(successPaceMs()))) {
         return;
       }
       continue;
@@ -206,8 +403,8 @@ export async function runQueuedBlocks<T extends TaskRunRecord>(
       if (!(await save(reloaded))) {
         return;
       }
-      // 分片等到 retryAt（期间每片复核，pause/cancel 立即生效）
-      if (!(await sleepSliced((current.retryAt ?? now()) - now()))) {
+      // 可取消等待至 retryAt：有唤醒钩子时零定时读盘且即时响应 pause/cancel/resume
+      if (!(await waitFor((current.retryAt ?? now()) - now(), current.handle))) {
         return;
       }
       continue;
@@ -218,7 +415,7 @@ export async function runQueuedBlocks<T extends TaskRunRecord>(
     if (!(await save(reloaded))) {
       return;
     }
-    if (!(await sleepSliced(PACE_FLOOR_MS))) {
+    if (!(await waitFor(PACE_FLOOR_MS))) {
       return;
     }
   }
