@@ -130,7 +130,7 @@ export function ToneTabPanel({ className, ...props }: ToneTabPanelProps) {
   return (
     <BaseTabs.Panel
       data-slot="tab-panel"
-      className={cn('tab-in mt-4 outline-none', className)}
+      className={cn('tab-in tone-focus mt-4 rounded-[var(--tone-radius-md)]', className)}
       {...props}
     />
   );

@@ -186,15 +186,15 @@ export default function HomePage() {
       </section>
 
       <div className="space-y-14">
-        {/* 2. 可验证的架构事实条（每格 2 行极简） */}
+        {/* 2. 可验证的架构事实条（每格 2 行极简，移动端 2×2 十字细线对齐） */}
         <section aria-label="核心架构特性" className="mx-auto max-w-[780px]">
-          <div className="grid grid-cols-2 divide-y divide-[var(--tone-border-subtle)] border-y border-[var(--tone-border-subtle)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+          <div className="grid grid-cols-2 border-y border-[var(--tone-border-subtle)] sm:grid-cols-4 sm:divide-x sm:divide-[var(--tone-border-subtle)]">
             {ARCH_FACTS.map((fact) => (
               <Link
                 key={fact.label}
                 to={fact.to}
                 hash={fact.hash}
-                className="tone-focus block px-3 py-4 no-underline transition-colors duration-[var(--tone-dur-micro)] first:pl-2 last:pr-2 hover:bg-[var(--tone-bg-hover)]"
+                className="tone-focus block border-b border-[var(--tone-border-subtle)] px-4 py-4 no-underline transition-colors duration-[var(--tone-dur-micro)] hover:bg-[var(--tone-bg-hover)] sm:border-r-0 sm:border-b-0 [&:nth-child(odd)]:border-r [&:nth-last-child(-n+2)]:border-b-0"
               >
                 <div className="tone-tabular text-[length:var(--tone-text-lg)] font-semibold whitespace-nowrap text-[var(--tone-ink)]">
                   {fact.metric}

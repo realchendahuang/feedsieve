@@ -1,5 +1,5 @@
-import { Link, useLocation } from '@tanstack/react-router';
-import { Children, Fragment, isValidElement, type ReactNode } from 'react';
+import { Link, useLocation, useRouter } from '@tanstack/react-router';
+import { Children, Fragment, isValidElement, useState, type ReactNode } from 'react';
 import { xProfileUrl } from '../../site';
 import { HelpIcon } from './../../components/SiteHeader';
 import { ToneButton } from './../../components/ui/button';
@@ -140,14 +140,27 @@ const FALLBACK_LINKS = [
 
 function ListEmptyRecovery({ message }: { message: string }) {
   const pathname = useLocation().pathname;
+  const router = useRouter();
+  const [retrying, setRetrying] = useState(false);
   const links = FALLBACK_LINKS.filter((item) => item.to !== pathname);
+
+  const handleReload = async () => {
+    setRetrying(true);
+    try {
+      await router.invalidate();
+    } catch {
+      window.location.reload();
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   return (
     <ToneEmptyState
       title={message}
       className="mt-6"
       action={
-        <ToneButton variant="primary" size="sm" onClick={() => window.location.reload()}>
+        <ToneButton variant="primary" size="sm" loading={retrying} onClick={handleReload}>
           重新加载
         </ToneButton>
       }

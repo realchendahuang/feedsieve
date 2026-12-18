@@ -1,6 +1,6 @@
 import { Link, useLocation } from '@tanstack/react-router';
 import { Info, Menu, Monitor, Moon, Sun, X } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { cycleTheme, type ThemeMode } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { GITHUB_URL, SITE_NAME } from '../site';
@@ -51,7 +51,8 @@ const HELP_ALIGN = {
 
 /**
  * 标题/控件旁的 `!` 辅助说明图标（Router-free）：
- * 悬浮或键盘聚焦触发 `.tone-glass-floating` 浮层提示；收起态 `hidden` 不撑宽移动端视口。
+ * 支持悬停、键盘聚焦与移动端点击展开；用 `pt-2` 桥接悬浮间隙且允许内部链接点击；
+ * 展开后支持 Esc 或点击外部收起；收起态 `hidden` 不撑宽移动端视口。
  */
 export function HelpIcon({
   children,
@@ -62,12 +63,40 @@ export function HelpIcon({
   ariaLabel?: string;
   align?: keyof typeof HELP_ALIGN;
 }) {
+  const [pinned, setPinned] = useState(false);
+  const rootRef = useRef<HTMLSpanElement>(null);
+  const tooltipId = useId();
+
+  useEffect(() => {
+    if (!pinned) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+        setPinned(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPinned(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [pinned]);
+
   return (
-    <span className="group relative inline-flex items-center align-middle">
+    <span ref={rootRef} className="group relative inline-flex items-center align-middle">
       <button
         type="button"
         aria-label={ariaLabel}
-        className="tone-focus inline-flex size-6 min-h-0 cursor-help items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--tone-ink-muted)] shadow-none transition-colors duration-[var(--tone-dur-micro)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]"
+        aria-expanded={pinned}
+        aria-describedby={tooltipId}
+        onClick={() => setPinned((prev) => !prev)}
+        className={cn(
+          'tone-focus inline-flex size-6 min-h-0 cursor-help items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--tone-ink-muted)] shadow-none transition-colors duration-[var(--tone-dur-micro)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]',
+          pinned && 'bg-[var(--tone-bg-hover)] text-[var(--tone-ink)]',
+        )}
       >
         <Info
           className="size-3.5 shrink-0"
@@ -77,15 +106,21 @@ export function HelpIcon({
         />
       </button>
       <span
+        id={tooltipId}
         role="tooltip"
-        data-tone-glass-surface="true"
         style={{ zIndex: 'var(--tone-z-tooltip)' }}
         className={cn(
-          'tone-glass-floating pointer-events-none absolute top-full mt-2 hidden w-64 max-w-[calc(100vw-2rem)] rounded-[var(--tone-radius-md)] border px-3.5 py-3 text-left text-[length:var(--tone-text-sm)] leading-relaxed font-normal text-[var(--tone-ink-secondary)] [corner-shape:var(--tone-corner-shape)] group-focus-within:block group-hover:block sm:w-72',
+          'absolute top-full pt-2',
+          pinned ? 'block' : 'hidden group-focus-within:block group-hover:block',
           HELP_ALIGN[align],
         )}
       >
-        {children}
+        <span
+          data-tone-glass-surface="true"
+          className="tone-glass-floating block w-64 max-w-[calc(100vw-2rem)] rounded-[var(--tone-radius-md)] border px-3.5 py-3 text-left text-[length:var(--tone-text-sm)] leading-relaxed font-normal text-[var(--tone-ink-secondary)] [corner-shape:var(--tone-corner-shape)] sm:w-72"
+        >
+          {children}
+        </span>
       </span>
     </span>
   );
@@ -98,23 +133,44 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
   const { mode, setMode } = useTheme();
   const pathname = useLocation().pathname;
   const [openPath, setOpenPath] = useState<string | null>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
   const mobileOpen = openPath === pathname;
   const isApplyActive = pathname === '/lists/apply' || pathname.startsWith('/lists/apply/');
 
   useEffect(() => {
     if (!mobileOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpenPath(null);
+      if (event.key === 'Escape') {
+        setOpenPath(null);
+        menuBtnRef.current?.focus();
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (headerRef.current && !headerRef.current.contains(event.target as Node)) {
+        setOpenPath(null);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
   }, [mobileOpen]);
 
   return (
     <header
+      ref={headerRef}
       className="tone-vt-persist-header sticky top-0 h-16"
       style={{ zIndex: 'var(--tone-z-header)' }}
     >
+      <a
+        href="#main-content"
+        className="tone-focus sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-[var(--tone-z-tooltip)] focus:inline-flex focus:h-9 focus:items-center focus:rounded-[var(--tone-radius-md)] focus:bg-[var(--tone-primary)] focus:px-3.5 focus:text-[length:var(--tone-text-sm)] focus:font-medium focus:text-[var(--tone-ink-on-primary)] focus:no-underline"
+      >
+        跳至正文
+      </a>
       {/* 独立背景玻璃层：避免将 backdrop-filter 挂在 <header> 自身导致嵌套玻璃发灰或限制移动端抽屉定位 */}
       <div
         aria-hidden="true"
@@ -236,6 +292,7 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
           </ToneButton>
 
           <ToneButton
+            ref={menuBtnRef}
             variant="ghost"
             size="icon-sm"
             onClick={() => setOpenPath((prev) => (prev === pathname ? null : pathname))}

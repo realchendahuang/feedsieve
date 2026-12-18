@@ -1,9 +1,23 @@
 import { categoryLabel } from '@feedsieve/shared';
-import { ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import {
+  AlertCircle,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  RefreshCw,
+  Search,
+} from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import type { BlacklistPageData, RosterBlacklistEntry } from '../../../roster';
+import type {
+  BlacklistPageData,
+  BlacklistSortDir,
+  BlacklistSortKey,
+  RosterBlacklistEntry,
+} from '../../../roster';
 import { ToneBadge, ToneSpinner } from '../../components/ui/badge';
 import { ToneButton } from '../../components/ui/button';
+import { ToneCopyButton } from '../../components/ui/copy-button';
 import { ToneEmptyState } from '../../components/ui/empty-state';
 import { ToneInput } from '../../components/ui/input';
 import {
@@ -14,30 +28,72 @@ import {
   ToneTableHeader,
   ToneTableRow,
 } from '../../components/ui/table';
+import { useSearchShortcut } from '../../lib/use-search-shortcut';
 import { cn } from './../../lib/utils';
 import { HandleLink, fmtDate } from './lists-common';
+
+export interface BlacklistQueryState {
+  query: string;
+  page: number;
+  sort: BlacklistSortKey;
+  dir: BlacklistSortDir;
+}
 
 export interface BlacklistServerPaging {
   filteredCount: number;
   page: number;
   pageSize: number;
-  onFetchPage: (input: { page: number; query: string }) => Promise<BlacklistPageData | null>;
+  sort?: BlacklistSortKey;
+  dir?: BlacklistSortDir;
+  onFetchPage: (input: {
+    page: number;
+    query: string;
+    sort: BlacklistSortKey;
+    dir: BlacklistSortDir;
+  }) => Promise<BlacklistPageData | null>;
+}
+
+function compareEntries(
+  a: RosterBlacklistEntry,
+  b: RosterBlacklistEntry,
+  sort: BlacklistSortKey,
+  dir: BlacklistSortDir,
+): number {
+  let diff = 0;
+  if (sort === 'report_count') diff = a.report_count - b.report_count;
+  else if (sort === 'updated_at') diff = a.updated_at.localeCompare(b.updated_at);
+  else diff = a.net_votes - b.net_votes;
+  if (diff === 0) diff = a.net_votes - b.net_votes;
+  if (diff === 0) return a.handle.localeCompare(b.handle);
+  return dir === 'asc' ? diff : -diff;
 }
 
 /**
  * 黑名单公示面板（Router-free）：
- * 搜索 + 100/页分页 + 显式行展开明细（维护者说明 / 证据帖 / 外链 / 历史名）。
- * 支持服务端按页拉取（SSR 首屏仅序列化第 1 页 100 条），也兼容直接传入全量 entries 的本地模式。
+ * 搜索（防抖 + `/` 快捷键）+ 列排序 + 100/页分页（带错误重试与翻页回顶）+ 显式行展开明细。
+ * 支持服务端按页拉取（SSR 首屏仅序列化当前页），也兼容直接传入全量 entries 的本地模式。
  */
 export function BlacklistPanel({
   entries,
   serverPaging,
+  initialQuery = '',
+  initialSort,
+  initialDir,
+  onStateChange,
 }: {
   entries: RosterBlacklistEntry[];
   serverPaging?: BlacklistServerPaging;
+  initialQuery?: string;
+  initialSort?: BlacklistSortKey;
+  initialDir?: BlacklistSortDir;
+  onStateChange?: (state: BlacklistQueryState) => void;
 }) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState(serverPaging?.page ?? 0);
+  const [sort, setSort] = useState<BlacklistSortKey>(
+    initialSort ?? serverPaging?.sort ?? 'net_votes',
+  );
+  const [dir, setDir] = useState<BlacklistSortDir>(initialDir ?? serverPaging?.dir ?? 'desc');
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [remoteState, setRemoteState] = useState<{
     entries: RosterBlacklistEntry[];
@@ -46,9 +102,20 @@ export function BlacklistPanel({
     pageSize: number;
   } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const lastRequestRef = useRef<BlacklistQueryState>({
+    query: initialQuery,
+    page: serverPaging?.page ?? 0,
+    sort: initialSort ?? serverPaging?.sort ?? 'net_votes',
+    dir: initialDir ?? serverPaging?.dir ?? 'desc',
+  });
   const reqIdRef = useRef(0);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
   const PAGE_SIZE = serverPaging?.pageSize ?? 100;
+
+  useSearchShortcut(searchRef);
 
   useEffect(() => {
     return () => {
@@ -56,14 +123,30 @@ export function BlacklistPanel({
     };
   }, []);
 
-  const fetchServerPage = (nextPage: number, nextQuery: string) => {
+  const syncUrl = (next: BlacklistQueryState) => {
+    onStateChange?.(next);
+  };
+
+  const fetchServerPage = (
+    nextPage: number,
+    nextQuery: string,
+    nextSort: BlacklistSortKey,
+    nextDir: BlacklistSortDir,
+    scrollTop = false,
+  ) => {
     if (!serverPaging) return;
     const reqId = ++reqIdRef.current;
+    lastRequestRef.current = { query: nextQuery, page: nextPage, sort: nextSort, dir: nextDir };
     setLoading(true);
+    setFetchError(null);
     void serverPaging
-      .onFetchPage({ page: nextPage, query: nextQuery })
+      .onFetchPage({ page: nextPage, query: nextQuery, sort: nextSort, dir: nextDir })
       .then((result) => {
-        if (reqId !== reqIdRef.current || !result) return;
+        if (reqId !== reqIdRef.current) return;
+        if (!result) {
+          setFetchError('名单快照暂不可用，请重试。');
+          return;
+        }
         setRemoteState({
           entries: result.entries,
           filteredCount: result.filtered_count,
@@ -71,6 +154,14 @@ export function BlacklistPanel({
           pageSize: result.page_size,
         });
         setPage(result.page);
+        syncUrl({ query: nextQuery, page: result.page, sort: nextSort, dir: nextDir });
+        if (scrollTop) {
+          topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      })
+      .catch(() => {
+        if (reqId !== reqIdRef.current) return;
+        setFetchError('加载失败，请检查网络后重试。');
       })
       .finally(() => {
         if (reqId === reqIdRef.current) setLoading(false);
@@ -78,8 +169,8 @@ export function BlacklistPanel({
   };
 
   const sorted = useMemo(
-    () => (serverPaging ? entries : entries.toSorted((a, b) => b.net_votes - a.net_votes)),
-    [entries, serverPaging],
+    () => (serverPaging ? entries : entries.toSorted((a, b) => compareEntries(a, b, sort, dir))),
+    [entries, serverPaging, sort, dir],
   );
   const filtered = useMemo(() => {
     if (serverPaging) return remoteState?.entries ?? entries;
@@ -102,22 +193,46 @@ export function BlacklistPanel({
   const handleQueryChange = (nextQuery: string) => {
     setQuery(nextQuery);
     setPage(0);
-    if (!serverPaging) return;
+    if (!serverPaging) {
+      syncUrl({ query: nextQuery, page: 0, sort, dir });
+      return;
+    }
     if (debounceRef.current) clearTimeout(debounceRef.current);
     if (nextQuery === '') {
-      fetchServerPage(0, '');
+      fetchServerPage(0, '', sort, dir);
       return;
     }
     debounceRef.current = setTimeout(() => {
-      fetchServerPage(0, nextQuery);
+      fetchServerPage(0, nextQuery, sort, dir);
     }, 200);
+  };
+
+  const handleSort = (column: BlacklistSortKey) => {
+    const nextDir: BlacklistSortDir = sort === column ? (dir === 'desc' ? 'asc' : 'desc') : 'desc';
+    setSort(column);
+    setDir(nextDir);
+    setPage(0);
+    if (serverPaging) {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      fetchServerPage(0, query, column, nextDir);
+    } else {
+      syncUrl({ query, page: 0, sort: column, dir: nextDir });
+    }
   };
 
   const handlePageChange = (nextPage: number) => {
     setPage(nextPage);
     if (serverPaging) {
-      fetchServerPage(nextPage, query);
+      fetchServerPage(nextPage, query, sort, dir, true);
+    } else {
+      syncUrl({ query, page: nextPage, sort, dir });
+      topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
+  };
+
+  const retryLastFetch = () => {
+    const last = lastRequestRef.current;
+    fetchServerPage(last.page, last.query, last.sort, last.dir);
   };
 
   const toggleRow = (handle: string) => {
@@ -127,28 +242,61 @@ export function BlacklistPanel({
   const hasQuery = query.trim().length > 0;
 
   return (
-    <div>
+    <div ref={topRef} className="scroll-mt-24">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="tone-tabular flex items-center gap-2 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
           <span>{hasQuery ? `匹配 ${totalFiltered} 条` : `共 ${totalFiltered} 条`}</span>
           {loading && <ToneSpinner size="xs" label="加载名单中" />}
         </div>
         <ToneInput
+          ref={searchRef}
           type="search"
           size="sm"
           value={query}
           onChange={(e) => handleQueryChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && query) {
+              e.preventDefault();
+              handleQueryChange('');
+            }
+          }}
           clearable
           onClear={() => handleQueryChange('')}
           leadingIcon={
             <Search className="size-3.5" strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
           }
-          placeholder="搜账号"
+          placeholder="搜账号（按 / 聚焦）"
           aria-label="搜索黑名单账号"
           id="blacklist-search"
           wrapperClassName="w-full sm:w-64"
         />
       </div>
+
+      {fetchError && (
+        <div
+          role="alert"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] px-3.5 py-2.5 text-[length:var(--tone-text-sm)] [corner-shape:var(--tone-corner-shape)]"
+        >
+          <span className="inline-flex items-center gap-2 font-medium text-[var(--tone-danger-ink)]">
+            <AlertCircle
+              className="size-4 shrink-0"
+              strokeWidth={1.5}
+              absoluteStrokeWidth
+              aria-hidden="true"
+            />
+            <span>{fetchError}</span>
+          </span>
+          <ToneButton variant="secondary" size="xs" loading={loading} onClick={retryLastFetch}>
+            <RefreshCw
+              className="size-3.5"
+              strokeWidth={1.5}
+              absoluteStrokeWidth
+              aria-hidden="true"
+            />
+            重试
+          </ToneButton>
+        </div>
+      )}
 
       <ToneTable
         id="blacklist-table"
@@ -162,10 +310,30 @@ export function BlacklistPanel({
             <ToneTableHead>账号</ToneTableHead>
             <ToneTableHead>分类</ToneTableHead>
             <ToneTableHead>来源</ToneTableHead>
-            <ToneTableHead className="text-right">拉黑</ToneTableHead>
+            <ToneTableHead
+              className="text-right"
+              sortable
+              sortDirection={sort === 'report_count' ? dir : false}
+              onSort={() => handleSort('report_count')}
+            >
+              拉黑
+            </ToneTableHead>
             <ToneTableHead className="text-right">抢救</ToneTableHead>
-            <ToneTableHead className="text-right">净票</ToneTableHead>
-            <ToneTableHead>更新</ToneTableHead>
+            <ToneTableHead
+              className="text-right"
+              sortable
+              sortDirection={sort === 'net_votes' ? dir : false}
+              onSort={() => handleSort('net_votes')}
+            >
+              净票
+            </ToneTableHead>
+            <ToneTableHead
+              sortable
+              sortDirection={sort === 'updated_at' ? dir : false}
+              onSort={() => handleSort('updated_at')}
+            >
+              更新
+            </ToneTableHead>
           </ToneTableRow>
         </ToneTableHeader>
         <ToneTableBody>
@@ -190,7 +358,7 @@ export function BlacklistPanel({
                   }}
                 >
                   <ToneTableCell>
-                    <div className="flex items-center gap-1.5">
+                    <div className="group/cell flex items-center gap-1.5">
                       {expandable ? (
                         <button
                           type="button"
@@ -221,6 +389,15 @@ export function BlacklistPanel({
                         <span className="inline-block size-5 shrink-0" aria-hidden="true" />
                       )}
                       <HandleLink handle={entry.handle} />
+                      <ToneCopyButton
+                        value={`@${entry.handle}`}
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`复制 @${entry.handle}`}
+                        title="复制 handle"
+                        toastMessage={`已复制 @${entry.handle}`}
+                        className="opacity-0 transition-opacity duration-[var(--tone-dur-micro)] group-hover/cell:opacity-100 focus-visible:opacity-100"
+                      />
                     </div>
                   </ToneTableCell>
                   <ToneTableCell className="whitespace-nowrap text-[var(--tone-ink-secondary)]">
@@ -264,9 +441,15 @@ export function BlacklistPanel({
                                   href={`https://x.com/i/web/status/${encodeURIComponent(id)}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="tone-focus rounded-[var(--tone-radius-sm)] font-mono text-[length:var(--tone-text-xs)] text-[var(--tone-ink)] underline-offset-4 hover:underline"
+                                  className="tone-focus inline-flex items-center gap-1 rounded-[var(--tone-radius-sm)] font-mono text-[length:var(--tone-text-xs)] text-[var(--tone-ink)] underline-offset-4 hover:underline"
                                 >
-                                  {id}
+                                  <span>{id}</span>
+                                  <ExternalLink
+                                    className="size-3 text-[var(--tone-ink-muted)]"
+                                    strokeWidth={1.5}
+                                    absoluteStrokeWidth
+                                    aria-hidden="true"
+                                  />
                                 </a>
                               ))}
                             </div>
@@ -278,6 +461,14 @@ export function BlacklistPanel({
                         {entry.aliases?.length ? (
                           <DetailLine label="历史名" value={entry.aliases.join(' · ')} />
                         ) : null}
+                        <div className="flex flex-wrap items-center gap-3 pt-1 text-[length:var(--tone-text-xs)]">
+                          <a
+                            href={`/lists/apply?kind=appeal&handle=${encodeURIComponent(entry.handle)}`}
+                            className="tone-focus rounded-[var(--tone-radius-sm)] font-medium text-[var(--tone-ink-secondary)] no-underline underline-offset-4 transition-colors duration-[var(--tone-dur-micro)] hover:text-[var(--tone-ink)] hover:underline"
+                          >
+                            认为误标？提交申诉 →
+                          </a>
+                        </div>
                       </div>
                     </ToneTableCell>
                   </ToneTableRow>
@@ -290,7 +481,7 @@ export function BlacklistPanel({
               <ToneTableCell colSpan={7} className="p-0">
                 <ToneEmptyState
                   compact
-                  title={hasQuery ? '无匹配账号' : '暂无黑名单记录'}
+                  title={hasQuery ? `没有匹配「${query.trim()}」的账号` : '暂无黑名单记录'}
                   action={
                     hasQuery ? (
                       <ToneButton

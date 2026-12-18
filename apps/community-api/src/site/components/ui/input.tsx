@@ -17,7 +17,7 @@ const INPUT_HEIGHT = {
 } as const;
 
 export interface ToneInputProps
-  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'size'> {
+  extends Omit<React.ComponentProps<'input'>, 'size'> {
   size?: keyof typeof INPUT_HEIGHT;
   leadingIcon?: React.ReactNode;
   startAdornment?: React.ReactNode;
@@ -116,7 +116,7 @@ export function ToneInput({
   );
 }
 
-export interface ToneTextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
+export interface ToneTextareaProps extends React.ComponentProps<'textarea'> {
   error?: string | boolean | null;
   /** 非 IME 合成态下按 Cmd/Ctrl + Enter 触发 */
   onSubmitShortcut?: () => void;
@@ -164,7 +164,7 @@ export interface ToneSelectOption {
 }
 
 export interface ToneSelectProps
-  extends Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'size'> {
+  extends Omit<React.ComponentProps<'select'>, 'size'> {
   size?: keyof typeof INPUT_HEIGHT;
   options?: ReadonlyArray<ToneSelectOption>;
   error?: string | boolean | null;

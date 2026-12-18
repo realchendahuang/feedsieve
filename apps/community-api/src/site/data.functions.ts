@@ -10,6 +10,8 @@ import {
   getPublicRoster,
   sliceBlacklistPage,
   type BlacklistPageData,
+  type BlacklistSortDir,
+  type BlacklistSortKey,
   type RosterPayload,
 } from '../roster';
 
@@ -17,19 +19,41 @@ export const getRosterData = createServerFn({ method: 'GET' }).handler(
   async (): Promise<RosterPayload | null> => getPublicRoster(env),
 );
 
+function parseBlacklistSort(value: unknown): BlacklistSortKey {
+  return value === 'report_count' || value === 'updated_at' ? value : 'net_votes';
+}
+
+function parseBlacklistDir(value: unknown): BlacklistSortDir {
+  return value === 'asc' ? 'asc' : 'desc';
+}
+
 /** 黑名单公示页的瘦身分页 loader：SSR 首屏只序列化第 1 页（100 条），避免整份快照塞进 HTML。 */
 export const getBlacklistPageData = createServerFn({ method: 'GET' })
-  .validator((data?: { page?: number; query?: string }) => ({
-    page:
-      typeof data?.page === 'number' && Number.isFinite(data.page)
-        ? Math.max(0, Math.floor(data.page))
-        : 0,
-    query: typeof data?.query === 'string' ? data.query.slice(0, 64) : '',
-  }))
+  .validator(
+    (data?: {
+      page?: number;
+      query?: string;
+      sort?: BlacklistSortKey;
+      dir?: BlacklistSortDir;
+    }) => ({
+      page:
+        typeof data?.page === 'number' && Number.isFinite(data.page)
+          ? Math.max(0, Math.floor(data.page))
+          : 0,
+      query: typeof data?.query === 'string' ? data.query.slice(0, 64) : '',
+      sort: parseBlacklistSort(data?.sort),
+      dir: parseBlacklistDir(data?.dir),
+    }),
+  )
   .handler(async ({ data }): Promise<BlacklistPageData | null> => {
     const roster = await getPublicRoster(env);
     if (!roster) return null;
-    return sliceBlacklistPage(roster, { page: data.page, query: data.query });
+    return sliceBlacklistPage(roster, {
+      page: data.page,
+      query: data.query,
+      sort: data.sort,
+      dir: data.dir,
+    });
   });
 
 /** 白名单/抢救公示面的瘦身 loader：这两个页面用不到 blacklist.entries（含全部

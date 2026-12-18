@@ -1,8 +1,9 @@
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useRef, useState } from 'react';
 import type { RosterVerifiedEntry } from '../../../roster';
 import { ToneBadge } from '../../components/ui/badge';
 import { ToneButton } from '../../components/ui/button';
+import { ToneCopyButton } from '../../components/ui/copy-button';
 import { ToneEmptyState } from '../../components/ui/empty-state';
 import { ToneInput } from '../../components/ui/input';
 import {
@@ -13,30 +14,77 @@ import {
   ToneTableHeader,
   ToneTableRow,
 } from '../../components/ui/table';
+import { useSearchShortcut } from '../../lib/use-search-shortcut';
 import { HandleLink, fmtDate } from './lists-common';
+
+export type RescueSortKey = 'net_votes' | 'rescue_count' | 'report_count' | 'updated_at';
+export type RescueSortDir = 'desc' | 'asc';
+
+export interface RescueQueryState {
+  query: string;
+  page: number;
+  sort: RescueSortKey;
+  dir: RescueSortDir;
+}
+
+function compareRescueEntries(
+  a: RosterVerifiedEntry,
+  b: RosterVerifiedEntry,
+  sort: RescueSortKey,
+  dir: RescueSortDir,
+): number {
+  let diff = 0;
+  if (sort === 'rescue_count') diff = a.rescue_count - b.rescue_count;
+  else if (sort === 'report_count') diff = a.report_count - b.report_count;
+  else if (sort === 'updated_at') diff = a.updated_at.localeCompare(b.updated_at);
+  else diff = a.net_votes - b.net_votes;
+  if (diff === 0) diff = a.net_votes - b.net_votes;
+  if (diff === 0) return a.handle.localeCompare(b.handle);
+  return dir === 'asc' ? diff : -diff;
+}
 
 /**
  * 社区抢救公示面板（Router-free）：
- * 客户端实时搜索 + 50/页分页（净票降序）。
- * 已被维护者迁入推荐白名单的条目打「已入册」标（纯 <a> 跳白名单页）。
+ * 客户端实时搜索（`/` 聚焦）+ 列排序 + 50/页分页（翻页回顶）。
+ * 已被维护者迁入推荐白名单的条目打「已入册」标（点击带 `?q=` 直达白名单定位）。
  */
 export function RescuePanel({
   verified,
   whitelistHandles,
+  initialQuery = '',
+  initialPage = 0,
+  initialSort = 'net_votes',
+  initialDir = 'desc',
+  onStateChange,
 }: {
   verified: RosterVerifiedEntry[];
   /** 推荐白名单现有 handle（小写），与抢救名单交叉识别已入册条目 */
   whitelistHandles?: ReadonlySet<string>;
+  initialQuery?: string;
+  initialPage?: number;
+  initialSort?: RescueSortKey;
+  initialDir?: RescueSortDir;
+  onStateChange?: (state: RescueQueryState) => void;
 }) {
   const PAGE_SIZE = 50;
-  const [query, setQuery] = useState('');
-  const [page, setPage] = useState(0);
+  const [query, setQuery] = useState(initialQuery);
+  const [page, setPage] = useState(initialPage);
+  const [sort, setSort] = useState<RescueSortKey>(initialSort);
+  const [dir, setDir] = useState<RescueSortDir>(initialDir);
+  const deferredQuery = useDeferredValue(query);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const topRef = useRef<HTMLElement>(null);
 
-  const sorted = useMemo(() => verified.toSorted((a, b) => b.net_votes - a.net_votes), [verified]);
+  useSearchShortcut(searchRef);
+
+  const sorted = useMemo(
+    () => verified.toSorted((a, b) => compareRescueEntries(a, b, sort, dir)),
+    [verified, sort, dir],
+  );
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase().replace(/^@/, '');
+    const q = deferredQuery.trim().toLowerCase().replace(/^@/, '');
     return q ? sorted.filter((entry) => entry.handle.toLowerCase().includes(q)) : sorted;
-  }, [sorted, query]);
+  }, [sorted, deferredQuery]);
 
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, pages - 1);
@@ -46,25 +94,47 @@ export function RescuePanel({
   const handleQueryChange = (nextQuery: string) => {
     setQuery(nextQuery);
     setPage(0);
+    onStateChange?.({ query: nextQuery, page: 0, sort, dir });
+  };
+
+  const handleSort = (column: RescueSortKey) => {
+    const nextDir: RescueSortDir = sort === column ? (dir === 'desc' ? 'asc' : 'desc') : 'desc';
+    setSort(column);
+    setDir(nextDir);
+    setPage(0);
+    onStateChange?.({ query, page: 0, sort: column, dir: nextDir });
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    setPage(nextPage);
+    onStateChange?.({ query, page: nextPage, sort, dir });
+    topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
 
   return (
-    <section>
+    <section ref={topRef} className="scroll-mt-24">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="tone-tabular text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
           {hasQuery ? `匹配 ${filtered.length} / ${sorted.length} 条` : `共 ${sorted.length} 条`}
         </div>
         <ToneInput
+          ref={searchRef}
           type="search"
           size="sm"
           value={query}
           onChange={(e) => handleQueryChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && query) {
+              e.preventDefault();
+              handleQueryChange('');
+            }
+          }}
           clearable
           onClear={() => handleQueryChange('')}
           leadingIcon={
             <Search className="size-3.5" strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
           }
-          placeholder="搜账号"
+          placeholder="搜账号（按 / 聚焦）"
           aria-label="搜索社区抢救账号"
           wrapperClassName="w-full sm:w-64"
         />
@@ -74,22 +144,49 @@ export function RescuePanel({
         <ToneTableHeader>
           <ToneTableRow className="hover:bg-transparent">
             <ToneTableHead>账号</ToneTableHead>
-            <ToneTableHead className="text-right">抢救</ToneTableHead>
-            <ToneTableHead className="text-right">拉黑</ToneTableHead>
-            <ToneTableHead className="text-right">净票</ToneTableHead>
-            <ToneTableHead>更新</ToneTableHead>
+            <ToneTableHead
+              className="text-right"
+              sortable
+              sortDirection={sort === 'rescue_count' ? dir : false}
+              onSort={() => handleSort('rescue_count')}
+            >
+              抢救
+            </ToneTableHead>
+            <ToneTableHead
+              className="text-right"
+              sortable
+              sortDirection={sort === 'report_count' ? dir : false}
+              onSort={() => handleSort('report_count')}
+            >
+              拉黑
+            </ToneTableHead>
+            <ToneTableHead
+              className="text-right"
+              sortable
+              sortDirection={sort === 'net_votes' ? dir : false}
+              onSort={() => handleSort('net_votes')}
+            >
+              净票
+            </ToneTableHead>
+            <ToneTableHead
+              sortable
+              sortDirection={sort === 'updated_at' ? dir : false}
+              onSort={() => handleSort('updated_at')}
+            >
+              更新
+            </ToneTableHead>
           </ToneTableRow>
         </ToneTableHeader>
         <ToneTableBody>
           {rows.map((entry) => (
             <ToneTableRow key={entry.handle}>
               <ToneTableCell>
-                <div className="inline-flex flex-wrap items-center gap-2">
+                <div className="group/cell inline-flex flex-wrap items-center gap-2">
                   <HandleLink handle={entry.handle} />
                   {whitelistHandles?.has(entry.handle.toLowerCase()) && (
                     <a
-                      href="/lists/whitelist"
-                      title="该账号已迁入推荐白名单：自动豁免标注"
+                      href={`/lists/whitelist?q=${encodeURIComponent(entry.handle)}`}
+                      title="该账号已迁入推荐白名单：点击前往白名单查看"
                       className="tone-focus inline-flex items-center rounded-[var(--tone-radius-sm)] no-underline underline-offset-4 hover:underline"
                     >
                       <ToneBadge tone="success" size="sm">
@@ -97,6 +194,15 @@ export function RescuePanel({
                       </ToneBadge>
                     </a>
                   )}
+                  <ToneCopyButton
+                    value={`@${entry.handle}`}
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={`复制 @${entry.handle}`}
+                    title="复制 handle"
+                    toastMessage={`已复制 @${entry.handle}`}
+                    className="opacity-0 transition-opacity duration-[var(--tone-dur-micro)] group-hover/cell:opacity-100 focus-visible:opacity-100"
+                  />
                 </div>
               </ToneTableCell>
               <ToneTableCell className="tone-tabular text-right text-[var(--tone-ink-secondary)]">
@@ -118,7 +224,7 @@ export function RescuePanel({
               <ToneTableCell colSpan={5} className="p-0">
                 <ToneEmptyState
                   compact
-                  title={hasQuery ? '无匹配账号' : '暂无记录'}
+                  title={hasQuery ? `没有匹配「${query.trim()}」的账号` : '暂无记录'}
                   action={
                     hasQuery ? (
                       <ToneButton
@@ -143,7 +249,7 @@ export function RescuePanel({
             variant="secondary"
             size="sm"
             disabled={safePage <= 0}
-            onClick={() => setPage(safePage - 1)}
+            onClick={() => handlePageChange(safePage - 1)}
           >
             <ChevronLeft
               className="size-3.5"
@@ -160,7 +266,7 @@ export function RescuePanel({
             variant="secondary"
             size="sm"
             disabled={safePage >= pages - 1}
-            onClick={() => setPage(safePage + 1)}
+            onClick={() => handlePageChange(safePage + 1)}
           >
             下一页
             <ChevronRight

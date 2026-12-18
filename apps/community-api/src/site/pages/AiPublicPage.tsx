@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { ArrowLeft, ExternalLink, ShieldCheck } from 'lucide-react';
 import type { AiPublicData } from '@/ai-accounts/public-page';
 import type { AiSquareAudit, AiSquareEntry } from '@/ai-accounts/square';
+import { AccountAvatar } from '../components/AccountAvatar';
 import { InstallButtons, StoreLinks } from '../components/InstallButtons';
 import { HelpIcon } from '../components/SiteHeader';
 import { ToneBadge, type ToneSemanticTone } from '../components/ui/badge';
@@ -11,8 +12,8 @@ import { ToneCard } from '../components/ui/card';
 import { ToneCopyButton } from '../components/ui/copy-button';
 import { ToneEmptyState } from '../components/ui/empty-state';
 import { ToneHairlineList, ToneHairlineRow } from '../components/ui/table';
-import { cn, initialOf } from '../lib/utils';
-import { xProfileUrl } from '../site';
+import { cn } from '../lib/utils';
+import { SITE_URL, xProfileUrl } from '../site';
 
 const FLAVOR_BADGE_TONE: Record<'ai' | 'mixed' | 'human', ToneSemanticTone> = {
   ai: 'error',
@@ -47,8 +48,11 @@ function fmtPct(value: number | null | undefined): string {
   return value == null ? '—' : `${Math.round(value * 100)}%`;
 }
 
-function upscaleAvatar(url: string | null | undefined): string | null {
-  return url ? url.replace(/_(normal|bigger|mini|x96)(\.[a-z]+)$/i, '_200x200$2') : null;
+function shareUrlOf(handle: string): string {
+  if (typeof window !== 'undefined' && window.location?.href) {
+    return window.location.href;
+  }
+  return `${SITE_URL}/ai/${encodeURIComponent(handle)}`;
 }
 
 /**
@@ -67,7 +71,15 @@ export function AiPublicPage({
       <div className="mx-auto max-w-[780px] px-[var(--tone-page-px)] pt-10 pb-16">
         <BackToSquare />
         <ToneCard variant="default" className="mt-4">
-          <ToneEmptyState title="账号格式无效" description="请检查链接中的 X 账号名是否有效。" />
+          <ToneEmptyState
+            title="账号格式无效"
+            description="请检查链接中的 X 账号名是否有效。"
+            action={
+              <ToneButton variant="primary" size="sm" render={<Link to="/ai" />}>
+                返回 AI 广场
+              </ToneButton>
+            }
+          />
         </ToneCard>
       </div>
     );
@@ -83,8 +95,7 @@ export function AiPublicPage({
 
   if (maintainerOnly && audit) {
     const auditName = detail?.displayName || data.displayName || `@${data.handle}`;
-    const auditAvatar = upscaleAvatar(detail?.avatarUrl ?? data.avatarUrl);
-    const evidence = audit.evidencePostIds[0];
+    const auditAvatar = detail?.avatarUrl ?? data.avatarUrl;
 
     return (
       <div className="mx-auto max-w-[780px] px-[var(--tone-page-px)] pt-8 pb-16">
@@ -126,23 +137,8 @@ export function AiPublicPage({
             <p className="mt-2 text-[length:var(--tone-text-base)] leading-relaxed text-[var(--tone-ink)]">
               {audit.note}
             </p>
-            <div className="mt-3 flex flex-wrap items-center gap-4">
-              {evidence ? (
-                <a
-                  href={`https://x.com/i/status/${evidence}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="tone-focus inline-flex items-center gap-1 rounded-[var(--tone-radius-sm)] text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink)] no-underline underline-offset-4 hover:underline"
-                >
-                  查看证据帖
-                  <ExternalLink
-                    className="size-3.5"
-                    strokeWidth={1.5}
-                    absoluteStrokeWidth
-                    aria-hidden="true"
-                  />
-                </a>
-              ) : null}
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <EvidenceLinks postIds={audit.evidencePostIds} />
               {detail?.judgedAt ? (
                 <span className="tone-tabular text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
                   收录时间 {dayString(detail.judgedAt)}
@@ -153,12 +149,18 @@ export function AiPublicPage({
 
           <div className="mt-6 flex flex-wrap items-center gap-2.5">
             <InstallButtons chromeLabel="安装 Chrome 扩展" firefoxLabel="安装 Firefox 扩展" />
+            <ToneCopyButton
+              value={() => shareUrlOf(data.handle)}
+              label="复制链接"
+              copiedLabel="已复制"
+              toastMessage="已复制本页链接"
+              variant="ghost"
+              size="md"
+            />
             <ToneButton
               variant="ghost"
               size="md"
-              render={
-                <a href={`/lists/apply?kind=appeal&handle=${encodeURIComponent(data.handle)}`} />
-              }
+              render={<Link to="/lists/apply" search={{ kind: 'appeal', handle: data.handle }} />}
             >
               申诉复核
             </ToneButton>
@@ -177,7 +179,7 @@ export function AiPublicPage({
   }
 
   const name = data.displayName || `@${data.handle}`;
-  const avatar = upscaleAvatar(data.avatarUrl);
+  const avatar = data.avatarUrl;
   const flavor = data.flavor;
   const rhythm = data.lookup.rhythm;
   const votes = data.lookup.votes;
@@ -337,13 +339,19 @@ export function AiPublicPage({
 
         <div className="mt-6 flex flex-wrap items-center gap-2.5">
           <InstallButtons chromeLabel="安装 Chrome 扩展" firefoxLabel="安装 Firefox 扩展" />
+          <ToneCopyButton
+            value={() => shareUrlOf(data.handle)}
+            label="复制链接"
+            copiedLabel="已复制"
+            toastMessage="已复制本页链接"
+            variant="ghost"
+            size="md"
+          />
           {data.state !== 'human' ? (
             <ToneButton
               variant="ghost"
               size="md"
-              render={
-                <a href={`/lists/apply?kind=appeal&handle=${encodeURIComponent(data.handle)}`} />
-              }
+              render={<Link to="/lists/apply" search={{ kind: 'appeal', handle: data.handle }} />}
             >
               申诉复核
             </ToneButton>
@@ -369,6 +377,31 @@ export function AiPublicPage({
   );
 }
 
+function EvidenceLinks({ postIds }: { postIds: readonly string[] }) {
+  if (postIds.length === 0) return null;
+  return (
+    <>
+      {postIds.map((postId, idx) => (
+        <a
+          key={postId}
+          href={`https://x.com/i/status/${encodeURIComponent(postId)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="tone-focus inline-flex items-center gap-1 rounded-[var(--tone-radius-sm)] text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink)] no-underline underline-offset-4 hover:underline"
+        >
+          <span>{postIds.length === 1 ? '查看证据帖' : `证据帖 ${idx + 1}`}</span>
+          <ExternalLink
+            className="size-3.5"
+            strokeWidth={1.5}
+            absoluteStrokeWidth
+            aria-hidden="true"
+          />
+        </a>
+      ))}
+    </>
+  );
+}
+
 function BackToSquare() {
   return (
     <Link
@@ -389,22 +422,18 @@ function ProfileIdentity({
 }: {
   name: string;
   handle: string;
-  avatar: string | null;
+  avatar: string | null | undefined;
   showHandle: boolean;
 }) {
   return (
     <div className="mt-5 flex items-center gap-4">
-      {avatar ? (
-        <img
-          src={avatar}
-          alt=""
-          className="size-14 shrink-0 rounded-full object-cover ring-1 ring-[var(--tone-border)] sm:size-16"
-        />
-      ) : (
-        <span className="grid size-14 shrink-0 place-items-center rounded-full bg-[var(--tone-bg-subtle)] text-[length:var(--tone-text-lg)] font-medium text-[var(--tone-ink)] ring-1 ring-[var(--tone-border)] sm:size-16">
-          {initialOf(name)}
-        </span>
-      )}
+      <AccountAvatar
+        url={avatar}
+        name={name}
+        hdSize="200x200"
+        className="size-14 sm:size-16"
+        fallbackClassName="text-[length:var(--tone-text-lg)]"
+      />
       <div className="min-w-0 flex-1">
         <h1 className="tone-display-heading truncate text-[24px] text-[var(--tone-ink)] sm:text-[28px]">
           {name}
@@ -590,7 +619,6 @@ function SamplesSection({ entry }: { entry: AiSquareEntry }) {
 
 /** 维护者审计说明：合并到模型/社区条目上时，补一段公开的审计理由与证据帖。 */
 function AuditPanel({ audit }: { audit: AiSquareAudit }) {
-  const evidence = audit.evidencePostIds[0];
   return (
     <section>
       <ToneCard variant="default" radius="lg" className="p-6">
@@ -609,21 +637,10 @@ function AuditPanel({ audit }: { audit: AiSquareAudit }) {
         <p className="mt-3 text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-secondary)]">
           {audit.note}
         </p>
-        {evidence ? (
-          <a
-            href={`https://x.com/i/status/${evidence}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="tone-focus mt-3 inline-flex items-center gap-1 rounded-[var(--tone-radius-sm)] text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink)] no-underline underline-offset-4 hover:underline"
-          >
-            查看证据帖
-            <ExternalLink
-              className="size-3.5"
-              strokeWidth={1.5}
-              absoluteStrokeWidth
-              aria-hidden="true"
-            />
-          </a>
+        {audit.evidencePostIds.length > 0 ? (
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <EvidenceLinks postIds={audit.evidencePostIds} />
+          </div>
         ) : null}
       </ToneCard>
     </section>

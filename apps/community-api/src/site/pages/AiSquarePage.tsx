@@ -1,8 +1,9 @@
 import { categoryLabel } from '@feedsieve/shared';
 import { Link } from '@tanstack/react-router';
 import { ExternalLink, Search, ShieldCheck } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useRef, useState } from 'react';
 import type { AiSquareAudit, AiSquareData, AiSquareEntry } from '@/ai-accounts/square';
+import { AccountAvatar } from '@/site/components/AccountAvatar';
 import { StoreLinks } from '@/site/components/InstallButtons';
 import { HelpIcon } from '@/site/components/SiteHeader';
 import { ToneBadge } from '@/site/components/ui/badge';
@@ -17,20 +18,27 @@ import { ToneCopyButton } from '@/site/components/ui/copy-button';
 import { ToneEmptyState } from '@/site/components/ui/empty-state';
 import { ToneInput, ToneSelect } from '@/site/components/ui/input';
 import { ToneSegmentedControl, type ToneSegmentedOption } from '@/site/components/ui/tabs';
-import { cn, initialOf } from '@/site/lib/utils';
+import { useSearchShortcut } from '@/site/lib/use-search-shortcut';
+import { cn } from '@/site/lib/utils';
 import { ListPageHeader } from '@/site/pages/lists/lists-common';
 import { GITHUB_URL, xProfileUrl } from '@/site/site';
 
 const PAGE_SIZE = 24;
 
-type FilterKey = 'all' | 'ai' | 'suspect' | 'audit' | 'listed';
+export type AiSquareFilterKey = 'all' | 'ai' | 'suspect' | 'audit' | 'listed';
 
 const SORTS = [
   { value: 'default', label: '名单优先' },
   { value: 'score', label: '分数高到低' },
   { value: 'recent', label: '最近判定' },
 ] as const;
-type SortKey = (typeof SORTS)[number]['value'];
+export type AiSquareSortKey = (typeof SORTS)[number]['value'];
+
+export interface AiSquareQueryState {
+  filter: AiSquareFilterKey;
+  query: string;
+  sort: AiSquareSortKey;
+}
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -69,40 +77,72 @@ export function handlesToClipboard(handles: readonly string[]): string {
   return handles.map((handle) => `@${handle}`).join('\n');
 }
 
-function avatarUrlOf(entry: AiSquareEntry): string | null {
-  return entry.avatarUrl?.replace(/_(normal|bigger|mini|x96)(\.[a-z]+)$/i, '_200x200$2') ?? null;
-}
-
 /**
  * AI 广场（/ai）：可公示的 AI / 疑似 AI 账号聚合。
  * 数据与排序由 SSR loader 给出（listAiSquare 已按 listed → score → handle 排好），
- * 本页只做客户端筛选 / 搜索 / 显式排序与渐进展开。文案克制：说明收进 ! 悬浮。
+ * 本页做客户端筛选 / 搜索 / 显式排序、URL 状态同步与渐进展开。文案克制：说明收进 ! 悬浮。
  */
-export function AiSquarePage({ data }: { data: AiSquareData | null }) {
-  const [filter, setFilter] = useState<FilterKey>('all');
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<SortKey>('default');
+export function AiSquarePage({
+  data,
+  initialFilter = 'all',
+  initialQuery = '',
+  initialSort = 'default',
+  onStateChange,
+  onRetry,
+}: {
+  data: AiSquareData | null;
+  initialFilter?: AiSquareFilterKey;
+  initialQuery?: string;
+  initialSort?: AiSquareSortKey;
+  onStateChange?: (state: AiSquareQueryState) => void;
+  onRetry?: () => Promise<void> | void;
+}) {
+  const [filter, setFilter] = useState<AiSquareFilterKey>(initialFilter);
+  const [query, setQuery] = useState(initialQuery);
+  const [sort, setSort] = useState<AiSquareSortKey>(initialSort);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [retrying, setRetrying] = useState(false);
+  const deferredQuery = useDeferredValue(query);
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  const handleFilterChange = (next: FilterKey) => {
+  useSearchShortcut(searchRef);
+
+  const handleFilterChange = (next: AiSquareFilterKey) => {
     setFilter(next);
     setVisibleCount(PAGE_SIZE);
+    onStateChange?.({ filter: next, query, sort });
   };
 
   const handleQueryChange = (next: string) => {
     setQuery(next);
     setVisibleCount(PAGE_SIZE);
+    onStateChange?.({ filter, query: next, sort });
   };
 
-  const handleSortChange = (next: SortKey) => {
+  const handleSortChange = (next: AiSquareSortKey) => {
     setSort(next);
     setVisibleCount(PAGE_SIZE);
+    onStateChange?.({ filter, query, sort: next });
   };
 
   const resetFilters = () => {
     setQuery('');
     setFilter('all');
+    setSort('default');
     setVisibleCount(PAGE_SIZE);
+    onStateChange?.({ filter: 'all', query: '', sort: 'default' });
+  };
+
+  const handleRetry = async () => {
+    setRetrying(true);
+    try {
+      if (onRetry) await onRetry();
+      else window.location.reload();
+    } catch {
+      window.location.reload();
+    } finally {
+      setRetrying(false);
+    }
   };
 
   const rows = useMemo(() => {
@@ -112,7 +152,7 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
     else if (filter === 'suspect') list = list.filter((e) => e.kind === 'suspect');
     else if (filter === 'audit') list = list.filter((e) => e.audit != null);
     else if (filter === 'listed') list = list.filter((e) => e.listed);
-    const q = query.trim().toLowerCase().replace(/^@/, '');
+    const q = deferredQuery.trim().toLowerCase().replace(/^@/, '');
     if (q) {
       list = list.filter(
         (e) => e.handle.includes(q) || (e.displayName ?? '').toLowerCase().includes(q),
@@ -122,7 +162,7 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
     else if (sort === 'recent')
       list = list.toSorted((a, b) => (b.judgedAt ?? 0) - (a.judgedAt ?? 0));
     return list;
-  }, [data, filter, query, sort]);
+  }, [data, filter, deferredQuery, sort]);
 
   const visibleRows = useMemo(() => rows.slice(0, visibleCount), [rows, visibleCount]);
   const remaining = Math.max(0, rows.length - visibleRows.length);
@@ -130,7 +170,7 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
   const counts = data?.counts;
   const now = data?.generatedAt ?? 0;
 
-  const filterOptions = useMemo<ReadonlyArray<ToneSegmentedOption<FilterKey>>>(
+  const filterOptions = useMemo<ReadonlyArray<ToneSegmentedOption<AiSquareFilterKey>>>(
     () => [
       { value: 'all', label: '全部', count: counts?.all ?? 0 },
       { value: 'ai', label: 'AI 号', count: counts?.ai ?? 0 },
@@ -140,6 +180,8 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
     ],
     [counts],
   );
+
+  const hasQuery = query.trim().length > 0;
 
   return (
     <div className="mx-auto max-w-[1120px] px-[var(--tone-page-px)] pt-8 pb-16">
@@ -165,7 +207,15 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
 
       {!data ? (
         <ToneCard variant="default" className="mt-6">
-          <ToneEmptyState title="广场数据加载失败" description="请稍后刷新页面重试。" />
+          <ToneEmptyState
+            title="广场数据加载失败"
+            description="请重试或稍后再访问。"
+            action={
+              <ToneButton variant="primary" size="sm" loading={retrying} onClick={handleRetry}>
+                重新加载
+              </ToneButton>
+            }
+          />
         </ToneCard>
       ) : (
         <>
@@ -179,14 +229,21 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
             />
             <div className="flex flex-wrap items-center gap-2">
               <ToneInput
+                ref={searchRef}
                 type="text"
                 inputMode="search"
                 size="sm"
                 value={query}
                 onChange={(e) => handleQueryChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && query) {
+                    e.preventDefault();
+                    handleQueryChange('');
+                  }
+                }}
                 onClear={() => handleQueryChange('')}
                 clearable
-                placeholder="搜账号"
+                placeholder="搜账号（按 / 聚焦）"
                 aria-label="搜索账号"
                 leadingIcon={
                   <Search
@@ -201,7 +258,7 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
               <ToneSelect
                 size="sm"
                 value={sort}
-                onChange={(e) => handleSortChange(e.target.value as SortKey)}
+                onChange={(e) => handleSortChange(e.target.value as AiSquareSortKey)}
                 aria-label="排序"
                 options={SORTS}
                 wrapperClassName="w-auto min-w-[126px]"
@@ -228,7 +285,7 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
           ) : rows.length === 0 ? (
             <ToneCard variant="default" className="mt-6">
               <ToneEmptyState
-                title="没有匹配的账号"
+                title={hasQuery ? `没有匹配「${query.trim()}」的账号` : '当前筛选下没有账号'}
                 action={
                   <ToneButton variant="secondary" size="sm" onClick={resetFilters}>
                     清除筛选
@@ -279,6 +336,7 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
             <div className="flex shrink-0 flex-wrap items-center gap-4">
               <Link
                 to="/lists/apply"
+                search={{ kind: 'appeal' }}
                 className="tone-focus rounded-[var(--tone-radius-sm)] font-medium text-[var(--tone-ink)] no-underline underline-offset-4 hover:underline"
               >
                 误判申诉 →
@@ -294,7 +352,7 @@ export function AiSquarePage({ data }: { data: AiSquareData | null }) {
 
 /** 维护者审计说明：分类 + 公开理由 + 证据帖。合并到模型条目上时用 compact 形态。 */
 function AuditInfo({ audit, compact = false }: { audit: AiSquareAudit; compact?: boolean }) {
-  const evidence = audit.evidencePostIds[0];
+  const evidences = audit.evidencePostIds;
   return (
     <div className="rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-subtle)] px-3 py-2.5 [corner-shape:var(--tone-corner-shape)]">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -328,21 +386,26 @@ function AuditInfo({ audit, compact = false }: { audit: AiSquareAudit; compact?:
       >
         {audit.note}
       </p>
-      {evidence ? (
-        <a
-          href={`https://x.com/i/status/${evidence}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="tone-focus mt-1.5 inline-flex items-center gap-1 rounded-[var(--tone-radius-sm)] text-[length:var(--tone-text-xs)] font-medium text-[var(--tone-ink)] no-underline underline-offset-4 hover:underline"
-        >
-          查看证据帖
-          <ExternalLink
-            className="size-3"
-            strokeWidth={1.5}
-            absoluteStrokeWidth
-            aria-hidden="true"
-          />
-        </a>
+      {evidences.length > 0 ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+          {evidences.slice(0, compact ? 2 : 3).map((postId, idx) => (
+            <a
+              key={postId}
+              href={`https://x.com/i/status/${encodeURIComponent(postId)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="tone-focus inline-flex items-center gap-1 rounded-[var(--tone-radius-sm)] text-[length:var(--tone-text-xs)] font-medium text-[var(--tone-ink)] no-underline underline-offset-4 hover:underline"
+            >
+              <span>{evidences.length === 1 ? '查看证据帖' : `证据帖 ${idx + 1}`}</span>
+              <ExternalLink
+                className="size-3"
+                strokeWidth={1.5}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+            </a>
+          ))}
+        </div>
       ) : null}
     </div>
   );
@@ -350,7 +413,6 @@ function AuditInfo({ audit, compact = false }: { audit: AiSquareAudit; compact?:
 
 function SquareCard({ entry, now }: { entry: AiSquareEntry; now: number }) {
   const name = entry.displayName || `@${entry.handle}`;
-  const avatar = avatarUrlOf(entry);
   // 与 flavorOf 同口径：百分比按 5 取整，避免同一账号各页数字不一致
   const percent = entry.score == null ? null : Math.round((entry.score * 100) / 5) * 5;
   const rhythm = entry.rhythm;
@@ -362,18 +424,13 @@ function SquareCard({ entry, now }: { entry: AiSquareEntry; now: number }) {
       <ToneCard variant="default" radius="lg" className="flex h-full flex-col">
         <ToneCardHeader className="items-start gap-3 px-5 pt-5">
           <div className="flex min-w-0 flex-1 items-start gap-3">
-            {avatar ? (
-              <img
-                src={avatar}
-                alt=""
-                loading="lazy"
-                className="size-10 shrink-0 rounded-full object-cover ring-1 ring-[var(--tone-border)]"
-              />
-            ) : (
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--tone-bg-subtle)] text-[length:var(--tone-text-base)] font-medium text-[var(--tone-ink)] ring-1 ring-[var(--tone-border)]">
-                {initialOf(name)}
-              </span>
-            )}
+            <AccountAvatar
+              url={entry.avatarUrl}
+              name={name}
+              hdSize="200x200"
+              className="size-10"
+              fallbackClassName="text-[length:var(--tone-text-base)]"
+            />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <Link
@@ -494,11 +551,7 @@ function SquareCard({ entry, now }: { entry: AiSquareEntry; now: number }) {
               <MetricChip>快回复 {fmtPct(rhythm.fast)}</MetricChip>
               <MetricChip>长度变异 {rhythm.cv.toFixed(2)}</MetricChip>
             </div>
-          ) : entry.origin === 'maintainer' ? null : (
-            <div className="text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
-              暂无互动指标
-            </div>
-          )}
+          ) : null}
 
           {latest ? (
             <div className="rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-subtle)] px-3 py-2.5 [corner-shape:var(--tone-corner-shape)]">
@@ -511,11 +564,7 @@ function SquareCard({ entry, now }: { entry: AiSquareEntry; now: number }) {
                 {latest.gapSeconds != null ? ` · 间隔 ${fmtGap(latest.gapSeconds)}` : ''}
               </div>
             </div>
-          ) : entry.origin === 'maintainer' ? null : (
-            <div className="text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
-              暂无回复样本
-            </div>
-          )}
+          ) : null}
         </ToneCardContent>
 
         <ToneCardFooter className="mt-auto justify-between gap-2 px-5 py-3">

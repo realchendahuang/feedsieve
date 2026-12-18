@@ -45,25 +45,47 @@ export function ToneCopyButton({
     return () => clearTimeout(timerRef.current);
   }, []);
 
+  const writeToClipboard = async (text: string): Promise<boolean> => {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        /* 权限或非安全上下文降级到 execCommand */
+      }
+    }
+    if (typeof document === 'undefined') return false;
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    textarea.style.pointerEvents = 'none';
+    document.body.appendChild(textarea);
+    try {
+      textarea.select();
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      document.body.removeChild(textarea);
+    }
+  };
+
   const handleClick = async () => {
     const text = typeof value === 'function' ? value() : value;
     if (!text) return;
-    try {
-      if (!navigator.clipboard?.writeText) {
-        throw new Error('clipboard_unavailable');
-      }
-      await navigator.clipboard.writeText(text);
+    const ok = await writeToClipboard(text);
+    if (ok) {
       setCopied(true);
       clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => setCopied(false), resetDelayMs);
       if (toastMessage) toast.success(toastMessage);
       onCopied?.(text);
-    } catch {
-      if (onCopyError) {
-        onCopyError();
-      } else {
-        toast.info('复制失败，请手动复制');
-      }
+    } else if (onCopyError) {
+      onCopyError();
+    } else {
+      toast.info('复制失败，请手动复制');
     }
   };
 

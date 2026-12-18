@@ -10,8 +10,14 @@ export function NotFound({ title, description }: { title: string; description?: 
   }, [title]);
 
   return (
-    <main className="mx-auto max-w-[780px] px-[var(--tone-page-px)] py-20 text-center sm:py-28">
-      <h1 className="tone-display-heading text-[28px] text-[var(--tone-ink)] sm:text-[34px]">
+    <main
+      id="main-content"
+      className="mx-auto max-w-[780px] px-[var(--tone-page-px)] py-20 text-center sm:py-28"
+    >
+      <div className="tone-tabular font-mono text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
+        404
+      </div>
+      <h1 className="tone-display-heading mt-2 text-[28px] text-[var(--tone-ink)] sm:text-[34px]">
         {title}
       </h1>
       {description && (
@@ -25,6 +31,9 @@ export function NotFound({ title, description }: { title: string; description?: 
         </ToneButton>
         <ToneButton variant="secondary" size="md" render={<Link to="/lists/blacklist" />}>
           名单公示
+        </ToneButton>
+        <ToneButton variant="ghost" size="md" render={<Link to="/ai" />}>
+          AI 广场
         </ToneButton>
       </div>
     </main>

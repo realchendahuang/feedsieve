@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from './../../lib/utils';
 import { ToneStatusIcon, type ToneSemanticTone } from './badge';
 
@@ -40,19 +41,32 @@ const TONE_MAP: Record<ToastType, ToneSemanticTone> = {
 
 export function ToneToaster() {
   const [state, setState] = useState<{ item: ToastMessage; phase: 'enter' | 'exit' } | null>(null);
+  const timersRef = useRef<{
+    hold?: ReturnType<typeof setTimeout>;
+    unmount?: ReturnType<typeof setTimeout>;
+  }>({});
+
+  const clearTimers = () => {
+    clearTimeout(timersRef.current.hold);
+    clearTimeout(timersRef.current.unmount);
+  };
+
+  const dismissCurrent = (id: string) => {
+    clearTimers();
+    setState((prev) => (prev?.item.id === id ? { item: prev.item, phase: 'exit' } : prev));
+    timersRef.current.unmount = setTimeout(() => {
+      setState((prev) => (prev?.item.id === id ? null : prev));
+    }, 180);
+  };
 
   useEffect(() => {
-    let holdTimer: ReturnType<typeof setTimeout> | undefined;
-    let unmountFallback: ReturnType<typeof setTimeout> | undefined;
-
     const handler = (item: ToastMessage) => {
-      clearTimeout(holdTimer);
-      clearTimeout(unmountFallback);
+      clearTimers();
       setState({ item, phase: 'enter' });
-      holdTimer = setTimeout(() => {
+      timersRef.current.hold = setTimeout(() => {
         setState((prev) => (prev?.item.id === item.id ? { item, phase: 'exit' } : prev));
         /* 若开启了 data-tone-motion="instant"（animation: none），兜底清理避免残留 */
-        unmountFallback = setTimeout(() => {
+        timersRef.current.unmount = setTimeout(() => {
           setState((prev) => (prev?.item.id === item.id ? null : prev));
         }, 180);
       }, item.durationMs);
@@ -61,17 +75,22 @@ export function ToneToaster() {
     listeners.add(handler);
     return () => {
       listeners.delete(handler);
-      clearTimeout(holdTimer);
-      clearTimeout(unmountFallback);
+      clearTimers();
     };
   }, []);
+
+  const isError = state?.item.type === 'error';
 
   return (
     <div
       className="pointer-events-none fixed inset-x-0 top-[4.5rem] flex justify-center px-4"
       style={{ zIndex: 'var(--tone-z-toast)' }}
     >
-      <div role="status" aria-live="polite" aria-atomic="true">
+      <div
+        role={isError ? 'alert' : 'status'}
+        aria-live={isError ? 'assertive' : 'polite'}
+        aria-atomic="true"
+      >
         {state && (
           <div
             key={state.item.id}
@@ -83,12 +102,20 @@ export function ToneToaster() {
               }
             }}
             className={cn(
-              'tone-glass-floating pointer-events-auto flex items-center gap-2 rounded-full border px-4 py-2 text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink)] [corner-shape:round]',
+              'tone-glass-floating pointer-events-auto flex max-w-[min(92vw,420px)] items-center gap-2 rounded-full border py-2 pr-2.5 pl-4 text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink)] [corner-shape:round]',
               state.phase === 'enter' ? 'tone-toast-enter' : 'tone-toast-exit',
             )}
           >
             <ToneStatusIcon tone={TONE_MAP[state.item.type]} size="sm" />
-            <span>{state.item.message}</span>
+            <span className="min-w-0 break-words">{state.item.message}</span>
+            <button
+              type="button"
+              onClick={() => dismissCurrent(state.item.id)}
+              aria-label="关闭提示"
+              className="tone-focus inline-flex size-5 min-h-0 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--tone-ink-muted)] shadow-none transition-colors duration-[var(--tone-dur-micro)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]"
+            >
+              <X className="size-3.5" strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+            </button>
           </div>
         )}
       </div>

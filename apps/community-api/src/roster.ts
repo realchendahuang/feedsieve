@@ -54,6 +54,9 @@ export interface RosterPayload {
   whitelist: { maintained: RosterWhitelistEntry[]; verified: RosterVerifiedEntry[] };
 }
 
+export type BlacklistSortKey = 'net_votes' | 'report_count' | 'updated_at';
+export type BlacklistSortDir = 'desc' | 'asc';
+
 /** 黑名单公示页按页返回的数据切片：避免把全量黑名单 + 白名单序列化进 SSR HTML。 */
 export interface BlacklistPageData {
   snapshot_version: string;
@@ -63,6 +66,8 @@ export interface BlacklistPageData {
   filtered_count: number;
   page: number;
   page_size: number;
+  sort?: BlacklistSortKey;
+  dir?: BlacklistSortDir;
   entries: RosterBlacklistEntry[];
 }
 
@@ -206,15 +211,49 @@ function sortedBlacklistOf(roster: RosterPayload): RosterBlacklistEntry[] {
   return entries;
 }
 
-/** 从公示快照里切出黑名单单页（支持按 handle 子串搜索）。 */
+function compareBlacklistEntries(
+  a: RosterBlacklistEntry,
+  b: RosterBlacklistEntry,
+  sort: BlacklistSortKey,
+  dir: BlacklistSortDir,
+): number {
+  let diff = 0;
+  if (sort === 'report_count') {
+    diff = a.report_count - b.report_count;
+  } else if (sort === 'updated_at') {
+    diff = a.updated_at.localeCompare(b.updated_at);
+  } else {
+    diff = a.net_votes - b.net_votes;
+  }
+  if (diff === 0) {
+    diff = a.net_votes - b.net_votes;
+  }
+  if (diff === 0) {
+    return a.handle.localeCompare(b.handle);
+  }
+  return dir === 'asc' ? diff : -diff;
+}
+
+/** 从公示快照里切出黑名单单页（支持按 handle 子串搜索与排序）。 */
 export function sliceBlacklistPage(
   roster: RosterPayload,
-  options: { page?: number; query?: string; pageSize?: number } = {},
+  options: {
+    page?: number;
+    query?: string;
+    pageSize?: number;
+    sort?: BlacklistSortKey;
+    dir?: BlacklistSortDir;
+  } = {},
 ): BlacklistPageData {
   const pageSize = Math.max(1, Math.min(200, Math.floor(options.pageSize ?? BLACKLIST_PAGE_SIZE)));
   const q = (options.query ?? '').trim().toLowerCase().replace(/^@/, '');
-  const sorted = sortedBlacklistOf(roster);
-  const filtered = q ? sorted.filter((entry) => entry.handle.toLowerCase().includes(q)) : sorted;
+  const sort: BlacklistSortKey = options.sort ?? 'net_votes';
+  const dir: BlacklistSortDir = options.dir ?? 'desc';
+  const base =
+    sort === 'net_votes' && dir === 'desc'
+      ? sortedBlacklistOf(roster)
+      : roster.blacklist.entries.toSorted((a, b) => compareBlacklistEntries(a, b, sort, dir));
+  const filtered = q ? base.filter((entry) => entry.handle.toLowerCase().includes(q)) : base;
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const requestedPage = Number.isFinite(options.page) ? Math.floor(options.page!) : 0;
   const page = Math.max(0, Math.min(requestedPage, pages - 1));
@@ -226,6 +265,8 @@ export function sliceBlacklistPage(
     filtered_count: filtered.length,
     page,
     page_size: pageSize,
+    sort,
+    dir,
     entries: filtered.slice(page * pageSize, (page + 1) * pageSize),
   };
 }

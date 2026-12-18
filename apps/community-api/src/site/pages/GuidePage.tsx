@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { ArrowUpRight, ChevronDown, ExternalLink, Puzzle } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ExternalLink, Link2, Puzzle } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { InstallButtons } from '../components/InstallButtons';
 import { ToneBadge } from '../components/ui/badge';
@@ -15,8 +15,9 @@ import {
   ToneTableHeader,
   ToneTableRow,
 } from '../components/ui/table';
+import { toast } from '../components/ui/toast';
 import { cn } from '../lib/utils';
-import { CHROME_STORE_URL, FIREFOX_STORE_URL, GITHUB_URL } from '../site';
+import { CHROME_STORE_URL, FIREFOX_STORE_URL, GITHUB_URL, SITE_URL } from '../site';
 
 const TOC_ITEMS = [
   { id: 'install', label: '安装与启用' },
@@ -50,11 +51,25 @@ const SECTION_HEADING_CLS =
 export default function GuidePage() {
   const [activeId, setActiveId] = useState<string>(TOC_ITEMS[0].id);
   const lockUntilRef = useRef(0);
+  const mobileTocRef = useRef<HTMLElement>(null);
+  const hasMountedRef = useRef(false);
 
   const selectSection = (id: string) => {
     lockUntilRef.current = Date.now() + 700;
     setActiveId(id);
   };
+
+  // 移动端横向目录随当前激活章节自动居中滚动（跳过首帧避免初始跳转）
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    const nav = mobileTocRef.current;
+    if (!nav || nav.offsetParent === null) return;
+    const activeLink = nav.querySelector<HTMLAnchorElement>(`a[href="#${CSS.escape(activeId)}"]`);
+    activeLink?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [activeId]);
 
   useEffect(() => {
     const ids = TOC_ITEMS.map((item) => item.id);
@@ -122,11 +137,13 @@ export default function GuidePage() {
         </h1>
       </header>
 
-      {/* 移动端与窄屏横向滚动目录轨 */}
+      {/* 移动端与窄屏吸顶横向滚动目录轨（不透明背景避免与内部激活胶囊叠双玻璃） */}
       <nav
+        ref={mobileTocRef}
         aria-label="章节导航"
         data-tone-glass-host=""
-        className="tone-scrollbar -mx-[clamp(18px,2.2vw,34px)] mt-6 overflow-x-auto border-y border-[var(--tone-border-subtle)] px-[clamp(18px,2.2vw,34px)] lg:hidden"
+        style={{ zIndex: 'var(--tone-z-sticky)' }}
+        className="tone-no-scrollbar sticky top-16 -mx-[clamp(18px,2.2vw,34px)] mt-6 overflow-x-auto border-y border-[var(--tone-border-subtle)] bg-[var(--tone-bg)] px-[clamp(18px,2.2vw,34px)] lg:hidden"
       >
         <ul className="flex flex-nowrap items-center gap-1 py-2">
           {TOC_ITEMS.map((item) => {
@@ -162,8 +179,8 @@ export default function GuidePage() {
       <div className="mt-10 lg:mt-12 lg:grid lg:grid-cols-[minmax(0,780px)_200px] lg:items-start lg:justify-between lg:gap-12">
         <article className="min-w-0 space-y-12">
           {/* 1. 安装与启用 */}
-          <section id="install" className="scroll-mt-24 space-y-5">
-            <h2 className={SECTION_HEADING_CLS}>安装与启用</h2>
+          <section id="install" className="scroll-mt-32 space-y-5 lg:scroll-mt-24">
+            <SectionHeading id="install">安装与启用</SectionHeading>
 
             <div className="flex flex-wrap items-center gap-3">
               <InstallButtons
@@ -330,8 +347,8 @@ export default function GuidePage() {
           </section>
 
           {/* 2. 核心原则 */}
-          <section id="concept" className="scroll-mt-24 space-y-4">
-            <h2 className={SECTION_HEADING_CLS}>核心原则：只标注，不隐藏</h2>
+          <section id="concept" className="scroll-mt-32 space-y-4 lg:scroll-mt-24">
+            <SectionHeading id="concept">核心原则：只标注，不隐藏</SectionHeading>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <ToneCard>
@@ -366,8 +383,8 @@ export default function GuidePage() {
           </section>
 
           {/* 3. 日常使用 */}
-          <section id="start" className="scroll-mt-24 space-y-4">
-            <h2 className={SECTION_HEADING_CLS}>日常使用</h2>
+          <section id="start" className="scroll-mt-32 space-y-4 lg:scroll-mt-24">
+            <SectionHeading id="start">日常使用</SectionHeading>
 
             <ToneHairlineList>
               <EditorialRow title="单条拉黑">
@@ -387,8 +404,8 @@ export default function GuidePage() {
           </section>
 
           {/* 4. 风控边界 */}
-          <section id="safety" className="scroll-mt-24 space-y-4">
-            <h2 className={SECTION_HEADING_CLS}>批量拉黑与风控边界</h2>
+          <section id="safety" className="scroll-mt-32 space-y-4 lg:scroll-mt-24">
+            <SectionHeading id="safety">批量拉黑与风控边界</SectionHeading>
 
             <ToneCard>
               <ToneCardContent className="space-y-5 py-5">
@@ -436,8 +453,8 @@ export default function GuidePage() {
           </section>
 
           {/* 5. 防误伤机制 */}
-          <section id="shield" className="scroll-mt-24 space-y-4">
-            <h2 className={SECTION_HEADING_CLS}>防误伤机制</h2>
+          <section id="shield" className="scroll-mt-32 space-y-4 lg:scroll-mt-24">
+            <SectionHeading id="shield">防误伤机制</SectionHeading>
 
             <ToneHairlineList>
               <EditorialRow title="关注列表本地白名单">
@@ -459,8 +476,8 @@ export default function GuidePage() {
           </section>
 
           {/* 6. 热帖追踪 */}
-          <section id="hot" className="scroll-mt-24 space-y-4">
-            <h2 className={SECTION_HEADING_CLS}>热帖追踪</h2>
+          <section id="hot" className="scroll-mt-32 space-y-4 lg:scroll-mt-24">
+            <SectionHeading id="hot">热帖追踪</SectionHeading>
 
             <ToneHairlineList>
               <EditorialRow title="流速与账号量级">
@@ -498,8 +515,8 @@ export default function GuidePage() {
           </section>
 
           {/* 7. 主页分析 */}
-          <section id="profile" className="scroll-mt-24 space-y-4">
-            <h2 className={SECTION_HEADING_CLS}>主页分析</h2>
+          <section id="profile" className="scroll-mt-32 space-y-4 lg:scroll-mt-24">
+            <SectionHeading id="profile">主页分析</SectionHeading>
 
             <ToneHairlineList>
               <EditorialRow title="打开方式">
@@ -530,8 +547,8 @@ export default function GuidePage() {
           </section>
 
           {/* 8. 设置与迁移 */}
-          <section id="settings" className="scroll-mt-24 space-y-4">
-            <h2 className={SECTION_HEADING_CLS}>设置与迁移</h2>
+          <section id="settings" className="scroll-mt-32 space-y-4 lg:scroll-mt-24">
+            <SectionHeading id="settings">设置与迁移</SectionHeading>
 
             <ToneHairlineList>
               <EditorialRow title="词库包订阅">
@@ -553,8 +570,8 @@ export default function GuidePage() {
           </section>
 
           {/* 9. 常见问题 */}
-          <section id="faq" className="scroll-mt-24 space-y-4">
-            <h2 className={SECTION_HEADING_CLS}>常见问题</h2>
+          <section id="faq" className="scroll-mt-32 space-y-4 lg:scroll-mt-24">
+            <SectionHeading id="faq">常见问题</SectionHeading>
 
             <div className="divide-y divide-[var(--tone-border-subtle)] border-y border-[var(--tone-border-subtle)]">
               <FaqItem
@@ -752,6 +769,36 @@ export default function GuidePage() {
           </nav>
         </aside>
       </div>
+    </div>
+  );
+}
+
+function SectionHeading({ id, children }: { id: string; children: ReactNode }) {
+  const copyAnchor = async () => {
+    const url =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${window.location.pathname}#${id}`
+        : `${SITE_URL}/guide#${id}`;
+    try {
+      await navigator.clipboard?.writeText(url);
+      toast.success('已复制章节链接');
+    } catch {
+      toast.info('请从地址栏复制链接');
+    }
+  };
+
+  return (
+    <div className="group/heading flex items-center gap-1.5">
+      <h2 className={SECTION_HEADING_CLS}>{children}</h2>
+      <a
+        href={`#${id}`}
+        onClick={() => void copyAnchor()}
+        aria-label={`复制「${typeof children === 'string' ? children : id}」章节链接`}
+        title="复制章节链接"
+        className="tone-focus inline-flex size-6 items-center justify-center rounded-[var(--tone-radius-sm)] text-[var(--tone-ink-faint)] opacity-0 transition-[opacity,color] duration-[var(--tone-dur-micro)] group-hover/heading:opacity-100 hover:text-[var(--tone-ink)] focus-visible:opacity-100"
+      >
+        <Link2 className="size-3.5" strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+      </a>
     </div>
   );
 }

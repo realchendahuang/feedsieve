@@ -8,11 +8,18 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { sliceBlacklistPage, type RosterPayload } from '../src/roster';
+import { AccountAvatar } from '../src/site/components/AccountAvatar';
 import { InstallButtons, StoreLinks } from '../src/site/components/InstallButtons';
+import { HelpIcon } from '../src/site/components/SiteHeader';
 import { handlesToClipboard } from '../src/site/pages/AiSquarePage';
-import { ERROR_TEXT } from '../src/site/pages/lists/ApplyPage';
+import {
+  ERROR_TEXT,
+  extractHandleInput,
+  sanitizeOtpCode,
+  validateApplyForm,
+} from '../src/site/pages/lists/ApplyPage';
 import { BlacklistPanel } from '../src/site/pages/lists/BlacklistPanel';
-import { KeywordsPanel } from '../src/site/pages/lists/KeywordsPanel';
+import { KeywordsPanel, parseContributePhrases } from '../src/site/pages/lists/KeywordsPanel';
 import { RescuePanel } from '../src/site/pages/lists/RescuePanel';
 import { WhitelistPanel } from '../src/site/pages/lists/WhitelistPanel';
 
@@ -89,6 +96,49 @@ describe('黑名单面板', () => {
     expect(searched.filtered_count).toBe(2);
     expect(searched.entries.map((e) => e.handle)).toEqual(['top_spam', 'mid_spam']);
   });
+
+  it('sliceBlacklistPage 支持按拉黑票与更新时间正倒序排序', () => {
+    const base = rosterSample();
+    base.blacklist.entries = [
+      {
+        ...base.blacklist.entries[0]!,
+        handle: 'a_bot',
+        net_votes: 5,
+        report_count: 20,
+        updated_at: '2026-09-09T00:00:00.000Z',
+      },
+      {
+        ...base.blacklist.entries[0]!,
+        handle: 'b_bot',
+        net_votes: 10,
+        report_count: 11,
+        updated_at: '2026-09-12T00:00:00.000Z',
+      },
+      {
+        ...base.blacklist.entries[0]!,
+        handle: 'c_bot',
+        net_votes: 3,
+        report_count: 15,
+        updated_at: '2026-09-10T00:00:00.000Z',
+      },
+    ];
+    base.blacklist.count = 3;
+
+    expect(
+      sliceBlacklistPage(base, { sort: 'report_count', dir: 'desc' }).entries.map((e) => e.handle),
+    ).toEqual(['a_bot', 'c_bot', 'b_bot']);
+    expect(
+      sliceBlacklistPage(base, { sort: 'updated_at', dir: 'asc' }).entries.map((e) => e.handle),
+    ).toEqual(['a_bot', 'c_bot', 'b_bot']);
+  });
+
+  it('表头支持 aria-sort 且空搜索态携带搜索词', () => {
+    const html = renderToString(
+      <BlacklistPanel entries={rosterSample().blacklist.entries} initialQuery="not_exist_handle" />,
+    );
+    expect(html).toContain('aria-sort="descending"');
+    expect(html).toContain('没有匹配「not_exist_handle」的账号');
+  });
 });
 
 describe('白名单面板', () => {
@@ -126,6 +176,7 @@ describe('抢救面板', () => {
       />,
     );
     expect(html).toContain('已入册');
+    expect(html).toContain('/lists/whitelist?q=kosx_note');
   });
 });
 
@@ -144,13 +195,100 @@ describe('词库面板', () => {
     expect(html).toContain('2026.09.10.1');
     expect(html).toContain('加微信');
     expect(html).toContain('想加入词库的词');
+    expect(html).toContain('复制词包');
+  });
+
+  it('搜索时高亮命中词条子串', () => {
+    const html = renderToString(
+      <KeywordsPanel
+        initialQuery="微信"
+        data={{
+          pack_version: '2026.09.10.1',
+          signed: true,
+          total_rules: 1,
+          packs: [{ id: 'adult_gray', name: { zh: '黄推' }, rules: [{ phrase: '加微信联系' }] }],
+        }}
+      />,
+    );
+    expect(html).toContain('<mark');
+    expect(html).toContain('微信');
+  });
+
+  it('parseContributePhrases 拆词、去重并识别超长词条', () => {
+    const longWord = 'a'.repeat(81);
+    const parsed = parseContributePhrases(` 加微信, 加微信，私信我\n${longWord} `);
+    expect(parsed.phrases).toEqual(['加微信', '私信我', longWord]);
+    expect(parsed.duplicateCount).toBe(1);
+    expect(parsed.tooLong).toEqual([longWord]);
   });
 });
 
 describe('文案与错误码', () => {
-  it('错误码表沿用旧口径', () => {
+  it('错误码表覆盖前后端全部申请与词库错误码', () => {
     expect(ERROR_TEXT.batch_too_large).toBe('一次最多提交 10 条');
     expect(ERROR_TEXT.application_pending).toBe('该账号已有申请在处理中');
+    expect(ERROR_TEXT.invalid_code).toBe('请输入 6 位数字验证码');
+    expect(ERROR_TEXT.invalid_kind).toBe('申请类型不合法');
+  });
+});
+
+describe('申请与申诉表单校验工具', () => {
+  it('extractHandleInput 支持 @handle 与 x.com/twitter.com 链接自动提取', () => {
+    expect(extractHandleInput(' @Alice_01 ')).toBe('Alice_01');
+    expect(extractHandleInput('https://x.com/Bob_Dev?s=20')).toBe('Bob_Dev');
+    expect(extractHandleInput('https://twitter.com/carol_x/status/123456')).toBe('carol_x');
+    expect(extractHandleInput('x.com/dave99/')).toBe('dave99');
+  });
+
+  it('sanitizeOtpCode 清理空白与非数字并保留 6 位', () => {
+    expect(sanitizeOtpCode(' 123 456 ')).toBe('123456');
+    expect(sanitizeOtpCode('验证码：987654321')).toBe('987654');
+  });
+
+  it('validateApplyForm 拦截非法 handle、邮箱与纯空白陈述', () => {
+    const bad = validateApplyForm({
+      handle: 'bad-handle!',
+      email: 'not-an-email',
+      statement: '        ',
+    });
+    expect(bad.handle).toBe(ERROR_TEXT.invalid_handle);
+    expect(bad.email).toBe(ERROR_TEXT.invalid_email);
+    expect(bad.statement).toBe(ERROR_TEXT.invalid_statement);
+
+    const ok = validateApplyForm({
+      handle: 'https://x.com/real_user',
+      email: 'user@example.com',
+      statement: '长期分享开源工具与技术教程，申请进入推荐白名单。',
+    });
+    expect(ok).toEqual({});
+  });
+});
+
+describe('通用组件 · 头像与帮助浮层', () => {
+  it('AccountAvatar 升级高清后缀并在缺图时降级为首字母', () => {
+    const withImg = renderToString(
+      <AccountAvatar
+        url="https://pbs.twimg.com/profile_images/1/demo_normal.jpg"
+        name="Alice"
+        hdSize="400x400"
+      />,
+    );
+    expect(withImg).toContain('_400x400.jpg');
+
+    const fallback = renderToString(<AccountAvatar url={null} name="_alice" />);
+    expect(fallback).toContain('>A<');
+  });
+
+  it('HelpIcon 绑定 aria-describedby 且不阻断内部链接点击', () => {
+    const html = renderToString(
+      <HelpIcon ariaLabel="测试说明">
+        <a href="https://example.com">免责声明</a>
+      </HelpIcon>,
+    );
+    expect(html).toContain('aria-describedby=');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('免责声明');
+    expect(html).not.toContain('pointer-events-none');
   });
 });
 

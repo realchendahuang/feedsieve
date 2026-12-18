@@ -1,6 +1,7 @@
 import { Outlet, createRootRoute, HeadContent, Scripts } from '@tanstack/react-router';
 import { NotFound } from '@/site/components/NotFound';
 import { SiteFooter } from '@/site/components/SiteFooter';
+import { SiteHeader } from '@/site/components/SiteHeader';
 import { ThemeProvider } from '@/site/components/ThemeProvider';
 import { TopLoadingBar } from '@/site/components/TopLoadingBar';
 import { Toaster } from '@/site/components/ui/toast';
@@ -63,5 +64,10 @@ function RootComponent() {
 }
 
 function GlobalNotFound() {
-  return <NotFound title="页面不存在" description="该页面不存在或已移动。" />;
+  return (
+    <>
+      <SiteHeader withApply />
+      <NotFound title="页面不存在" description="该页面不存在或已移动。" />
+    </>
+  );
 }

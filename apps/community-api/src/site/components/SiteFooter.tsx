@@ -64,8 +64,14 @@ export function SiteFooter() {
           >
             Firefox
           </a>
+          <Link to="/ai" className={LINK_CLS}>
+            AI 广场
+          </Link>
           <Link to="/lists/blacklist" className={LINK_CLS}>
             名单公示
+          </Link>
+          <Link to="/lists/apply" className={LINK_CLS}>
+            申请与申诉
           </Link>
           <Link to="/guide" className={LINK_CLS}>
             指南
