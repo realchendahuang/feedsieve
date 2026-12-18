@@ -376,24 +376,34 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
       await popup.waitForTimeout(150);
     }
 
-    // 4b. CleanView deselect-all / select-all interaction
+    // 4b. CleanView deselect-all / select-all interaction (verify count & label update even when offline pauseDestructive disables destructive execution)
     await popup.goto(`chrome-extension://${extensionId}/popup.html?view=filter`);
     await popup.waitForSelector('.marked-list li', { timeout: 10_000 });
     const toggleAllBtn = popup.locator('.action-bar button').first();
-    await toggleAllBtn.click();
-    await popup.waitForTimeout(150);
     const primaryBlockBtn = popup.locator('.action-bar button').last();
-    assert.equal(
-      await primaryBlockBtn.isDisabled(),
-      true,
-      'Deselecting all must disable batch block CTA',
+    assert.match(
+      (await primaryBlockBtn.innerText()).trim(),
+      /拉黑\s*[1-9]\d*\s*个/,
+      'Expected non-zero initial block count on CleanView',
     );
     await toggleAllBtn.click();
     await popup.waitForTimeout(150);
     assert.equal(
       await primaryBlockBtn.isDisabled(),
-      false,
-      'Re-selecting all must re-enable batch block CTA',
+      true,
+      'Deselecting all must keep batch block CTA disabled',
+    );
+    assert.match(
+      (await primaryBlockBtn.innerText()).trim(),
+      /拉黑\s*0\s*个/,
+      'Deselecting all must update block count to 0',
+    );
+    await toggleAllBtn.click();
+    await popup.waitForTimeout(150);
+    assert.match(
+      (await primaryBlockBtn.innerText()).trim(),
+      /拉黑\s*[1-9]\d*\s*个/,
+      'Re-selecting all must restore non-zero block count',
     );
 
     // 4c. WriteView schedule setup modal Escape dismissal (when scheduleSetupV1 = false)
