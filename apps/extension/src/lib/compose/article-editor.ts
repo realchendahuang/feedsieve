@@ -12,6 +12,13 @@
  *
  * 不替你点「发布」，内容不离开本机。
  */
+import {
+  CONTENT_THEME_ATTRIBUTE,
+  CONTENT_TONE_TOKENS_CSS,
+  CONTENT_Z_INDEX,
+  detectContentTheme,
+  isDarkContentTheme,
+} from '../content/tone-tokens';
 import type { UiLanguage } from '../platform/i18n';
 import { articleToMarkdown, articleToPlainText, readArticleBlocks } from './article-export';
 import { insertLocalImages, readImageSlots } from './article-images';
@@ -119,63 +126,69 @@ function ensureArticleStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
+    ${CONTENT_TONE_TOKENS_CSS}
     #${PANEL_ID} {
-      position: fixed; right: 16px; bottom: 16px; z-index: var(--fs-tone-z-dock, 40); width: 240px; max-height: 50vh;
+      position: fixed; right: 16px; bottom: 16px; z-index: var(--fs-z-floating, ${CONTENT_Z_INDEX.floating});
+      width: 264px; max-width: calc(100vw - 32px); max-height: 50vh;
       display: flex; flex-direction: column; overflow: hidden;
-      border: 1px solid var(--fs-tone-glass-border, rgba(26, 26, 23, 0.085));
-      border-radius: 14px; corner-shape: var(--fs-tone-corner, superellipse(1.75));
-      background: var(--fs-article-bg, var(--fs-tone-glass-bg, rgba(25, 25, 24, 0.94)));
+      border: 1px solid var(--fs-tone-glass-border);
+      border-radius: 14px; corner-shape: var(--fs-tone-corner);
+      background: var(--fs-tone-glass-bg);
       backdrop-filter: blur(18px) saturate(165%); -webkit-backdrop-filter: blur(18px) saturate(165%);
-      color: var(--fs-article-fg, var(--fs-tone-ink, #f0f0ec));
-      box-shadow: var(--fs-tone-glass-shadow, 0 20px 48px rgba(26, 26, 23, 0.14));
-      font: 13px/1.4 var(--fs-tone-sans, "InterVariable", "Inter", "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif);
+      color: var(--fs-tone-ink);
+      box-shadow: var(--fs-tone-glass-shadow);
+      font: 13px/1.4 var(--fs-tone-sans);
     }
-    #${PANEL_ID} .fs-ap-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 12px; }
-    #${PANEL_ID} .fs-ap-title { font-weight: 600; letter-spacing: -0.01em; }
-    #${PANEL_ID} .fs-ap-stats { flex: 1; min-width: 0; color: var(--fs-tone-ink-muted, #504f4a); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #${PANEL_ID} .fs-ap-head { display: flex; flex-direction: column; gap: 2px; padding: 8px 8px 8px 12px; }
+    #${PANEL_ID} .fs-ap-head-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+    #${PANEL_ID} .fs-ap-title { flex: 1; min-width: 0; font-weight: 600; letter-spacing: -0.01em; }
+    #${PANEL_ID} .fs-ap-stats { color: var(--fs-tone-ink-muted); font-size: 12px; line-height: 1.35; font-variant-numeric: tabular-nums; padding-right: 4px; }
     #${PANEL_ID} button {
       display: inline-flex; align-items: center; justify-content: center; flex: none;
       width: 26px; height: 26px; padding: 0; border: 0; border-radius: 999px;
       background: transparent; color: inherit; cursor: pointer;
-      transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
+      transition: background-color var(--fs-tone-dur-control) var(--fs-tone-ease);
     }
-    #${PANEL_ID} button:hover { background: var(--fs-tone-hover, rgba(26, 26, 23, 0.06)); }
+    #${PANEL_ID} button:hover { background: var(--fs-tone-hover); }
     #${PANEL_ID} button:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     #${PANEL_ID} svg { width: 16px; height: 16px; }
     #${PANEL_ID} ol { list-style: none; margin: 0; padding: 0 6px 8px; overflow: auto; }
     #${PANEL_ID} ol:empty { display: none; }
     #${PANEL_ID} li button {
-      display: block; width: 100%; height: auto; padding: 4px 6px; border-radius: 7px; corner-shape: var(--fs-tone-corner, superellipse(1.75));
+      display: block; width: 100%; height: auto; padding: 4px 6px; border-radius: 7px; corner-shape: var(--fs-tone-corner);
       text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: inherit;
     }
-    #${PANEL_ID} li.fs-ap-l2 button { padding-left: 18px; color: var(--fs-tone-ink-muted, #504f4a); }
-    #${PANEL_ID} li.fs-ap-l3 button { padding-left: 30px; color: var(--fs-tone-ink-muted, #504f4a); }
+    #${PANEL_ID} li.fs-ap-l2 button { padding-left: 18px; color: var(--fs-tone-ink-muted); }
+    #${PANEL_ID} li.fs-ap-l3 button { padding-left: 30px; color: var(--fs-tone-ink-muted); }
     #${PANEL_ID} .fs-ap-image-row { padding: 0 6px 6px; }
     #${PANEL_ID} .fs-ap-image-row button {
       display: flex; align-items: center; justify-content: flex-start; gap: 6px;
-      width: 100%; height: auto; padding: 6px 8px; border-radius: 8px; corner-shape: var(--fs-tone-corner, superellipse(1.75)); font: inherit;
+      width: 100%; height: auto; padding: 6px 8px; border-radius: 8px; corner-shape: var(--fs-tone-corner); font: inherit;
     }
-    #${PANEL_ID} .fs-ap-image-row button:hover { background: var(--fs-tone-hover, rgba(9, 9, 11, 0.05)); }
+    #${PANEL_ID} .fs-ap-image-row button:hover { background: var(--fs-tone-hover); }
     #${PANEL_ID}.is-collapsed ol { display: none; }
     #${TOAST_ID} {
-      position: fixed; left: 50%; bottom: 24px; z-index: var(--fs-tone-z-toast, 70); transform: translateX(-50%);
+      position: fixed; left: 50%; bottom: 32px; z-index: var(--fs-z-toast, ${CONTENT_Z_INDEX.toast}); transform: translateX(-50%);
       padding: 8px 16px; border-radius: 999px; corner-shape: round;
-      border: 1px solid var(--fs-tone-floating-dark-border, rgba(250, 250, 250, 0.14));
-      background: var(--fs-tone-floating-dark-bg, rgba(18, 18, 20, 0.94));
+      border: 1px solid var(--fs-tone-floating-dark-border);
+      background: var(--fs-tone-floating-dark-bg);
       backdrop-filter: blur(16px) saturate(155%); -webkit-backdrop-filter: blur(16px) saturate(155%);
-      color: var(--fs-tone-floating-dark-fg, #fafafa);
-      box-shadow: var(--fs-tone-glass-shadow, 0 18px 44px -8px rgba(9, 9, 11, 0.22));
-      font: 500 13px/1.35 var(--fs-tone-sans, "InterVariable", "Inter", "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif);
+      color: var(--fs-tone-floating-dark-fg);
+      box-shadow: var(--fs-tone-glass-shadow);
+      font: 500 13px/1.4 var(--fs-tone-sans);
       pointer-events: none;
     }
     .fs-ap-flash { animation: fs-ap-flash 1.2s ease-out; }
-    @keyframes fs-ap-flash { from { background: var(--fs-tone-warning-soft, #fcf8e3); } to { background: transparent; } }
+    @keyframes fs-ap-flash { from { background: var(--fs-tone-warning-soft); } to { background: transparent; } }
     @media (prefers-reduced-transparency: reduce) {
-      #${PANEL_ID} { background: var(--fs-tone-surface, #ffffff); backdrop-filter: none; -webkit-backdrop-filter: none; }
-      #${TOAST_ID} { background: #161618; backdrop-filter: none; -webkit-backdrop-filter: none; }
+      #${PANEL_ID} { background: var(--fs-tone-surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+      #${TOAST_ID} { background: var(--fs-tone-primary); backdrop-filter: none; -webkit-backdrop-filter: none; }
+      html[${CONTENT_THEME_ATTRIBUTE}='dark'] #${TOAST_ID},
+      html[${CONTENT_THEME_ATTRIBUTE}='dim'] #${TOAST_ID} { background: var(--fs-tone-surface); }
     }
     @media (prefers-reduced-motion: reduce) {
       .fs-ap-flash { animation: none; }
+      #${PANEL_ID} button { transition-duration: 0ms; }
     }
   `;
   (document.head ?? document.documentElement).append(style);
@@ -299,54 +312,21 @@ async function caretToEnd(editorEl: HTMLElement): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 60));
 }
 
-function parseOpaqueRgb(bg: string): [number, number, number] | null {
-  const trimmed = bg.trim().toLowerCase();
-  if (!trimmed || trimmed === 'transparent') return null;
-  const match =
-    /^rgba?\(\s*(\d+(?:\.\d+)?)\s*[, ]\s*(\d+(?:\.\d+)?)\s*[, ]\s*(\d+(?:\.\d+)?)(?:\s*[,/]\s*(\d*(?:\.\d+)?%?))?\s*\)$/.exec(
-      trimmed,
-    );
-  if (!match) return null;
-  const rawAlpha = match[4];
-  if (rawAlpha !== undefined) {
-    const alpha = rawAlpha.endsWith('%') ? parseFloat(rawAlpha) / 100 : parseFloat(rawAlpha);
-    if (!Number.isFinite(alpha) || alpha === 0) return null;
-  }
-  return [Number(match[1]), Number(match[2]), Number(match[3])];
-}
-
 /**
- * 探测文章页当前明暗主题：
- * 1. 优先读 html / body 的 `data-theme`（light / dark）；
+ * 探测文章页当前明暗主题（复用单源 `detectContentTheme`）：
+ * 1. 优先读 html / body 的 `data-theme`（light / dim / dark）；
  * 2. 遍历 `[document.body, document.documentElement]` 背景色并跳过 alpha === 0 的透明色；
  * 3. 最后回退 `matchMedia('(prefers-color-scheme: dark)')`。
  */
 export function detectArticleTheme(): 'light' | 'dark' {
-  for (const el of [document.documentElement, document.body]) {
-    const attr = el?.getAttribute('data-theme')?.trim().toLowerCase();
-    if (attr === 'light') return 'light';
-    if (attr === 'dark' || attr === 'dim') return 'dark';
-  }
-  for (const el of [document.body, document.documentElement]) {
-    if (!el) continue;
-    const rgb = parseOpaqueRgb(getComputedStyle(el).backgroundColor);
-    if (!rgb) continue;
-    const [r, g, b] = rgb;
-    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5 ? 'dark' : 'light';
-  }
-  if (typeof window.matchMedia === 'function') {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  }
-  return 'light';
+  return isDarkContentTheme(detectContentTheme()) ? 'dark' : 'light';
 }
 
-function themeColors(panel: HTMLElement): void {
-  const light = detectArticleTheme() === 'light';
-  panel.style.setProperty(
-    '--fs-article-bg',
-    light ? 'rgba(255, 255, 255, 0.94)' : 'rgba(22, 22, 24, 0.94)',
-  );
-  panel.style.setProperty('--fs-article-fg', light ? '#09090b' : '#fafafa');
+function syncArticleTheme(): void {
+  const theme = detectContentTheme();
+  if (document.documentElement.getAttribute(CONTENT_THEME_ATTRIBUTE) !== theme) {
+    document.documentElement.setAttribute(CONTENT_THEME_ATTRIBUTE, theme);
+  }
 }
 
 export function createArticleHelper(deps: ArticleHelperDeps) {
@@ -385,10 +365,14 @@ export function createArticleHelper(deps: ArticleHelperDeps) {
       .catch(() => toast(copy().copyFailed));
   }
   function toast(text: string): void {
-    document.getElementById(TOAST_ID)?.remove();
+    // 统一清掉其他 .fs-toast 与旧文章提示，避免底部居中叠字碰撞
+    document.querySelectorAll(`.fs-toast, #${TOAST_ID}`).forEach((node) => node.remove());
     const el = document.createElement('div');
     el.id = TOAST_ID;
+    el.className = 'fs-toast';
     el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.setAttribute('aria-atomic', 'true');
     el.textContent = text;
     document.body.append(el);
     if (toastTimer) clearTimeout(toastTimer);
@@ -488,7 +472,7 @@ export function createArticleHelper(deps: ArticleHelperDeps) {
     panel = document.createElement('section');
     panel.id = PANEL_ID;
     panel.setAttribute('aria-label', copy().outline);
-    themeColors(panel);
+    syncArticleTheme();
     document.body.append(panel);
     return panel;
   }
@@ -509,14 +493,20 @@ export function createArticleHelper(deps: ArticleHelperDeps) {
     }
     const c = copy();
     const panel = ensurePanel();
-    themeColors(panel);
+    syncArticleTheme();
     panel.classList.toggle('is-collapsed', collapsed);
     const stats = textStats(editorText(editorEl));
     const outline = readOutline(editorEl);
     const imageSlots = readImageSlots(editorEl);
+    const activeAction =
+      document.activeElement instanceof HTMLButtonElement && panel.contains(document.activeElement)
+        ? document.activeElement.dataset.fsApAction
+        : undefined;
 
     const head = document.createElement('div');
     head.className = 'fs-ap-head';
+    const headRow = document.createElement('div');
+    headRow.className = 'fs-ap-head-row';
     const title = Object.assign(document.createElement('span'), {
       className: 'fs-ap-title',
       textContent: c.outline,
@@ -527,18 +517,21 @@ export function createArticleHelper(deps: ArticleHelperDeps) {
     });
     const importButton = document.createElement('button');
     importButton.type = 'button';
+    importButton.dataset.fsApAction = 'import';
     importButton.title = c.importMd;
     importButton.setAttribute('aria-label', c.importMd);
     importButton.append(createIcon('import'));
     importButton.addEventListener('click', importFile);
     const copyButton = document.createElement('button');
     copyButton.type = 'button';
+    copyButton.dataset.fsApAction = 'copy';
     copyButton.title = c.copyMd;
     copyButton.setAttribute('aria-label', c.copyMd);
     copyButton.append(createIcon('copy'));
     copyButton.addEventListener('click', copyMarkdown);
     const toggle = document.createElement('button');
     toggle.type = 'button';
+    toggle.dataset.fsApAction = 'toggle';
     toggle.title = collapsed ? c.expand : c.collapse;
     toggle.setAttribute('aria-label', toggle.title);
     toggle.setAttribute('aria-expanded', String(!collapsed));
@@ -547,7 +540,8 @@ export function createArticleHelper(deps: ArticleHelperDeps) {
       collapsed = !collapsed;
       render();
     });
-    head.append(title, statsEl, copyButton, importButton, toggle);
+    headRow.append(title, copyButton, importButton, toggle);
+    head.append(headRow, statsEl);
 
     const list = document.createElement('ol');
     for (const item of outline) {
@@ -571,6 +565,7 @@ export function createArticleHelper(deps: ArticleHelperDeps) {
       row.className = 'fs-ap-image-row';
       const button = document.createElement('button');
       button.type = 'button';
+      button.dataset.fsApAction = 'images';
       button.title = c.insertImages(imageSlots.length);
       button.setAttribute('aria-label', c.insertImages(imageSlots.length));
       button.append(
@@ -582,9 +577,14 @@ export function createArticleHelper(deps: ArticleHelperDeps) {
       button.addEventListener('click', insertImagesFromPicker);
       row.append(button);
       panel.replaceChildren(head, row, list);
-      return;
+    } else {
+      panel.replaceChildren(head, list);
     }
-    panel.replaceChildren(head, list);
+    if (activeAction) {
+      panel
+        .querySelector<HTMLButtonElement>(`button[data-fs-ap-action="${activeAction}"]`)
+        ?.focus({ preventScroll: true });
+    }
   }
 
   /** 每秒看一次：进出文章页、编辑器换了节点时重新挂监听（由页面巡检驱动）。 */

@@ -12,6 +12,7 @@
  *
  * 只改 X 自己的下拉框（写值 + 派发 change），不替你点「确认」「预排期」，也不调 X 的接口。
  */
+import { CONTENT_TONE_TOKENS_CSS } from '../content/tone-tokens';
 import type { UiLanguage } from '../platform/i18n';
 import {
   DEFAULT_SCHEDULE_SETTINGS,
@@ -783,37 +784,41 @@ function ensureComposeStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
+    ${CONTENT_TONE_TOKENS_CSS}
     [${BAR_ATTR}] {
       display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
       padding: 4px 16px 12px;
-      font: 13px/1.3 var(--fs-tone-sans, "InterVariable", "Inter", "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif);
+      font: 13px/1.3 var(--fs-tone-sans);
     }
     [${BAR_ATTR}] button {
       height: 28px; padding: 0 11px; border-radius: 999px; corner-shape: round; cursor: pointer;
-      border: 1px solid var(--fs-tone-border-strong, #d4d4d8);
-      background: var(--fs-tone-surface, #ffffff);
-      color: var(--fs-tone-ink, #09090b);
+      border: 1px solid var(--fs-tone-border-strong);
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink);
       font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap;
-      transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)), border-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
+      transition: background-color var(--fs-tone-dur-control) var(--fs-tone-ease), border-color var(--fs-tone-dur-control) var(--fs-tone-ease);
     }
     [${BAR_ATTR}] button:hover:not([disabled]) {
-      background: var(--fs-tone-hover, rgba(9, 9, 11, 0.04));
-      border-color: var(--fs-tone-border-hover, #71717a);
+      background: var(--fs-tone-hover);
+      border-color: var(--fs-tone-border-hover);
     }
     [${BAR_ATTR}] button:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     [${BAR_ATTR}] button[disabled] { opacity: 0.45; cursor: default; }
     [${BAR_ATTR}] button.fs-primary {
-      background: var(--fs-tone-primary, #09090b);
-      color: var(--fs-tone-on-primary, #ffffff);
+      background: var(--fs-tone-primary);
+      color: var(--fs-tone-on-primary);
       border-color: transparent;
       font-weight: 600;
     }
     [${BAR_ATTR}] button.fs-primary:hover:not([disabled]) {
-      background: var(--fs-tone-primary-hover, #27272a);
+      background: var(--fs-tone-primary-hover);
       border-color: transparent;
     }
-    [${BAR_ATTR}] .fs-sched-warn { flex-basis: 100%; color: var(--fs-tone-warning-ink, #8a4f00); font-size: 12px; min-height: 0; }
+    [${BAR_ATTR}] .fs-sched-warn { flex-basis: 100%; color: var(--fs-tone-warning-ink); font-size: 12px; min-height: 0; }
     [${BAR_ATTR}] .fs-sched-warn:empty { display: none; }
+    @media (prefers-reduced-motion: reduce) {
+      [${BAR_ATTR}] button { transition-duration: 0ms; }
+    }
   `;
   (document.head ?? document.documentElement).append(style);
 }
@@ -1017,32 +1022,64 @@ export function createComposeSchedule(deps: ComposeScheduleDeps) {
     const t = now();
     const slot = nextSlot();
     const items: Array<{
+      key: string;
       label: string;
       at: () => number | null;
       primary?: boolean;
       disabled?: boolean;
     }> = [
       {
+        key: 'next',
         label: slot === null ? c.noSlot : `${c.next} · ${slotLabel(slot, t, language)}`,
         at: () => nextSlot(),
         primary: true,
         disabled: slot === null,
       },
-      { label: c.plus1, at: () => roundUp5(now() + 60 * MINUTE_MS) },
-      { label: c.plus3, at: () => roundUp5(now() + 180 * MINUTE_MS) },
-      { label: c.tomorrow, at: () => roundUp5(now() + 24 * 60 * MINUTE_MS) },
+      { key: 'plus1', label: c.plus1, at: () => roundUp5(now() + 60 * MINUTE_MS) },
+      { key: 'plus3', label: c.plus3, at: () => roundUp5(now() + 180 * MINUTE_MS) },
+      { key: 'tomorrow', label: c.tomorrow, at: () => roundUp5(now() + 24 * 60 * MINUTE_MS) },
     ];
     if (lastPick !== null && lastPick > t) {
-      items.push({ label: `${c.same} · ${slotLabel(lastPick, t, language)}`, at: () => lastPick });
+      items.push({
+        key: 'same',
+        label: `${c.same} · ${slotLabel(lastPick, t, language)}`,
+        at: () => lastPick,
+      });
     }
     items.push(
-      { label: c.minus15, at: () => shiftDialogTime(dialog, -15) },
-      { label: c.plus15, at: () => shiftDialogTime(dialog, 15) },
+      { key: 'minus15', label: c.minus15, at: () => shiftDialogTime(dialog, -15) },
+      { key: 'plus15', label: c.plus15, at: () => shiftDialogTime(dialog, 15) },
     );
+
+    const signature = items
+      .map((item) => `${item.key}:${item.label}:${item.disabled ? 1 : 0}`)
+      .join('|');
+    const existingWarn = bar.querySelector<HTMLElement>('.fs-sched-warn');
+    if (bar.dataset.fsSchedSig === signature && existingWarn) {
+      checkConflict(dialog, bar);
+      return;
+    }
+
+    const activeEl = document.activeElement;
+    const focusedKey =
+      activeEl instanceof HTMLButtonElement && bar.contains(activeEl)
+        ? activeEl.dataset.fsSchedKey
+        : undefined;
+
+    const warn =
+      existingWarn ??
+      Object.assign(document.createElement('div'), {
+        className: 'fs-sched-warn',
+      });
+    warn.setAttribute('role', 'status');
+    warn.setAttribute('aria-live', 'polite');
+
+    bar.dataset.fsSchedSig = signature;
     bar.replaceChildren(
       ...items.map((item) => {
         const button = document.createElement('button');
         button.type = 'button';
+        button.dataset.fsSchedKey = item.key;
         button.textContent = item.label;
         if (item.primary) button.className = 'fs-primary';
         if (item.disabled) button.disabled = true;
@@ -1054,8 +1091,16 @@ export function createComposeSchedule(deps: ComposeScheduleDeps) {
         });
         return button;
       }),
-      Object.assign(document.createElement('div'), { className: 'fs-sched-warn' }),
+      warn,
     );
+
+    if (focusedKey) {
+      const sameBtn = bar.querySelector<HTMLButtonElement>(
+        `button[data-fs-sched-key="${focusedKey}"]:not([disabled])`,
+      );
+      const fallbackBtn = sameBtn ?? bar.querySelector<HTMLButtonElement>('button:not([disabled])');
+      fallbackBtn?.focus({ preventScroll: true });
+    }
     checkConflict(dialog, bar);
   }
 

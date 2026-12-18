@@ -6,6 +6,12 @@
  * 切换任意样式时复用内存中的 HydratedCardAssets 同步重绘（<20ms），零重复网络请求。
  */
 import type { RichTweetSnapshot } from '@feedsieve/x-adapter';
+import {
+  CONTENT_Z_INDEX,
+  detectContentTheme,
+  SHADOW_TONE_TOKENS_CSS,
+  type ContentPageTheme,
+} from '../content/tone-tokens';
 import type { UiLanguage } from '../platform/i18n';
 import { canvasToBlob } from './canvas-kit';
 import {
@@ -30,7 +36,7 @@ import {
 
 export interface TweetCardOpenOptions {
   lang: UiLanguage;
-  pageTheme: 'light' | 'dark';
+  pageTheme: ContentPageTheme;
   calmMetrics: boolean;
 }
 
@@ -94,65 +100,34 @@ const COPY = {
 } as const;
 
 const TOAST_CSS = `
+${SHADOW_TONE_TOKENS_CSS}
 :host {
   all: initial;
-  --fs-card-z: 2147483070;
   position: fixed;
   right: 20px;
   bottom: 20px;
-  z-index: var(--fs-card-z);
-  font-family: "InterVariable", "Inter Variable", "Inter", "MiSans VF", "MiSans", "HarmonyOS Sans", "HarmonyOS Sans SC", "OPPO Sans 4.0", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
-  color-scheme: light dark;
+  z-index: var(--fs-z-toast, ${CONTENT_Z_INDEX.toast});
+  font-family: var(--fs-tone-sans);
 }
 *, *::before, *::after {
   box-sizing: border-box;
 }
 .panel {
-  --bg: rgba(22, 22, 24, 0.94);
-  --bg-solid: #161618;
-  --surface: rgba(250, 250, 250, 0.065);
-  --surface-hover: rgba(250, 250, 250, 0.11);
-  --border: rgba(255, 255, 255, 0.13);
-  --fg: #fafafa;
-  --muted: #b3b3bc;
-  --accent: #fafafa;
-  --accent-hover: #e4e4e7;
-  --accent-fg: #0a0a0a;
-  --chip-active-bg: rgba(250, 250, 250, 0.14);
-  --chip-active-border: rgba(250, 250, 250, 0.45);
-  --shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.09), 0 20px 48px -10px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --focus: 0 0 0 2px #0a0a0a, 0 0 0 4px #fafafa, 0 0 0 6px rgba(250, 250, 250, 0.22);
   width: 356px;
   max-width: calc(100vw - 24px);
-  border-radius: 16px;
-  corner-shape: superellipse(1.75);
-  background: var(--bg);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow);
+  border-radius: var(--fs-tone-radius-lg, 16px);
+  corner-shape: var(--fs-tone-corner, superellipse(1.75));
+  background: var(--fs-tone-glass-bg);
+  color: var(--fs-tone-ink);
+  border: 1px solid var(--fs-tone-glass-border);
+  box-shadow: var(--fs-tone-glass-shadow);
   backdrop-filter: blur(18px) saturate(165%);
   -webkit-backdrop-filter: blur(18px) saturate(165%);
   padding: 12px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  animation: fs-card-in 160ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-.panel[data-theme="light"] {
-  --bg: rgba(255, 255, 255, 0.94);
-  --bg-solid: #ffffff;
-  --surface: #f4f4f5;
-  --surface-hover: rgba(9, 9, 11, 0.075);
-  --border: rgba(9, 9, 11, 0.09);
-  --fg: #09090b;
-  --muted: #52525b;
-  --accent: #09090b;
-  --accent-hover: #27272a;
-  --accent-fg: #ffffff;
-  --chip-active-bg: #f4f4f5;
-  --chip-active-border: #09090b;
-  --shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.8), 0 20px 48px rgba(9, 9, 11, 0.11), 0 3px 10px rgba(9, 9, 11, 0.05);
-  --focus: 0 0 0 2px #ffffff, 0 0 0 4px #09090b, 0 0 0 6px rgba(9, 9, 11, 0.18);
+  animation: fs-card-in var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
 }
 @keyframes fs-card-in {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }
@@ -168,10 +143,10 @@ const TOAST_CSS = `
   height: 68px;
   flex: 0 0 68px;
   padding: 0;
-  border-radius: 10px;
-  corner-shape: superellipse(1.75);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border-radius: var(--fs-tone-radius-md, 10px);
+  corner-shape: var(--fs-tone-corner, superellipse(1.75));
+  border: 1px solid var(--fs-tone-border);
+  background: var(--fs-tone-subtle);
   overflow: hidden;
   cursor: zoom-in;
   display: flex;
@@ -181,7 +156,7 @@ const TOAST_CSS = `
 }
 .thumb-btn:focus-visible {
   outline: none;
-  box-shadow: var(--focus);
+  box-shadow: var(--fs-tone-focus);
 }
 .thumb-btn:disabled {
   cursor: default;
@@ -195,7 +170,7 @@ const TOAST_CSS = `
 .thumb-skeleton {
   width: 100%;
   height: 100%;
-  background: linear-gradient(90deg, var(--surface) 25%, var(--surface-hover) 50%, var(--surface) 75%);
+  background: linear-gradient(90deg, var(--fs-tone-subtle) 25%, var(--fs-tone-hover) 50%, var(--fs-tone-subtle) 75%);
   background-size: 200% 100%;
   animation: fs-shimmer 1.1s linear infinite;
 }
@@ -220,14 +195,14 @@ const TOAST_CSS = `
   font-size: 13px;
   font-weight: 600;
   line-height: 1.3;
-  color: var(--fg);
+  color: var(--fs-tone-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .trunc-note {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--fs-tone-ink-muted);
   line-height: 1.25;
 }
 .close-btn {
@@ -235,9 +210,9 @@ const TOAST_CSS = `
   width: 24px;
   height: 24px;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--fs-tone-radius-pill, 9999px);
   background: transparent;
-  color: var(--muted);
+  color: var(--fs-tone-ink-muted);
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
@@ -245,15 +220,15 @@ const TOAST_CSS = `
   align-items: center;
   justify-content: center;
   padding: 0;
-  transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), color 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease);
 }
 .close-btn:hover {
-  background: var(--surface-hover);
-  color: var(--fg);
+  background: var(--fs-tone-hover);
+  color: var(--fs-tone-ink);
 }
 .close-btn:focus-visible {
   outline: none;
-  box-shadow: var(--focus);
+  box-shadow: var(--fs-tone-focus);
 }
 .actions {
   display: flex;
@@ -263,10 +238,10 @@ const TOAST_CSS = `
 .btn {
   height: 28px;
   padding: 0 11px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--fg);
+  border-radius: var(--fs-tone-radius-pill, 9999px);
+  border: 1px solid var(--fs-tone-border);
+  background: var(--fs-tone-surface);
+  color: var(--fs-tone-ink);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -275,27 +250,28 @@ const TOAST_CSS = `
   align-items: center;
   justify-content: center;
   white-space: nowrap;
-  transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), border-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease);
 }
 .btn:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: var(--fs-tone-hover);
+  border-color: var(--fs-tone-border-strong);
 }
 .btn:focus-visible {
   outline: none;
-  box-shadow: var(--focus);
+  box-shadow: var(--fs-tone-focus);
 }
 .btn:disabled {
   opacity: 0.45;
   cursor: default;
 }
 .btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-fg);
+  background: var(--fs-tone-primary);
+  border-color: var(--fs-tone-primary);
+  color: var(--fs-tone-on-primary);
 }
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--fs-tone-primary-hover);
+  border-color: var(--fs-tone-primary-hover);
 }
 .row {
   display: flex;
@@ -309,11 +285,11 @@ const TOAST_CSS = `
   gap: 5px;
 }
 .swatch-btn {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--fg);
-  border-radius: 9px;
-  corner-shape: superellipse(1.75);
+  border: 1px solid var(--fs-tone-border);
+  background: var(--fs-tone-subtle);
+  color: var(--fs-tone-ink);
+  border-radius: var(--fs-tone-radius-md, 10px);
+  corner-shape: var(--fs-tone-corner, superellipse(1.75));
   padding: 5px 2px 4px;
   cursor: pointer;
   display: flex;
@@ -323,57 +299,59 @@ const TOAST_CSS = `
   font: inherit;
   font-size: 12px;
   line-height: 1.15;
-  transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), border-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease);
 }
 .swatch-btn:hover {
-  background: var(--surface-hover);
+  background: var(--fs-tone-hover);
 }
 .swatch-btn:focus-visible {
   outline: none;
-  box-shadow: var(--focus);
+  box-shadow: var(--fs-tone-focus);
 }
 .swatch-btn[aria-pressed="true"] {
-  border-color: var(--chip-active-border);
-  background: var(--chip-active-bg);
+  border-color: var(--fs-tone-accent-border);
+  background: var(--fs-tone-accent-soft);
+  color: var(--fs-tone-accent-ink);
   font-weight: 600;
 }
 .swatch-dot {
   width: 18px;
   height: 18px;
-  border-radius: 999px;
-  border: 1px solid rgba(128, 128, 128, 0.35);
+  border-radius: var(--fs-tone-radius-pill, 9999px);
+  border: 1px solid var(--fs-tone-border-strong);
   display: block;
 }
 .chip {
   height: 26px;
   padding: 0 9px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--fg);
+  border-radius: var(--fs-tone-radius-pill, 9999px);
+  border: 1px solid var(--fs-tone-border);
+  background: var(--fs-tone-subtle);
+  color: var(--fs-tone-ink);
   font: inherit;
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), border-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease);
 }
 .chip:hover {
-  background: var(--surface-hover);
+  background: var(--fs-tone-hover);
 }
 .chip:focus-visible {
   outline: none;
-  box-shadow: var(--focus);
+  box-shadow: var(--fs-tone-focus);
 }
 .chip[aria-pressed="true"] {
-  border-color: var(--chip-active-border);
-  background: var(--chip-active-bg);
+  border-color: var(--fs-tone-accent-border);
+  background: var(--fs-tone-accent-soft);
+  color: var(--fs-tone-accent-ink);
   font-weight: 600;
 }
 .lightbox {
   position: fixed;
   inset: 0;
-  background: rgba(17, 17, 16, 0.78);
+  background: var(--fs-tone-backdrop);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   display: flex;
@@ -382,14 +360,14 @@ const TOAST_CSS = `
   justify-content: center;
   gap: 12px;
   padding: 24px;
-  z-index: var(--fs-card-z);
+  z-index: var(--fs-z-toast, ${CONTENT_Z_INDEX.toast});
 }
 .lightbox-img {
   max-width: min(92vw, 760px);
   max-height: 82vh;
-  border-radius: 14px;
-  corner-shape: superellipse(1.75);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  border-radius: var(--fs-tone-radius-lg, 16px);
+  corner-shape: var(--fs-tone-corner, superellipse(1.75));
+  box-shadow: var(--fs-tone-glass-shadow);
   display: block;
 }
 .lightbox-bar {
@@ -402,7 +380,7 @@ const TOAST_CSS = `
 }
 @media (prefers-reduced-transparency: reduce) {
   .panel {
-    background: var(--bg-solid);
+    background: var(--fs-tone-surface);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
@@ -415,6 +393,12 @@ const TOAST_CSS = `
   .panel,
   .thumb-skeleton {
     animation: none;
+  }
+  .btn,
+  .close-btn,
+  .swatch-btn,
+  .chip {
+    transition: none;
   }
 }
 `;
@@ -431,6 +415,15 @@ function buildDownloadName(input: TweetCardInput): string {
 
 function ratioLabel(ratio: CardAspectRatio, lang: UiLanguage): string {
   return ratio === 'auto' ? COPY[lang].ratioAuto : ratio;
+}
+
+function resolveTheme(pageTheme?: ContentPageTheme): ContentPageTheme {
+  if (pageTheme === 'dim') return 'dim';
+  if (pageTheme === 'dark') {
+    return detectContentTheme() === 'dim' ? 'dim' : 'dark';
+  }
+  if (pageTheme === 'light') return 'light';
+  return detectContentTheme();
 }
 
 export function createTweetCardController(): TweetCardController {
@@ -565,15 +558,44 @@ export function createTweetCardController(): TweetCardController {
     }
   };
 
+  const hasCompetingPageOverlayOrEditor = (): boolean => {
+    const active = document.activeElement;
+    if (
+      active &&
+      active !== host &&
+      active !== document.body &&
+      active !== document.documentElement
+    ) {
+      if (active instanceof HTMLElement) {
+        if (
+          active.isContentEditable ||
+          active.tagName === 'TEXTAREA' ||
+          active.tagName === 'INPUT' ||
+          active.closest('[role="dialog"], [aria-modal="true"]')
+        ) {
+          return true;
+        }
+      }
+    }
+    return Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
+  };
+
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape') return;
-    event.preventDefault();
-    event.stopPropagation();
+    if (!host?.isConnected) return;
     if (lightboxOpen) {
+      event.preventDefault();
+      event.stopPropagation();
       setLightboxVisible(false);
-    } else {
-      close();
+      return;
     }
+    const focusInsideToast = document.activeElement === host || Boolean(shadow?.activeElement);
+    if (!focusInsideToast && hasCompetingPageOverlayOrEditor()) return;
+    if (focusInsideToast) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    close();
   };
 
   const ensureKeydownBound = (): void => {
@@ -650,6 +672,7 @@ export function createTweetCardController(): TweetCardController {
     if (lightboxCopyBtn) lightboxCopyBtn.textContent = t.copy;
     if (lightboxDownloadBtn) lightboxDownloadBtn.textContent = t.download;
     if (lightboxCloseBtn) lightboxCloseBtn.textContent = t.close;
+    if (lightbox) lightbox.setAttribute('aria-label', t.zoomAlt);
 
     if (swatchRow) {
       swatchRow.replaceChildren();
@@ -729,7 +752,7 @@ export function createTweetCardController(): TweetCardController {
     }
   };
 
-  const ensureMounted = (pageTheme: 'light' | 'dark'): void => {
+  const ensureMounted = (pageTheme?: ContentPageTheme): void => {
     if (!host) {
       host = document.createElement('div');
       host.setAttribute(HOST_ATTR, '');
@@ -777,6 +800,7 @@ export function createTweetCardController(): TweetCardController {
       statusEl = document.createElement('div');
       statusEl.className = 'status-text';
       statusEl.setAttribute('role', 'status');
+      statusEl.setAttribute('aria-live', 'polite');
 
       closeBtn = document.createElement('button');
       closeBtn.type = 'button';
@@ -819,6 +843,8 @@ export function createTweetCardController(): TweetCardController {
 
       lightbox = document.createElement('div');
       lightbox.className = 'lightbox hidden';
+      lightbox.setAttribute('role', 'dialog');
+      lightbox.setAttribute('aria-modal', 'true');
       lightbox.addEventListener('click', (event) => {
         if (event.target === lightbox) setLightboxVisible(false);
       });
@@ -851,7 +877,9 @@ export function createTweetCardController(): TweetCardController {
       shadow.append(style, panel, lightbox);
     }
 
-    if (panel) panel.dataset.theme = pageTheme;
+    const resolvedTheme = resolveTheme(pageTheme);
+    host.dataset.theme = resolvedTheme;
+    if (panel) panel.dataset.theme = resolvedTheme;
     if (!host.isConnected) document.body.appendChild(host);
     ensureKeydownBound();
   };
@@ -901,7 +929,7 @@ export function createTweetCardController(): TweetCardController {
     if (sessionId !== activeSessionId) throw new Error('card session superseded');
 
     currentPrefs = resolveEffectiveCardPrefs(storedPrefs, {
-      pageTheme: options.pageTheme,
+      pageTheme: options.pageTheme === 'light' ? 'light' : 'dark',
       calmMetrics: options.calmMetrics,
     });
     rebuildControls();

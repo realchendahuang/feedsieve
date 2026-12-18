@@ -8,6 +8,7 @@
  *   2. `drawStudioReportPoster`：14 天 / 90 天创作战报（**默认隐藏一切美元金额**，仅用户勾选 `includeDollars` 时渲染）
  */
 import type { YearHeatmapData } from '@feedsieve/metrics';
+import { BRAND_COBALT } from '../content/tone-tokens';
 import { formatCount } from '../insight/format';
 import type { UiLanguage } from '../platform/i18n';
 import {
@@ -43,14 +44,14 @@ interface ThemePalette {
 
 const PALETTES: Record<StudioCardTheme, ThemePalette> = {
   paper: {
-    bg: '#f7f7f5',
-    cardBg: '#ffffff',
+    bg: BRAND_COBALT.lightBg,
+    cardBg: BRAND_COBALT.lightSurface,
     cardStroke: 'rgba(26, 26, 23, 0.09)',
-    ink: '#1a1a17',
+    ink: BRAND_COBALT.lightPrimary,
     sub: '#504f4a',
     muted: '#63625d',
-    accent: '#1a1a17',
-    accentSoft: '#eeeeea',
+    accent: BRAND_COBALT.lightAccent,
+    accentSoft: BRAND_COBALT.lightAccentSoft,
     gridLine: 'rgba(26, 26, 23, 0.04)',
     glow: null,
     heatEmpty: '#eeeeea',
@@ -58,25 +59,25 @@ const PALETTES: Record<StudioCardTheme, ThemePalette> = {
     heatOutlier: '#d99b18',
     heatOutlierStroke: 'rgba(138, 79, 0, 0.5)',
     heatSuper: '#ffc53d',
-    avatarRing: 'rgba(26, 26, 23, 0.18)',
+    avatarRing: BRAND_COBALT.lightAccentBorder,
   },
   carbon: {
-    bg: '#111110',
-    cardBg: '#191918',
+    bg: BRAND_COBALT.darkBg,
+    cardBg: BRAND_COBALT.darkSurface,
     cardStroke: 'rgba(240, 240, 236, 0.1)',
-    ink: '#f0f0ec',
+    ink: BRAND_COBALT.darkPrimary,
     sub: '#b3b1a9',
     muted: '#929088',
-    accent: '#eeeeec',
-    accentSoft: 'rgba(238, 238, 236, 0.1)',
+    accent: BRAND_COBALT.darkAccent,
+    accentSoft: BRAND_COBALT.darkAccentSoft,
     gridLine: 'rgba(240, 240, 236, 0.04)',
-    glow: null,
+    glow: 'rgba(24, 86, 206, 0.12)',
     heatEmpty: '#222220',
     heatLevels: ['#143326', '#17785e', '#29a383', '#1fd8a4'],
     heatOutlier: '#ffc53d',
     heatOutlierStroke: 'rgba(255, 202, 22, 0.65)',
     heatSuper: '#ffe07a',
-    avatarRing: 'rgba(240, 240, 236, 0.24)',
+    avatarRing: BRAND_COBALT.darkAccentBorder,
   },
   'obsidian-gold': {
     bg: '#111110',
@@ -263,7 +264,7 @@ function drawFooter(
   palette: ThemePalette,
 ): void {
   const y = h - Math.round(pad * 0.56);
-  ctx.font = `500 22px ${CARD_FONT}`;
+  ctx.font = `500 24px ${CARD_FONT}`;
   ctx.fillStyle = palette.muted;
   ctx.textAlign = 'left';
   if (leftNote) ctx.fillText(leftNote, pad, y);
@@ -383,7 +384,7 @@ export async function drawYearHeatmapPoster(
   const gridY = y + (isWide ? 72 : 124);
 
   // 月份刻度标注
-  ctx.font = `600 ${isWide ? 20 : 18}px ${CARD_FONT}`;
+  ctx.font = `600 22px ${CARD_FONT}`;
   ctx.fillStyle = palette.muted;
   let lastMonth = -1;
   let lastMonthX = -999;
@@ -438,7 +439,7 @@ export async function drawYearHeatmapPoster(
   // 图例行
   const legendY = gridY + 7 * cellSize + 6 * gap + (isWide ? 44 : 68);
   const swatch = isWide ? 16 : 14;
-  ctx.font = `500 ${isWide ? 20 : 20}px ${CARD_FONT}`;
+  ctx.font = `500 22px ${CARD_FONT}`;
   ctx.fillStyle = palette.muted;
   let lx = gridX;
   ctx.fillText(t.legendLess, lx, legendY + swatch - 2);
@@ -615,7 +616,7 @@ export async function drawStudioReportPoster(
     ctx.fillText(kpi.value, x + 24, ky + (isWide ? 94 : 104));
 
     ctx.fillStyle = palette.sub;
-    ctx.font = `500 20px ${CARD_FONT}`;
+    ctx.font = `500 22px ${CARD_FONT}`;
     ctx.fillText(kpi.sub, x + 24, ky + (isWide ? 124 : 138));
   });
 
@@ -696,7 +697,7 @@ export async function drawStudioReportPoster(
           .filter(Boolean)
           .join(' · ');
         ctx.fillStyle = palette.sub;
-        ctx.font = `600 20px ${CARD_FONT}`;
+        ctx.font = `600 22px ${CARD_FONT}`;
         ctx.fillText(metaText, cx + 22, y + 80);
 
         ctx.fillStyle = palette.ink;
@@ -732,8 +733,8 @@ export async function drawStudioReportPoster(
         ctx.fillText(subMetric, pad + 26, ry + 94);
         if (post.isArticle) {
           ctx.fillStyle = palette.muted;
-          ctx.font = `600 18px ${CARD_FONT}`;
-          ctx.fillText(t.articleBadge, pad + 26, ry + 124);
+          ctx.font = `600 24px ${CARD_FONT}`;
+          ctx.fillText(t.articleBadge, pad + 26, ry + 128);
         }
 
         const textX = pad + 240;

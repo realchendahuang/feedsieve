@@ -952,3 +952,51 @@ it('不得不克隆带 aria-haspopup="menu" 与嵌套 .invisible 容器的 Tab �
   expect(tab.querySelector('[data-tab-underline]')?.textContent).toBe('');
   ai.stop();
 });
+
+it('AI 检测报告面板具备 dialog ARIA、Escape 关闭、关闭按钮无障碍名称与主题响应式 data-tone', async () => {
+  const { ai, tick } = setup(
+    '/Alice',
+    `<div data-testid="primaryColumn"><nav><div role="tablist">
+      <div role="presentation"><a role="tab" aria-selected="true" href="/Alice"><div><span>帖子</span></div></a></div>
+      <div role="presentation"><a role="tab" aria-selected="false" href="/Alice/with_replies"><div><span>回复</span></div></a></div>
+    </div></nav></div>`,
+    {
+      remote: {
+        handle: 'alice',
+        verdict: 'ai',
+        score: 0.93,
+        reply_count: 15,
+        rhythm: { fast: 0.5, short: 0.4, cv: 0.2, median_gap: 120 },
+        judged_at: 1,
+        expires_at: 9e12,
+        expired: false,
+        public: true,
+        votes: { ai_count: 3, human_count: 0, listed: false },
+      },
+      myVote: null,
+      mine: null,
+    },
+  );
+  tick();
+  const tab = document.querySelector<HTMLElement>('[data-fs-ai-tab]')!;
+  await vi.waitFor(() => expect(tab.textContent).toContain('95%'));
+  tab.click();
+
+  const panel = document.querySelector<HTMLElement>('#fs-ai-panel')!;
+  expect(panel.getAttribute('role')).toBe('dialog');
+  expect(panel.getAttribute('aria-label')).toContain('@alice');
+
+  const closeBtn = panel.querySelector<HTMLButtonElement>('.fs-ai-x')!;
+  expect(closeBtn.getAttribute('aria-label')).toBe('关闭');
+
+  const pct = panel.querySelector<HTMLElement>('.fs-ai-pct')!;
+  const level = panel.querySelector<HTMLElement>('.fs-ai-level')!;
+  expect(pct.dataset.tone).toBe('ai');
+  expect(level.dataset.tone).toBe('ai');
+  expect(pct.style.color).toBe('');
+  expect(level.style.background).toBe('');
+
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(document.querySelector('#fs-ai-panel')).toBeNull();
+  ai.stop();
+});

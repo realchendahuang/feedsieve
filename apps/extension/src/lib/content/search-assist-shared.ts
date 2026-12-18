@@ -41,11 +41,15 @@ let toastTimer: number | undefined;
 /** 复用 .fs-toast 的 2 秒瞬时反馈，不堆叠、不遮挡界面。 */
 export function showSearchToast(message: string): void {
   window.clearTimeout(toastTimer);
-  document.querySelectorAll(`[${SEARCH_TOAST_ATTR}]`).forEach((node) => node.remove());
+  document
+    .querySelectorAll(`.fs-toast, [${SEARCH_TOAST_ATTR}], #feedsieve-article-toast`)
+    .forEach((node) => node.remove());
   const toast = document.createElement('div');
   toast.className = 'fs-toast';
   toast.setAttribute(SEARCH_TOAST_ATTR, '1');
   toast.setAttribute('role', 'status');
+  toast.setAttribute('aria-live', 'polite');
+  toast.setAttribute('aria-atomic', 'true');
   toast.textContent = message;
   document.body.appendChild(toast);
   toastTimer = window.setTimeout(() => {

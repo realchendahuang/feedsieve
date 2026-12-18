@@ -20,7 +20,6 @@ import {
   judged,
   PANEL_ID,
   SITE_BASE,
-  TONE_COLOR,
   type AiCheckRunner,
   type AiCheckRunnerHost,
   type Judged,
@@ -231,16 +230,30 @@ function panel(): HTMLElement | null {
   return document.getElementById(PANEL_ID);
 }
 
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
 function toast(container: HTMLElement, message: string): void {
   container.querySelector('.fs-ai-toast')?.remove();
   const node = el('div', 'fs-ai-toast', message);
+  node.setAttribute('role', 'status');
+  node.setAttribute('aria-live', 'polite');
   container.appendChild(node);
   setTimeout(() => node.remove(), 2_000);
 }
 
 function countUp(node: HTMLElement, to: number): void {
-  const startAt = performance.now();
   const unit = el('small', undefined, '%');
+  if (prefersReducedMotion()) {
+    node.replaceChildren(document.createTextNode(String(Math.round(to))), unit);
+    return;
+  }
+  const startAt = performance.now();
   const frame = (now: number) => {
     const p = Math.min(1, (now - startAt) / 900);
     const eased = 1 - (1 - p) ** 3;
@@ -262,7 +275,30 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
   let pendingForce = false;
   let activeCollector: ReplyCollector | null = null;
   let judgingTimers: ReturnType<typeof setTimeout>[] = [];
+  let prevFocused: HTMLElement | null = null;
+  let keydownBound = false;
   const t = () => RUNNER_TEXT[host.getLanguage()];
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape') return;
+    if (!panel()?.isConnected) return;
+    event.preventDefault();
+    event.stopPropagation();
+    pending = null;
+    closePanel();
+  };
+
+  function bindKeyDown(): void {
+    if (keydownBound) return;
+    document.addEventListener('keydown', onKeyDown, true);
+    keydownBound = true;
+  }
+
+  function unbindKeyDown(): void {
+    if (!keydownBound) return;
+    document.removeEventListener('keydown', onKeyDown, true);
+    keydownBound = false;
+  }
 
   function clearJudgingTimers(): void {
     for (const id of judgingTimers) clearTimeout(id);
@@ -293,13 +329,20 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
 
   function closePanel(): void {
     clearJudgingTimers();
+    unbindKeyDown();
     token += 1;
     running = null;
     panelHandle = null;
     panelPost = null;
     panelPath = null;
     activeCollector = null;
-    panel()?.remove();
+    const root = panel();
+    const shouldRestoreFocus = !!(root && root.contains(document.activeElement));
+    root?.remove();
+    if (shouldRestoreFocus && prevFocused?.isConnected) {
+      prevFocused.focus({ preventScroll: true });
+    }
+    prevFocused = null;
   }
 
   function shell(handle: string): HTMLElement {
@@ -308,18 +351,28 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     panelHandle = handle;
     panelPath = location.pathname;
     let root = panel();
+    const created = !root;
     if (!root) {
+      prevFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       root = el('div');
       root.id = PANEL_ID;
+      root.setAttribute('role', 'dialog');
+      root.tabIndex = -1;
       document.body.appendChild(root);
     }
+    root.setAttribute('aria-label', `${t().title} @${handle}`);
+    bindKeyDown();
     root.replaceChildren();
     const head = el('div', 'fs-ai-head');
     const title = el('div', 'fs-ai-title', t().title);
     title.appendChild(el('span', 'fs-ai-handle', `@${handle}`));
-    const close = el('button', 'fs-ai-x', '×');
+    const close = el('button', 'fs-ai-x');
     close.type = 'button';
     close.title = t().close;
+    close.setAttribute('aria-label', t().close);
+    const closeGlyph = el('span', undefined, '×');
+    closeGlyph.setAttribute('aria-hidden', 'true');
+    close.appendChild(closeGlyph);
     close.addEventListener('click', () => {
       pending = null;
       closePanel();
@@ -328,6 +381,7 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     root.appendChild(head);
     const body = el('div');
     root.appendChild(body);
+    if (created) root.focus({ preventScroll: true });
     return body;
   }
 
@@ -398,7 +452,6 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     const lang = host.getLanguage();
     const text = t();
     const flavor = flavorOf(input.score, input.verdict, lang);
-    const color = TONE_COLOR[flavor.tone];
     const cv = input.rhythm?.cv ?? 0;
     const body = shell(input.handle);
     const postId = input.postId ?? (panelPost?.handle === input.handle ? panelPost.postId : null);
@@ -406,22 +459,26 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
 
     const verdict = el('div', 'fs-ai-verdict');
     const pct = el('div', 'fs-ai-pct');
-    pct.style.color = color;
+    pct.dataset.tone = flavor.tone;
     verdict.appendChild(pct);
     countUp(pct, flavor.percent);
     const level = el('span', 'fs-ai-level', flavor.level);
-    level.style.background = color;
+    level.dataset.tone = flavor.tone;
     verdict.appendChild(level);
     body.appendChild(verdict);
 
     const meter = el('div', 'fs-ai-meter');
     const dot = el('div', 'fs-ai-dot');
-    dot.style.left = '0%';
+    if (prefersReducedMotion()) {
+      dot.style.left = `${flavor.percent}%`;
+    } else {
+      dot.style.left = '0%';
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => (dot.style.left = `${flavor.percent}%`)),
+      );
+    }
     meter.appendChild(dot);
     body.appendChild(meter);
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => (dot.style.left = `${flavor.percent}%`)),
-    );
 
     if (input.comment) {
       body.appendChild(el('div', 'fs-ai-roast', `「${input.comment}」`));
@@ -534,10 +591,9 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     body.appendChild(share);
 
     if (postId) {
-      const fill = el('button', 'fs-ai-primary', text.fillReply);
+      const fill = el('button', 'fs-ai-primary fs-ai-stack-gap', text.fillReply);
       fill.type = 'button';
       fill.title = text.fillReplyTip;
-      fill.style.marginTop = '10px';
       fill.addEventListener('click', async () => {
         if (fill.disabled) return;
         fill.disabled = true;
@@ -560,9 +616,8 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
       body.appendChild(fill);
     }
     if (input.expired) {
-      const again = el('button', 'fs-ai-ghost', text.retest);
+      const again = el('button', 'fs-ai-ghost fs-ai-stack-gap', text.retest);
       again.type = 'button';
-      again.style.marginTop = '10px';
       again.addEventListener('click', () => openFromTab(input.handle, true));
       body.appendChild(again);
     }

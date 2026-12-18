@@ -20,6 +20,7 @@ import {
 } from '@feedsieve/metrics';
 import { extractTweetIdentity, tweetSelectors } from '@feedsieve/x-adapter';
 import { MARK_ATTRIBUTE } from '../content/page-state';
+import { CONTENT_TONE_TOKENS_CSS, CONTENT_Z_INDEX } from '../content/tone-tokens';
 import type { UiLanguage } from '../platform/i18n';
 import { compact, formatCount, formatMultipleText, formatReach, formatVelocity } from './format';
 import { scrollToPost } from './locate';
@@ -66,9 +67,10 @@ type PostInsightTab = 'overview' | 'algorithm' | 'engagement' | 'replies';
 const TAB_ORDER: readonly PostInsightTab[] = ['overview', 'algorithm', 'engagement', 'replies'];
 
 const POST_INSIGHT_CSS = `
+  ${CONTENT_TONE_TOKENS_CSS}
   .${POST_INSIGHT_POPOVER_CLASS},
   .${POST_INSIGHT_EXIT_CLASS} {
-    --fs-pi-bg: rgba(255, 255, 255, 0.9);
+    --fs-pi-bg: var(--fs-tone-glass-bg);
     --fs-pi-glass-fill: linear-gradient(
       180deg,
       rgba(255, 255, 255, 0.44) 0%,
@@ -76,42 +78,42 @@ const POST_INSIGHT_CSS = `
       rgba(255, 255, 255, 0) 76%,
       rgba(255, 255, 255, 0.18) 100%
     );
-    --fs-pi-surface: #ffffff;
-    --fs-pi-subtle: rgba(9, 9, 11, 0.024);
-    --fs-pi-recessed: rgba(9, 9, 11, 0.032);
-    --fs-pi-hover: rgba(9, 9, 11, 0.045);
-    --fs-pi-ink: #09090b;
-    --fs-pi-ink-secondary: #36363c;
-    --fs-pi-ink-muted: #52525b;
-    --fs-pi-ink-faint: #71717a;
-    --fs-pi-border: rgba(9, 9, 11, 0.085);
-    --fs-pi-border-subtle: rgba(9, 9, 11, 0.06);
-    --fs-pi-border-strong: rgba(9, 9, 11, 0.16);
-    --fs-pi-primary: #09090b;
-    --fs-pi-primary-hover: #27272a;
-    --fs-pi-on-primary: #ffffff;
-    --fs-pi-accent: #09090b;
-    --fs-pi-accent-ink: #09090b;
-    --fs-pi-accent-soft: rgba(9, 9, 11, 0.055);
-    --fs-pi-accent-border: rgba(9, 9, 11, 0.16);
-    --fs-pi-chart-warm: #e54d2e;
-    --fs-pi-chart-sky: #0090ff;
-    --fs-pi-chart-slate: #63636d;
-    --fs-pi-danger: #ce2d32;
-    --fs-pi-danger-ink: #bf2328;
-    --fs-pi-danger-soft: #fdf1f2;
-    --fs-pi-on-danger: #ffffff;
-    --fs-pi-ring-hot: #e54d2e;
-    --fs-pi-ring-rocket: #ce2d32;
-    --fs-pi-meter-hot: linear-gradient(90deg, #e54d2e, #ce2d32);
-    --fs-pi-success: #29a383;
-    --fs-pi-success-ink: #156f57;
-    --fs-pi-warning: #e54d2e;
-    --fs-pi-warning-ink: #b92c11;
-    --fs-pi-info: #2563a8;
-    --fs-pi-ai: #5b5bd6;
-    --fs-pi-track: rgba(9, 9, 11, 0.075);
-    --fs-pi-tick: rgba(9, 9, 11, 0.28);
+    --fs-pi-surface: var(--fs-tone-surface);
+    --fs-pi-subtle: var(--fs-tone-subtle);
+    --fs-pi-recessed: var(--fs-tone-recessed);
+    --fs-pi-hover: var(--fs-tone-hover);
+    --fs-pi-ink: var(--fs-tone-ink);
+    --fs-pi-ink-secondary: var(--fs-tone-ink-secondary);
+    --fs-pi-ink-muted: var(--fs-tone-ink-muted);
+    --fs-pi-ink-faint: var(--fs-tone-ink-faint);
+    --fs-pi-border: var(--fs-tone-border);
+    --fs-pi-border-subtle: var(--fs-tone-border-subtle);
+    --fs-pi-border-strong: var(--fs-tone-border-strong);
+    --fs-pi-primary: var(--fs-tone-primary);
+    --fs-pi-primary-hover: var(--fs-tone-primary-hover);
+    --fs-pi-on-primary: var(--fs-tone-on-primary);
+    --fs-pi-accent: var(--fs-tone-accent);
+    --fs-pi-accent-ink: var(--fs-tone-accent-ink);
+    --fs-pi-accent-soft: var(--fs-tone-accent-soft);
+    --fs-pi-accent-border: var(--fs-tone-accent-border);
+    --fs-pi-chart-warm: var(--fs-tone-blaze);
+    --fs-pi-chart-sky: var(--fs-tone-accent);
+    --fs-pi-chart-slate: var(--fs-tone-ink-faint);
+    --fs-pi-danger: var(--fs-tone-danger);
+    --fs-pi-danger-ink: var(--fs-tone-danger-ink);
+    --fs-pi-danger-soft: var(--fs-tone-danger-soft);
+    --fs-pi-on-danger: var(--fs-tone-ink-on-danger);
+    --fs-pi-ring-hot: var(--fs-tone-blaze);
+    --fs-pi-ring-rocket: var(--fs-tone-danger);
+    --fs-pi-meter-hot: linear-gradient(90deg, var(--fs-tone-blaze), var(--fs-tone-danger));
+    --fs-pi-success: var(--fs-tone-success);
+    --fs-pi-success-ink: var(--fs-tone-success-ink);
+    --fs-pi-warning: var(--fs-tone-blaze);
+    --fs-pi-warning-ink: var(--fs-tone-blaze-ink);
+    --fs-pi-info: var(--fs-tone-accent);
+    --fs-pi-ai: var(--fs-tone-ai);
+    --fs-pi-track: rgba(26, 26, 23, 0.08);
+    --fs-pi-tick: rgba(26, 26, 23, 0.28);
     --fs-pi-pill-bg: rgba(255, 255, 255, 0.56);
     --fs-pi-pill-fill: linear-gradient(
       180deg,
@@ -120,32 +122,25 @@ const POST_INSIGHT_CSS = `
       rgba(255, 255, 255, 0.06) 76%,
       rgba(255, 255, 255, 0.34) 100%
     );
-    --fs-pi-pill-border: rgba(9, 9, 11, 0.055);
+    --fs-pi-pill-border: var(--fs-tone-border-subtle);
     --fs-pi-pill-shadow:
-      0 3px 10px -2px rgba(9, 9, 11, 0.048),
-      0 1px 2px rgba(9, 9, 11, 0.028),
+      0 3px 10px -2px rgba(26, 26, 23, 0.048),
+      0 1px 2px rgba(26, 26, 23, 0.028),
       inset 0 1px 1.5px rgba(255, 255, 255, 0.96),
       inset 0 -1px 1.5px rgba(255, 255, 255, 0.52);
     --fs-pi-glass-specular: rgba(255, 255, 255, 0.92);
     --fs-pi-glass-specular-mid: rgba(255, 255, 255, 0.22);
     --fs-pi-glass-specular-bottom: rgba(255, 255, 255, 0.62);
     --fs-pi-glass-glint: rgba(255, 255, 255, 0.56);
-    --fs-pi-shadow-xs: 0 0 0 1px rgba(9, 9, 11, 0.06), 0 1px 2px rgba(9, 9, 11, 0.032);
-    --fs-pi-shadow-shell:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.76),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.28),
-      0 20px 48px rgba(9, 9, 11, 0.11),
-      0 3px 10px rgba(9, 9, 11, 0.045);
-    --fs-pi-bevel-primary: 0 1px 2px rgba(9, 9, 11, 0.08);
-    --fs-pi-focus: 0 0 0 2px #ffffff, 0 0 0 4px #09090b, 0 0 0 6px rgba(9, 9, 11, 0.18);
-    --fs-pi-z-popover: var(--fs-tone-z-popover, 2147483060);
-    --fs-pi-ease: cubic-bezier(0.23, 1, 0.32, 1);
+    --fs-pi-shadow-xs: var(--fs-tone-shadow-card);
+    --fs-pi-shadow-shell: var(--fs-tone-glass-shadow);
+    --fs-pi-bevel-primary: 0 1px 2px rgba(26, 26, 23, 0.08);
+    --fs-pi-focus: var(--fs-tone-focus);
+    --fs-pi-z-popover: var(--fs-z-popover, ${CONTENT_Z_INDEX.popover});
+    --fs-pi-ease: var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
     --fs-pi-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     --fs-pi-ease-spring: cubic-bezier(0.22, 1.03, 0.36, 1);
-    --fs-pi-sans:
-      "InterVariable", "Inter Variable", "Inter", "MiSans VF", "MiSans", "HarmonyOS Sans",
-      "HarmonyOS Sans SC", "OPPO Sans 4.0", -apple-system, BlinkMacSystemFont, "PingFang SC",
-      "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
+    --fs-pi-sans: var(--fs-tone-sans);
 
     position: fixed;
     z-index: var(--fs-pi-z-popover);
@@ -154,22 +149,22 @@ const POST_INSIGHT_CSS = `
     flex-direction: column;
     max-height: min(92vh, 640px);
     overflow: hidden;
-    border: 1px solid var(--fs-pi-border);
-    border-radius: 18px;
-    corner-shape: superellipse(1.75);
+    border: 1px solid var(--fs-tone-glass-border);
+    border-radius: var(--fs-tone-radius-lg, 16px);
+    corner-shape: var(--fs-tone-corner, superellipse(1.75));
     background-color: var(--fs-pi-bg);
     background-image: var(--fs-pi-glass-fill);
     -webkit-backdrop-filter: blur(18px) saturate(170%);
     backdrop-filter: blur(18px) saturate(170%);
     color: var(--fs-pi-ink);
     box-shadow: var(--fs-pi-shadow-shell);
-    color-scheme: light;
     font: 13px/1.4 var(--fs-pi-sans);
     font-feature-settings: "cv02" 1, "cv03" 1, "cv04" 1;
     text-align: left;
     -webkit-font-smoothing: antialiased;
     transform-origin: top right;
   }
+  .${POST_INSIGHT_POPOVER_CLASS}:focus { outline: none; }
   .${POST_INSIGHT_POPOVER_CLASS} {
     animation: fs-pi-enter 240ms var(--fs-pi-ease-out) both;
   }
@@ -222,80 +217,39 @@ const POST_INSIGHT_CSS = `
   }
 
   html[data-feedsieve-theme='dark'] .${POST_INSIGHT_POPOVER_CLASS},
-  html[data-feedsieve-theme='dark'] .${POST_INSIGHT_EXIT_CLASS} {
-    --fs-pi-bg: rgba(20, 20, 22, 0.88);
+  html[data-feedsieve-theme='dark'] .${POST_INSIGHT_EXIT_CLASS},
+  html[data-feedsieve-theme='dim'] .${POST_INSIGHT_POPOVER_CLASS},
+  html[data-feedsieve-theme='dim'] .${POST_INSIGHT_EXIT_CLASS} {
     --fs-pi-glass-fill: linear-gradient(
       180deg,
       rgba(255, 255, 255, 0.035) 0%,
       rgba(255, 255, 255, 0.008) 38%,
       rgba(255, 255, 255, 0) 100%
     );
-    --fs-pi-surface: rgba(255, 255, 255, 0.06);
-    --fs-pi-subtle: rgba(255, 255, 255, 0.028);
-    --fs-pi-recessed: rgba(255, 255, 255, 0.045);
-    --fs-pi-hover: rgba(250, 250, 250, 0.075);
-    --fs-pi-ink: #fafafa;
-    --fs-pi-ink-secondary: #d4d4d8;
-    --fs-pi-ink-muted: #b3b3bc;
-    --fs-pi-ink-faint: #909099;
-    --fs-pi-border: rgba(250, 250, 250, 0.14);
-    --fs-pi-border-subtle: rgba(250, 250, 250, 0.08);
-    --fs-pi-border-strong: rgba(250, 250, 250, 0.22);
-    --fs-pi-primary: #fafafa;
-    --fs-pi-primary-hover: #e4e4e7;
-    --fs-pi-on-primary: #0a0a0a;
-    --fs-pi-accent: #fafafa;
-    --fs-pi-accent-ink: #fafafa;
-    --fs-pi-accent-soft: rgba(250, 250, 250, 0.1);
-    --fs-pi-accent-border: rgba(250, 250, 250, 0.22);
-    --fs-pi-chart-warm: #e54d2e;
-    --fs-pi-chart-sky: #0090ff;
-    --fs-pi-chart-slate: #a1a1aa;
-    --fs-pi-danger: #c6292e;
-    --fs-pi-danger-ink: #ff9592;
-    --fs-pi-danger-soft: rgba(207, 46, 51, 0.16);
-    --fs-pi-on-danger: #ffffff;
-    --fs-pi-ring-hot: #f26042;
-    --fs-pi-ring-rocket: #ff6369;
-    --fs-pi-meter-hot: linear-gradient(90deg, #f26042, #ff6369);
-    --fs-pi-success: #29a383;
-    --fs-pi-success-ink: #1fd8a4;
-    --fs-pi-warning: #e54d2e;
-    --fs-pi-warning-ink: #ff977d;
-    --fs-pi-info: #70b8ff;
-    --fs-pi-ai: #b1a9ff;
-    --fs-pi-track: rgba(250, 250, 250, 0.1);
-    --fs-pi-tick: rgba(250, 250, 250, 0.34);
-    --fs-pi-pill-bg: rgba(38, 38, 41, 0.48);
+    --fs-pi-ring-hot: var(--fs-tone-blaze-ink);
+    --fs-pi-ring-rocket: var(--fs-tone-danger-ink);
+    --fs-pi-meter-hot: linear-gradient(90deg, var(--fs-tone-blaze-ink), var(--fs-tone-danger-ink));
+    --fs-pi-track: rgba(240, 240, 236, 0.1);
+    --fs-pi-tick: rgba(240, 240, 236, 0.34);
+    --fs-pi-pill-bg: rgba(240, 240, 236, 0.08);
     --fs-pi-pill-fill: linear-gradient(
       180deg,
-      rgba(255, 255, 255, 0.055) 0%,
-      rgba(255, 255, 255, 0.014) 46%,
+      rgba(255, 255, 255, 0.06) 0%,
+      rgba(255, 255, 255, 0.015) 46%,
       rgba(0, 0, 0, 0.12) 100%
     );
-    --fs-pi-pill-border: rgba(250, 250, 250, 0.15);
+    --fs-pi-pill-border: var(--fs-tone-glass-border);
     --fs-pi-pill-shadow:
       0 8px 20px -6px rgba(0, 0, 0, 0.56),
       0 2px 4px rgba(0, 0, 0, 0.34),
-      inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      inset 0 1px 0 rgba(255, 255, 255, 0.2);
     --fs-pi-glass-specular: rgba(255, 255, 255, 0.24);
     --fs-pi-glass-specular-mid: rgba(255, 255, 255, 0.06);
     --fs-pi-glass-specular-bottom: rgba(255, 255, 255, 0.1);
     --fs-pi-glass-glint: rgba(255, 255, 255, 0.12);
-    --fs-pi-shadow-xs:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.055),
-      0 1px 3px rgba(0, 0, 0, 0.4),
-      0 0 0 1px rgba(250, 250, 250, 0.07);
-    --fs-pi-shadow-shell:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.1),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.05),
-      0 20px 48px rgba(0, 0, 0, 0.46),
-      0 4px 12px rgba(0, 0, 0, 0.24);
     --fs-pi-bevel-primary: 0 1px 2px rgba(0, 0, 0, 0.34);
-    --fs-pi-focus: 0 0 0 2px #0a0a0a, 0 0 0 4px #fafafa, 0 0 0 6px rgba(250, 250, 250, 0.22);
     -webkit-backdrop-filter: blur(18px) saturate(145%);
     backdrop-filter: blur(18px) saturate(145%);
-    color-scheme: dark;
   }
 
   /* 顶栏与 Tab 导航合一：左 Tone 零轨道液滴玻璃 Tabs，右关闭按钮 */
@@ -616,20 +570,26 @@ const POST_INSIGHT_CSS = `
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
+    background: transparent;
     color: var(--fs-pi-ink-muted);
-    opacity: 0.5;
+    opacity: 0.62;
     cursor: help;
     user-select: none;
     transition: opacity 140ms var(--fs-pi-ease), color 140ms var(--fs-pi-ease);
   }
   .fs-pi-help:hover,
-  [data-fs-tip]:hover > .fs-pi-help { opacity: 1; color: var(--fs-pi-ink); }
+  .fs-pi-help:focus-visible,
+  [data-fs-tip]:hover > .fs-pi-help { opacity: 1; color: var(--fs-pi-accent-ink); }
+  .fs-pi-help:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
   [data-fs-tip] { cursor: help; }
   a[data-fs-tip],
   button[data-fs-tip] { cursor: pointer; }
+  button.fs-pi-help[data-fs-tip] { cursor: help; }
 
   /* 概览首屏唯一主舞台：大环形仪表盘 + 一句话结论 + 3 个行内核心数 + 1 条标尺 */
   .fs-pi-hero {
@@ -829,7 +789,7 @@ const POST_INSIGHT_CSS = `
     height: 100%;
     border-radius: 999px;
     background: var(--fs-pi-ink);
-    transition: width 360ms var(--fs-pi-ease-out);
+    transition: width 240ms var(--fs-pi-ease-out);
   }
   .fs-pi-meter-fill.is-good { background: var(--fs-pi-success); }
   .fs-pi-meter-fill.is-warn { background: var(--fs-pi-warning); }
@@ -1028,7 +988,7 @@ const POST_INSIGHT_CSS = `
     display: block;
     height: 100%;
     border-radius: 999px;
-    transition: width 360ms var(--fs-pi-ease-out);
+    transition: width 240ms var(--fs-pi-ease-out);
   }
 
   /* 热度分 3 段容量条（45% / 35% / 20%） */
@@ -1048,7 +1008,7 @@ const POST_INSIGHT_CSS = `
     display: block;
     height: 100%;
     border-radius: 999px;
-    transition: width 360ms var(--fs-pi-ease-out);
+    transition: width 240ms var(--fs-pi-ease-out);
   }
   .fs-pi-cap-fill.is-views { background: var(--fs-pi-info); }
   .fs-pi-cap-fill.is-engagement { background: var(--fs-pi-chart-warm); }
@@ -1219,30 +1179,25 @@ const POST_INSIGHT_CSS = `
 
   /* 瞬时平滑跟随悬浮解释浮签 */
   .fs-pi-tip {
-    --fs-pi-z-tip: var(--fs-tone-z-tooltip, 2147483080);
+    --fs-pi-z-tip: var(--fs-z-tooltip, ${CONTENT_Z_INDEX.tooltip});
     position: fixed;
     z-index: var(--fs-pi-z-tip);
     max-width: min(276px, calc(100vw - 16px));
     padding: 7px 10px;
-    border: 1px solid rgba(240, 240, 236, 0.14);
-    border-radius: 9px;
-    corner-shape: superellipse(1.75);
-    background: #1a1a17;
-    color: #fdfdfc;
-    font: 12px/1.45 var(--fs-pi-sans);
-    box-shadow: 0 12px 30px -6px rgba(26, 26, 23, 0.32);
+    border: 1px solid var(--fs-tone-floating-dark-border);
+    border-radius: var(--fs-tone-radius-md, 10px);
+    corner-shape: var(--fs-tone-corner, superellipse(1.75));
+    background: var(--fs-tone-floating-dark-bg);
+    color: var(--fs-tone-floating-dark-fg);
+    font: 12px/1.45 var(--fs-tone-sans);
+    box-shadow: var(--fs-tone-glass-shadow);
     pointer-events: none;
     white-space: pre-line;
-    animation: fs-pi-tip-in 150ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    animation: fs-pi-tip-in 150ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)) both;
     transition:
-      top 170ms cubic-bezier(0.23, 1, 0.32, 1),
-      left 170ms cubic-bezier(0.23, 1, 0.32, 1),
+      top 170ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)),
+      left 170ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)),
       opacity 140ms ease;
-  }
-  html[data-feedsieve-theme='dark'] .fs-pi-tip {
-    background: #222220;
-    color: #f0f0ec;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 34px -6px rgba(0, 0, 0, 0.72);
   }
 
   /* 底部操作栏：零厚重脏底槽，仅轻盈分割线 + Tone 单色墨黑操作按钮 */
@@ -1331,15 +1286,10 @@ const POST_INSIGHT_CSS = `
   @media (prefers-reduced-transparency: reduce) {
     .${POST_INSIGHT_POPOVER_CLASS},
     .${POST_INSIGHT_EXIT_CLASS} {
-      background-color: #ffffff;
+      background-color: var(--fs-tone-surface);
       background-image: none;
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
-    }
-    html[data-feedsieve-theme='dark'] .${POST_INSIGHT_POPOVER_CLASS},
-    html[data-feedsieve-theme='dark'] .${POST_INSIGHT_EXIT_CLASS} {
-      background-color: #191918;
-      background-image: none;
     }
   }
 
@@ -1468,7 +1418,8 @@ const COPY = {
     viralViewsTip: '按现在速度预计 24 小时的总浏览，50 万满分（满分 45 分）',
     viralEngagement: '互动质量',
     viralEngagementShort: '互动',
-    viralEngagementTip: '综合回复、引用、转发、点赞与收藏，并按曝光量做泛流量稀释校准（满分 35 分）',
+    viralEngagementTip:
+      '综合回复、引用、转发、点赞与收藏，并按曝光量做泛流量稀释校准（满分 35 分）',
     viralBreakout: '出圈程度',
     viralBreakoutShort: '出圈',
     viralBreakoutTip: '预计 24h 浏览超出博主粉丝量的破圈能力，8× 满分（满分 20 分）',
@@ -1500,7 +1451,6 @@ const COPY = {
     downloadImageTip: '下载数据长图 PNG',
     footMeasured: (min: number, delta: string) => `近 ${min}m +${delta}`,
     footMeasuredTip: (min: number, delta: string) => `最近 ${min} 分钟实测涨了 ${delta} 次浏览`,
-    footLiveTip: '随页面数据自动刷新，不发额外请求',
     ageJustNow: '刚刚',
     ageMins: (m: number) => `${m}分钟前`,
     ageHours: (h: string) => `${h}h`,
@@ -1614,7 +1564,6 @@ const COPY = {
     downloadImageTip: 'Save insight PNG',
     footMeasured: (min: number, delta: string) => `+${delta} / ${min}m`,
     footMeasuredTip: (min: number, delta: string) => `Measured +${delta} views over ${min}m`,
-    footLiveTip: 'Updates live from loaded page data · zero extra requests',
     ageJustNow: 'now',
     ageMins: (m: number) => `${m}m`,
     ageHours: (h: string) => `${h}h`,
@@ -1807,11 +1756,16 @@ function positionPopover(el: HTMLElement, anchor: Element | null | undefined): v
   el.style.left = `${Math.round(left)}px`;
 }
 
-function makeHelpMark(tip: string): HTMLElement {
-  const mark = document.createElement('span');
+function makeHelpMark(tip: string): HTMLButtonElement {
+  const mark = document.createElement('button');
+  mark.type = 'button';
   mark.className = 'fs-pi-help';
   mark.setAttribute('data-fs-tip', tip);
   mark.setAttribute('aria-label', tip);
+  mark.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  });
   mark.appendChild(makeIcon('info', 12));
   return mark;
 }
@@ -2976,6 +2930,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
   let tipTarget: Element | null = null;
   let activePostId: string | null = null;
   let activeAnchor: Element | null = null;
+  let prevFocused: HTMLElement | null = null;
   let activeTab: PostInsightTab = 'overview';
   let onOutsideDown: ((event: MouseEvent) => void) | null = null;
   let onKeyDown: ((event: KeyboardEvent) => void) | null = null;
@@ -3046,20 +3001,26 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       onKeyDown = null;
     }
     const closingPanel = shell?.panel ?? null;
+    const focusToRestore =
+      closingPanel && closingPanel.contains(document.activeElement) ? prevFocused : null;
     shell = null;
     activePostId = null;
     activeAnchor = null;
+    prevFocused = null;
 
     clearExiting();
     if (!closingPanel) return;
     if (!animateOut) {
       closingPanel.remove();
+      if (focusToRestore?.isConnected) focusToRestore.focus({ preventScroll: true });
       return;
     }
     // 立刻撤除主类名确保 isOpen/DOM 查询同步归零，仅保留退场动画壳 140ms 后清理
     closingPanel.classList.remove(POST_INSIGHT_POPOVER_CLASS);
     closingPanel.classList.add(POST_INSIGHT_EXIT_CLASS);
     closingPanel.removeAttribute('role');
+    closingPanel.removeAttribute('aria-modal');
+    if (focusToRestore?.isConnected) focusToRestore.focus({ preventScroll: true });
     exitingEl = closingPanel;
     exitTimer = window.setTimeout(() => {
       clearExiting();
@@ -3113,8 +3074,10 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
         const tab = tabItems[idx]!;
         const btn = document.createElement('button');
         btn.type = 'button';
+        btn.id = `fs-pi-tab-${tab.id}`;
         btn.className = 'fs-pi-tab';
         btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-controls', `fs-pi-panel-${tab.id}`);
         btn.setAttribute('data-fs-tab', tab.id);
         btn.append(makeIcon(tab.icon, 13), document.createTextNode(tab.label));
         if (tab.badge !== undefined) {
@@ -3207,8 +3170,10 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
           : mode === 'tab-left'
             ? 'fs-pi-body is-anim is-enter-left'
             : 'fs-pi-body';
+    body.id = `fs-pi-panel-${activeTab}`;
     body.className = enterClass;
     body.setAttribute('role', 'tabpanel');
+    body.setAttribute('aria-labelledby', `fs-pi-tab-${activeTab}`);
     body.setAttribute('data-fs-panel', activeTab);
 
     const ctx: TabRenderContext = {
@@ -3282,7 +3247,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       tailParts.push(c.footMeasured(mins, delta));
       currentShell.footNoteEl.setAttribute('data-fs-tip', c.footMeasuredTip(mins, delta));
     } else {
-      currentShell.footNoteEl.setAttribute('data-fs-tip', c.footLiveTip);
+      currentShell.footNoteEl.removeAttribute('data-fs-tip');
     }
     currentShell.footNoteEl.replaceChildren(
       handleEl,
@@ -3320,7 +3285,9 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     const panel = document.createElement('div');
     panel.className = POST_INSIGHT_POPOVER_CLASS;
     panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
     panel.setAttribute('aria-label', c.title);
+    panel.tabIndex = -1;
     panel.addEventListener('click', (event) => {
       event.stopPropagation();
     });
@@ -3501,10 +3468,17 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       return;
     }
     const samePost = activePostId === request.postId;
+    const openerFocus =
+      request.anchor instanceof HTMLElement
+        ? request.anchor
+        : document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
     closeWithMode(false);
     ensurePostInsightStyles();
     activePostId = request.postId;
     activeAnchor = request.anchor ?? null;
+    prevFocused = openerFocus;
     if (!samePost) activeTab = 'overview';
 
     const built = buildShell(snapshot);
@@ -3514,6 +3488,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     positionPopover(built.panel, activeAnchor);
     // 面板挂载并确定宽度后立刻校准一次滑块像素位置
     measureAndMoveIndicator(built.tabListEl, built.tabIndicatorEl, activeTab, true);
+    built.panel.focus({ preventScroll: true });
 
     onOutsideDown = (event: MouseEvent): void => {
       const target = event.target instanceof Node ? event.target : null;

@@ -8,6 +8,7 @@
  * 间距都收进常量，改版式时不要再手写裸数字。
  */
 import type { Flavor, Lang } from '@feedsieve/shared';
+import { BRAND_COBALT } from '../content/tone-tokens';
 import { CARD_FONT as FONT, roundRect, wrapText as wrap } from '../share/canvas-kit';
 
 export interface ShareCardInput {
@@ -36,9 +37,9 @@ const H = 1080;
 const GAP = { sm: 24, md: 32, lg: 44, xl: 56 } as const;
 
 const TONE = {
-  ai: { accent: '#ff4d6d', glow: 'rgba(255, 77, 109, 0.35)' },
-  mixed: { accent: '#ffb020', glow: 'rgba(255, 176, 32, 0.32)' },
-  human: { accent: '#22d39b', glow: 'rgba(34, 211, 155, 0.32)' },
+  ai: { accent: '#f05a5e', glow: 'rgba(206, 45, 50, 0.34)' },
+  mixed: { accent: '#fac757', glow: 'rgba(250, 199, 87, 0.28)' },
+  human: { accent: '#5cc4a3', glow: 'rgba(26, 126, 100, 0.34)' },
 } as const;
 
 const TEXT = {
@@ -180,13 +181,18 @@ export function drawShareCard(input: ShareCardInput): HTMLCanvasElement {
   const tone = TONE[input.flavor.tone];
   const pad = PAD;
 
-  // 背景：深色底 + 档位色的光晕
-  ctx.fillStyle = '#0b0d12';
+  // 背景：Radix Sand 深色底 + 档位色光晕 + 克制的品牌钴蓝角辉
+  ctx.fillStyle = BRAND_COBALT.darkBg;
   ctx.fillRect(0, 0, W, H);
   const glow = ctx.createRadialGradient(W * 0.78, 300, 40, W * 0.78, 300, 760);
   glow.addColorStop(0, tone.glow);
   glow.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+  const brandGlow = ctx.createRadialGradient(140, H - 120, 20, 140, H - 120, 520);
+  brandGlow.addColorStop(0, 'rgba(24, 86, 206, 0.16)');
+  brandGlow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = brandGlow;
   ctx.fillRect(0, 0, W, H);
   // 细网格，像检测仪
   ctx.strokeStyle = 'rgba(255,255,255,0.04)';
@@ -231,9 +237,9 @@ export function drawShareCard(input: ShareCardInput): HTMLCanvasElement {
   if (input.avatar) {
     ctx.drawImage(input.avatar, avatarX, avatarY, avatarSize, avatarSize);
   } else {
-    ctx.fillStyle = '#1f2430';
+    ctx.fillStyle = BRAND_COBALT.darkSurface;
     ctx.fillRect(avatarX, avatarY, avatarSize, avatarSize);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = BRAND_COBALT.darkPrimary;
     ctx.font = `800 48px ${FONT}`;
     ctx.textAlign = 'center';
     const initial = Array.from(input.displayName?.trim() || input.handle)[0]?.toUpperCase() ?? '?';
@@ -289,7 +295,7 @@ export function drawShareCard(input: ShareCardInput): HTMLCanvasElement {
     ctx.fillStyle = tone.accent;
     roundRect(ctx, chipX, chipY, chipW, chipH, chipH / 2);
     ctx.fill();
-    ctx.fillStyle = '#0b0d12';
+    ctx.fillStyle = BRAND_COBALT.darkBg;
     ctx.font = `800 ${chipSize}px ${FONT}`;
     ctx.fillText(input.flavor.level, chipX + chipSize * 0.6, chipY + chipH * 0.69);
   } else {
@@ -368,12 +374,15 @@ export function drawShareCard(input: ShareCardInput): HTMLCanvasElement {
   });
 
   // 页脚
-  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.fillStyle = 'rgba(240,240,236,0.09)';
   ctx.fillRect(pad, LAYOUT.ruleY, CONTENT_W, 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.fillStyle = BRAND_COBALT.darkAccent;
+  roundRect(ctx, pad, LAYOUT.footerBase - 16, 10, 10, 5);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(240,240,236,0.78)';
   ctx.font = `700 27px ${FONT}`;
-  ctx.fillText(t.footer, pad, LAYOUT.footerBase);
-  ctx.fillStyle = 'rgba(255,255,255,0.4)';
+  ctx.fillText(t.footer, pad + 20, LAYOUT.footerBase);
+  ctx.fillStyle = 'rgba(240,240,236,0.44)';
   ctx.font = `500 22px ${FONT}`;
   ctx.textAlign = 'right';
   ctx.fillText(t.note, W - pad, LAYOUT.footerBase);

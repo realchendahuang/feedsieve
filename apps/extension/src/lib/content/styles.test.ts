@@ -109,7 +109,7 @@ describe('detectPageTheme', () => {
     expect(detectPageTheme()).toBe('light');
   });
 
-  it('syncPageTheme 将探测结果写入 html[data-feedsieve-theme]', () => {
+  it('syncPageTheme 将 light / dim / dark 三主题结果写入 html[data-feedsieve-theme]', () => {
     stubComputedBackground(new Map<Element, string>([[document.body, 'rgba(0, 0, 0, 0)']]));
     document.documentElement.setAttribute('data-theme', 'light');
     syncPageTheme();
@@ -118,9 +118,23 @@ describe('detectPageTheme', () => {
     document.documentElement.setAttribute('data-theme', 'dark');
     syncPageTheme();
     expect(document.documentElement.getAttribute('data-feedsieve-theme')).toBe('dark');
+
+    document.documentElement.setAttribute('data-theme', 'dim');
+    syncPageTheme();
+    expect(document.documentElement.getAttribute('data-feedsieve-theme')).toBe('dim');
+
+    document.documentElement.removeAttribute('data-theme');
+    stubComputedBackground(
+      new Map<Element, string>([
+        [document.body, 'rgba(0, 0, 0, 0)'],
+        [document.documentElement, 'rgb(21, 32, 43)'],
+      ]),
+    );
+    syncPageTheme();
+    expect(document.documentElement.getAttribute('data-feedsieve-theme')).toBe('dim');
   });
 
-  it('ensureStyles 会覆写旧版本残留的样式表内容', () => {
+  it('ensureStyles 注入 Radix Sand + Cobalt 令牌、Dim 覆写与统一 z-index 层级并覆写旧样式', () => {
     stubMatchMedia(false);
     const stale = document.createElement('style');
     stale.id = 'feedsieve-mark-styles';
@@ -131,7 +145,14 @@ describe('detectPageTheme', () => {
 
     const updated = document.getElementById('feedsieve-mark-styles');
     expect(updated).toBe(stale);
-    expect(updated?.textContent).toContain('--fs-tone-bg');
+    const css = updated?.textContent ?? '';
+    expect(css).toContain('--fs-tone-bg: #f7f7f5;');
+    expect(css).toContain('--fs-tone-accent: #2159c5;');
+    expect(css).toContain("html[data-feedsieve-theme='dim']");
+    expect(css).toContain('--fs-tone-bg: #15202b;');
+    expect(css).toContain('--fs-z-popover: 2147483050;');
+    expect(css).toContain('--fs-z-modal: 2147483060;');
+    expect(css).toContain('--fs-z-toast: 2147483070;');
   });
 });
 

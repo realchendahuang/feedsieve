@@ -95,4 +95,24 @@ describe('徽标悬停卡片', () => {
     hovercard.unlisten();
     expect(() => hovercard.unlisten()).not.toThrow();
   });
+
+  it('键盘聚焦徽标（focusin）立即展开悬停卡，失焦（focusout）后收起', () => {
+    const target = badge();
+    target.tabIndex = 0;
+    const hovercard = createHovercard({
+      resolve: (el) =>
+        el === target
+          ? { anchor: target, content: { title: '曝光流速', rows: [['每小时', '1.2K']] } }
+          : null,
+    });
+    hovercard.listen();
+
+    target.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(card()?.hasAttribute('data-open')).toBe(true);
+    expect(card()?.textContent).toContain('曝光流速');
+
+    target.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+    expect(card()?.hasAttribute('data-open')).toBe(false);
+    hovercard.unlisten();
+  });
 });

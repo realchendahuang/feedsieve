@@ -4,6 +4,7 @@
  * 口径不单独占一行：样本数就是「覆盖」那一格，跟界面上的 KPI 卡一一对应。
  */
 import { OUTLIER_MULTIPLE, TIER_NAMES, type AccountTier } from '@feedsieve/metrics';
+import { BRAND_COBALT } from '../content/tone-tokens';
 import type { UiLanguage } from '../platform/i18n';
 import {
   CARD_FONT,
@@ -110,13 +111,18 @@ export async function drawProfileShareCard(input: ProfileShareInput): Promise<HT
   const t = TEXT[input.lang];
   const avatar = await loadAvatar(input.avatarUrl);
 
-  // 背景：深色底 + 右上角一点金光，再铺一层细网格
-  ctx.fillStyle = '#0b0d12';
+  // 背景：Radix Sand 深色底 + 右上角一点金光 + 左下角品牌钴蓝角辉
+  ctx.fillStyle = BRAND_COBALT.darkBg;
   ctx.fillRect(0, 0, W, H);
   const glow = ctx.createRadialGradient(W * 0.78, 150, 40, W * 0.78, 150, 720);
   glow.addColorStop(0, 'rgba(255, 212, 0, 0.16)');
   glow.addColorStop(1, 'rgba(255, 212, 0, 0)');
   ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+  const brandGlow = ctx.createRadialGradient(140, H - 140, 20, 140, H - 140, 520);
+  brandGlow.addColorStop(0, 'rgba(24, 86, 206, 0.16)');
+  brandGlow.addColorStop(1, 'rgba(24, 86, 206, 0)');
+  ctx.fillStyle = brandGlow;
   ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = 'rgba(255,255,255,0.035)';
   ctx.lineWidth = 1;
@@ -272,9 +278,13 @@ export async function drawProfileShareCard(input: ProfileShareInput): Promise<HT
     y += BLOCK_H + BLOCK_GAP;
   }
 
-  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.fillStyle = BRAND_COBALT.darkAccent;
+  ctx.beginPath();
+  ctx.arc(PAD + 5, 1288, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(240,240,236,0.45)';
   ctx.font = `500 24px ${CARD_FONT}`;
-  ctx.fillText(t.footer, PAD, 1296);
+  ctx.fillText(t.footer, PAD + 18, 1296);
 
   return canvas;
 }

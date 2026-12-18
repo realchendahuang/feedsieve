@@ -2,7 +2,7 @@
  * 账号备注轻编辑浮层（按需懒加载模块：chunks/lazy-note-editor.js）。
  *
  * 仅在用户点击主页资料卡「+ 记备注 / 编辑」或时间线已备注胶囊时动态加载，
- * 不进入 content.ts 首屏体积。全部文本走 textContent，跟随 html[data-feedsieve-theme='dark']。
+ * 不进入 content.ts 首屏体积。全部文本走 textContent，跟随 html[data-feedsieve-theme='light' | 'dim' | 'dark']。
  */
 import {
   buildAccountNoteIndex,
@@ -74,6 +74,14 @@ const COPY = {
     save: '保存',
     close: '关闭',
     maxTags: `最多选 ${MAX_TAGS_PER_NOTE} 个标签`,
+    colorLabels: {
+      slate: '暖灰',
+      blue: '钴蓝',
+      teal: '青绿',
+      amber: '琥珀',
+      plum: '紫罗兰',
+      rose: '绯红',
+    } satisfies Record<NoteTagColor, string>,
   },
   en: {
     title: (handle: string) => `Private note · @${handle}`,
@@ -96,6 +104,14 @@ const COPY = {
     save: 'Save',
     close: 'Close',
     maxTags: `Up to ${MAX_TAGS_PER_NOTE} tags`,
+    colorLabels: {
+      slate: 'Slate',
+      blue: 'Blue',
+      teal: 'Teal',
+      amber: 'Amber',
+      plum: 'Plum',
+      rose: 'Rose',
+    } satisfies Record<NoteTagColor, string>,
   },
 } as const;
 
@@ -127,10 +143,12 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
   const saveTag = deps.saveTag ?? upsertAccountNoteTag;
 
   let root: HTMLElement | null = null;
+  let activeAnchor: Element | null = null;
   let onOutsideClick: ((event: MouseEvent) => void) | null = null;
   let onKeyDown: ((event: KeyboardEvent) => void) | null = null;
 
-  function close(): void {
+  function close(restoreFocus = false): void {
+    const returnTo = restoreFocus ? activeAnchor : null;
     if (onOutsideClick) {
       document.removeEventListener('mousedown', onOutsideClick, true);
       onOutsideClick = null;
@@ -141,6 +159,10 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     }
     root?.remove();
     root = null;
+    activeAnchor = null;
+    if (returnTo instanceof HTMLElement && returnTo.isConnected) {
+      returnTo.focus({ preventScroll: true });
+    }
   }
 
   async function open(request: NoteEditorOpenRequest): Promise<void> {
@@ -191,7 +213,7 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     closeBtn.className = 'fs-np-close';
     closeBtn.setAttribute('aria-label', t.close);
     closeBtn.textContent = '×';
-    closeBtn.addEventListener('click', close);
+    closeBtn.addEventListener('click', () => close(true));
     head.append(titleWrap, closeBtn);
 
     const body = document.createElement('div');
@@ -256,6 +278,7 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     newTagInput.type = 'text';
     newTagInput.maxLength = MAX_TAG_LABEL_LEN;
     newTagInput.placeholder = t.newTagPlaceholder;
+    newTagInput.setAttribute('aria-label', t.newTagPlaceholder);
 
     const colorRow = document.createElement('div');
     colorRow.className = 'fs-np-colors';
@@ -266,7 +289,7 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
         swatch.type = 'button';
         swatch.className = `fs-np-color${newTagColor === color ? ' is-selected' : ''}`;
         swatch.setAttribute('data-fs-tag-color', color);
-        swatch.setAttribute('aria-label', color);
+        swatch.setAttribute('aria-label', t.colorLabels[color]);
         swatch.setAttribute('aria-pressed', newTagColor === color ? 'true' : 'false');
         swatch.addEventListener('click', () => {
           newTagColor = color;
@@ -358,6 +381,7 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     metInput.type = 'text';
     metInput.maxLength = MAX_MET_FROM_LEN;
     metInput.placeholder = t.metFromPlaceholder;
+    metInput.setAttribute('aria-label', t.metFromLabel);
     metInput.value = metFromValue;
     metInput.addEventListener('input', () => {
       metFromValue = metInput.value;
@@ -436,7 +460,7 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     cancelBtn.type = 'button';
     cancelBtn.className = 'fs-np-ghost-btn';
     cancelBtn.textContent = t.cancel;
-    cancelBtn.addEventListener('click', close);
+    cancelBtn.addEventListener('click', () => close(true));
 
     const saveBtn = document.createElement('button');
     saveBtn.type = 'button';
@@ -450,12 +474,13 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
 
     document.body.appendChild(panel);
     root = panel;
+    activeAnchor = request.anchor ?? null;
     positionPopover(panel, request.anchor);
 
     onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        close();
+        close(true);
       } else if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
         event.preventDefault();
         void handleSave();
@@ -464,7 +489,7 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
     onOutsideClick = (event: MouseEvent) => {
       const target = event.target instanceof Node ? event.target : null;
       if (target && panel.contains(target)) return;
-      close();
+      close(false);
     };
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('mousedown', onOutsideClick, true);
@@ -474,9 +499,9 @@ export function createNoteEditorPopover(deps: NoteEditorDeps): NoteEditorControl
 
   return {
     open,
-    close,
+    close: () => close(false),
     isOpen: () => Boolean(root?.isConnected),
-    dispose: close,
+    dispose: () => close(false),
   };
 }
 

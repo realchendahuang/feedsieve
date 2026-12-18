@@ -181,32 +181,40 @@ export const ACTION_SLOT_CSS = `
   [${ACTION_SLOT_ATTR}] { margin-left: 8px; }
   [${ACTION_SLOT_ATTR}] .fs-act-ico {
     position: relative; display: inline-grid; place-items: center;
-    min-width: 18.75px; height: 18.75px; color: rgb(113, 118, 123);
-    transition: color 150ms ease;
+    min-width: 18.75px; height: 18.75px; color: var(--fs-tone-ink-faint);
+    transition: color var(--fs-tone-dur-control) var(--fs-tone-ease);
   }
   [${ACTION_SLOT_ATTR}] .fs-act-ico svg { display: block; position: relative; }
   /* 悬停圆底，和 X 原生按钮同尺寸（34.75px） */
   [${ACTION_SLOT_ATTR}] .fs-act-ico::before {
     content: ""; position: absolute; left: 50%; top: 50%; width: 34.75px; height: 34.75px;
     margin: -17.375px 0 0 -17.375px; border-radius: 9999px; background: transparent;
-    transition: background-color 150ms ease;
+    transition: background-color var(--fs-tone-dur-control) var(--fs-tone-ease);
   }
   [${ACTION_SLOT_ATTR}] button { cursor: pointer; }
   [${ACTION_SLOT_ATTR}] button:hover .fs-act-ico { color: var(--fs-act-fg); }
   [${ACTION_SLOT_ATTR}] button:hover .fs-act-ico::before { background: var(--fs-act-bg); }
-  [${ACTION_SLOT_ATTR}] .fs-act-text { position: relative; font: 600 12px/1 system-ui, sans-serif; white-space: nowrap; }
+  [${ACTION_SLOT_ATTR}] button:focus-visible { outline: none; }
+  [${ACTION_SLOT_ATTR}] button:focus-visible .fs-act-ico::before { box-shadow: var(--fs-tone-focus); }
+  [${ACTION_SLOT_ATTR}] .fs-act-text { position: relative; font: 600 12px/1 var(--fs-tone-sans); white-space: nowrap; }
   [${ACTION_SLOT_ATTR}] .fs-act-fallback {
     display: inline-grid; place-items: center; width: 34.75px; height: 34.75px; padding: 0;
     border: 0; background: transparent;
   }
-  [${ACTION_SLOT_ATTR}="ai"] { --fs-act-fg: var(--fs-tone-ai-ink, #524ec2); --fs-act-bg: var(--fs-tone-ai-soft, #f4f4fd); }
-  [${ACTION_SLOT_ATTR}="block"] { --fs-act-fg: var(--fs-tone-warning-ink, #8a4f00); --fs-act-bg: var(--fs-tone-warning-soft, #fcf8e3); }
+  [${ACTION_SLOT_ATTR}="ai"] { --fs-act-fg: var(--fs-tone-ai-ink); --fs-act-bg: var(--fs-tone-ai-soft); }
+  [${ACTION_SLOT_ATTR}="block"] { --fs-act-fg: var(--fs-tone-warning-ink); --fs-act-bg: var(--fs-tone-warning-soft); }
   /* 拉黑：平时不显示（位置照占，布局不跳），悬停这条推文才出现；进行中 / 完成 / 失败时常显 */
-  [${ACTION_SLOT_ATTR}="block"] { opacity: 0; transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1); }
+  [${ACTION_SLOT_ATTR}="block"] { opacity: 0; transition: opacity var(--fs-tone-dur-control) var(--fs-tone-ease); }
   article:hover [${ACTION_SLOT_ATTR}="block"],
   [${ACTION_SLOT_ATTR}="block"]:focus-within,
   [${ACTION_SLOT_ATTR}="block"]:has(button:not([data-fs-state="idle"])) { opacity: 1; }
   [${ACTION_SLOT_ATTR}="block"] button[data-fs-state="busy"] svg { animation: fs-pulse 1s ease-in-out infinite; }
-  [${ACTION_SLOT_ATTR}="block"] button[data-fs-state="done"] .fs-act-ico { color: var(--fs-tone-warning-ink, #8a4f00); }
-  [${ACTION_SLOT_ATTR}="block"] button[data-fs-state="failed"] .fs-act-ico { color: var(--fs-tone-danger-ink, #bf2328); }
+  [${ACTION_SLOT_ATTR}="block"] button[data-fs-state="done"] .fs-act-ico { color: var(--fs-tone-warning-ink); }
+  [${ACTION_SLOT_ATTR}="block"] button[data-fs-state="failed"] .fs-act-ico { color: var(--fs-tone-danger-ink); }
+  @media (prefers-reduced-motion: reduce) {
+    [${ACTION_SLOT_ATTR}] .fs-act-ico,
+    [${ACTION_SLOT_ATTR}] .fs-act-ico::before,
+    [${ACTION_SLOT_ATTR}="block"] { transition-duration: 0ms; }
+    [${ACTION_SLOT_ATTR}="block"] button[data-fs-state="busy"] svg { animation: none; }
+  }
 `;

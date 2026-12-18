@@ -4,6 +4,7 @@
  */
 import { calibratePersonalRpm, computeEligibilityProgress } from '@feedsieve/metrics';
 import { findSidebarCardMount } from '../content/search-channels-bar';
+import { CONTENT_TONE_TOKENS_CSS } from '../content/tone-tokens';
 import { formatCount } from '../insight/format';
 import type { UiLanguage } from '../platform/i18n';
 import { getStudioData, type StudioAccountData } from './studio-store';
@@ -33,20 +34,18 @@ const COPY = {
 } as const;
 
 function ensureSidebarCardStyles(): void {
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = `
+  const css = `
+    ${CONTENT_TONE_TOKENS_CSS}
     .fs-studio-sidecard {
       margin: 0 0 14px;
       padding: 12px 14px;
-      border-radius: 16px;
+      border-radius: var(--fs-tone-radius-lg, 16px);
       corner-shape: var(--fs-tone-corner, superellipse(1.75));
-      border: 1px solid var(--fs-tone-border, #ededf0);
-      background: var(--fs-tone-surface, #ffffff);
-      color: var(--fs-tone-ink, #09090b);
-      box-shadow: var(--fs-tone-specular-top, none);
-      font-family: var(--fs-tone-sans, "InterVariable", "Inter", "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif);
+      border: 1px solid var(--fs-tone-border);
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink);
+      box-shadow: var(--fs-tone-specular-top, none), var(--fs-tone-shadow-card);
+      font-family: var(--fs-tone-sans);
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -61,20 +60,19 @@ function ensureSidebarCardStyles(): void {
     }
     .fs-studio-sidecard-link {
       border: 0;
-      border-radius: 6px;
+      border-radius: var(--fs-tone-radius-sm, 6px);
       background: transparent;
-      color: var(--fs-tone-ink-secondary, #36363c);
+      color: var(--fs-tone-accent-ink);
       font: inherit;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      padding: 2px 4px;
-      margin: -2px -4px;
-      transition: color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)), background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
+      padding: 2px 6px;
+      margin: -2px -6px;
+      transition: color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease);
     }
     .fs-studio-sidecard-link:hover {
-      color: var(--fs-tone-ink, #09090b);
-      background: var(--fs-tone-hover, rgba(9, 9, 11, 0.04));
+      background: var(--fs-tone-accent-soft);
     }
     .fs-studio-sidecard-link:focus-visible {
       outline: none;
@@ -84,16 +82,33 @@ function ensureSidebarCardStyles(): void {
       font-size: 14px;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
+      color: var(--fs-tone-ink);
     }
     .fs-studio-sidecard-sub {
       display: flex;
       align-items: center;
       gap: 10px;
       font-size: 12px;
-      color: var(--fs-tone-ink-muted, #52525b);
+      color: var(--fs-tone-ink-muted);
       font-variant-numeric: tabular-nums;
     }
+    .fs-studio-sidecard-sub:empty {
+      display: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .fs-studio-sidecard-link {
+        transition: none;
+      }
+    }
   `;
+  const existing = document.getElementById(STYLE_ID);
+  if (existing) {
+    if (existing.textContent !== css) existing.textContent = css;
+    return;
+  }
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = css;
   document.head.append(style);
 }
 
@@ -129,35 +144,49 @@ export function createStudioSidebarCard(deps: {
     const c = COPY[lang];
 
     let card = document.querySelector<HTMLElement>(`[${STUDIO_SIDEBAR_ATTR}]`);
+    let title: HTMLSpanElement | null = null;
+    let openBtn: HTMLButtonElement | null = null;
+    let mainLine: HTMLDivElement | null = null;
+    let subLine: HTMLDivElement | null = null;
+
     if (!card) {
       card = document.createElement('section');
       card.className = 'fs-studio-sidecard';
       card.setAttribute(STUDIO_SIDEBAR_ATTR, '1');
+
+      const head = document.createElement('div');
+      head.className = 'fs-studio-sidecard-head';
+      title = document.createElement('span');
+      title.className = 'fs-studio-sidecard-title';
+      openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'fs-studio-sidecard-link';
+      openBtn.addEventListener('click', () => deps.openStudioPanel());
+      head.append(title, openBtn);
+
+      mainLine = document.createElement('div');
+      mainLine.className = 'fs-studio-sidecard-main';
+
+      subLine = document.createElement('div');
+      subLine.className = 'fs-studio-sidecard-sub';
+
+      card.append(head, mainLine, subLine);
       if (target.before) target.parent.insertBefore(card, target.before);
       else target.parent.append(card);
+    } else {
+      title = card.querySelector<HTMLSpanElement>('.fs-studio-sidecard-title');
+      openBtn = card.querySelector<HTMLButtonElement>('.fs-studio-sidecard-link');
+      mainLine = card.querySelector<HTMLDivElement>('.fs-studio-sidecard-main');
+      subLine = card.querySelector<HTMLDivElement>('.fs-studio-sidecard-sub');
     }
 
-    card.replaceChildren();
-    const head = document.createElement('div');
-    head.className = 'fs-studio-sidecard-head';
-    const title = document.createElement('span');
-    title.textContent = c.title;
-    const openBtn = document.createElement('button');
-    openBtn.type = 'button';
-    openBtn.className = 'fs-studio-sidecard-link';
-    openBtn.textContent = c.open;
-    openBtn.addEventListener('click', () => deps.openStudioPanel());
-    head.append(title, openBtn);
+    if (title && title.textContent !== c.title) title.textContent = c.title;
+    if (openBtn && openBtn.textContent !== c.open) openBtn.textContent = c.open;
 
-    const mainLine = document.createElement('div');
-    mainLine.className = 'fs-studio-sidecard-main';
+    let mainText: string = c.noData;
+    const subParts: string[] = [];
 
-    const subLine = document.createElement('div');
-    subLine.className = 'fs-studio-sidecard-sub';
-
-    if (!data || data.daily.length === 0) {
-      mainLine.textContent = c.noData;
-    } else {
+    if (data && data.daily.length > 0) {
       const cal = calibratePersonalRpm({
         payouts: data.rewards?.payouts ?? [],
         nextPayoutDate: data.rewards?.nextPayoutDate,
@@ -165,16 +194,13 @@ export function createStudioSidebarCard(deps: {
         contentItems: data.contentItems,
       });
       if (cal.calibrated && cal.estimatedLowUsd !== null && cal.estimatedHighUsd !== null) {
-        mainLine.textContent = c.est(
-          cal.estimatedLowUsd.toFixed(0),
-          cal.estimatedHighUsd.toFixed(0),
-        );
+        mainText = c.est(cal.estimatedLowUsd.toFixed(0), cal.estimatedHighUsd.toFixed(0));
       } else {
         const elig = computeEligibilityProgress({
           daily: data.daily,
           verifiedFollowers: data.followers.verified,
         });
-        mainLine.textContent = c.sprint(
+        mainText = c.sprint(
           formatCount(elig.verifiedViews90d, lang),
           Math.round(elig.viewsRatio * 100),
         );
@@ -184,18 +210,28 @@ export function createStudioSidebarCard(deps: {
       const net14 = recent14.reduce((acc, d) => acc + (d.follows - d.unfollows), 0);
       const imp14 = recent14.reduce((acc, d) => acc + d.impressions, 0);
       const ver14 = recent14.reduce((acc, d) => acc + d.verifiedImpressions, 0);
-      const s1 = document.createElement('span');
-      s1.textContent = c.netFollows14d(net14);
-      subLine.append(s1);
+      subParts.push(c.netFollows14d(net14));
       if (imp14 > 0) {
-        const s2 = document.createElement('span');
-        s2.textContent = c.verifiedShare(Math.round((ver14 / imp14) * 100));
-        subLine.append(s2);
+        subParts.push(c.verifiedShare(Math.round((ver14 / imp14) * 100)));
       }
     }
 
-    card.append(head, mainLine);
-    if (subLine.childElementCount > 0) card.append(subLine);
+    if (mainLine && mainLine.textContent !== mainText) {
+      mainLine.textContent = mainText;
+    }
+    if (subLine) {
+      const subKey = subParts.join('|');
+      if (subLine.dataset.fsSubKey !== subKey) {
+        subLine.dataset.fsSubKey = subKey;
+        subLine.replaceChildren(
+          ...subParts.map((part) => {
+            const span = document.createElement('span');
+            span.textContent = part;
+            return span;
+          }),
+        );
+      }
+    }
   };
 
   return {

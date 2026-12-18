@@ -6,59 +6,28 @@
 import { HIDDEN_TWEET_CELL_ATTRIBUTE } from '../platform/remove-tweets';
 import { ACTION_SLOT_CSS } from './action-slot';
 import { MARK_ATTRIBUTE } from './page-state';
+import {
+  CONTENT_THEME_ATTRIBUTE,
+  CONTENT_TONE_TOKENS_CSS,
+  detectContentTheme,
+  isDarkContentTheme,
+} from './tone-tokens';
 
 const STYLE_ELEMENT_ID = 'feedsieve-mark-styles';
-const THEME_ATTRIBUTE = 'data-feedsieve-theme';
-
-function parseOpaqueRgb(color: string): [number, number, number] | null {
-  const trimmed = color.trim().toLowerCase();
-  if (!trimmed || trimmed === 'transparent') return null;
-  const match =
-    /^rgba?\(\s*(\d+(?:\.\d+)?|\.\d+)[,\s]+(\d+(?:\.\d+)?|\.\d+)[,\s]+(\d+(?:\.\d+)?|\.\d+)(?:\s*[,/]\s*(\d+(?:\.\d+)?|\.\d+)(%?))?\s*\)$/.exec(
-      trimmed,
-    );
-  if (!match) return null;
-  if (match[4] !== undefined) {
-    const rawAlpha = Number(match[4]);
-    const alpha = match[5] === '%' ? rawAlpha / 100 : rawAlpha;
-    if (!Number.isFinite(alpha) || alpha === 0) return null;
-  }
-  const r = Number(match[1]);
-  const g = Number(match[2]);
-  const b = Number(match[3]);
-  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return null;
-  return [r, g, b];
-}
 
 /**
- * X 的主题与系统主题可独立设置：
- * 1. 新版 x-web 直接在 <html>/<body> 标 data-theme="light" | "dark"，优先读取；
- * 2. 再依次检查 body / html 的非透明 backgroundColor 亮度（跳过 rgba(0, 0, 0, 0) / transparent）；
- * 3. 若两者均透明，最后回退 matchMedia('(prefers-color-scheme: dark)')。
+ * 返回二元亮/暗主题（供推文卡片画布等只区分 light/dark 的调用方使用）；
+ * 完整三主题探测（light / dim / dark）见 `tone-tokens.ts` 的 `detectContentTheme`。
  */
 export function detectPageTheme(): 'light' | 'dark' {
-  for (const node of [document.documentElement, document.body]) {
-    const explicit = node?.getAttribute('data-theme')?.trim().toLowerCase();
-    if (explicit === 'dark' || explicit === 'light') return explicit;
-  }
-  for (const node of [document.body, document.documentElement]) {
-    if (!node) continue;
-    const rgb = parseOpaqueRgb(getComputedStyle(node).backgroundColor);
-    if (!rgb) continue;
-    const [r, g, b] = rgb;
-    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5 ? 'dark' : 'light';
-  }
-  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  }
-  return 'light';
+  return isDarkContentTheme(detectContentTheme()) ? 'dark' : 'light';
 }
 
-/** 把当前 X 主题写进 <html>，样式表用属性选择器切换两套颜色。 */
+/** 把当前 X 主题（light / dim / dark）写进 <html>，样式表用属性选择器切换三套色阶。 */
 export function syncPageTheme(): void {
-  const theme = detectPageTheme();
-  if (document.documentElement.getAttribute(THEME_ATTRIBUTE) !== theme) {
-    document.documentElement.setAttribute(THEME_ATTRIBUTE, theme);
+  const theme = detectContentTheme();
+  if (document.documentElement.getAttribute(CONTENT_THEME_ATTRIBUTE) !== theme) {
+    document.documentElement.setAttribute(CONTENT_THEME_ATTRIBUTE, theme);
   }
 }
 
@@ -102,173 +71,7 @@ export function unwatchPageTheme(): void {
 
 export function ensureStyles(): void {
   const css = `
-    html {
-      --fs-tone-bg: #ffffff;
-      --fs-tone-surface: #ffffff;
-      --fs-tone-recessed: #f4f4f5;
-      --fs-tone-subtle: #fafafa;
-      --fs-tone-hover: rgba(9, 9, 11, 0.04);
-      --fs-tone-ink: #09090b;
-      --fs-tone-ink-secondary: #36363c;
-      --fs-tone-ink-muted: #52525b;
-      --fs-tone-ink-faint: #71717a;
-      --fs-tone-border: #ededf0;
-      --fs-tone-border-subtle: rgba(9, 9, 11, 0.06);
-      --fs-tone-border-strong: #d4d4d8;
-      --fs-tone-border-control: #909098;
-      --fs-tone-border-control-soft: color-mix(in srgb, #909098 48%, #d4d4d8);
-      --fs-tone-border-hover: #71717a;
-      --fs-tone-primary: #09090b;
-      --fs-tone-primary-hover: #27272a;
-      --fs-tone-on-primary: #ffffff;
-      --fs-tone-accent: #09090b;
-      --fs-tone-accent-ink: #09090b;
-      --fs-tone-accent-soft: #f4f4f5;
-      --fs-tone-accent-border: #d4d4d8;
-      --fs-tone-on-accent: #ffffff;
-      --fs-tone-success: #1a7e64;
-      --fs-tone-success-ink: #156f57;
-      --fs-tone-success-soft: #eef8f3;
-      --fs-tone-success-border: #cde8db;
-      --fs-tone-warning: #d99b18;
-      --fs-tone-warning-ink: #8a4f00;
-      --fs-tone-warning-soft: #fcf8e3;
-      --fs-tone-warning-border: #eedfa4;
-      --fs-tone-danger: #ce2d32;
-      --fs-tone-danger-ink: #bf2328;
-      --fs-tone-danger-soft: #fdf1f2;
-      --fs-tone-danger-border: #f4d1d2;
-      --fs-tone-ink-on-danger: #ffffff;
-      --fs-tone-blaze: #cc3a1d;
-      --fs-tone-blaze-ink: #b92c11;
-      --fs-tone-blaze-soft: rgba(204, 58, 29, 0.1);
-      --fs-tone-blaze-border: #f9c6bc;
-      --fs-tone-info: #2563a8;
-      --fs-tone-info-ink: #1d5796;
-      --fs-tone-info-soft: #f2f6fb;
-      --fs-tone-info-border: #d7e4f2;
-      --fs-tone-ai: #5b5bd6;
-      --fs-tone-ai-ink: #524ec2;
-      --fs-tone-ai-soft: #f4f4fd;
-      --fs-tone-ai-border: #dcdef9;
-      --fs-tone-specular-top: none;
-      --fs-tone-shadow-card:
-        0 1px 2px rgba(9, 9, 11, 0.04),
-        0 4px 12px -2px rgba(9, 9, 11, 0.03);
-      --fs-tone-input-trough:
-        inset 0 1px 2px rgba(9, 9, 11, 0.04),
-        0 1px 1px rgba(9, 9, 11, 0.02);
-      --fs-tone-glass-bg: rgba(255, 255, 255, 0.94);
-      --fs-tone-glass-border: rgba(9, 9, 11, 0.09);
-      --fs-tone-glass-shadow:
-        inset 0 1px 0 0 rgba(255, 255, 255, 0.8),
-        0 20px 48px rgba(9, 9, 11, 0.11),
-        0 3px 10px rgba(9, 9, 11, 0.05);
-      --fs-tone-floating-dark-bg: rgba(18, 18, 20, 0.94);
-      --fs-tone-floating-dark-fg: #fafafa;
-      --fs-tone-floating-dark-muted: #b3b3bc;
-      --fs-tone-floating-dark-border: rgba(250, 250, 250, 0.14);
-      --fs-tone-backdrop: rgba(9, 9, 11, 0.36);
-      --fs-tone-focus:
-        0 0 0 2px var(--fs-tone-bg),
-        0 0 0 4px var(--fs-tone-accent),
-        0 0 0 6px color-mix(in srgb, var(--fs-tone-accent) 18%, transparent);
-      --fs-tone-input-focus:
-        var(--fs-tone-input-trough),
-        0 0 0 3px color-mix(in srgb, var(--fs-tone-accent) 16%, transparent);
-      --fs-tone-z-dock: 2147483040;
-      --fs-tone-z-modal: 2147483050;
-      --fs-tone-z-popover: 2147483060;
-      --fs-tone-z-toast: 2147483070;
-      --fs-tone-z-tooltip: 2147483080;
-      --fs-tone-corner: superellipse(1.75);
-      --fs-tone-dur-press-in: 90ms;
-      --fs-tone-dur-micro: 110ms;
-      --fs-tone-dur-control: 160ms;
-      --fs-tone-dur-press-out: 200ms;
-      --fs-tone-ease: cubic-bezier(0.23, 1, 0.32, 1);
-      --fs-tone-ease-press: cubic-bezier(0.22, 1.04, 0.36, 1);
-      --fs-tone-sans:
-        "InterVariable", "Inter Variable", "Inter", "MiSans VF", "MiSans", "HarmonyOS Sans",
-        "HarmonyOS Sans SC", "OPPO Sans 4.0", -apple-system, BlinkMacSystemFont, "PingFang SC",
-        "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
-      --fs-tone-mono:
-        "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "MiSans VF",
-        "PingFang SC", monospace;
-    }
-    html[${THEME_ATTRIBUTE}='dark'] {
-      --fs-tone-bg: #0a0a0a;
-      --fs-tone-surface: #161618;
-      --fs-tone-recessed: #121214;
-      --fs-tone-subtle: #121214;
-      --fs-tone-hover: rgba(250, 250, 250, 0.065);
-      --fs-tone-ink: #fafafa;
-      --fs-tone-ink-secondary: #d4d4d8;
-      --fs-tone-ink-muted: #b3b3bc;
-      --fs-tone-ink-faint: #909099;
-      --fs-tone-border: #222225;
-      --fs-tone-border-subtle: rgba(250, 250, 250, 0.07);
-      --fs-tone-border-strong: #404046;
-      --fs-tone-border-control: #65656d;
-      --fs-tone-border-control-soft: color-mix(in srgb, #65656d 48%, #404046);
-      --fs-tone-border-hover: #80808a;
-      --fs-tone-primary: #fafafa;
-      --fs-tone-primary-hover: #e4e4e7;
-      --fs-tone-on-primary: #0a0a0a;
-      --fs-tone-accent: #fafafa;
-      --fs-tone-accent-ink: #fafafa;
-      --fs-tone-accent-soft: rgba(250, 250, 250, 0.1);
-      --fs-tone-accent-border: rgba(250, 250, 250, 0.22);
-      --fs-tone-on-accent: #0a0a0a;
-      --fs-tone-success: #17785e;
-      --fs-tone-success-ink: #1fd8a4;
-      --fs-tone-success-soft: rgba(27, 127, 101, 0.16);
-      --fs-tone-success-border: rgba(41, 163, 131, 0.34);
-      --fs-tone-warning: #ffc53d;
-      --fs-tone-warning-ink: #ffca16;
-      --fs-tone-warning-soft: rgba(255, 197, 61, 0.15);
-      --fs-tone-warning-border: rgba(255, 197, 61, 0.32);
-      --fs-tone-danger: #c6292e;
-      --fs-tone-danger-ink: #ff9592;
-      --fs-tone-danger-soft: rgba(207, 46, 51, 0.16);
-      --fs-tone-danger-border: rgba(229, 72, 77, 0.34);
-      --fs-tone-ink-on-danger: #ffffff;
-      --fs-tone-blaze: #c43519;
-      --fs-tone-blaze-ink: #ff977d;
-      --fs-tone-blaze-soft: rgba(255, 151, 125, 0.14);
-      --fs-tone-blaze-border: rgba(255, 151, 125, 0.32);
-      --fs-tone-info: #0068c0;
-      --fs-tone-info-ink: #70b8ff;
-      --fs-tone-info-soft: rgba(0, 112, 204, 0.16);
-      --fs-tone-info-border: rgba(0, 144, 255, 0.34);
-      --fs-tone-ai: #5858d2;
-      --fs-tone-ai-ink: #b1a9ff;
-      --fs-tone-ai-soft: rgba(91, 91, 214, 0.16);
-      --fs-tone-ai-border: rgba(91, 91, 214, 0.34);
-      --fs-tone-specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.055);
-      --fs-tone-shadow-card:
-        0 1px 2px rgba(0, 0, 0, 0.36),
-        0 6px 16px -4px rgba(0, 0, 0, 0.28);
-      --fs-tone-input-trough: inset 0 1px 2px rgba(0, 0, 0, 0.3);
-      --fs-tone-glass-bg: rgba(22, 22, 24, 0.94);
-      --fs-tone-glass-border: rgba(255, 255, 255, 0.13);
-      --fs-tone-glass-shadow:
-        inset 0 1px 0 0 rgba(255, 255, 255, 0.09),
-        0 20px 48px -10px rgba(0, 0, 0, 0.68),
-        0 0 0 1px rgba(255, 255, 255, 0.08);
-      --fs-tone-floating-dark-bg: rgba(24, 24, 27, 0.96);
-      --fs-tone-floating-dark-fg: #fafafa;
-      --fs-tone-floating-dark-muted: #b3b3bc;
-      --fs-tone-floating-dark-border: rgba(250, 250, 250, 0.14);
-      --fs-tone-backdrop: rgba(0, 0, 0, 0.58);
-      --fs-tone-focus:
-        0 0 0 2px var(--fs-tone-bg),
-        0 0 0 4px var(--fs-tone-accent),
-        0 0 0 6px color-mix(in srgb, var(--fs-tone-accent) 22%, transparent);
-      --fs-tone-input-focus:
-        var(--fs-tone-input-trough),
-        0 0 0 3px color-mix(in srgb, var(--fs-tone-accent) 22%, transparent);
-    }
+    ${CONTENT_TONE_TOKENS_CSS}
 
     /* 标黄：左侧 3px 琥珀警示条 + 极浅暖黄底，融入 X 时间线 */
     [${MARK_ATTRIBUTE}] {
@@ -330,7 +133,7 @@ export function ensureStyles(): void {
     .fs-block-now[data-fs-confirm='armed'] {
       border-color: var(--fs-tone-danger);
       background: var(--fs-tone-danger);
-      color: #ffffff;
+      color: var(--fs-tone-ink-on-danger);
     }
     .fs-block-now[data-fs-confirm='armed']:hover:not(:disabled) {
       filter: brightness(0.94);
@@ -674,7 +477,7 @@ export function ensureStyles(): void {
       position: fixed;
       right: 20px;
       bottom: 20px;
-      z-index: var(--fs-tone-z-dock);
+      z-index: var(--fs-z-floating);
       display: inline-flex;
       align-items: center;
       gap: 6px;
@@ -725,7 +528,7 @@ export function ensureStyles(): void {
     .fs-adv-backdrop {
       position: fixed;
       inset: 0;
-      z-index: var(--fs-tone-z-modal);
+      z-index: var(--fs-z-modal);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -892,15 +695,15 @@ export function ensureStyles(): void {
       cursor: help;
       user-select: none;
     }
-    /* 8 色克制色板：对齐 Tone UI 语义色阶 */
-    [data-fs-color='slate'] { --fs-ch-accent: #504f4a; --fs-ch-tint: rgba(80, 79, 74, 0.11); --fs-ch-ring: rgba(80, 79, 74, 0.42); }
-    [data-fs-color='blue'] { --fs-ch-accent: #2563a8; --fs-ch-tint: rgba(37, 99, 168, 0.11); --fs-ch-ring: rgba(37, 99, 168, 0.42); }
-    [data-fs-color='emerald'] { --fs-ch-accent: #1a7e64; --fs-ch-tint: rgba(26, 126, 100, 0.11); --fs-ch-ring: rgba(26, 126, 100, 0.42); }
-    [data-fs-color='amber'] { --fs-ch-accent: #8a4f00; --fs-ch-tint: rgba(217, 155, 24, 0.16); --fs-ch-ring: rgba(138, 79, 0, 0.42); }
-    [data-fs-color='rose'] { --fs-ch-accent: #ce2d32; --fs-ch-tint: rgba(206, 45, 50, 0.11); --fs-ch-ring: rgba(206, 45, 50, 0.42); }
-    [data-fs-color='violet'] { --fs-ch-accent: #5b5bd6; --fs-ch-tint: rgba(91, 91, 214, 0.11); --fs-ch-ring: rgba(91, 91, 214, 0.42); }
+    /* 8 色克制色板：对齐 Tone UI 语义色阶，blue 复用钴蓝品牌强调色 */
+    [data-fs-color='slate'] { --fs-ch-accent: var(--fs-tone-ink-muted); --fs-ch-tint: var(--fs-tone-hover); --fs-ch-ring: var(--fs-tone-border-strong); }
+    [data-fs-color='blue'] { --fs-ch-accent: var(--fs-tone-accent-ink); --fs-ch-tint: var(--fs-tone-accent-soft); --fs-ch-ring: var(--fs-tone-accent-border); }
+    [data-fs-color='emerald'] { --fs-ch-accent: var(--fs-tone-success-ink); --fs-ch-tint: var(--fs-tone-success-soft); --fs-ch-ring: var(--fs-tone-success-border); }
+    [data-fs-color='amber'] { --fs-ch-accent: var(--fs-tone-warning-ink); --fs-ch-tint: var(--fs-tone-warning-soft); --fs-ch-ring: var(--fs-tone-warning-border); }
+    [data-fs-color='rose'] { --fs-ch-accent: var(--fs-tone-danger-ink); --fs-ch-tint: var(--fs-tone-danger-soft); --fs-ch-ring: var(--fs-tone-danger-border); }
+    [data-fs-color='violet'] { --fs-ch-accent: var(--fs-tone-ai-ink); --fs-ch-tint: var(--fs-tone-ai-soft); --fs-ch-ring: var(--fs-tone-ai-border); }
     [data-fs-color='cyan'] { --fs-ch-accent: #0c7792; --fs-ch-tint: rgba(12, 119, 146, 0.11); --fs-ch-ring: rgba(12, 119, 146, 0.42); }
-    [data-fs-color='indigo'] { --fs-ch-accent: #4f46e5; --fs-ch-tint: rgba(79, 70, 229, 0.11); --fs-ch-ring: rgba(79, 70, 229, 0.42); }
+    [data-fs-color='indigo'] { --fs-ch-accent: var(--fs-tone-info-ink); --fs-ch-tint: var(--fs-tone-info-soft); --fs-ch-ring: var(--fs-tone-info-border); }
 
     /* X 右侧栏常驻频道卡片：布局卡片保持利落无毛玻璃 */
     .fs-ch-card {
@@ -1115,7 +918,7 @@ export function ensureStyles(): void {
       gap: 8px;
       padding: 10px 18px;
       border-top: 1px solid var(--fs-tone-border-subtle);
-      background: var(--fs-tone-accent-soft);
+      background: var(--fs-tone-subtle);
     }
     .fs-adv-save-row {
       display: flex;
@@ -1212,7 +1015,7 @@ export function ensureStyles(): void {
     .fs-adv-foot .fs-adv-danger[data-armed='true'] {
       background: var(--fs-tone-danger);
       border-color: var(--fs-tone-danger);
-      color: #ffffff;
+      color: var(--fs-tone-ink-on-danger);
     }
     .fs-adv-foot .fs-adv-order-btn {
       width: 30px;
@@ -1249,7 +1052,7 @@ export function ensureStyles(): void {
       left: 50%;
       bottom: 32px;
       transform: translateX(-50%);
-      z-index: var(--fs-tone-z-toast);
+      z-index: var(--fs-z-toast);
       padding: 8px 16px;
       border: 1px solid var(--fs-tone-floating-dark-border);
       border-radius: 999px;
@@ -1286,7 +1089,7 @@ export function ensureStyles(): void {
     /* 悬停卡片：Tone 浮层毛玻璃卡片，不拦截鼠标 */
     .fs-hovercard {
       position: fixed;
-      z-index: var(--fs-tone-z-tooltip);
+      z-index: var(--fs-z-tooltip);
       display: none;
       box-sizing: border-box;
       min-width: 204px;
@@ -1319,38 +1122,41 @@ export function ensureStyles(): void {
       font-variant-numeric: tabular-nums;
       overflow-wrap: anywhere;
     }
-    .fs-hc-note { margin-top: 7px; color: #ffca16; font-size: 12px; }
+    .fs-hc-note { margin-top: 7px; color: color-mix(in srgb, var(--fs-tone-warning) 68%, var(--fs-tone-floating-dark-fg)); font-size: 12px; }
     .fs-hc-foot {
       margin-top: 8px;
       padding-top: 6px;
-      border-top: 1px solid rgba(240, 240, 236, 0.12);
+      border-top: 1px solid var(--fs-tone-floating-dark-border);
       color: var(--fs-tone-floating-dark-muted);
       font-size: 12px;
     }
-    /* ---- 暗色模式补充（色板与 color-scheme） ---- */
-    html[${THEME_ATTRIBUTE}='dark'] [${MARK_ATTRIBUTE}] {
+    /* ---- 暗色与 X Dim 模式补充（色板与 color-scheme） ---- */
+    html[${CONTENT_THEME_ATTRIBUTE}='dark'] [${MARK_ATTRIBUTE}],
+    html[${CONTENT_THEME_ATTRIBUTE}='dim'] [${MARK_ATTRIBUTE}] {
       background-color: rgba(255, 197, 61, 0.12);
     }
-    html[${THEME_ATTRIBUTE}='dark'] .fs-adv-dialog,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-block-dialog,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-note-popover,
-    html[${THEME_ATTRIBUTE}='dark'] .fs-post-insight {
+    html[${CONTENT_THEME_ATTRIBUTE}='dark'] .fs-adv-dialog,
+    html[${CONTENT_THEME_ATTRIBUTE}='dark'] .fs-block-dialog,
+    html[${CONTENT_THEME_ATTRIBUTE}='dark'] .fs-note-popover,
+    html[${CONTENT_THEME_ATTRIBUTE}='dark'] .fs-post-insight,
+    html[${CONTENT_THEME_ATTRIBUTE}='dim'] .fs-adv-dialog,
+    html[${CONTENT_THEME_ATTRIBUTE}='dim'] .fs-block-dialog,
+    html[${CONTENT_THEME_ATTRIBUTE}='dim'] .fs-note-popover,
+    html[${CONTENT_THEME_ATTRIBUTE}='dim'] .fs-post-insight {
       color-scheme: dark;
     }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='slate'] { --fs-ch-accent: #adaba3; --fs-ch-tint: rgba(173, 171, 163, 0.16); --fs-ch-ring: rgba(173, 171, 163, 0.45); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='blue'] { --fs-ch-accent: #70b8ff; --fs-ch-tint: rgba(112, 184, 255, 0.16); --fs-ch-ring: rgba(112, 184, 255, 0.45); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='emerald'] { --fs-ch-accent: #1fd8a4; --fs-ch-tint: rgba(31, 216, 164, 0.16); --fs-ch-ring: rgba(31, 216, 164, 0.45); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='amber'] { --fs-ch-accent: #ffca16; --fs-ch-tint: rgba(255, 202, 22, 0.16); --fs-ch-ring: rgba(255, 202, 22, 0.45); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='rose'] { --fs-ch-accent: #ff9592; --fs-ch-tint: rgba(255, 149, 146, 0.16); --fs-ch-ring: rgba(255, 149, 146, 0.45); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='violet'] { --fs-ch-accent: #b1a9ff; --fs-ch-tint: rgba(177, 169, 255, 0.16); --fs-ch-ring: rgba(177, 169, 255, 0.45); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='cyan'] { --fs-ch-accent: #5eead4; --fs-ch-tint: rgba(94, 234, 212, 0.16); --fs-ch-ring: rgba(94, 234, 212, 0.45); }
-    html[${THEME_ATTRIBUTE}='dark'] [data-fs-color='indigo'] { --fs-ch-accent: #9eb1ff; --fs-ch-tint: rgba(158, 177, 255, 0.16); --fs-ch-ring: rgba(158, 177, 255, 0.45); }
+    html[${CONTENT_THEME_ATTRIBUTE}='dark'] [data-fs-color='cyan'],
+    html[${CONTENT_THEME_ATTRIBUTE}='dim'] [data-fs-color='cyan'] {
+      --fs-ch-accent: #5eead4;
+      --fs-ch-tint: rgba(94, 234, 212, 0.16);
+      --fs-ch-ring: rgba(94, 234, 212, 0.45);
+    }
 
     /* 手动拉黑的居中确认弹窗：Tone 浮层毛玻璃弹窗 */
     .fs-block-backdrop {
       position: fixed;
       inset: 0;
-      z-index: var(--fs-tone-z-modal);
+      z-index: var(--fs-z-modal);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1537,7 +1343,7 @@ export function ensureStyles(): void {
     .fs-block-confirm {
       border: 0;
       background: var(--fs-tone-danger);
-      color: #ffffff;
+      color: var(--fs-tone-ink-on-danger);
     }
     .fs-block-confirm:hover:not(:disabled) { filter: brightness(0.94); }
     .fs-block-confirm:disabled {
@@ -1690,7 +1496,7 @@ export function ensureStyles(): void {
     /* 备注轻编辑浮层（Tone 浮层毛玻璃） */
     .fs-note-popover {
       position: fixed;
-      z-index: var(--fs-tone-z-popover);
+      z-index: var(--fs-z-popover);
       box-sizing: border-box;
       display: flex;
       flex-direction: column;
@@ -1934,7 +1740,7 @@ export function ensureStyles(): void {
     .fs-np-danger-btn.is-armed {
       border-color: var(--fs-tone-danger);
       background: var(--fs-tone-danger);
-      color: #ffffff;
+      color: var(--fs-tone-ink-on-danger);
     }
 
     /* 物理降级与减弱动态守卫 */
@@ -1949,9 +1755,17 @@ export function ensureStyles(): void {
       .fs-hovercard,
       .fs-toast,
       .fs-fill-stop {
-        background: #191918;
+        background: var(--fs-tone-primary);
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
+      }
+      html[${CONTENT_THEME_ATTRIBUTE}='dark'] .fs-hovercard,
+      html[${CONTENT_THEME_ATTRIBUTE}='dark'] .fs-toast,
+      html[${CONTENT_THEME_ATTRIBUTE}='dark'] .fs-fill-stop,
+      html[${CONTENT_THEME_ATTRIBUTE}='dim'] .fs-hovercard,
+      html[${CONTENT_THEME_ATTRIBUTE}='dim'] .fs-toast,
+      html[${CONTENT_THEME_ATTRIBUTE}='dim'] .fs-fill-stop {
+        background: var(--fs-tone-surface);
       }
       .fs-adv-backdrop,
       .fs-block-backdrop {
@@ -1968,6 +1782,32 @@ export function ensureStyles(): void {
       .fs-velocity:active,
       .fs-views-btn:active {
         transform: none;
+      }
+      .fs-block-now,
+      .fs-allow,
+      .fs-velocity,
+      .fs-insight-trigger,
+      .fs-views-btn,
+      .fs-views-ico,
+      .fs-views-ico::before,
+      .fs-search-trigger,
+      .fs-adv-close,
+      .fs-adv-field input,
+      .fs-adv-field select,
+      .fs-adv-foot button,
+      .fs-ch-add,
+      .fs-ch-chip,
+      .fs-reason-option,
+      .fs-block-cancel,
+      .fs-block-confirm,
+      .fs-crm-note-btn,
+      .fs-crm-conv-link,
+      .fs-note-chip,
+      .fs-np-tag-btn,
+      .fs-np-primary-btn,
+      .fs-np-ghost-btn,
+      .fs-np-danger-btn {
+        transition-duration: 0ms;
       }
     }
   `;

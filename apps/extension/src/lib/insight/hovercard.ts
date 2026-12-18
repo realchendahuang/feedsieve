@@ -97,12 +97,11 @@ export function createHovercard(options: {
     card?.removeAttribute('data-open');
   }
 
-  function onOver(event: MouseEvent): void {
+  function activateTarget(target: Element | null, immediate = false): void {
     if (hasBlockingPopover()) {
       if (current) hide();
       return;
     }
-    const target = event.target instanceof Element ? event.target : null;
     const hit = target ? options.resolve(target) : null;
     if (!hit) {
       if (current) hide();
@@ -111,12 +110,32 @@ export function createHovercard(options: {
     if (hit.anchor === current) return;
     current = hit.anchor;
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => {
+    const show = () => {
       if (current !== hit.anchor || !hit.anchor.isConnected || hasBlockingPopover()) return;
-      // 悬停那一刻再取一次，拿最新数据
+      // 悬停或聚焦那一刻再取一次，拿最新数据
       const fresh = options.resolve(hit.anchor) ?? hit;
       place(render(fresh.content), hit.anchor);
-    }, SHOW_DELAY_MS);
+    };
+    if (immediate) {
+      show();
+    } else {
+      timer = window.setTimeout(show, SHOW_DELAY_MS);
+    }
+  }
+
+  function onOver(event: MouseEvent): void {
+    activateTarget(event.target instanceof Element ? event.target : null, false);
+  }
+
+  function onFocusIn(event: FocusEvent): void {
+    activateTarget(event.target instanceof Element ? event.target : null, true);
+  }
+
+  function onFocusOut(event: FocusEvent): void {
+    if (!current) return;
+    const next = event.relatedTarget instanceof Element ? event.relatedTarget : null;
+    if (next && current.contains(next)) return;
+    hide();
   }
 
   let listening = false;
@@ -125,6 +144,8 @@ export function createHovercard(options: {
     if (listening) return;
     listening = true;
     document.addEventListener('mouseover', onOver, true);
+    document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('focusout', onFocusOut, true);
     window.addEventListener('scroll', hide, true);
     window.addEventListener('blur', hide);
   }
@@ -134,6 +155,8 @@ export function createHovercard(options: {
     if (!listening) return;
     listening = false;
     document.removeEventListener('mouseover', onOver, true);
+    document.removeEventListener('focusin', onFocusIn, true);
+    document.removeEventListener('focusout', onFocusOut, true);
     window.removeEventListener('scroll', hide, true);
     window.removeEventListener('blur', hide);
     window.clearTimeout(timer);

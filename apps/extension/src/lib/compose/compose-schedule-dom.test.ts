@@ -462,9 +462,16 @@ describe('文章编辑器', () => {
     try {
       const panel = document.getElementById('feedsieve-article-panel')!;
       expect(panel).not.toBeNull();
-      // 透明 body + html[data-theme="light"] 必须渲染为浅色面板（不误判为暗色）
-      expect(panel.style.getPropertyValue('--fs-article-bg')).toContain('255, 255, 255');
-      expect(panel.style.getPropertyValue('--fs-article-fg')).toBe('#09090b');
+      // 透明 body + html[data-theme="light"] 必须通过 data-feedsieve-theme 切到浅色令牌，不落回暗色兜底
+      expect(document.documentElement.getAttribute('data-feedsieve-theme')).toBe('light');
+      const articleCss = document.getElementById('feedsieve-article-styles')?.textContent ?? '';
+      expect(articleCss).toContain('--fs-tone-bg: #f7f7f5;');
+      expect(articleCss).toContain('--fs-z-floating');
+      expect(articleCss).toContain('--fs-z-toast');
+      expect(articleCss).not.toContain('--fs-tone-z-dock, 40');
+      expect(articleCss).not.toContain('--fs-tone-z-toast, 70');
+      expect(panel.querySelector('.fs-ap-head-row')).not.toBeNull();
+      expect(panel.querySelector('.fs-ap-stats')).not.toBeNull();
 
       // 字数统计不为 0，大纲含 3 项且点击跳转触发 scrollIntoView 与高亮
       expect(panel.querySelector('.fs-ap-stats')?.textContent).not.toMatch(/^0 字/);
@@ -477,6 +484,23 @@ describe('文章编辑器', () => {
       expect(scrollSpy).toHaveBeenCalled();
       expect(h3.classList.contains('fs-ap-flash')).toBe(true);
 
+      // 复制 Markdown 触发的 toast 与 .fs-toast 统一：带 aria-live="polite" 并清掉旧 .fs-toast
+      const existingToast = document.createElement('div');
+      existingToast.className = 'fs-toast';
+      existingToast.textContent = 'old';
+      document.body.append(existingToast);
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: vi.fn(async () => undefined) },
+      });
+      panel.querySelector<HTMLButtonElement>('button[data-fs-ap-action="copy"]')!.click();
+      await new Promise((r) => setTimeout(r, 0));
+      const articleToast = document.getElementById('feedsieve-article-toast');
+      expect(articleToast).not.toBeNull();
+      expect(articleToast?.classList.contains('fs-toast')).toBe(true);
+      expect(articleToast?.getAttribute('aria-live')).toBe('polite');
+      expect(document.querySelectorAll('.fs-toast')).toHaveLength(1);
+
       // 4 处按钮图标均为 SVG DOM API（createElementNS）创建，含正确 SVG namespace 与子节点
       const svgs = [...panel.querySelectorAll('svg')];
       expect(svgs).toHaveLength(4);
@@ -487,8 +511,49 @@ describe('文章编辑器', () => {
     } finally {
       helper.stop();
       document.documentElement.removeAttribute('data-theme');
+      document.documentElement.removeAttribute('data-feedsieve-theme');
       document.body.style.backgroundColor = '';
       window.history.pushState({}, '', '/');
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('排期快捷栏重复刷新时不重建未变化的按钮、不丢失键盘焦点', async () => {
+    const dialog = scheduleDialog();
+    dialog.insertAdjacentHTML('beforeend', '<button type="button">确认</button>');
+    vi.stubGlobal('browser', {
+      storage: {
+        local: {
+          get: vi.fn(async () => ({})),
+          set: vi.fn(async () => undefined),
+        },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+      runtime: { onMessage: { addListener: vi.fn(), removeListener: vi.fn() } },
+    });
+    const schedule = createComposeSchedule({
+      getLanguage: () => 'zh',
+      getAccount: () => 'alice',
+      now: () => new Date(2026, 10, 1, 9, 0).getTime(),
+    });
+    schedule.start();
+    try {
+      await new Promise((r) => setTimeout(r, 40));
+      const bar = dialog.querySelector<HTMLElement>('[data-fs-sched-bar]')!;
+      expect(bar).not.toBeNull();
+      const plus1Btn = bar.querySelector<HTMLButtonElement>('button[data-fs-sched-key="plus1"]')!;
+      expect(plus1Btn).not.toBeNull();
+      plus1Btn.focus();
+      expect(document.activeElement).toBe(plus1Btn);
+
+      // 点击 +1 小时触发 fill -> renderBar：状态签名未变时按钮实例不被替换，焦点不丢
+      plus1Btn.click();
+      await new Promise((r) => setTimeout(r, 40));
+      const plus1After = bar.querySelector<HTMLButtonElement>('button[data-fs-sched-key="plus1"]')!;
+      expect(plus1After).toBe(plus1Btn);
+      expect(document.activeElement).toBe(plus1Btn);
+    } finally {
+      schedule.stop();
       vi.unstubAllGlobals();
     }
   });

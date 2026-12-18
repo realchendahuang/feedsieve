@@ -568,4 +568,65 @@ describe('createPostInsightPopover', () => {
 
     popover.dispose();
   });
+
+  it('对话框与 Tab 具备完整 ARIA/焦点治理，帮助图标为可聚焦按钮，底栏不含自夸提示', () => {
+    const store = createTweetStatsStore();
+    store.recordAuthor({ handle: 'alice', followers: 10_000 });
+    store.recordTweet(
+      {
+        postId: '1800000000000000707',
+        handle: 'alice',
+        createdAt: NOW - 3 * HOUR,
+        views: 25_000,
+        likes: 400,
+        retweets: 50,
+        quotes: 20,
+        replies: 60,
+        bookmarks: 120,
+      },
+      NOW,
+    );
+    const popover = createPostInsightPopover({
+      getLanguage: () => 'zh',
+      getSnapshot: () => ({
+        insight: store.insight('1800000000000000707', NOW)!,
+        author: store.author('alice'),
+        isSelf: false,
+      }),
+      getAuthor: (h) => store.author(h),
+    });
+
+    const trigger = document.createElement('button');
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    popover.open({ postId: '1800000000000000707', anchor: trigger });
+    const panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
+    expect(panel.getAttribute('role')).toBe('dialog');
+    expect(panel.getAttribute('aria-modal')).toBe('true');
+
+    // 底栏无实测增量时，不挂「随页面数据自动刷新，不发额外请求」自夸提示
+    const footNote = panel.querySelector('.fs-pi-foot-note')!;
+    expect(footNote.hasAttribute('data-fs-tip')).toBe(false);
+
+    // Tab 与 tabpanel 互相绑定 aria-controls / aria-labelledby
+    const algoTab = panel.querySelector<HTMLButtonElement>('[data-fs-tab="algorithm"]')!;
+    algoTab.click();
+    const algoPanel = panel.querySelector<HTMLElement>('[data-fs-panel="algorithm"]')!;
+    expect(algoTab.id).toBe('fs-pi-tab-algorithm');
+    expect(algoTab.getAttribute('aria-controls')).toBe('fs-pi-panel-algorithm');
+    expect(algoPanel.id).toBe('fs-pi-panel-algorithm');
+    expect(algoPanel.getAttribute('aria-labelledby')).toBe('fs-pi-tab-algorithm');
+
+    // 帮助图标为原生 <button>，键盘 focusin 即可弹出浮签
+    const helpBtn = panel.querySelector<HTMLButtonElement>('button.fs-pi-help')!;
+    expect(helpBtn).not.toBeNull();
+    helpBtn.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(document.querySelector('.fs-pi-tip')?.textContent).toContain('回复 5 分');
+
+    // Escape 关闭后焦点回到触发按钮
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.activeElement).toBe(trigger);
+    popover.dispose();
+  });
 });

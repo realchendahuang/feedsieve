@@ -4,6 +4,7 @@
  * 2. status === 'active'：页面右下角挂紧凑 Tone UI 步骤浮条（无全屏遮罩、不挡点击），实时感应概览/内容/收益三步打绿勾并一键跳下一步。
  * 3. status === 'ready_pending'：3 步全部到齐瞬间在页面居中弹出一次 Tone UI「创作看板已就绪」仪式卡，展示真实样本数与头像，点任意出口即置为 completed 永不复弹。
  */
+import { CONTENT_TONE_TOKENS_CSS, CONTENT_Z_INDEX } from '../content/tone-tokens';
 import type { UiLanguage } from '../platform/i18n';
 import {
   getStudioData,
@@ -46,16 +47,11 @@ const COPY = {
     doneSteps: (done: number) => `${done}/3`,
     close: '关闭引导',
     readyTitle: '创作看板已就绪',
-    readySub: (handle: string) =>
-      handle ? `@${handle} · 仅存本机，零后台轮询` : '仅存本机，零后台轮询',
     syncedOverview: (days: number) => `已同步 ${days} 天曝光与蓝V趋势`,
     syncedContent: (count: number) => `已捕获 ${count} 条帖子 15 项转化指标`,
     syncedRewardsEnrolled: (cycles: number) =>
       cycles > 0 ? `已读取 ${cycles} 期实发记录并校准 RPM` : '已同步原创内容奖励状态',
     syncedRewardsSprint: '已同步达标冲刺进度',
-    unlocked1: '15 项转化漏斗与 CSV/MD 导出',
-    unlocked2: '个人 RPM 区间校准与回复水分诊断',
-    unlocked3: '365 天创作热力图与高定战报卡',
     openPanel: '打开创作看板 →',
     stayHere: '先留在本页',
   },
@@ -65,16 +61,11 @@ const COPY = {
     doneSteps: (done: number) => `${done}/3`,
     close: 'Dismiss',
     readyTitle: 'Creator Studio ready',
-    readySub: (handle: string) =>
-      handle ? `@${handle} · On-device only, zero polling` : 'On-device only, zero polling',
     syncedOverview: (days: number) => `${days} days of verified-view trends synced`,
     syncedContent: (count: number) => `${count} posts with 15 metrics captured`,
     syncedRewardsEnrolled: (cycles: number) =>
       cycles > 0 ? `${cycles} payouts read & RPM calibrated` : 'Rewards status synced',
     syncedRewardsSprint: 'Eligibility sprint progress synced',
-    unlocked1: '15-metric conversion funnel & exports',
-    unlocked2: 'Personal RPM range & reply-share audit',
-    unlocked3: '365-day heatmap & share posters',
     openPanel: 'Open Studio panel →',
     stayHere: 'Stay on this page',
   },
@@ -82,6 +73,7 @@ const COPY = {
 
 function ensureGuideStyles(): void {
   const css = `
+    ${CONTENT_TONE_TOKENS_CSS}
     .fs-guide-dock,
     .fs-guide-dock *,
     .fs-guide-backdrop,
@@ -89,7 +81,7 @@ function ensureGuideStyles(): void {
       box-sizing: border-box;
     }
     .fs-guide-dock {
-      --fs-guide-z-dock: var(--fs-tone-z-dock, 2147483040);
+      --fs-guide-z-dock: var(--fs-z-floating, ${CONTENT_Z_INDEX.floating});
       position: fixed;
       right: 20px;
       bottom: 20px;
@@ -97,15 +89,15 @@ function ensureGuideStyles(): void {
       width: 308px;
       max-width: calc(100vw - 24px);
       padding: 12px 14px;
-      border-radius: 16px;
+      border-radius: var(--fs-tone-radius-lg, 16px);
       corner-shape: var(--fs-tone-corner, superellipse(1.75));
-      border: 1px solid var(--fs-tone-glass-border, rgba(9, 9, 11, 0.09));
-      background: var(--fs-tone-glass-bg, rgba(255, 255, 255, 0.94));
+      border: 1px solid var(--fs-tone-glass-border);
+      background: var(--fs-tone-glass-bg);
       backdrop-filter: blur(18px) saturate(165%);
       -webkit-backdrop-filter: blur(18px) saturate(165%);
-      color: var(--fs-tone-ink, #09090b);
-      box-shadow: var(--fs-tone-glass-shadow, 0 20px 48px rgba(9, 9, 11, 0.11), 0 3px 10px rgba(9, 9, 11, 0.05));
-      font-family: var(--fs-tone-sans, "InterVariable", "Inter", "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif);
+      color: var(--fs-tone-ink);
+      box-shadow: var(--fs-tone-glass-shadow);
+      font-family: var(--fs-tone-sans);
       font-size: 13px;
       display: flex;
       flex-direction: column;
@@ -120,15 +112,15 @@ function ensureGuideStyles(): void {
     }
     .fs-guide-dock-count {
       font-size: 12px;
-      color: var(--fs-tone-ink-muted, #52525b);
+      color: var(--fs-tone-ink-muted);
       font-variant-numeric: tabular-nums;
     }
     .fs-guide-close {
       border: 0;
-      border-radius: 999px;
+      border-radius: var(--fs-tone-radius-pill, 9999px);
       corner-shape: round;
       background: transparent;
-      color: var(--fs-tone-ink-muted, #52525b);
+      color: var(--fs-tone-ink-muted);
       cursor: pointer;
       font-size: 16px;
       line-height: 1;
@@ -138,9 +130,9 @@ function ensureGuideStyles(): void {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)), color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
+      transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease);
     }
-    .fs-guide-close:hover { background: var(--fs-tone-hover, rgba(9, 9, 11, 0.04)); color: var(--fs-tone-ink, #09090b); }
+    .fs-guide-close:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
     .fs-guide-close:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-guide-steps {
       display: flex;
@@ -154,11 +146,11 @@ function ensureGuideStyles(): void {
       justify-content: center;
       margin: 0;
       padding: 6px 8px;
-      border-radius: 8px;
+      border-radius: var(--fs-tone-radius-md, 10px);
       corner-shape: var(--fs-tone-corner, superellipse(1.75));
-      border: 1px solid var(--fs-tone-border, #ededf0);
-      background: var(--fs-tone-recessed, #f4f4f5);
-      color: var(--fs-tone-ink-secondary, #36363c);
+      border: 1px solid var(--fs-tone-border);
+      background: var(--fs-tone-recessed);
+      color: var(--fs-tone-ink-secondary);
       font: inherit;
       font-size: 12px;
       line-height: 1.25;
@@ -168,14 +160,14 @@ function ensureGuideStyles(): void {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)), border-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
+      transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), border-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease);
     }
-    .fs-guide-dock .fs-guide-step:hover { background: var(--fs-tone-hover, rgba(9, 9, 11, 0.04)); color: var(--fs-tone-ink, #09090b); }
+    .fs-guide-dock .fs-guide-step:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
     .fs-guide-dock .fs-guide-step:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-guide-dock .fs-guide-step.is-done {
-      border-color: var(--fs-tone-success-border, #cde8db);
-      background: var(--fs-tone-success-soft, #eef8f3);
-      color: var(--fs-tone-success-ink, #156f57);
+      border-color: var(--fs-tone-success-border);
+      background: var(--fs-tone-success-soft);
+      color: var(--fs-tone-success-ink);
       font-weight: 600;
     }
     div.fs-guide-dock button.fs-guide-next {
@@ -187,12 +179,12 @@ function ensureGuideStyles(): void {
       margin: 0 !important;
       padding: 0 18px !important;
       border: 0 !important;
-      border-radius: 999px !important;
+      border-radius: var(--fs-tone-radius-pill, 9999px) !important;
       corner-shape: round;
       appearance: none;
       -webkit-appearance: none;
-      background: var(--fs-tone-primary, #09090b);
-      color: var(--fs-tone-on-primary, #ffffff);
+      background: var(--fs-tone-primary);
+      color: var(--fs-tone-on-primary);
       font: inherit;
       font-size: 12px;
       font-weight: 600;
@@ -203,9 +195,9 @@ function ensureGuideStyles(): void {
       overflow: hidden;
       text-overflow: ellipsis;
       cursor: pointer;
-      transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
+      transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease);
     }
-    div.fs-guide-dock button.fs-guide-next:hover { background: var(--fs-tone-primary-hover, #27272a); }
+    div.fs-guide-dock button.fs-guide-next:hover { background: var(--fs-tone-primary-hover); }
     div.fs-guide-dock button.fs-guide-next:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     div.fs-guide-dock button.fs-guide-next > span {
       min-width: 0;
@@ -213,47 +205,48 @@ function ensureGuideStyles(): void {
       text-overflow: ellipsis;
     }
     .fs-guide-backdrop {
-      --fs-guide-z-modal: var(--fs-tone-z-modal, 2147483050);
+      --fs-guide-z-modal: var(--fs-z-modal, ${CONTENT_Z_INDEX.modal});
       position: fixed;
       inset: 0;
       z-index: var(--fs-guide-z-modal);
-      background: var(--fs-tone-backdrop, rgba(9, 9, 11, 0.36));
+      background: var(--fs-tone-backdrop);
       backdrop-filter: blur(6px);
       -webkit-backdrop-filter: blur(6px);
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 20px;
-      font-family: var(--fs-tone-sans, "InterVariable", "Inter", "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif);
+      font-family: var(--fs-tone-sans);
     }
     .fs-guide-modal {
       position: relative;
       width: 100%;
-      max-width: 440px;
-      padding: 28px 26px 22px;
-      border-radius: 20px;
+      max-width: 400px;
+      padding: 26px 24px 20px;
+      border-radius: var(--fs-tone-radius-xl, 22px);
       corner-shape: var(--fs-tone-corner, superellipse(1.75));
-      border: 1px solid var(--fs-tone-glass-border, rgba(9, 9, 11, 0.09));
-      background: var(--fs-tone-glass-bg, rgba(255, 255, 255, 0.94));
+      border: 1px solid var(--fs-tone-glass-border);
+      background: var(--fs-tone-glass-bg);
       backdrop-filter: blur(18px) saturate(165%);
       -webkit-backdrop-filter: blur(18px) saturate(165%);
-      color: var(--fs-tone-ink, #09090b);
-      box-shadow: var(--fs-tone-glass-shadow, 0 20px 48px rgba(9, 9, 11, 0.11), 0 3px 10px rgba(9, 9, 11, 0.05));
+      color: var(--fs-tone-ink);
+      box-shadow: var(--fs-tone-glass-shadow);
       display: flex;
       flex-direction: column;
       align-items: center;
       text-align: center;
       gap: 14px;
     }
+    .fs-guide-modal:focus { outline: none; }
     .fs-guide-modal-close {
       position: absolute;
       top: 14px;
       right: 16px;
       border: 0;
-      border-radius: 999px;
+      border-radius: var(--fs-tone-radius-pill, 9999px);
       corner-shape: round;
       background: transparent;
-      color: var(--fs-tone-ink-muted, #52525b);
+      color: var(--fs-tone-ink-muted);
       font-size: 20px;
       cursor: pointer;
       line-height: 1;
@@ -263,18 +256,18 @@ function ensureGuideStyles(): void {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1)), color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
+      transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease), color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease);
     }
-    .fs-guide-modal-close:hover { background: var(--fs-tone-hover, rgba(9, 9, 11, 0.04)); color: var(--fs-tone-ink, #09090b); }
+    .fs-guide-modal-close:hover { background: var(--fs-tone-hover); color: var(--fs-tone-ink); }
     .fs-guide-modal-close:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-guide-avatar-ring {
       position: relative;
       width: 72px;
       height: 72px;
       padding: 3px;
-      border-radius: 999px;
-      border: 1px solid var(--fs-tone-border-strong, #d4d4d8);
-      background: var(--fs-tone-subtle, #fafafa);
+      border-radius: var(--fs-tone-radius-pill, 9999px);
+      border: 1px solid var(--fs-tone-accent-border);
+      background: var(--fs-tone-accent-soft);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -283,51 +276,54 @@ function ensureGuideStyles(): void {
     .fs-guide-avatar-fallback {
       width: 64px;
       height: 64px;
-      border-radius: 999px;
+      border-radius: var(--fs-tone-radius-pill, 9999px);
       object-fit: cover;
-      border: 2px solid var(--fs-tone-surface, #ffffff);
-      background: var(--fs-tone-recessed, #f4f4f5);
+      border: 2px solid var(--fs-tone-surface);
+      background: var(--fs-tone-recessed);
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 22px;
       font-weight: 600;
-      color: var(--fs-tone-ink, #09090b);
+      color: var(--fs-tone-ink);
     }
     .fs-guide-title {
       margin: 0;
       font-size: 20px;
       font-weight: 600;
       letter-spacing: -0.015em;
+      color: var(--fs-tone-ink);
     }
-    .fs-guide-sub {
+    .fs-guide-handle {
       margin: -8px 0 0;
       font-size: 13px;
-      color: var(--fs-tone-ink-muted, #52525b);
+      font-weight: 500;
+      color: var(--fs-tone-ink-muted);
     }
     .fs-guide-summary-box {
       width: 100%;
-      padding: 14px;
-      border-radius: 14px;
+      padding: 12px 14px;
+      border-radius: var(--fs-tone-radius-lg, 16px);
       corner-shape: var(--fs-tone-corner, superellipse(1.75));
-      background: var(--fs-tone-recessed, #f4f4f5);
-      border: 1px solid var(--fs-tone-border-subtle, rgba(9, 9, 11, 0.06));
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px 12px;
+      background: var(--fs-tone-recessed);
+      border: 1px solid var(--fs-tone-border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
       text-align: left;
       font-size: 12px;
       line-height: 1.4;
     }
     .fs-guide-item {
       display: flex;
-      align-items: flex-start;
-      gap: 6px;
+      align-items: center;
+      gap: 8px;
+      color: var(--fs-tone-ink-secondary);
     }
     .fs-guide-dot {
       width: 18px;
       height: 18px;
-      border-radius: 999px;
+      border-radius: var(--fs-tone-radius-pill, 9999px);
       flex: none;
       display: inline-flex;
       align-items: center;
@@ -337,13 +333,8 @@ function ensureGuideStyles(): void {
       line-height: 1;
     }
     .fs-guide-dot.is-check {
-      background: var(--fs-tone-success-soft, #eef8f3);
-      color: var(--fs-tone-success-ink, #156f57);
-    }
-    .fs-guide-dot.is-spark {
-      background: var(--fs-tone-surface, #ffffff);
-      border: 1px solid var(--fs-tone-border, #ededf0);
-      color: var(--fs-tone-ink, #09090b);
+      background: var(--fs-tone-success-soft);
+      color: var(--fs-tone-success-ink);
     }
     div.fs-guide-modal button.fs-guide-cta {
       display: inline-flex !important;
@@ -355,12 +346,12 @@ function ensureGuideStyles(): void {
       margin: 0 !important;
       padding: 0 20px !important;
       border: 0 !important;
-      border-radius: 999px !important;
+      border-radius: var(--fs-tone-radius-pill, 9999px) !important;
       corner-shape: round;
       appearance: none;
       -webkit-appearance: none;
-      background: var(--fs-tone-primary, #09090b);
-      color: var(--fs-tone-on-primary, #ffffff);
+      background: var(--fs-tone-primary);
+      color: var(--fs-tone-on-primary);
       font: inherit;
       font-size: 14px;
       font-weight: 600;
@@ -369,32 +360,43 @@ function ensureGuideStyles(): void {
       text-indent: 0 !important;
       white-space: nowrap;
       cursor: pointer;
-      transition: background-color 140ms var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
+      transition: background-color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease);
     }
-    div.fs-guide-modal button.fs-guide-cta:hover { background: var(--fs-tone-primary-hover, #27272a); }
+    div.fs-guide-modal button.fs-guide-cta:hover { background: var(--fs-tone-primary-hover); }
     div.fs-guide-modal button.fs-guide-cta:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     .fs-guide-skip {
       border: 0;
-      border-radius: 8px;
+      border-radius: var(--fs-tone-radius-sm, 6px);
       background: transparent;
-      color: var(--fs-tone-ink-muted, #52525b);
+      color: var(--fs-tone-ink-muted);
       font: inherit;
       font-size: 12px;
       cursor: pointer;
       padding: 4px 8px;
+      transition: color var(--fs-tone-dur-control, 160ms) var(--fs-tone-ease);
     }
-    .fs-guide-skip:hover { color: var(--fs-tone-ink, #09090b); }
+    .fs-guide-skip:hover { color: var(--fs-tone-ink); }
     .fs-guide-skip:focus-visible { outline: none; box-shadow: var(--fs-tone-focus); }
     @media (prefers-reduced-transparency: reduce) {
       .fs-guide-dock,
       .fs-guide-modal {
-        background: var(--fs-tone-surface, #ffffff);
+        background: var(--fs-tone-surface);
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
       }
       .fs-guide-backdrop {
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .fs-guide-close,
+      .fs-guide-dock .fs-guide-step,
+      div.fs-guide-dock button.fs-guide-next,
+      .fs-guide-modal-close,
+      div.fs-guide-modal button.fs-guide-cta,
+      .fs-guide-skip {
+        transition: none;
       }
     }
   `;
@@ -425,6 +427,13 @@ export function createStudioGuideUi(deps: {
   let studioData: StudioAccountData | null = null;
   let unsubGuide: (() => void) | null = null;
   let unsubData: (() => void) | null = null;
+  let cleanupModalKeydown: (() => void) | null = null;
+  let prevFocused: HTMLElement | null = null;
+
+  const clearModalListeners = (): void => {
+    cleanupModalKeydown?.();
+    cleanupModalKeydown = null;
+  };
 
   const stepDone = (id: 'overview' | 'content' | 'rewards'): boolean => {
     if (!studioData) return false;
@@ -436,6 +445,7 @@ export function createStudioGuideUi(deps: {
   };
 
   const render = (): void => {
+    clearModalListeners();
     removeGuideNodes();
     if (!deps.isEnabled()) return;
     if (guideState.status !== 'active' && guideState.status !== 'ready_pending') return;
@@ -508,12 +518,18 @@ export function createStudioGuideUi(deps: {
     }
 
     // status === 'ready_pending': 3 步全部完成，弹出一次 Tone UI 就绪仪式卡
+    prevFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const backdrop = document.createElement('div');
     backdrop.className = 'fs-guide-backdrop';
     backdrop.setAttribute(STUDIO_GUIDE_ATTR, 'modal');
 
     const finish = (openPanel: boolean): void => {
+      clearModalListeners();
       removeGuideNodes();
+      if (!openPanel && prevFocused?.isConnected) {
+        prevFocused.focus({ preventScroll: true });
+      }
+      prevFocused = null;
       void setStudioGuideState({ status: 'completed', completedAt: Date.now() });
       if (openPanel) deps.openStudioPanel('studioOverview');
     };
@@ -522,12 +538,17 @@ export function createStudioGuideUi(deps: {
     modal.className = 'fs-guide-modal';
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-labelledby', 'fs-guide-modal-title');
+    modal.tabIndex = -1;
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'fs-guide-modal-close';
     closeBtn.setAttribute('aria-label', c.close);
-    closeBtn.textContent = '×';
+    const closeGlyph = document.createElement('span');
+    closeGlyph.setAttribute('aria-hidden', 'true');
+    closeGlyph.textContent = '×';
+    closeBtn.append(closeGlyph);
     closeBtn.addEventListener('click', () => finish(false));
 
     const ring = document.createElement('div');
@@ -549,12 +570,9 @@ export function createStudioGuideUi(deps: {
     }
 
     const title = document.createElement('h2');
+    title.id = 'fs-guide-modal-title';
     title.className = 'fs-guide-title';
     title.textContent = c.readyTitle;
-
-    const sub = document.createElement('p');
-    sub.className = 'fs-guide-sub';
-    sub.textContent = c.readySub(handle);
 
     const box = document.createElement('div');
     box.className = 'fs-guide-summary-box';
@@ -563,25 +581,20 @@ export function createStudioGuideUi(deps: {
     const rewardsEnrolled = Boolean(studioData?.rewards?.enrolled);
     const payoutCycles = studioData?.rewards?.payouts.length ?? 0;
 
-    const rows: Array<{ kind: 'check' | 'spark'; text: string }> = [
-      { kind: 'check', text: c.syncedOverview(daysCount) },
-      { kind: 'spark', text: c.unlocked1 },
-      { kind: 'check', text: c.syncedContent(postsCount) },
-      { kind: 'spark', text: c.unlocked2 },
-      {
-        kind: 'check',
-        text: rewardsEnrolled ? c.syncedRewardsEnrolled(payoutCycles) : c.syncedRewardsSprint,
-      },
-      { kind: 'spark', text: c.unlocked3 },
+    const rows: string[] = [
+      c.syncedOverview(daysCount),
+      c.syncedContent(postsCount),
+      rewardsEnrolled ? c.syncedRewardsEnrolled(payoutCycles) : c.syncedRewardsSprint,
     ];
-    for (const row of rows) {
+    for (const text of rows) {
       const item = document.createElement('div');
       item.className = 'fs-guide-item';
       const dot = document.createElement('span');
-      dot.className = row.kind === 'check' ? 'fs-guide-dot is-check' : 'fs-guide-dot is-spark';
-      dot.textContent = row.kind === 'check' ? '✓' : '+';
+      dot.className = 'fs-guide-dot is-check';
+      dot.setAttribute('aria-hidden', 'true');
+      dot.textContent = '✓';
       const label = document.createElement('span');
-      label.textContent = row.text;
+      label.textContent = text;
       item.append(dot, label);
       box.append(item);
     }
@@ -598,12 +611,51 @@ export function createStudioGuideUi(deps: {
     skip.textContent = c.stayHere;
     skip.addEventListener('click', () => finish(false));
 
-    modal.append(closeBtn, ring, title, sub, box, cta, skip);
+    modal.append(closeBtn, ring, title);
+    if (handle) {
+      const handleEl = document.createElement('div');
+      handleEl.className = 'fs-guide-handle';
+      handleEl.textContent = `@${handle}`;
+      modal.append(handleEl);
+    }
+    modal.append(box, cta, skip);
     backdrop.append(modal);
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) finish(false);
     });
+
+    const onModalKeyDown = (event: KeyboardEvent): void => {
+      if (!backdrop.isConnected) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(false);
+        return;
+      }
+      if (event.key === 'Tab') {
+        const focusables = [closeBtn, cta, skip].filter((el) => !el.disabled && el.isConnected);
+        if (focusables.length === 0) return;
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        const current = document.activeElement;
+        if (event.shiftKey) {
+          if (current === first || !modal.contains(current)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (current === last || !modal.contains(current)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onModalKeyDown, true);
+    cleanupModalKeydown = () => {
+      document.removeEventListener('keydown', onModalKeyDown, true);
+    };
+
     document.body.append(backdrop);
+    cta.focus({ preventScroll: true });
   };
 
   return {
@@ -628,10 +680,12 @@ export function createStudioGuideUi(deps: {
       render();
     },
     stop(): void {
+      clearModalListeners();
       unsubGuide?.();
       unsubData?.();
       unsubGuide = null;
       unsubData = null;
+      prevFocused = null;
       removeGuideNodes();
     },
   };

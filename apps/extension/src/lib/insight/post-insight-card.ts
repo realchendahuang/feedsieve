@@ -20,6 +20,7 @@ import {
   type WeightBreakdown,
   type WeightBreakdownKind,
 } from '@feedsieve/metrics';
+import { BRAND_COBALT } from '../content/tone-tokens';
 import type { UiLanguage } from '../platform/i18n';
 import {
   CARD_FONT,
@@ -192,85 +193,85 @@ interface CardPalette {
 
 const PALETTES: Record<InsightCardTheme, CardPalette> = {
   dark: {
-    outerBg: '#0b0b0d',
-    outerGrid: 'rgba(255, 255, 255, 0.025)',
+    outerBg: BRAND_COBALT.darkBg,
+    outerGrid: 'rgba(240, 240, 236, 0.028)',
     glowHot: 'rgba(255, 99, 105, 0.16)',
-    glowGood: 'rgba(41, 163, 131, 0.14)',
-    glowSteady: 'rgba(255, 255, 255, 0.045)',
-    cardBg: '#141416',
-    cardBorder: 'rgba(250, 250, 250, 0.13)',
+    glowGood: 'rgba(26, 126, 100, 0.16)',
+    glowSteady: 'rgba(101, 150, 241, 0.12)',
+    cardBg: BRAND_COBALT.darkSurface,
+    cardBorder: 'rgba(240, 240, 236, 0.13)',
     cardTopHighlight: 'rgba(255, 255, 255, 0.08)',
-    sectionBg: '#1c1c1f',
-    sectionBorder: 'rgba(250, 250, 250, 0.075)',
-    subBg: '#242428',
-    subBorder: 'rgba(250, 250, 250, 0.09)',
-    divider: 'rgba(250, 250, 250, 0.085)',
-    ink: '#fafafa',
-    inkSecondary: '#d4d4d8',
-    inkMuted: '#a5a5ae',
-    inkFaint: '#7f7f89',
-    track: 'rgba(250, 250, 250, 0.11)',
-    tick: 'rgba(250, 250, 250, 0.42)',
-    ringRocket: '#ff6369',
+    sectionBg: '#1f1f1d',
+    sectionBorder: 'rgba(240, 240, 236, 0.08)',
+    subBg: '#252522',
+    subBorder: 'rgba(240, 240, 236, 0.1)',
+    divider: 'rgba(240, 240, 236, 0.085)',
+    ink: BRAND_COBALT.darkPrimary,
+    inkSecondary: '#d2d0c9',
+    inkMuted: '#b3b1a9',
+    inkFaint: '#929088',
+    track: 'rgba(240, 240, 236, 0.11)',
+    tick: 'rgba(240, 240, 236, 0.42)',
+    ringRocket: '#fe8b83',
     ringHot: '#f26042',
     meterHotStart: '#f26042',
-    meterHotEnd: '#ff6369',
+    meterHotEnd: '#fe8b83',
     danger: '#c6292e',
-    dangerInk: '#ff9592',
-    dangerSoft: 'rgba(207, 46, 51, 0.22)',
+    dangerInk: '#fe8b83',
+    dangerSoft: 'rgba(198, 41, 46, 0.22)',
     onDanger: '#ffffff',
-    success: '#29a383',
-    successInk: '#1fd8a4',
-    warning: '#e54d2e',
+    success: '#17785e',
+    successInk: '#75c3a8',
+    warning: '#c43519',
     warningInk: '#ff977d',
-    info: '#70b8ff',
-    sky: '#0090ff',
-    ai: '#b1a9ff',
+    info: BRAND_COBALT.darkAccent,
+    sky: BRAND_COBALT.darkAccentInk,
+    ai: '#9fa9ff',
     warm: '#e54d2e',
     shadowDeep: 'rgba(0, 0, 0, 0.54)',
     shadowContact: 'rgba(0, 0, 0, 0.30)',
-    avatarRing: 'rgba(250, 250, 250, 0.16)',
+    avatarRing: BRAND_COBALT.darkAccentBorder,
     verifiedBlue: '#1d9bf0',
   },
   light: {
-    outerBg: '#f3f3f0',
-    outerGrid: 'rgba(9, 9, 11, 0.03)',
-    glowHot: 'rgba(229, 77, 46, 0.09)',
-    glowGood: 'rgba(41, 163, 131, 0.08)',
-    glowSteady: 'rgba(9, 9, 11, 0.025)',
-    cardBg: '#ffffff',
-    cardBorder: 'rgba(9, 9, 11, 0.095)',
+    outerBg: BRAND_COBALT.lightBg,
+    outerGrid: 'rgba(26, 26, 23, 0.03)',
+    glowHot: 'rgba(204, 58, 29, 0.09)',
+    glowGood: 'rgba(26, 126, 100, 0.08)',
+    glowSteady: 'rgba(33, 89, 197, 0.07)',
+    cardBg: BRAND_COBALT.lightSurface,
+    cardBorder: 'rgba(26, 26, 23, 0.095)',
     cardTopHighlight: 'rgba(255, 255, 255, 0.92)',
-    sectionBg: '#f6f6f4',
-    sectionBorder: 'rgba(9, 9, 11, 0.068)',
-    subBg: '#ffffff',
-    subBorder: 'rgba(9, 9, 11, 0.085)',
-    divider: 'rgba(9, 9, 11, 0.08)',
-    ink: '#09090b',
-    inkSecondary: '#36363c',
-    inkMuted: '#52525b',
-    inkFaint: '#71717a',
-    track: 'rgba(9, 9, 11, 0.085)',
-    tick: 'rgba(9, 9, 11, 0.34)',
+    sectionBg: '#f2f2ef',
+    sectionBorder: 'rgba(26, 26, 23, 0.068)',
+    subBg: BRAND_COBALT.lightSurface,
+    subBorder: 'rgba(26, 26, 23, 0.085)',
+    divider: 'rgba(26, 26, 23, 0.08)',
+    ink: BRAND_COBALT.lightPrimary,
+    inkSecondary: '#383733',
+    inkMuted: '#504f4a',
+    inkFaint: '#63625d',
+    track: 'rgba(26, 26, 23, 0.085)',
+    tick: 'rgba(26, 26, 23, 0.34)',
     ringRocket: '#ce2d32',
-    ringHot: '#e54d2e',
-    meterHotStart: '#e54d2e',
+    ringHot: '#cc3a1d',
+    meterHotStart: '#cc3a1d',
     meterHotEnd: '#ce2d32',
     danger: '#ce2d32',
-    dangerInk: '#bf2328',
-    dangerSoft: '#fdf1f2',
+    dangerInk: '#a5292b',
+    dangerSoft: '#fff0ee',
     onDanger: '#ffffff',
-    success: '#29a383',
-    successInk: '#156f57',
-    warning: '#e54d2e',
+    success: '#1a7e64',
+    successInk: '#006e56',
+    warning: '#cc3a1d',
     warningInk: '#b92c11',
-    info: '#2563a8',
-    sky: '#0090ff',
+    info: BRAND_COBALT.lightAccent,
+    sky: BRAND_COBALT.lightAccentSolid,
     ai: '#5b5bd6',
-    warm: '#e54d2e',
-    shadowDeep: 'rgba(9, 9, 11, 0.11)',
-    shadowContact: 'rgba(9, 9, 11, 0.045)',
-    avatarRing: 'rgba(9, 9, 11, 0.12)',
+    warm: '#cc3a1d',
+    shadowDeep: 'rgba(26, 26, 23, 0.11)',
+    shadowContact: 'rgba(26, 26, 23, 0.045)',
+    avatarRing: BRAND_COBALT.lightAccentBorder,
     verifiedBlue: '#1d9bf0',
   },
 };
@@ -523,9 +524,8 @@ export function resolveHeroHeat(
 
 export function detectInsightCardTheme(): InsightCardTheme {
   if (typeof document === 'undefined') return 'dark';
-  return document.documentElement.getAttribute('data-feedsieve-theme') === 'dark'
-    ? 'dark'
-    : 'light';
+  const attr = document.documentElement.getAttribute('data-feedsieve-theme');
+  return attr === 'dark' || attr === 'dim' ? 'dark' : 'light';
 }
 
 export function buildInsightCardFilename(handle: string, postId: string): string {
@@ -857,8 +857,8 @@ function drawSectionEyebrow(
   let lineStart = x + 19 + measureTextWithFont(ctx, label, labelFont) + 10;
 
   if (badge) {
-    const badgeFont = `600 11px ${CARD_FONT}`;
-    const bw = Math.max(20, measureTextWithFont(ctx, badge.text, badgeFont) + 12);
+    const badgeFont = `600 12px ${CARD_FONT}`;
+    const bw = Math.max(22, measureTextWithFont(ctx, badge.text, badgeFont) + 12);
     const bh = 18;
     const bx = lineStart - 2;
     const by = y + 2;
@@ -1007,7 +1007,7 @@ function drawScoreDonut(
   ctx.font = fitFontForWidth(ctx, totalText, 700, [19, 17, 15], size - stroke * 2 - 10);
   ctx.fillText(totalText, cx, cy + 4);
   ctx.fillStyle = palette.inkMuted;
-  ctx.font = `500 11.5px ${CARD_FONT}`;
+  ctx.font = `500 12px ${CARD_FONT}`;
   ctx.fillText(unitText, cx, cy + 20);
   ctx.textAlign = 'left';
 }
@@ -1483,7 +1483,7 @@ export async function drawPostInsightCard(
     const nameAvailW = CONTENT_W - avatarSize - 14;
     const tier = accountTier(author?.followers ?? insight.followers);
     const tierLabel = tier !== null ? TIER_NAMES[tier][language] : null;
-    const tierFont = `600 11px ${CARD_FONT}`;
+    const tierFont = `600 12px ${CARD_FONT}`;
     const tierPillW = tierLabel ? measureTextWithFont(ctx, tierLabel, tierFont) + 18 : 0;
     const verifiedReserve = insight.verified ? 22 : 0;
     const tierReserve = tierPillW > 0 ? tierPillW + 8 : 0;
@@ -1719,10 +1719,10 @@ export async function drawPostInsightCard(
           const valW = measureTextWithFont(ctx, multStr, `600 13px ${CARD_FONT}`);
           const medMaxW = heroRightW - 18 - lblW - valW - 12;
           if (medMaxW > 40) {
-            ctx.font = `400 11.5px ${CARD_FONT}`;
+            ctx.font = `400 12px ${CARD_FONT}`;
             ctx.fillStyle = palette.inkFaint;
             ctx.fillText(
-              truncateSingleLine(ctx, medLabel, `400 11.5px ${CARD_FONT}`, medMaxW),
+              truncateSingleLine(ctx, medLabel, `400 12px ${CARD_FONT}`, medMaxW),
               rightX + 18 + lblW,
               ry + 12,
             );
@@ -1814,7 +1814,7 @@ export async function drawPostInsightCard(
       ctx.fillText(cell.value, cx, y + 52);
 
       ctx.fillStyle = palette.inkMuted;
-      ctx.font = `500 11.5px ${CARD_FONT}`;
+      ctx.font = `500 12px ${CARD_FONT}`;
       ctx.fillText(cell.label, cx, y + 71);
     }
     ctx.textAlign = 'left';
@@ -1837,7 +1837,7 @@ export async function drawPostInsightCard(
         ctx.fillStyle = palette.inkSecondary;
         ctx.fillText(usePer1k ? c.xScoreTitle : c.xScoreRawTitle, CONTENT_X + padX + 20, y + 29);
         ctx.textAlign = 'right';
-        ctx.font = `500 11.5px ${CARD_FONT}`;
+        ctx.font = `500 12px ${CARD_FONT}`;
         ctx.fillStyle = palette.inkFaint;
         ctx.fillText(c.xScoreTag, CONTENT_X + padX + innerW, y + 29);
         ctx.textAlign = 'left';
@@ -2069,7 +2069,7 @@ export async function drawPostInsightCard(
           ctx.fillText(item.label, bx + padX + 18, by + 26);
 
           const lblW = measureTextWithFont(ctx, item.label, lblFont);
-          ctx.font = `400 11px ${CARD_FONT}`;
+          ctx.font = `400 12px ${CARD_FONT}`;
           ctx.fillStyle = palette.inkFaint;
           ctx.fillText(item.benchText, bx + padX + 18 + lblW + 7, by + 26);
 
@@ -2215,7 +2215,7 @@ export async function drawPostInsightCard(
         ctx.fillText(seg.label, sx + 25, statY + 26.5);
 
         const pctStr = `${Math.round((seg.count / segSum) * 100)}%`;
-        const pctFont = `500 11.5px ${CARD_FONT}`;
+        const pctFont = `500 12px ${CARD_FONT}`;
         const pctW = measureTextWithFont(ctx, pctStr, pctFont);
 
         ctx.textAlign = 'right';

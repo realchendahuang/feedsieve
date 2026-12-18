@@ -17,6 +17,7 @@ import {
   type RichTweetSnapshot,
   type VerifiedKind,
 } from '@feedsieve/x-adapter';
+import { BRAND_COBALT } from '../content/tone-tokens';
 import { cleanText, formatCount } from '../insight/format';
 import { ICONS, type IconName } from '../insight/icons';
 import { formatLocalTime } from '../insight/markdown';
@@ -92,7 +93,7 @@ export const CARD_BACKDROPS: Record<CardBackdropId, CardBackdropSpec> = {
     subCardBorder: 'rgba(26, 26, 23, 0.09)',
     textPrimary: '#1a1a17',
     textSecondary: '#504f4a',
-    accent: '#1d5796',
+    accent: BRAND_COBALT.lightAccent,
     divider: 'rgba(26, 26, 23, 0.075)',
     shadowDeep: 'rgba(26, 26, 23, 0.10)',
     shadowContact: 'rgba(26, 26, 23, 0.045)',
@@ -110,7 +111,7 @@ export const CARD_BACKDROPS: Record<CardBackdropId, CardBackdropSpec> = {
     subCardBorder: 'rgba(240, 240, 236, 0.10)',
     textPrimary: '#f0f0ec',
     textSecondary: '#b3b1a9',
-    accent: '#70b8ff',
+    accent: BRAND_COBALT.darkAccent,
     divider: 'rgba(240, 240, 236, 0.09)',
     shadowDeep: 'rgba(0, 0, 0, 0.44)',
     shadowContact: 'rgba(0, 0, 0, 0.24)',
@@ -134,7 +135,7 @@ export const CARD_BACKDROPS: Record<CardBackdropId, CardBackdropSpec> = {
     subCardBorder: 'rgba(15, 20, 25, 0.10)',
     textPrimary: '#0f1419',
     textSecondary: '#536471',
-    accent: '#1d9bf0',
+    accent: BRAND_COBALT.lightAccent,
     divider: 'rgba(15, 20, 25, 0.08)',
     shadowDeep: 'rgba(15, 23, 42, 0.16)',
     shadowContact: 'rgba(15, 23, 42, 0.07)',
@@ -158,7 +159,7 @@ export const CARD_BACKDROPS: Record<CardBackdropId, CardBackdropSpec> = {
     subCardBorder: 'rgba(15, 20, 25, 0.10)',
     textPrimary: '#0f1419',
     textSecondary: '#536471',
-    accent: '#0284c7',
+    accent: BRAND_COBALT.lightAccentSolid,
     divider: 'rgba(15, 20, 25, 0.08)',
     shadowDeep: 'rgba(15, 23, 42, 0.15)',
     shadowContact: 'rgba(15, 23, 42, 0.07)',
@@ -182,7 +183,7 @@ export const CARD_BACKDROPS: Record<CardBackdropId, CardBackdropSpec> = {
     subCardBorder: 'rgba(255, 255, 255, 0.11)',
     textPrimary: '#f7f9f9',
     textSecondary: '#8b98a5',
-    accent: '#38bdf8',
+    accent: BRAND_COBALT.darkAccentInk,
     divider: 'rgba(255, 255, 255, 0.10)',
     shadowDeep: 'rgba(2, 6, 23, 0.46)',
     shadowContact: 'rgba(2, 6, 23, 0.24)',
@@ -205,7 +206,7 @@ export const CARD_BACKDROPS: Record<CardBackdropId, CardBackdropSpec> = {
     subCardBorder: 'rgba(26, 26, 23, 0.10)',
     textPrimary: '#1a1a17',
     textSecondary: '#504f4a',
-    accent: '#1d5796',
+    accent: BRAND_COBALT.lightAccent,
     divider: 'rgba(26, 26, 23, 0.08)',
     shadowDeep: 'rgba(26, 26, 23, 0.12)',
     shadowContact: 'rgba(26, 26, 23, 0.055)',

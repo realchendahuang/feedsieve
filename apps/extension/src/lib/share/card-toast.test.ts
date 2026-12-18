@@ -237,4 +237,34 @@ describe('createTweetCardController', () => {
 
     document.body.removeEventListener('keydown', leakedToBody);
   });
+
+  it('灯箱未打开且页面存在模态框或发帖输入框时，不拦截全局 Escape 键', async () => {
+    const ctrl = createTweetCardController();
+    await ctrl.open(sampleSnapshot(), null, {
+      lang: 'zh',
+      pageTheme: 'dim',
+      calmMetrics: false,
+    });
+
+    const host = document.querySelector<HTMLDivElement>('[data-fs-card-toast]')!;
+    expect(host.dataset.theme).toBe('dim');
+
+    const modal = document.createElement('div');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    document.body.appendChild(modal);
+
+    const onBodyKeyDown = vi.fn();
+    document.body.addEventListener('keydown', onBodyKeyDown);
+
+    const ev = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
+    modal.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(onBodyKeyDown).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-fs-card-toast]')).not.toBeNull();
+
+    document.body.removeEventListener('keydown', onBodyKeyDown);
+    modal.remove();
+    ctrl.dispose();
+  });
 });

@@ -24,7 +24,6 @@ import {
   MARK_ATTR,
   TAB_ATTR,
   TONE_ATTR,
-  TONE_COLOR,
   type AiCheckDeps,
   type AiCheckRunner,
   type AiCheckRunnerFactory,
@@ -625,7 +624,7 @@ export function createAiCheckCore(deps: AiCheckCoreDeps) {
     if (judged(k)) {
       const flavor = flavorOf(k.score, k.verdict, deps.getLanguage());
       const pct = el('span', 'fs-ai-tab-pct', `${flavor.percent}%`);
-      pct.style.color = TONE_COLOR[flavor.tone];
+      pct.dataset.tone = flavor.tone;
       nodes.push(pct);
     }
     return nodes;
