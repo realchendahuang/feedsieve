@@ -1,10 +1,12 @@
 import { fileURLToPath, URL } from 'node:url';
+import tailwindcss from '@tailwindcss/vite';
 
 const extensionRoot = fileURLToPath(new URL('.', import.meta.url));
 
 const nodeStub = fileURLToPath(new URL('./preview/node-stub.ts', import.meta.url));
 export default {
   root: fileURLToPath(new URL('./preview', import.meta.url)),
+  plugins: [tailwindcss()],
   // keyword-packs.ts 顶部引入 node:fs / node:path（仅 vitest 分支使用）；
   // vite dev 会把它们外置成访问即抛错的模块，预览页因此白屏。WXT 正式构建另有处理。
   resolve: {

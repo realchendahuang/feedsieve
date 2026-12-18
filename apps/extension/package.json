@@ -17,19 +17,26 @@
     "typecheck:tsc": "node scripts/copy-runtime-data.mjs && tsc --noEmit"
   },
   "dependencies": {
+    "@base-ui/react": "catalog:",
     "@feedsieve/block-queue": "workspace:*",
     "@feedsieve/community-lists": "workspace:*",
     "@feedsieve/detector": "workspace:*",
     "@feedsieve/metrics": "workspace:*",
     "@feedsieve/shared": "workspace:*",
     "@feedsieve/x-adapter": "workspace:*",
+    "class-variance-authority": "catalog:",
+    "clsx": "catalog:",
+    "lucide-react": "catalog:",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "react-dom": "^19.2.8",
+    "tailwind-merge": "catalog:"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "catalog:",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.5",
     "@wxt-dev/module-react": "^1.2.2",
+    "tailwindcss": "catalog:",
     "typescript": "^5.9.3",
     "wxt": "^0.21.4"
   }

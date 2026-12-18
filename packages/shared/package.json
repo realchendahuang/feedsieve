@@ -11,6 +11,7 @@
       "default": "./src/index.ts"
     },
     "./tone.css": "./styles/tone.css",
+    "./tone-brand.css": "./styles/tone-brand.css",
     "./tone-neutral.css": "./styles/tone-neutral.css",
     "./tone-tokens.css": "./styles/tone-tokens.css",
     "./tone-tailwind-v4.css": "./styles/tone-tailwind-v4.css"

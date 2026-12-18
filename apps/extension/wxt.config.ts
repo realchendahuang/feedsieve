@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'wxt';
 import { copyRuntimeData } from './scripts/copy-runtime-data.mjs';
 
@@ -77,7 +78,12 @@ export default defineConfig({
     };
   },
   vite: (env) => ({
-    plugins: [officialJsonPlugin()],
+    plugins: [officialJsonPlugin(), tailwindcss()],
+    build: {
+      // 扩展本地产物直接从 chrome-extension:// / moz-extension:// 加载，无需 modulepreload；
+      // 禁用可消除 Chrome DevTools 对 popup.html 产出 14 条 cross-world / unused modulepreload 告警。
+      modulePreload: false,
+    },
     define: {
       // dev/本地测试 API 覆盖：只在 development 构建生效（FEEDSIEVE_API_BASE=http://localhost:8787 pnpm dev）。
       // 生产构建恒为空字符串回退官方线上实例——pack-store 的 manifest 审计查不到
