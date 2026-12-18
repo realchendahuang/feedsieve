@@ -3,6 +3,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 
@@ -182,9 +183,12 @@ export function useToneGlassPill<T extends string>({
     itemsRef.current = items;
     activeValueRef.current = activeValue;
     onSelectRef.current = onSelect;
+  });
+
+  useLayoutEffect(() => {
     syncDom(true);
     observeHost();
-  }, [activeValue, items, onSelect, signature, syncDom, observeHost]);
+  }, [activeValue, signature, syncDom, observeHost]);
 
   useEffect(() => {
     let cancelled = false;
@@ -373,11 +377,31 @@ export function useToneGlassPill<T extends string>({
     [],
   );
 
+  const onItemKeyDown = useCallback((event: ReactKeyboardEvent<HTMLElement>, itemValue: T) => {
+    const list = itemsRef.current;
+    if (list.length < 2) return;
+    const index = list.indexOf(itemValue);
+    if (index < 0) return;
+    let nextIndex = -1;
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % list.length;
+    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + list.length) % list.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = list.length - 1;
+    if (nextIndex < 0) return;
+    event.preventDefault();
+    const nextValue = list[nextIndex]!;
+    itemNodesRef.current.get(nextValue)?.focus();
+    if (nextValue !== activeValueRef.current) {
+      onSelectRef.current(nextValue);
+    }
+  }, []);
+
   return {
     setHostRef,
     pillRef,
     registerItem,
     shouldSuppressClick,
+    onItemKeyDown,
     hostProps: {
       'data-tone-glass-host': '',
       onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {

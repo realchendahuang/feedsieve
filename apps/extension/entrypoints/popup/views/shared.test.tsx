@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 // 悬浮提示的落点：弹窗只有 420×600，提示框得整块留在里面，且默认不盖住顶部导航。
-import { afterEach, describe, expect, it } from 'vitest';
+import React, { act } from 'react';
+import ReactDOM from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ToneInput } from '../../../src/components/ui';
+import { Avatar } from './post-parts';
 import { placeTip } from './shared';
 
 const VIEW_W = 420;
@@ -59,5 +63,95 @@ describe('placeTip', () => {
     expect(placement.placement).toBe('bottom');
     expect(Number.isFinite(placement.left)).toBe(true);
     expect(Number.isFinite(placement.top)).toBe(true);
+  });
+});
+
+describe('Avatar 与 ToneInput 边界', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('Avatar 跳过 emoji 代理对提取首字，且切换 avatarUrl 时重置失败状态', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = ReactDOM.createRoot(host);
+
+    act(() => {
+      root.render(
+        <Avatar
+          item={{
+            handle: 'alice',
+            displayName: '🚀 Alice',
+            avatarUrl: 'https://pbs.twimg.com/profile_images/1/a_normal.jpg',
+          }}
+        />,
+      );
+    });
+    const img = host.querySelector<HTMLImageElement>('img.post-avatar')!;
+    expect(img).not.toBeNull();
+    act(() => {
+      img.dispatchEvent(new Event('error'));
+    });
+    expect(host.querySelector('.post-avatar.is-fallback')?.textContent).toBe('A');
+
+    // 换新 avatarUrl 应重新尝试渲染图片而非停留在旧失败态
+    act(() => {
+      root.render(
+        <Avatar
+          item={{
+            handle: 'bob',
+            displayName: 'Bob',
+            avatarUrl: 'https://pbs.twimg.com/profile_images/2/b_normal.jpg',
+          }}
+        />,
+      );
+    });
+    expect(host.querySelector('img.post-avatar')).not.toBeNull();
+    act(() => root.unmount());
+  });
+
+  it('ToneInput 拦截中文输入法组合态 Enter，并支持 Escape 清空', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = ReactDOM.createRoot(host);
+    const onEnter = vi.fn();
+    const onClear = vi.fn();
+
+    act(() => {
+      root.render(
+        <ToneInput
+          value="测试"
+          clearable
+          onClear={onClear}
+          onEnter={onEnter}
+          onChange={() => {}}
+        />,
+      );
+    });
+    const input = host.querySelector<HTMLInputElement>('input')!;
+
+    // 模拟 IME 组合态按 Enter：应 preventDefault 且不触发 onEnter
+    const imeEvent = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+      isComposing: true,
+    });
+    act(() => {
+      input.dispatchEvent(imeEvent);
+    });
+    expect(onEnter).not.toHaveBeenCalled();
+    expect(imeEvent.defaultPrevented).toBe(true);
+
+    // 按 Escape 触发 clearable 清空
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+    });
+    expect(onClear).toHaveBeenCalledTimes(1);
+    act(() => root.unmount());
   });
 });

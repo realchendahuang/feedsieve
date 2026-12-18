@@ -131,10 +131,13 @@ export function PostActions({
   );
 }
 
-/** 头像：X 的圆形头像；图片加载失败时退回名字首字。 */
+/** 头像：X 的圆形头像；图片加载失败时退回名字首字（跳过 emoji 代理对拆字）。 */
 export function Avatar({ item }: { item: AvatarSource }) {
-  const [failed, setFailed] = useState(false);
-  const initial = (item.displayName ?? item.handle).slice(0, 1).toUpperCase();
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const label = (item.displayName?.trim() || item.handle).trim();
+  const initialMatch = label.match(/[\p{L}\p{N}]/u);
+  const initial = (initialMatch ? initialMatch[0] : (Array.from(label)[0] ?? '?')).toUpperCase();
+  const failed = Boolean(item.avatarUrl && failedUrl === item.avatarUrl);
   if (!item.avatarUrl || failed) {
     return (
       <span className="post-avatar is-fallback" aria-hidden="true">
@@ -152,7 +155,7 @@ export function Avatar({ item }: { item: AvatarSource }) {
       height={40}
       loading="lazy"
       draggable={false}
-      onError={() => setFailed(true)}
+      onError={() => setFailedUrl(item.avatarUrl ?? null)}
     />
   );
 }

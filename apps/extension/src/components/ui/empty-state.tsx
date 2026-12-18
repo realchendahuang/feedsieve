@@ -39,7 +39,7 @@ export function ToneEmptyState({
           {icon}
         </div>
       ) : null}
-      <div className="inline-flex items-center justify-center gap-1.5 text-[13px] font-medium text-[var(--tone-ink-secondary)]">
+      <div className="inline-flex flex-wrap items-center justify-center gap-1.5 text-[13px] font-medium text-[var(--tone-ink-secondary)]">
         <span>{title}</span>
         {hint ? <ToneHelpIcon text={hint} /> : null}
       </div>

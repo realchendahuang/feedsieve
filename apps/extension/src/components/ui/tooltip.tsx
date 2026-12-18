@@ -103,7 +103,7 @@ export interface ToneHelpIconProps {
  */
 export function ToneHelpIcon({
   text,
-  side = 'top',
+  side = 'bottom',
   align = 'center',
   className,
 }: ToneHelpIconProps) {

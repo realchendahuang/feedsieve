@@ -327,4 +327,79 @@ describe('关键词页（只管理 X 原生静音词）', () => {
     expect(enLink?.getAttribute('href')).toBe('https://x.com/settings/muted_keywords');
     expect(enLink?.textContent).toBe('Open X muted words');
   });
+
+  it('未确认写入前在词库点词，词库页原地展示确认条且确认后写入 X', async () => {
+    stored.keywordMutesV1 = { consented: false, rules: [] };
+    const x = fakeX();
+    await render(x);
+
+    await act(async () => {
+      buttonByText('.block-head .text-button', '词库').click();
+      await flush();
+    });
+    const chip = container.querySelector<HTMLButtonElement>('.mute-chip')!;
+    await act(async () => {
+      chip.click();
+      await flush();
+    });
+    expect(container.querySelector('.mute-consent')?.textContent).toContain(
+      '把静音词写进 X 账号？',
+    );
+    expect(x.calls.filter((call) => call.startsWith('create'))).toEqual([]);
+
+    await act(async () => {
+      buttonByText('.mute-consent .secondary-button', '开启写入').click();
+      await flush();
+    });
+    expect(x.calls.some((call) => call.startsWith('create:'))).toBe(true);
+    expect(saved().consented).toBe(true);
+    expect(saved().rules).toHaveLength(1);
+  });
+
+  it('编辑为已有重复词时提前拦截，不误删 X 原旧词', async () => {
+    stored.keywordMutesV1 = {
+      consented: true,
+      rules: [
+        { id: 'a', phrase: '加微信', nativeId: '11', createdAt: 1 },
+        { id: 'b', phrase: '兼职刷单', nativeId: '12', createdAt: 2 },
+      ],
+    };
+    const x = fakeX([mute('11', '加微信'), mute('12', '兼职刷单')]);
+    await render(x);
+
+    await act(async () => {
+      buttonByText('.mute-actions .text-button', '编辑').click();
+      await flush();
+    });
+    await act(async () => {
+      setInput('.mute-edit-input', '兼职刷单');
+      buttonByText('.mute-actions .text-button', '保存').click();
+      await flush();
+    });
+
+    expect(x.calls.some((call) => call.startsWith('destroy:'))).toBe(false);
+    expect(notified).toContain('这个词已经在列表里了。');
+  });
+
+  it('词库搜索无结果时提供一键清空搜索按钮', async () => {
+    stored.keywordMutesV1 = { consented: true, rules: [] };
+    const x = fakeX();
+    await render(x);
+
+    await act(async () => {
+      buttonByText('.block-head .text-button', '词库').click();
+      await flush();
+    });
+    await act(async () => {
+      setInput('.mute-library-bar input', '不存在的词条xyz');
+      await flush();
+    });
+    expect(container.textContent).toContain('没有匹配的词');
+    const clearBtn = buttonByText('button', '清空搜索');
+    await act(async () => {
+      clearBtn.click();
+      await flush();
+    });
+    expect(container.querySelectorAll('.mute-chip').length).toBeGreaterThan(0);
+  });
 });

@@ -11,26 +11,54 @@ import {
 
 /**
  * 全局吐司宿主：订阅 toast 通道，永远只渲染一条。
- * 浮于底部浮岛 Dock 上方，提示本身不挡点击（pointer-events: none），只有「撤销」这类按钮可点。
+ * 浮于底部浮岛 Dock 上方，纯提示不挡点击（pointer-events: none）；带「撤销」等操作时可悬停/聚焦暂停倒计时。
  */
 export default function ToastHost() {
   const [toast, setToast] = useState<ToastEntry | null>(getToast);
+  const [paused, setPaused] = useState(false);
 
-  useEffect(() => subscribeToast(setToast), []);
+  useEffect(
+    () =>
+      subscribeToast((next) => {
+        setToast(next);
+        setPaused(false);
+      }),
+    [],
+  );
+
+  const hasActions = Boolean(toast?.actions?.length);
 
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || (hasActions && paused)) return;
     const timeout = window.setTimeout(
       () => dismissToast(),
-      toast.duration ?? (toast.actions?.length ? TOAST_WITH_ACTION_MS : TOAST_MS),
+      toast.duration ?? (hasActions ? TOAST_WITH_ACTION_MS : TOAST_MS),
     );
     return () => window.clearTimeout(timeout);
-  }, [toast]);
+  }, [toast, hasActions, paused]);
 
   if (!toast) return null;
 
   return (
-    <div className="toast-notice tone-glass-floating" role="status" aria-live="polite" aria-atomic>
+    <div
+      key={toast.id}
+      className={`toast-notice tone-glass-floating${hasActions ? ' is-interactive' : ''}`}
+      role="status"
+      aria-live="polite"
+      aria-atomic
+      onPointerEnter={hasActions ? () => setPaused(true) : undefined}
+      onPointerLeave={hasActions ? () => setPaused(false) : undefined}
+      onFocusCapture={hasActions ? () => setPaused(true) : undefined}
+      onBlurCapture={
+        hasActions
+          ? (event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) {
+                setPaused(false);
+              }
+            }
+          : undefined
+      }
+    >
       <span>{toast.text}</span>
       {toast.actions?.map((action) => (
         <ToneButton

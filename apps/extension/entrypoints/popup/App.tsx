@@ -4,7 +4,16 @@ import {
   type WhitelistEntry,
 } from '@feedsieve/community-lists';
 import { shouldPauseDestructive, type XAdapterCapabilities } from '@feedsieve/x-adapter';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { ToneBadge, ToneButton, ToneTooltip, ToneTooltipProvider } from '../../src/components/ui';
 import { AI_LIST_KEY, syncAiList, type AiListEntry } from '../../src/lib/ai-check/client';
 import { getAllowlist, subscribeAllowlist } from '../../src/lib/community/allowlist';
@@ -495,21 +504,41 @@ export default function App() {
   );
 
   useEffect(() => {
+    let active = true;
     void ensureVariantTables();
-    void getUiLanguage().then(setLanguage);
-    void getCommunitySettings().then(setCommunity);
-    void getCommunitySnapshot().then(applyCommunitySnapshotState);
-    void getBlockedAccounts().then(setBlocked);
-    void getAllowlist().then(setAllowlist);
-    void getFollowingAllowlist().then(setFollowing);
+    void getUiLanguage().then((value) => {
+      if (active) setLanguage(value);
+    });
+    void getCommunitySettings().then((value) => {
+      if (active) setCommunity(value);
+    });
+    void getCommunitySnapshot().then((snapshot) => {
+      if (active) applyCommunitySnapshotState(snapshot);
+    });
+    void getBlockedAccounts().then((value) => {
+      if (active) setBlocked(value);
+    });
+    void getAllowlist().then((value) => {
+      if (active) setAllowlist(value);
+    });
+    void getFollowingAllowlist().then((value) => {
+      if (active) setFollowing(value);
+    });
     void getCommunityKillSwitch()
-      .then((sw) => setKillSwitch(sw ?? null))
-      .catch(() => setKillSwitch(null));
+      .then((sw) => {
+        if (active) setKillSwitch(sw ?? null);
+      })
+      .catch(() => {
+        if (active) setKillSwitch(null);
+      });
     void requestOfficialPauseCheck()
-      .then((state) => setKillSwitch(state.destructive_actions_disabled ? state : null))
+      .then((state) => {
+        if (active) setKillSwitch(state.destructive_actions_disabled ? state : null);
+      })
       .catch(() => undefined);
     void sendToXPage({ type: 'feedsieve:capabilities' })
       .then((result) => {
+        if (!active) return;
         const caps = result as XAdapterCapabilities | null;
         if (
           caps &&
@@ -522,10 +551,16 @@ export default function App() {
           setCapabilities(null);
         }
       })
-      .catch(() => setCapabilities(null));
+      .catch(() => {
+        if (active) setCapabilities(null);
+      });
     void sendToXPage(PAGE_MARKED_MESSAGE)
-      .then((result) => setPageMarked(asPageMarkedList(result)))
-      .catch(() => setPageMarked([]));
+      .then((result) => {
+        if (active) setPageMarked(asPageMarkedList(result));
+      })
+      .catch(() => {
+        if (active) setPageMarked([]);
+      });
     const onPageMarkedUpdated = (message: unknown): void => {
       if ((message as { type?: string } | null)?.type === 'feedsieve:page-marked-updated') {
         void refreshPageMarked();
@@ -534,35 +569,54 @@ export default function App() {
     browser.runtime.onMessage.addListener(onPageMarkedUpdated);
     void syncAiList(true)
       .then((state) => {
-        if (state) setAiEntries(state.entries);
+        if (active && state) setAiEntries(state.entries);
       })
       .catch(() => undefined);
     const onAiListChanged = (
       changes: Record<string, { newValue?: unknown }>,
       area: string,
     ): void => {
-      if (area !== 'local' || !changes[AI_LIST_KEY]) return;
+      if (!active || area !== 'local' || !changes[AI_LIST_KEY]) return;
       const next = changes[AI_LIST_KEY].newValue as { entries?: AiListEntry[] } | undefined;
       setAiEntries(Array.isArray(next?.entries) ? next.entries : []);
     };
     browser.storage.onChanged.addListener(onAiListChanged);
     const unsubs = [
-      subscribeUiLanguage(setLanguage),
-      subscribeBlocked(setBlocked),
-      subscribeAllowlist(setAllowlist),
-      subscribeFollowingAllowlist(setFollowing),
+      subscribeUiLanguage((value) => {
+        if (active) setLanguage(value);
+      }),
+      subscribeBlocked((value) => {
+        if (active) setBlocked(value);
+      }),
+      subscribeAllowlist((value) => {
+        if (active) setAllowlist(value);
+      }),
+      subscribeFollowingAllowlist((value) => {
+        if (active) setFollowing(value);
+      }),
       subscribeCommunity(() => {
-        void getCommunitySettings().then(setCommunity);
-        void getCommunitySnapshot().then(applyCommunitySnapshotState);
+        void getCommunitySettings().then((value) => {
+          if (active) setCommunity(value);
+        });
+        void getCommunitySnapshot().then((snapshot) => {
+          if (active) applyCommunitySnapshotState(snapshot);
+        });
         void getCommunityKillSwitch()
-          .then((sw) => setKillSwitch(sw ?? null))
-          .catch(() => setKillSwitch(null));
+          .then((sw) => {
+            if (active) setKillSwitch(sw ?? null);
+          })
+          .catch(() => {
+            if (active) setKillSwitch(null);
+          });
         void requestOfficialPauseCheck()
-          .then((state) => setKillSwitch(state.destructive_actions_disabled ? state : null))
+          .then((state) => {
+            if (active) setKillSwitch(state.destructive_actions_disabled ? state : null);
+          })
           .catch(() => undefined);
       }),
     ];
     return () => {
+      active = false;
       browser.runtime.onMessage.removeListener(onPageMarkedUpdated);
       browser.storage.onChanged.removeListener(onAiListChanged);
       unsubs.forEach((unsub) => unsub());
@@ -573,14 +627,8 @@ export default function App() {
     document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
   }, [language]);
 
-  // 切入设置一级或二级页面时滚回顶部，保持原生 iOS 设置页体验
   const activeSettingsSection = settings?.section ?? null;
   const settingsOpen = settings !== null;
-  useEffect(() => {
-    if (contentRef.current) {
-      contentRef.current.scrollTop = 0;
-    }
-  }, [settingsOpen, activeSettingsSection]);
 
   const [isSidePanel] = useState(detectSidePanel);
 
@@ -661,6 +709,43 @@ export default function App() {
   const effectiveView: PopupView =
     modules && !isViewEnabled(view, modules) ? fallbackViewFor(view, modules) : view;
   const activeGroup = groupOfView(effectiveView);
+
+  // 切视图或切设置层级时在绘制前归零滚动位：旧视图卸载已保存位置，新视图异步恢复后不受干扰。
+  useLayoutEffect(() => {
+    if (contentRef.current) {
+      contentRef.current.scrollTop = 0;
+    }
+  }, [effectiveView, settingsOpen, activeSettingsSection]);
+
+  // 设置页支持按 Escape 逐级返回，避免遮挡输入或已展开的浮层。
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName))
+      ) {
+        return;
+      }
+      if (
+        document.querySelector(
+          '[data-slot="dialog-content"], [data-slot="popover-content"], [data-slot="select-content"], [data-slot="dropdown-menu-content"]',
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setSettings((prev) => {
+        if (!prev) return null;
+        if (prev.section !== null) return { ...prev, section: null };
+        return null;
+      });
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [settingsOpen]);
 
   const subTabLabel = (subView: PopupView): string => {
     switch (subView) {
@@ -803,10 +888,13 @@ export default function App() {
                         aria-current={isActive ? 'page' : undefined}
                         aria-label={
                           tab.id === 'filter' && pageCount
-                            ? `${tab.label}，本页 ${Math.min(pageCount, 99)} 条`
+                            ? language === 'zh'
+                              ? `${tab.label}，本页 ${Math.min(pageCount, 99)} 条`
+                              : `${tab.label}, ${Math.min(pageCount, 99)} on page`
                             : undefined
                         }
                         onPointerDown={(event) => subnavPill.onItemPointerDown(event, tab.id)}
+                        onKeyDown={(event) => subnavPill.onItemKeyDown(event, tab.id)}
                         onClick={() => {
                           if (subnavPill.shouldSuppressClick()) return;
                           selectSubView(tab.id);
@@ -967,8 +1055,16 @@ export default function App() {
                     className={`dock-item tone-focus tone-pressable${isActive ? ' is-active' : ''}`}
                     data-state={isActive ? 'active' : 'inactive'}
                     aria-current={isActive ? 'page' : undefined}
+                    aria-label={
+                      group.id === 'noise' && !isActive && pageCount
+                        ? language === 'zh'
+                          ? `${group.label}，本页 ${Math.min(pageCount, 99)} 条`
+                          : `${group.label}, ${Math.min(pageCount, 99)} on page`
+                        : undefined
+                    }
                     title={group.title}
                     onPointerDown={(event) => dockPill.onItemPointerDown(event, group.id)}
+                    onKeyDown={(event) => dockPill.onItemKeyDown(event, group.id)}
                     onClick={() => {
                       if (dockPill.shouldSuppressClick()) return;
                       selectGroup(group.id);

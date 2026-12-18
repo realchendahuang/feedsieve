@@ -28,6 +28,7 @@ import {
 } from '../../../src/lib/mute/mute-store';
 import type { UiLanguage } from '../../../src/lib/platform/i18n';
 import { AppIcon, SkeletonList, SubpageHeader, useArmedConfirm } from './shared';
+import { useListPosition } from './use-list-position';
 
 /**
  * 「静音」页 = X 原生静音词的管理界面。
@@ -64,14 +65,21 @@ interface PendingWrite {
 
 const X_MUTED_KEYWORDS_URL = 'https://x.com/settings/muted_keywords';
 
-const SIGNER_UNAVAILABLE_COPY: Record<UiLanguage, { message: string; openSettings: string }> = {
+const SIGNER_UNAVAILABLE_COPY: Record<
+  UiLanguage,
+  { message: string; openSettings: string; clear: string; clearSearch: string }
+> = {
   zh: {
     message: '新版 X 暂不支持插件直连静音词',
     openSettings: '打开 X 静音词设置',
+    clear: '清空',
+    clearSearch: '清空搜索',
   },
   en: {
     message: 'Direct muted-words sync is unavailable on the new X',
     openSettings: 'Open X muted words',
+    clear: 'Clear',
+    clearSearch: 'Clear search',
   },
 };
 
@@ -91,6 +99,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
   const [mineQuery, setMineQuery] = useState('');
   const { isArmed, arm, reset } = useArmedConfirm();
   const loadedRef = useRef(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
   const callTab = useCallback(
     async (message: {
@@ -148,6 +157,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
       setSettings(value);
     });
     const unsub = subscribeMuteSettings((value) => {
+      if (!active) return;
       settingsRef.current = value;
       setSettings(value);
     });
@@ -179,7 +189,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
   }
 
   /** 真正写入 X：调用官方静音词 create 接口，成功后更新镜像。 */
-  async function createWord(value: string): Promise<boolean> {
+  async function createWord(value: string, busyKey: string): Promise<boolean> {
     const normalized = normalizeMutePhrase(value);
     if (!normalized) return false;
     const current = settingsRef.current;
@@ -193,13 +203,13 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
       notify(t.limit);
       return false;
     }
-    setBusy('add');
+    setBusy(busyKey);
     const reply = await callTab({ type: 'feedsieve:mute-create', keyword: normalized });
     setBusy(null);
     if (!reply.ok || !reply.data || Array.isArray(reply.data)) {
       // 本机确认状态和内容脚本不一致时（例如同时开了另一个窗口），回到确认流程
       if (reply.code === 'consent_required') {
-        setPendingWrite({ run: async () => void (await createWord(normalized)) });
+        setPendingWrite({ run: async () => void (await createWord(normalized, busyKey)) });
         return false;
       }
       if (reply.code === 'signer_unavailable') {
@@ -255,16 +265,26 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
       );
       return false;
     }
+    const key = mutePhraseKey(normalized);
+    if (current.rules.some((rule) => mutePhraseKey(rule.phrase) === key)) {
+      notify(t.duplicate);
+      return false;
+    }
+    if (current.rules.length >= MAX_MUTE_RULES) {
+      notify(t.limit);
+      return false;
+    }
+    const busyKey = mode === 'form' ? 'add:form' : `add:${value}`;
     if (!current.consented) {
       setPendingWrite({
         run: async () => {
-          const created = await createWord(normalized);
+          const created = await createWord(normalized, busyKey);
           if (created && mode === 'form') setPhrase('');
         },
       });
       return false;
     }
-    const ok = await createWord(normalized);
+    const ok = await createWord(normalized, busyKey);
     if (ok && mode === 'form') setPhrase('');
     return ok;
   }
@@ -288,11 +308,30 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
       notify(t.invalid);
       return;
     }
-    if (mutePhraseKey(normalized) === mutePhraseKey(rule.phrase)) {
+    const nextKey = mutePhraseKey(normalized);
+    if (nextKey === mutePhraseKey(rule.phrase)) {
       cancelEdit();
       return;
     }
+    if (loadState.status === 'error') {
+      notify(
+        loadState.code === 'no_tab'
+          ? t.noTab
+          : loadState.code === 'signer_unavailable'
+            ? signerCopy.message
+            : t.loadFailed,
+      );
+      return;
+    }
     const current = settingsRef.current;
+    if (
+      current?.rules.some(
+        (candidate) => candidate.id !== rule.id && mutePhraseKey(candidate.phrase) === nextKey,
+      )
+    ) {
+      notify(t.duplicate);
+      return;
+    }
     if (current && !current.consented) {
       setPendingWrite({ run: async () => await performEdit(rule, normalized) });
       return;
@@ -377,9 +416,80 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
     })).filter((entry) => entry.words.length > 0);
   }, [libraryQuery]);
 
+  // 切走再回来保持列表滚动位置（我的静音词 / 官方词库各自记忆）
+  useListPosition({
+    storageKey: tab === 'library' ? 'muteLibraryPositionV1' : 'muteMinePositionV1',
+    pageKey: tab,
+    rootRef,
+    ready:
+      settings !== null && (tab === 'library' ? filteredPacks.length > 0 : visibleRules.length > 0),
+  });
+
+  const errorBanner =
+    loadState.status === 'error' ? (
+      <div
+        className="alert flex items-center justify-between gap-2.5 rounded-[var(--tone-radius-md)]"
+        role="status"
+      >
+        <span className="min-w-0 flex-1 leading-snug">
+          {loadState.code === 'no_tab'
+            ? t.noTab
+            : loadState.code === 'signer_unavailable'
+              ? signerCopy.message
+              : t.loadFailed}
+        </span>
+        {loadState.code === 'signer_unavailable' ? (
+          <ToneButton
+            variant="secondary"
+            size="xs"
+            className="shrink-0"
+            render={<a href={X_MUTED_KEYWORDS_URL} target="_blank" rel="noreferrer noopener" />}
+          >
+            {signerCopy.openSettings}
+          </ToneButton>
+        ) : (
+          <ToneButton
+            variant="secondary"
+            size="xs"
+            className="shrink-0"
+            onClick={() => void refresh(true)}
+          >
+            {t.retry}
+          </ToneButton>
+        )}
+      </div>
+    ) : null;
+
+  const consentPanel = pendingWrite ? (
+    <div className="mute-consent flex flex-col gap-2" role="group" aria-label={t.consentTitle}>
+      <div className="flex items-center gap-1.5">
+        <strong className="text-[13px] font-medium text-[var(--tone-ink)]">{t.consentTitle}</strong>
+        <ToneHelpIcon text={t.consentBody} />
+      </div>
+      <div className="mute-consent-actions flex items-center gap-2">
+        <ToneButton
+          variant="primary"
+          size="xs"
+          className="secondary-button"
+          onClick={() => void confirmConsent()}
+        >
+          {t.consentOk}
+        </ToneButton>
+        <ToneButton
+          variant="ghost"
+          size="xs"
+          className="text-button"
+          onClick={() => setPendingWrite(null)}
+        >
+          {t.consentCancel}
+        </ToneButton>
+      </div>
+    </div>
+  ) : null;
+
   if (!settings) {
     return (
-      <div className="view mute-view">
+      <div className="view mute-view" ref={rootRef}>
         <SkeletonList />
       </div>
     );
@@ -388,13 +498,15 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
   // 词库是二级页：和「过滤」里的二级页一样，点进去、顶部一条返回，不再多占一行 tab
   if (tab === 'library') {
     return (
-      <div className="view mute-view">
+      <div className="view mute-view" ref={rootRef}>
         <SubpageHeader
           language={language}
           title={t.library}
           backLabel={t.backTo}
           onBack={() => setTab('mine')}
         />
+        {errorBanner}
+        {consentPanel}
         <div className="mute-library-meta">
           {t.officialLibrary} · v{OFFICIAL_MUTE_PACKS[0]?.version ?? '—'}
         </div>
@@ -402,9 +514,10 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
           <ToneInput
             size="sm"
             wrapperClassName="flex-1"
-            className="mute-library-search"
+            leadingIcon={<AppIcon name="search" size={14} />}
             value={libraryQuery}
             clearable
+            clearLabel={signerCopy.clear}
             onClear={() => setLibraryQuery('')}
             placeholder={t.librarySearch}
             aria-label={t.librarySearch}
@@ -415,7 +528,16 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
           </ToneBadge>
         </div>
         {filteredPacks.length === 0 ? (
-          <ToneEmptyState title={t.libraryNoMatch} />
+          <ToneEmptyState
+            title={t.libraryNoMatch}
+            action={
+              libraryQuery ? (
+                <ToneButton variant="secondary" size="xs" onClick={() => setLibraryQuery('')}>
+                  {signerCopy.clearSearch}
+                </ToneButton>
+              ) : undefined
+            }
+          />
         ) : (
           filteredPacks.map((entry) => (
             <section className="mute-pack" key={entry.id}>
@@ -429,12 +551,14 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
               <div className="mute-chips">
                 {entry.words.map((word) => {
                   const added = addedKeys.has(mutePhraseKey(word));
+                  const addingThis = busy === `add:${word}`;
                   return (
                     <ToneTooltip key={word} content={word}>
                       <ToneButton
-                        variant={added ? 'accent' : 'secondary'}
+                        variant={added ? 'ghost' : 'secondary'}
                         size="xs"
                         pill
+                        loading={addingThis}
                         className={`mute-chip${added ? ' is-added' : ''}`}
                         disabled={added || busy !== null}
                         aria-label={`${added ? t.libraryAdded : t.addFromLibrary}: ${word}`}
@@ -455,7 +579,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
   }
 
   return (
-    <div className="view mute-view">
+    <div className="view mute-view" ref={rootRef}>
       <section className="block" aria-label={t.title}>
         <div className="block-head">
           <h2>{t.title}</h2>
@@ -489,72 +613,8 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
           </ToneTooltip>
         </div>
 
-        {loadState.status === 'error' ? (
-          <div
-            className="alert flex items-center justify-between gap-2.5 rounded-[var(--tone-radius-md)]"
-            role="status"
-          >
-            <span className="min-w-0 flex-1 leading-snug">
-              {loadState.code === 'no_tab'
-                ? t.noTab
-                : loadState.code === 'signer_unavailable'
-                  ? signerCopy.message
-                  : t.loadFailed}
-            </span>
-            {loadState.code === 'signer_unavailable' ? (
-              <ToneButton
-                variant="secondary"
-                size="xs"
-                className="shrink-0"
-                render={<a href={X_MUTED_KEYWORDS_URL} target="_blank" rel="noreferrer noopener" />}
-              >
-                {signerCopy.openSettings}
-              </ToneButton>
-            ) : (
-              <ToneButton
-                variant="secondary"
-                size="xs"
-                className="shrink-0"
-                onClick={() => void refresh(true)}
-              >
-                {t.retry}
-              </ToneButton>
-            )}
-          </div>
-        ) : null}
-
-        {pendingWrite ? (
-          <div
-            className="mute-consent flex flex-col gap-2 border-y border-[var(--tone-border)] py-2.5"
-            role="group"
-            aria-label={t.consentTitle}
-          >
-            <div className="flex items-center gap-1.5">
-              <strong className="text-[13px] font-medium text-[var(--tone-ink)]">
-                {t.consentTitle}
-              </strong>
-              <ToneHelpIcon text={t.consentBody} />
-            </div>
-            <div className="mute-consent-actions flex items-center gap-2">
-              <ToneButton
-                variant="primary"
-                size="xs"
-                className="secondary-button"
-                onClick={() => void confirmConsent()}
-              >
-                {t.consentOk}
-              </ToneButton>
-              <ToneButton
-                variant="ghost"
-                size="xs"
-                className="text-button"
-                onClick={() => setPendingWrite(null)}
-              >
-                {t.consentCancel}
-              </ToneButton>
-            </div>
-          </div>
-        ) : null}
+        {errorBanner}
+        {consentPanel}
 
         <form
           className="inline-form mute-add-form"
@@ -568,6 +628,9 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
             wrapperClassName="flex-1"
             value={phrase}
             maxLength={MAX_MUTE_PHRASE_LENGTH}
+            clearable
+            clearLabel={signerCopy.clear}
+            onClear={() => setPhrase('')}
             disabled={busy !== null}
             placeholder={t.addPlaceholder}
             aria-label={t.addPlaceholder}
@@ -578,6 +641,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
             variant="secondary"
             size="sm"
             className="secondary-button"
+            loading={busy === 'add:form'}
             disabled={busy !== null || !phrase.trim()}
           >
             {t.add}
@@ -589,9 +653,9 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
             <ToneInput
               size="sm"
               wrapperClassName="flex-1"
-              className="mute-library-search"
               leadingIcon={<AppIcon name="search" size={14} />}
               clearable
+              clearLabel={signerCopy.clear}
               onClear={() => setMineQuery('')}
               value={mineQuery}
               placeholder={t.searchMine}
@@ -611,7 +675,14 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
             hint={t.emptyHint}
           />
         ) : visibleRules.length === 0 ? (
-          <ToneEmptyState title={t.libraryNoMatch} />
+          <ToneEmptyState
+            title={t.libraryNoMatch}
+            action={
+              <ToneButton variant="secondary" size="xs" onClick={() => setMineQuery('')}>
+                {signerCopy.clearSearch}
+              </ToneButton>
+            }
+          />
         ) : (
           <ul className="mute-list" aria-label={t.count(rules.length)}>
             {visibleRules.map((rule) => {
@@ -643,10 +714,11 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
                             variant="ghost"
                             size="xs"
                             className="text-button"
+                            loading={saving}
                             disabled={busy !== null || !editingValue.trim()}
                             onClick={() => void saveEdit(rule)}
                           >
-                            {saving ? '…' : t.save}
+                            {t.save}
                           </ToneButton>
                         </ToneTooltip>
                         <ToneButton
@@ -681,10 +753,11 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
                           variant={isArmed(rule.id) ? 'destructive' : 'ghost'}
                           size="xs"
                           className={`text-button${isArmed(rule.id) ? ' is-danger' : ''}`}
+                          loading={deleting}
                           disabled={busy !== null}
                           onClick={() => void deleteRule(rule)}
                         >
-                          {deleting ? '…' : isArmed(rule.id) ? t.confirmRemove : t.remove}
+                          {isArmed(rule.id) ? t.confirmRemove : t.remove}
                         </ToneButton>
                       </div>
                     </>

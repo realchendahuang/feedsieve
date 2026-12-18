@@ -1032,7 +1032,14 @@ export function useArmedConfirm<K = string>(timeoutMs = CONFIRM_TIMEOUT_MS) {
   useEffect(() => {
     if (armedKey === null) return;
     const timer = window.setTimeout(() => setArmedKey(null), timeoutMs);
-    return () => window.clearTimeout(timer);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setArmedKey(null);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [armedKey, timeoutMs]);
   const isArmed = useCallback((key: K) => armedKey === key, [armedKey]);
   const arm = useCallback(

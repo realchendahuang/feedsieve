@@ -994,4 +994,52 @@ describe('smoother reading', () => {
     const second = await mount();
     expect(second.container.scrollTop).toBe(640);
   }, 20_000);
+
+  it('全站热榜不可用时提供重试按钮，点击可重新拉取', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            generated_at: Date.now(),
+            posts: [post('1850000000000000701', { velocity: 1600, rank: 1 })],
+            day: [],
+          }),
+          { status: 200 },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    const root = await renderHotView(async (message) =>
+      message.type === 'feedsieve:hot-posts' ? [] : null,
+    );
+    await act(async () => {
+      findScopeButton(root, '全站').click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(root.textContent).toContain('全站热榜暂时不可用');
+    const retry = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+      (btn) => btn.textContent?.trim() === '重试',
+    );
+    expect(retry).toBeDefined();
+    await act(async () => {
+      retry!.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(handles(root)).toEqual(['@user_701']);
+  });
+
+  it('全被筛选隐藏时提供一键显示全部按钮', async () => {
+    const englishOnly = [post('1850000000000000702', { lang: 'en', snippet: 'English hot post' })];
+    const root = await renderHotView(async (message) =>
+      message.type === 'feedsieve:hot-posts' ? englishOnly : null,
+    );
+    expect(root.textContent).toContain('这一批都看过了，或者不是中文');
+    const resetBtn = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+      (btn) => btn.textContent?.trim() === '显示全部',
+    );
+    expect(resetBtn).toBeDefined();
+    await act(async () => resetBtn!.click());
+    expect(handles(root)).toEqual(['@user_702']);
+  });
 });

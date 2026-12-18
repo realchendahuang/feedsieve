@@ -69,12 +69,23 @@ export function useListPosition({
   }, [pageKey, count]);
 
   useEffect(() => {
+    applied.current = null;
+    dirty.current = false;
+    lastTop.current = 0;
     const session = sessionStorageArea();
     if (!session) return;
+    let active = true;
     void session
       .get(storageKey)
-      .then((stored) => setSaved(readSaved(stored[storageKey], minCount)))
+      .then((stored) => {
+        if (!active) return;
+        setRestoreTop(null);
+        setSaved(readSaved(stored[storageKey], minCount));
+      })
       .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, [storageKey, minCount]);
 
   // 列表渲染出来、筛选也对得上：把条数和位置接上（派生状态，不借 effect）

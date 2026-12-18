@@ -311,11 +311,14 @@ export function AiView({
   /** 「我测过的」默认折叠：历史多的时候不能把一键屏蔽顶出弹窗 */
   const [historyOpen, setHistoryOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const lookupSeqRef = useRef(0);
   const [voting, setVoting] = useState(false);
   // 检测是在 X 页面上跑的异步任务：按钮在飞行中禁用，避免连点排一队重复检测
-  const [checking, setChecking] = useState(false);
+  const [checkingTarget, setCheckingTarget] = useState<'current' | 'self' | 'retest' | null>(null);
+  const checking = checkingTarget !== null;
   // 批量屏蔽队列（全局单例）：只认 source === 'ai-batch' 的那支
   const [queue, setQueue] = useState<PersistentBlockQueueState | null>(null);
+  const [controllingQueue, setControllingQueue] = useState(false);
   // 入队请求在飞：按钮禁用，避免连点排出第二支队列
   const [blocking, setBlocking] = useState(false);
   // 一键屏蔽前先看要屏蔽谁：展开预览，确认后才真正入队
@@ -324,14 +327,36 @@ export function AiView({
   const [blockedThisMonth, setBlockedThisMonth] = useState(0);
 
   useEffect(() => {
+    let active = true;
     const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
     const count = (accounts: BlockedAccount[]): number =>
       accounts.filter((account) => account.origin === 'ai-batch' && account.blockedAt >= monthStart)
         .length;
-    void getBlockedAccounts().then((accounts) => setBlockedThisMonth(count(accounts)));
+    void getBlockedAccounts().then((accounts) => {
+      if (active) setBlockedThisMonth(count(accounts));
+    });
     // 队列执行期间每成功一个都会写本机记账，这里跟着涨
-    return subscribeBlocked((accounts) => setBlockedThisMonth(count(accounts)));
+    const unsub = subscribeBlocked((accounts) => {
+      if (active) setBlockedThisMonth(count(accounts));
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
+
+  // 预览面板打开时按 Esc 收起，避免残留遮挡视线
+  useEffect(() => {
+    if (!previewOpen) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setPreviewOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [previewOpen]);
 
   // 切走再回来：回到上次看的位置
   useListPosition({
@@ -349,18 +374,21 @@ export function AiView({
   }, []);
 
   const loadLookup = useCallback((target: string | null) => {
+    const seq = ++lookupSeqRef.current;
     if (!target) return;
     void browser.runtime
       .sendMessage({ type: 'feedsieve:ai-lookup', handle: target })
-      .then((value) =>
+      .then((value) => {
+        if (seq !== lookupSeqRef.current) return;
         setResult({
           handle: target,
           value: (value as AiLookupOutcome | null) ?? { remote: null, myVote: null, mine: null },
-        }),
-      )
-      .catch(() =>
-        setResult({ handle: target, value: { remote: null, myVote: null, mine: null } }),
-      );
+        });
+      })
+      .catch(() => {
+        if (seq !== lookupSeqRef.current) return;
+        setResult({ handle: target, value: { remote: null, myVote: null, mine: null } });
+      });
   }, []);
 
   useEffect(() => loadLookup(handle), [handle, loadLookup]);
@@ -379,39 +407,62 @@ export function AiView({
   }, [handle, loadLookup, loadRecords]);
   // 社区伪人名单的队列进度：名单同步由 App（数据层）负责，这里只订阅队列状态
   useEffect(() => {
+    let active = true;
     void getPersistentBlockQueue()
-      .then(setQueue)
+      .then((value) => {
+        if (active) setQueue(value);
+      })
       .catch(() => undefined);
-    return subscribePersistentBlockQueue(setQueue);
+    const unsub = subscribePersistentBlockQueue((value) => {
+      if (active) setQueue(value);
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
-  async function start(target: string | null, force = false): Promise<void> {
+  async function start(
+    target: string | null,
+    force = false,
+    kind: 'current' | 'self' | 'retest' = force ? 'retest' : 'current',
+  ): Promise<void> {
     if (!target || checking) return;
-    setChecking(true);
+    setCheckingTarget(kind);
     try {
       await sendToXPage({ type: 'feedsieve:ai-start', handle: target, force });
       notify(c.started);
     } catch {
       notify(c.needXTab);
     } finally {
-      setChecking(false);
+      setCheckingTarget(null);
     }
   }
 
   async function checkSelf(): Promise<void> {
-    const self = await getSelfHandle().catch(() => null);
-    if (!self) {
-      notify(c.noSelf);
-      return;
+    if (checking) return;
+    setCheckingTarget('self');
+    try {
+      const self = await getSelfHandle().catch(() => null);
+      if (!self) {
+        notify(c.noSelf);
+        return;
+      }
+      await sendToXPage({ type: 'feedsieve:ai-start', handle: self, force: false });
+      notify(c.started);
+    } catch {
+      notify(c.needXTab);
+    } finally {
+      setCheckingTarget(null);
     }
-    await start(self);
   }
 
   async function vote(choice: 'ai' | 'human'): Promise<void> {
-    if (!handle) return;
+    if (!handle || voting) return;
+    const targetHandle = handle;
     setVoting(true);
     const outcome = (await browser.runtime
-      .sendMessage({ type: 'feedsieve:ai-vote', handle, vote: choice })
+      .sendMessage({ type: 'feedsieve:ai-vote', handle: targetHandle, vote: choice })
       .catch(() => null)) as AiVoteOutcome | null;
     setVoting(false);
     if (!outcome?.ok) {
@@ -419,7 +470,7 @@ export function AiView({
       return;
     }
     setResult((prev) =>
-      prev
+      prev && prev.handle === targetHandle
         ? {
             handle: prev.handle,
             value: {
@@ -442,10 +493,14 @@ export function AiView({
   }
 
   async function controlQueue(action: 'resume' | 'pause' | 'cancel'): Promise<void> {
+    if (controllingQueue) return;
+    setControllingQueue(true);
     try {
       await sendToXPage({ type: `feedsieve:block-queue-${action}` });
     } catch {
       notify(c.needXTab);
+    } finally {
+      setControllingQueue(false);
     }
   }
 
@@ -527,6 +582,7 @@ export function AiView({
             variant="ghost"
             size="xs"
             className="text-button toolbar-end"
+            loading={checkingTarget === 'self'}
             disabled={checking}
             onClick={() => void checkSelf()}
           >
@@ -574,8 +630,10 @@ export function AiView({
             value={shown}
             myVote={myVote}
             voting={voting}
+            checking={checking}
+            retesting={checkingTarget === 'retest'}
             onVote={(choice) => void vote(choice)}
-            onRetest={() => void start(handle, true)}
+            onRetest={() => void start(handle, true, 'retest')}
           />
         ) : (
           <div className="ai-empty">
@@ -584,8 +642,9 @@ export function AiView({
               variant="primary"
               size="sm"
               className="primary-button"
-              loading={checking}
-              onClick={() => void start(handle)}
+              loading={checkingTarget === 'current'}
+              disabled={checking}
+              onClick={() => void start(handle, false, 'current')}
             >
               {c.start}
             </ToneButton>
@@ -614,7 +673,7 @@ export function AiView({
             {aiEligible.length === 0 ? c.aiListEmpty : c.aiBlockAll}
           </ToneButton>
         </div>
-        {previewOpen ? (
+        {previewOpen && aiEligible.length > 0 ? (
           <ToneCard
             radius="md"
             className="ai-preview"
@@ -665,6 +724,8 @@ export function AiView({
             queue={queue}
             done={queueDone}
             total={queueSummary.total}
+            failed={queueSummary.failed}
+            controlling={controllingQueue}
             statusLabel={queueStatusLabel}
             pauseNote={queuePauseNote}
             onControl={(action) => void controlQueue(action)}
@@ -791,6 +852,8 @@ function AiResult({
   value,
   myVote,
   voting,
+  checking,
+  retesting,
   onVote,
   onRetest,
 }: {
@@ -798,6 +861,8 @@ function AiResult({
   value: ShownResult;
   myVote: 'ai' | 'human' | null;
   voting: boolean;
+  checking: boolean;
+  retesting: boolean;
   onVote: (choice: 'ai' | 'human') => void;
   onRetest: () => void;
 }) {
@@ -805,6 +870,7 @@ function AiResult({
   const verdict = value.verdict as 'ai' | 'suspect' | 'human';
   const flavor = flavorOf(value.score, verdict, language);
   const color = TONE_COLOR[flavor.tone];
+  const meterPct = Math.max(2, Math.min(98, flavor.percent));
   const votes = value.votes ?? { ai_count: 0, human_count: 0, listed: false };
   return (
     <div className="ai-result">
@@ -813,12 +879,12 @@ function AiResult({
           {flavor.percent}
           <small>%</small>
         </span>
-        <span className="ai-level" style={{ background: color }}>
+        <span className="ai-level" data-tone={flavor.tone}>
           {flavor.level}
         </span>
       </div>
       <div className="ai-meter">
-        <span style={{ left: `${flavor.percent}%` }} />
+        <span style={{ left: `${meterPct}%` }} />
       </div>
       {value.comment ? <p className="ai-roast">「{value.comment}」</p> : null}
       <div className="ai-stats tone-tabular">
@@ -844,7 +910,7 @@ function AiResult({
         </div>
       </div>
       {value.mineOnly ? (
-        <div className="inline-flex items-center justify-center gap-1.5">
+        <div className="mt-2 inline-flex items-center justify-center gap-1.5">
           <ToneBadge tone="neutral">{c.mineOnlyBadge}</ToneBadge>
           <ToneHelpIcon text={c.mineOnly} />
         </div>
@@ -871,7 +937,14 @@ function AiResult({
       {value.expired ? (
         <div className="ai-empty">
           <span className="row-meta">{c.expired}</span>
-          <ToneButton variant="secondary" size="sm" className="secondary-button" onClick={onRetest}>
+          <ToneButton
+            variant="secondary"
+            size="sm"
+            className="secondary-button"
+            loading={retesting}
+            disabled={checking}
+            onClick={onRetest}
+          >
             {c.retest}
           </ToneButton>
         </div>

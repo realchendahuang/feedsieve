@@ -443,6 +443,7 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
 
   // 偏好跨次打开保留
   useEffect(() => {
+    let active = true;
     const session = sessionStorageArea();
     void Promise.all([
       browser.storage.local
@@ -452,6 +453,7 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
         ? session.get([LAST_LIST_KEY, POSITIONS_KEY]).catch((): Record<string, unknown> => ({}))
         : Promise.resolve<Record<string, unknown>>({}),
     ]).then(([stored, last]) => {
+      if (!active) return;
       if (stored[LANG_KEY] === 'zh' || stored[LANG_KEY] === 'all') setLangFilter(stored[LANG_KEY]);
       if (typeof stored[HIDE_READ_KEY] === 'boolean') setHideRead(stored[HIDE_READ_KEY]);
       const savedSort = isHotSort(stored[SORT_KEY]) ? stored[SORT_KEY] : 'heat';
@@ -470,6 +472,9 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
       pendingRestore.current = saved?.top ?? 0;
       setPrefsReady(true);
     });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // 热帖由后台汇总所有 X 标签页的数据（shared-insight.ts），不依赖当前是哪个标签页。
@@ -683,6 +688,7 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
     const nextKey = viewKey(nextScope, nextSort);
     if (nextKey === key) return;
     positions.current.set(key, { top: scrollContainer()?.scrollTop ?? 0, count: visibleCount });
+    if (dirty.current) persistPositions();
     const saved = positions.current.get(nextKey);
     setVisibleCount(saved?.count ?? PAGE_SIZE);
     pendingRestore.current = saved?.top ?? 0;
@@ -916,6 +922,13 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
+      if (
+        document.querySelector(
+          '[data-slot="popover-content"], [data-slot="select-content"], [data-slot="dialog-content"], [data-slot="dropdown-menu-content"]',
+        )
+      ) {
+        return;
+      }
       const root = listTopRef.current;
       if (!root) return;
       const posts = [...root.querySelectorAll<HTMLAnchorElement>('.hot-list a.post')];
@@ -976,6 +989,12 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
     (langFilter === 'zh' ? 1 : 0) +
     (activeSort !== 'recent' && hideRead ? 1 : 0) +
     (showHidden && hiddenByUser.length > 0 ? 1 : 0);
+
+  function resetFilters(): void {
+    if (langFilter !== 'all') changeLangFilter('all');
+    if (applyHideRead) changeHideRead(false);
+    if (!showHidden && hiddenByUser.length > 0) setShowHidden(true);
+  }
 
   return (
     <div
@@ -1125,9 +1144,26 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
       {loading ? (
         <SkeletonList />
       ) : isGlobal && global === null ? (
-        <EmptyState>{t.globalUnavailable}</EmptyState>
+        <EmptyState
+          extra={
+            <ToneButton variant="secondary" size="xs" loading={refreshing} onClick={refreshGlobal}>
+              {t.profileBoardRetry}
+            </ToneButton>
+          }
+        >
+          {t.globalUnavailable}
+        </EmptyState>
       ) : list.length === 0 ? (
-        <EmptyState hint={isGlobal ? t.globalEmptyHint : t.hotEmptyHint}>
+        <EmptyState
+          hint={isGlobal ? t.globalEmptyHint : t.hotEmptyHint}
+          extra={
+            batch.length > 0 ? (
+              <ToneButton variant="secondary" size="xs" onClick={resetFilters}>
+                {language === 'zh' ? '显示全部' : 'Show all'}
+              </ToneButton>
+            ) : undefined
+          }
+        >
           {batch.length > 0
             ? t.allFiltered
             : isGlobal

@@ -436,5 +436,60 @@ describe('AiView › 社区 AI 名单', () => {
     const panel = ai.host.querySelector('.queue-panel');
     expect(panel).not.toBeNull();
     expect(panel?.textContent).toContain('进度 2 / 3');
+    expect(panel?.querySelector('.queue-failed-badge')?.textContent).toContain('1');
+  });
+
+  it('预览面板按 Escape 关闭，并随可屏蔽列表归零自动隐藏', async () => {
+    const { host, root, sendToXPage } = await render(undefined, {
+      aiEligible: AI_ELIGIBLE,
+      aiListCount: 128,
+    });
+    await act(async () => aiBlockButton(host).click());
+    await flush();
+    expect(host.querySelector('.ai-preview')).not.toBeNull();
+
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(host.querySelector('.ai-preview')).toBeNull();
+
+    // 重新打开后若 aiEligible 归零，预览自动不展示
+    await act(async () => aiBlockButton(host).click());
+    await flush();
+    expect(host.querySelector('.ai-preview')).not.toBeNull();
+    await act(async () => {
+      root.render(
+        <AiView
+          language="zh"
+          notify={() => undefined}
+          sendToXPage={sendToXPage}
+          aiEligible={[]}
+          aiListCount={128}
+        />,
+      );
+    });
+    expect(host.querySelector('.ai-preview')).toBeNull();
+  });
+
+  it('档位标签携带 data-tone 语义属性且进度点夹在 [2%, 98%] 轨道内', async () => {
+    lookup = {
+      remote: {
+        handle: 'alice',
+        verdict: 'ai',
+        score: 1,
+        reply_count: 10,
+        rhythm: null,
+        judged_at: 1,
+        expires_at: 2,
+        expired: false,
+        votes: { ai_count: 2, human_count: 0, listed: false },
+      },
+      myVote: null,
+    };
+    const { host } = await render();
+    const badge = host.querySelector<HTMLElement>('.ai-level');
+    expect(badge?.dataset.tone).toBe('ai');
+    const dot = host.querySelector<HTMLElement>('.ai-meter span');
+    expect(dot?.style.left).toBe('98%');
   });
 });

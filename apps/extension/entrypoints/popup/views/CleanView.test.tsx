@@ -230,3 +230,67 @@ describe('CleanView 滚动位置', () => {
     expect(second.host.scrollTop).toBe(640);
   });
 });
+
+describe('CleanView 恢复与边界状态', () => {
+  it('全部移除后可一键恢复清单，避免空态死胡同', async () => {
+    const rootEl = renderCleanView(ITEMS);
+    await act(async () => {
+      removeButton(rowOf(rootEl, 'misfavored')).click();
+      removeButton(rowOf(rootEl, 'spampeye')).click();
+    });
+    expect(rootEl.textContent).toContain('已全部移除');
+    const restoreBtn = [...rootEl.querySelectorAll<HTMLButtonElement>('button')].find(
+      (btn) => btn.textContent?.trim() === '恢复',
+    );
+    expect(restoreBtn).toBeDefined();
+    await act(async () => restoreBtn!.click());
+    expect(hasRow(rootEl, 'misfavored')).toBe(true);
+    expect(hasRow(rootEl, 'spampeye')).toBe(true);
+  });
+
+  it('取消勾选并移除该行后，全选/全不选按钮随真实选中态准确切换', async () => {
+    const rootEl = renderCleanView(ITEMS);
+    const checkbox = rowOf(rootEl, 'misfavored').querySelector<HTMLElement>('[role="checkbox"]')!;
+    await act(async () => checkbox.click());
+    const toggleBtn = () =>
+      [...rootEl.querySelectorAll<HTMLButtonElement>('.action-bar button')][0]!;
+    expect(toggleBtn().textContent?.trim()).toBe('全选');
+
+    // 移除未勾选的 misfavored 后，仅剩的 spampeye 已全选，按钮应立即切回「全不选」
+    await act(async () => removeButton(rowOf(rootEl, 'misfavored')).click());
+    expect(toggleBtn().textContent?.trim()).toBe('全不选');
+  });
+
+  it('暂停且有失败项的队列展示失败计数徽章与 paused 状态属性', async () => {
+    const pausedQueue = {
+      id: 'q-1',
+      source: 'page-batch',
+      status: 'paused',
+      pauseReason: 'rate_limit_storm',
+      createdAt: 1,
+      updatedAt: 2,
+      tasks: [
+        { handle: 'a', category: 'bot_spam', status: 'success' },
+        { handle: 'b', category: 'bot_spam', status: 'failed', failureCode: 'rate_limited' },
+        { handle: 'c', category: 'bot_spam', status: 'pending' },
+      ],
+    };
+    const browserMock = (
+      globalThis as unknown as {
+        browser: { storage: { local: { get: ReturnType<typeof vi.fn> } } };
+      }
+    ).browser;
+    browserMock.storage.local.get.mockResolvedValue({
+      uiLanguage: 'zh',
+      persistentBlockQueueV1: pausedQueue,
+    });
+    const rootEl = renderCleanView(ITEMS);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    const panel = rootEl.querySelector<HTMLElement>('.queue-panel');
+    expect(panel?.dataset.status).toBe('paused');
+    expect(panel?.querySelector('.queue-failed-badge')?.textContent).toContain('1');
+    expect(panel?.querySelector<HTMLElement>('.queue-fill')?.dataset.status).toBe('paused');
+  });
+});

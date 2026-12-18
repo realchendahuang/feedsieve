@@ -1,4 +1,4 @@
-import { ToneButton } from '../../../src/components/ui';
+import { ToneBadge, ToneButton } from '../../../src/components/ui';
 import { UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
 import type { PersistentBlockQueueState } from '../../../src/lib/queue/block-queue-store';
 
@@ -7,6 +7,8 @@ interface QueuePanelProps {
   queue: PersistentBlockQueueState;
   done: number;
   total: number;
+  failed?: number;
+  controlling?: boolean;
   statusLabel: string;
   pauseNote: string | null;
   onControl: (action: 'resume' | 'pause' | 'cancel') => void;
@@ -21,25 +23,33 @@ export default function QueuePanel({
   queue,
   done,
   total,
+  failed = 0,
+  controlling = false,
   statusLabel,
   pauseNote,
   onControl,
 }: QueuePanelProps) {
   const t = UI_COPY[language];
   const safeTotal = Math.max(total, 1);
-  const pct = Math.round((done / safeTotal) * 100);
+  const pct = Math.min(100, Math.max(0, Math.round((done / safeTotal) * 100)));
 
   return (
-    <div className="queue-panel">
+    <div className="queue-panel" data-status={queue.status}>
       <div className="queue-line tone-tabular">
         <span>{t.queueProgress(done, total)}</span>
         <strong className="font-medium">{statusLabel}</strong>
+        {failed > 0 ? (
+          <ToneBadge tone="error" size="sm" icon={null} className="queue-failed-badge">
+            {t.failedResult(failed)}
+          </ToneBadge>
+        ) : null}
         <span className="toolbar-end inline-flex items-center gap-1">
           {queue.status === 'running' ? (
             <ToneButton
               variant="ghost"
               size="xs"
               className="text-button"
+              disabled={controlling}
               onClick={() => onControl('pause')}
             >
               {t.pause}
@@ -49,6 +59,7 @@ export default function QueuePanel({
               variant="ghost"
               size="xs"
               className="text-button"
+              disabled={controlling}
               onClick={() => onControl('resume')}
             >
               {queue.pauseReason === 'quota_exhausted' ? t.resumeAnyway : t.resume}
@@ -58,6 +69,7 @@ export default function QueuePanel({
             variant="ghost"
             size="xs"
             className="text-button"
+            disabled={controlling}
             onClick={() => onControl('cancel')}
           >
             {t.cancel}
@@ -72,7 +84,7 @@ export default function QueuePanel({
         aria-valuemax={safeTotal}
         aria-valuenow={done}
       >
-        <div className="queue-fill" style={{ width: `${pct}%` }} />
+        <div className="queue-fill" data-status={queue.status} style={{ width: `${pct}%` }} />
       </div>
       {pauseNote ? (
         <div className="queue-note" role="status">

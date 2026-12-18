@@ -278,4 +278,92 @@ describe('useToneGlassPill', () => {
     });
     expect(selected).toEqual(['profile']);
   });
+
+  it('supports ArrowLeft/ArrowRight/Home/End keyboard navigation and keeps ResizeObserver stable across identical item re-renders', () => {
+    const selected: string[] = [];
+    const boxes: Record<string, { left: number; top: number; width: number; height: number }> = {
+      a: { left: 0, top: 0, width: 48, height: 32 },
+      b: { left: 52, top: 0, width: 48, height: 32 },
+      c: { left: 104, top: 0, width: 48, height: 32 },
+    };
+
+    let roConstructions = 0;
+    const OrigRO = globalThis.ResizeObserver;
+    class CountingRO {
+      constructor() {
+        roConstructions += 1;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    globalThis.ResizeObserver = CountingRO;
+
+    try {
+      function Demo({ tick }: { tick: number }) {
+        const [active, setActive] = useState<'a' | 'b' | 'c'>('a');
+        const pill = useToneGlassPill<'a' | 'b' | 'c'>({
+          activeValue: active,
+          // 故意每次渲染创建新数组与新函数，验证 hook 不会重复重建 ResizeObserver
+          items: ['a', 'b', 'c'],
+          onSelect: (next) => {
+            selected.push(next);
+            setActive(next);
+          },
+        });
+
+        return (
+          <nav data-tick={tick} ref={pill.setHostRef} {...pill.hostProps}>
+            <span ref={pill.pillRef} className="tone-glass-pill-active tone-pill-indicator" />
+            {(['a', 'b', 'c'] as const).map((id) => (
+              <button
+                key={id}
+                ref={pill.registerItem(id)}
+                type="button"
+                onKeyDown={(e) => pill.onItemKeyDown(e, id)}
+              >
+                {id}
+              </button>
+            ))}
+          </nav>
+        );
+      }
+
+      act(() => root.render(<Demo tick={1} />));
+      const navEl = container.querySelector('nav')!;
+      mockLayout(navEl, { left: 0, top: 0, width: 160, height: 36 });
+      const buttons = container.querySelectorAll<HTMLButtonElement>('button');
+      (['a', 'b', 'c'] as const).forEach((id, idx) => mockLayout(buttons[idx]!, boxes[id]!));
+      const initialCount = roConstructions;
+      act(() => root.render(<Demo tick={2} />));
+      act(() => root.render(<Demo tick={3} />));
+      expect(roConstructions).toBe(initialCount);
+      act(() => {
+        buttons[0]!.focus();
+        buttons[0]!.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
+        );
+      });
+      expect(selected).toEqual(['b']);
+      expect(document.activeElement).toBe(buttons[1]);
+
+      act(() => {
+        buttons[1]!.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }),
+        );
+      });
+      expect(selected).toEqual(['b', 'c']);
+      expect(document.activeElement).toBe(buttons[2]);
+
+      act(() => {
+        buttons[2]!.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }),
+        );
+      });
+      expect(selected).toEqual(['b', 'c', 'a']);
+      expect(document.activeElement).toBe(buttons[0]);
+    } finally {
+      globalThis.ResizeObserver = OrigRO;
+    }
+  });
 });

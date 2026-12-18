@@ -106,6 +106,7 @@ export default function CleanView({
   const [blockResult, setBlockResult] = useState<PageBlockResult | null>(null);
   const [operatingHandles, setOperatingHandles] = useState<Set<string>>(new Set());
   const [refreshing, setRefreshing] = useState(false);
+  const [controllingQueue, setControllingQueue] = useState(false);
   const [queue, setQueue] = useState<PersistentBlockQueueState | null>(null);
   /**
    * 勾选只决定是否参与这次批量拉黑（行保留）；
@@ -115,17 +116,27 @@ export default function CleanView({
   const [dismissedHandles, setDismissedHandles] = useState<Set<string>>(() => new Set());
   /** 上一个队列状态：page-batch 收尾时据此刷新页面黄框。 */
   const pageBatchQueueRef = useRef<PersistentBlockQueueState | null>(null);
+  const refreshTimerRef = useRef<number | null>(null);
   // 安全额度：滚动 24h 已用数（账本事件驱动更新，渲染期不调 Date.now）
   const [safety, setSafety] = useState<SafetyLedger | null>(null);
   const [safetyUsed, setSafetyUsed] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  /** 瞬时成功反馈 4 秒后自动消失，遵守 AGENTS 约定 */
+  /** 纯成功结果自动清理；含失败明细时保留到下次操作或刷新，避免用户来不及查看失败原因 */
   useEffect(() => {
-    if (!blockResult) return;
+    if (!blockResult || blockResult.failed.length > 0) return;
     const timeout = window.setTimeout(() => setBlockResult(null), 4000);
     return () => window.clearTimeout(timeout);
   }, [blockResult]);
+
+  useEffect(
+    () => () => {
+      if (refreshTimerRef.current !== null) {
+        window.clearTimeout(refreshTimerRef.current);
+      }
+    },
+    [],
+  );
 
   /**
    * page-batch 批量拉黑收尾（completed/cancelled）时，页面黄框已被逐个移除，
@@ -151,19 +162,29 @@ export default function CleanView({
   );
 
   useEffect(() => {
-    void getPersistentBlockQueue().then(setQueue);
+    let active = true;
+    void getPersistentBlockQueue().then((value) => {
+      if (active) setQueue(value);
+    });
     void loadSafetyLedger().then((ledger) => {
+      if (!active) return;
       setSafety(ledger);
       setSafetyUsed(usedInWindow(ledger, Date.now()));
     });
     const unsubs = [
-      subscribePersistentBlockQueue(handleQueueChange),
+      subscribePersistentBlockQueue((next) => {
+        if (active) handleQueueChange(next);
+      }),
       subscribeSafetyLedger((ledger) => {
+        if (!active) return;
         setSafety(ledger);
         setSafetyUsed(usedInWindow(ledger, Date.now()));
       }),
     ];
-    return () => unsubs.forEach((unsub) => unsub());
+    return () => {
+      active = false;
+      unsubs.forEach((unsub) => unsub());
+    };
   }, [handleQueueChange]);
 
   const pageCount = pageMarked?.length ?? null;
@@ -177,6 +198,7 @@ export default function CleanView({
     [displayedItems, deselectedHandles],
   );
   const pendingCount = pendingItems.length;
+  const allSelected = displayedItems.length > 0 && pendingCount === displayedItems.length;
 
   // 切走再回来：回到上次看的位置
   useListPosition({
@@ -204,19 +226,28 @@ export default function CleanView({
     });
   }
 
+  function restoreDismissed(): void {
+    setDismissedHandles(new Set());
+  }
+
   function toggleSelectAll(): void {
     if (displayedItems.length === 0) return;
     setDeselectedHandles(
-      deselectedHandles.size > 0 ? new Set() : new Set(displayedItems.map((item) => item.handle)),
+      allSelected ? new Set(displayedItems.map((item) => item.handle)) : new Set(),
     );
   }
 
   async function handleRefresh(): Promise<void> {
     setRefreshing(true);
+    setBlockResult(null);
     try {
       await refreshPageMarked();
     } finally {
-      setTimeout(() => setRefreshing(false), 500);
+      if (refreshTimerRef.current !== null) window.clearTimeout(refreshTimerRef.current);
+      refreshTimerRef.current = window.setTimeout(() => {
+        refreshTimerRef.current = null;
+        setRefreshing(false);
+      }, 500);
     }
   }
 
@@ -313,10 +344,14 @@ export default function CleanView({
   }
 
   async function controlQueue(action: 'resume' | 'pause' | 'cancel'): Promise<void> {
+    if (controllingQueue) return;
+    setControllingQueue(true);
     try {
       await sendToXPage({ type: `feedsieve:block-queue-${action}` });
     } catch {
       notify(t.openXNotice);
+    } finally {
+      setControllingQueue(false);
     }
   }
 
@@ -354,6 +389,8 @@ export default function CleanView({
         queue={queue!}
         done={queueDone}
         total={queueSummary.total}
+        failed={queueSummary.failed}
+        controlling={controllingQueue}
         statusLabel={queueStatusLabel}
         pauseNote={queuePauseNote}
         onControl={(action) => void controlQueue(action)}
@@ -373,9 +410,9 @@ export default function CleanView({
       <section className="block" aria-label={t.pageMarked}>
         <div className="block-head">
           <h2>{t.pageMarked}</h2>
-          {pageCount ? (
+          {displayedItems.length > 0 ? (
             <ToneBadge tone="neutral" className="count">
-              {pageCount}
+              {displayedItems.length}
             </ToneBadge>
           ) : null}
           <ToneHelpIcon text={t.manualBlockHint} />
@@ -406,6 +443,13 @@ export default function CleanView({
             className="is-clean"
             title={pageCount === 0 ? t.pageClean : t.allDismissed}
             hint={t.pageCleanHint}
+            action={
+              pageCount > 0 && dismissedHandles.size > 0 ? (
+                <ToneButton variant="secondary" size="xs" onClick={restoreDismissed}>
+                  {t.hotRestore}
+                </ToneButton>
+              ) : undefined
+            }
           />
         ) : (
           <>
@@ -442,10 +486,11 @@ export default function CleanView({
                               size="xs"
                               className="text-button"
                               aria-label={`${t.falsePositive}: @${item.handle}`}
+                              loading={isOperating}
                               disabled={isOperating || running}
                               onClick={() => void markFalsePositive(item)}
                             >
-                              {isOperating ? '…' : t.falsePositive}
+                              {t.falsePositive}
                             </ToneButton>
                           </ToneTooltip>
                           <ToneTooltip content={t.excludeItemHint}>
@@ -484,7 +529,7 @@ export default function CleanView({
                 className="text-button"
                 onClick={toggleSelectAll}
               >
-                {deselectedHandles.size > 0 ? t.selectAll : t.deselectAll}
+                {allSelected ? t.deselectAll : t.selectAll}
               </ToneButton>
               <ToneButton
                 variant="primary"

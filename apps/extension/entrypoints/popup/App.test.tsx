@@ -1294,4 +1294,84 @@ describe('popup App 渲染冒烟', () => {
     expect(second.querySelector('.masthead-settings-title')?.textContent).toBe('设置');
     expect(second.querySelector('.masthead-back')?.textContent).toBe('热帖');
   });
+
+  it('设置页支持 Escape 逐级返回，且关键词页支持重复拦截、逗号批量导入与删除撤销', async () => {
+    const store: Record<string, unknown> = {
+      uiLanguage: 'zh',
+      communitySnapshotV2: communitySnapshot([]),
+    };
+    const localStorage = (
+      globalThis as unknown as {
+        browser: {
+          storage: {
+            local: { get: ReturnType<typeof vi.fn>; set: ReturnType<typeof vi.fn> };
+          };
+        };
+      }
+    ).browser.storage.local;
+    localStorage.get.mockImplementation(async (keys?: string | string[]) => {
+      if (typeof keys === 'string') return { [keys]: store[keys] };
+      return { ...store };
+    });
+    localStorage.set.mockImplementation(async (patch: Record<string, unknown>) => {
+      Object.assign(store, patch);
+    });
+
+    history.replaceState(null, '', '/?view=keywords');
+    const rootEl = document.createElement('div');
+    document.body.append(rootEl);
+    const root = ReactDOM.createRoot(rootEl);
+    mountedRoots.push(root);
+    await act(async () => root.render(React.createElement(App)));
+    await waitForLazy(() => rootEl.querySelector('.inline-form input') !== null);
+
+    const input = rootEl.querySelector<HTMLInputElement>('.inline-form input')!;
+    const form = rootEl.querySelector<HTMLFormElement>('.inline-form')!;
+    const setValue = (val: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, val);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    // 逗号批量导入（含重复大小写项）
+    await act(async () => {
+      setValue('兼职刷单，日入过万，兼职刷单');
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await waitForCondition(() => rootEl.querySelectorAll('.keyword-chips li').length === 2);
+    expect(rootEl.querySelector('.toast-notice')?.textContent).toContain('已添加 2 个关键词');
+
+    // 重复输入应明确提示已存在，而非误报已添加
+    await act(async () => {
+      setValue('兼职刷单');
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await waitForCondition(() =>
+      Boolean(rootEl.querySelector('.toast-notice')?.textContent?.includes('已在列表里')),
+    );
+
+    // 移除关键词弹出撤销吐司，点击撤销恢复
+    const removeBtn = rootEl.querySelector<HTMLButtonElement>(
+      'button[aria-label="移除: 兼职刷单"]',
+    )!;
+    await act(async () => removeBtn.click());
+    await waitForCondition(() => rootEl.querySelectorAll('.keyword-chips li').length === 1);
+    const undoBtn = rootEl.querySelector<HTMLButtonElement>('.toast-notice button');
+    expect(undoBtn?.textContent).toBe('撤销');
+    await act(async () => undoBtn!.click());
+    await waitForCondition(() => rootEl.querySelectorAll('.keyword-chips li').length === 2);
+
+    // Escape 从二级设置页退回一级，再按一次回主业务页
+    input.blur();
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await waitForLazy(() => rootEl.querySelector('.settings-ios-list') !== null);
+    expect(rootEl.querySelector('.masthead-settings-title')?.textContent).toBe('设置');
+
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(rootEl.querySelector('.settings-ios-root')).toBeNull();
+  });
 });

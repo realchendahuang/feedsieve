@@ -14,7 +14,7 @@ const INPUT_HEIGHT = {
   lg: 'h-[var(--tone-control-h-lg,38px)] px-3.5',
 } as const;
 
-export interface ToneInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'size'> {
+export interface ToneInputProps extends Omit<React.ComponentPropsWithRef<'input'>, 'size'> {
   size?: keyof typeof INPUT_HEIGHT;
   leadingIcon?: React.ReactNode;
   trailing?: React.ReactNode;
@@ -45,17 +45,41 @@ export function ToneInput({
   onEnter,
   value,
   disabled,
+  ref,
   ...props
 }: ToneInputProps) {
+  const innerRef = React.useRef<HTMLInputElement | null>(null);
   const invalid = Boolean(error);
   const hasValue = typeof value === 'string' ? value.length > 0 : Boolean(value);
   const showClear = clearable && hasValue && !disabled;
 
+  const setInputRef = (node: HTMLInputElement | null) => {
+    innerRef.current = node;
+    if (typeof ref === 'function') {
+      ref(node);
+    } else if (ref && 'current' in ref) {
+      ref.current = node;
+    }
+  };
+
+  const handleClear = () => {
+    onClear?.();
+    innerRef.current?.focus();
+  };
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter' && isImeComposing(event)) {
+      event.preventDefault();
+      return;
+    }
+    if (event.key === 'Escape' && showClear && onClear) {
+      event.preventDefault();
+      event.stopPropagation();
+      onClear();
       return;
     }
     if (event.key === 'Enter' && onEnter) {
+      event.preventDefault();
       onEnter();
     }
     onKeyDown?.(event);
@@ -80,6 +104,7 @@ export function ToneInput({
         </span>
       ) : null}
       <input
+        ref={setInputRef}
         data-slot="input"
         aria-invalid={invalid || undefined}
         disabled={disabled}
@@ -94,7 +119,7 @@ export function ToneInput({
       {showClear ? (
         <button
           type="button"
-          onClick={onClear}
+          onClick={handleClear}
           aria-label={clearLabel}
           className="tone-focus inline-flex size-5 min-h-0 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--tone-ink-faint)] shadow-none transition-colors duration-[var(--tone-dur-micro,120ms)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]"
         >
