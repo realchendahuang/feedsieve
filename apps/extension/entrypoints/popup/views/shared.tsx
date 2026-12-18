@@ -20,6 +20,7 @@ import {
   ToneHelpIcon,
   ToneSwitch,
   ToneTooltip,
+  type EmptyIllustrationKind,
 } from '../../../src/components/ui';
 import type { AllowlistItem } from '../../../src/lib/community/allowlist';
 import type { BlockEvidence } from '../../../src/lib/detection/detection-evidence';
@@ -979,19 +980,86 @@ export function Row({
 }
 
 /**
- * 空态：可选图标 + 文案 + 「!」悬浮说明。
+ * 在当前窗口打开 X 页面：当前激活标签页已是 x.com 时直接更新，否则新开标签页。
+ * 供「不在 X 页」「去 X 浏览」等空态 CTA 复用。
+ */
+export async function openXPage(path = '/home'): Promise<void> {
+  const url = path.startsWith('https://') ? path : `https://x.com${path}`;
+  try {
+    const tabsApi = (
+      globalThis as {
+        browser?: {
+          tabs?: {
+            query?: (query: {
+              active: boolean;
+              currentWindow: boolean;
+            }) => Promise<Array<{ id?: number; url?: string }>>;
+            update?: (tabId: number, props: { url: string }) => Promise<unknown>;
+            create?: (props: { url: string; active?: boolean }) => Promise<unknown>;
+          };
+        };
+      }
+    ).browser?.tabs;
+    if (tabsApi?.query) {
+      const [tab] = await tabsApi.query({ active: true, currentWindow: true });
+      if (tab?.id && /^https:\/\/(www\.)?x\.com\//.test(tab.url ?? '') && tabsApi.update) {
+        await tabsApi.update(tab.id, { url });
+        return;
+      }
+      if (tabsApi.create) {
+        await tabsApi.create({ url, active: true });
+        return;
+      }
+    }
+  } catch {
+    // 降级走 window.open
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+/**
+ * 弹窗/侧边栏内部路由跳转（复用 App.tsx 的 ?view=... 入口），自动保留 sidepanel 参数。
+ */
+export function openPopupRoute(query: string): void {
+  if (typeof window === 'undefined') return;
+  const params = new URLSearchParams(query.startsWith('?') ? query.slice(1) : query);
+  const current = new URLSearchParams(window.location.search);
+  if (current.has('panel') && !params.has('panel')) {
+    params.set('panel', current.get('panel') || '1');
+  }
+  const nextSearch = `?${params.toString()}`;
+  if (
+    window.location.protocol === 'chrome-extension:' ||
+    window.location.protocol === 'moz-extension:'
+  ) {
+    window.location.assign(`${window.location.pathname}${nextSearch}${window.location.hash}`);
+  } else {
+    window.history.replaceState(null, '', `${window.location.pathname}${nextSearch}`);
+  }
+}
+
+/**
+ * 空态：支持 Tone UI 1.5px 线性矢量徽章（illustration）或图标 + 文案 + 「!」悬浮说明 + 下一步动作。
  * 根节点 class 固定为 empty-state，is-clean / write-empty 等变体由 className 叠加；
- * 文案之外还要放说明行或按钮时用 extra。
+ * 文案之外还要放说明行或按钮时用 action / secondaryAction 或 extra。
  */
 export function EmptyState({
   icon,
+  illustration,
   hint,
+  action,
+  secondaryAction,
+  compact = true,
   className,
   extra,
   children,
 }: {
   icon?: AppIconName;
+  illustration?: EmptyIllustrationKind;
   hint?: string;
+  action?: ReactNode;
+  secondaryAction?: ReactNode;
+  compact?: boolean;
   className?: string;
   extra?: ReactNode;
   children: ReactNode;
@@ -999,8 +1067,12 @@ export function EmptyState({
   return (
     <ToneEmptyState
       icon={icon ? <AppIcon name={icon} size={18} /> : undefined}
+      illustration={illustration}
       title={children}
       hint={hint}
+      action={action}
+      secondaryAction={secondaryAction}
+      compact={compact}
       className={className ? `empty-state ${className}` : 'empty-state'}
     >
       {extra ?? null}

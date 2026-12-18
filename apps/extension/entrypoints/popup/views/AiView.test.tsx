@@ -492,4 +492,31 @@ describe('AiView › 社区 AI 名单', () => {
     const dot = host.querySelector<HTMLElement>('.ai-meter span');
     expect(dot?.style.left).toBe('98%');
   });
+
+  it('空态衔接：不在个人主页（profile）、无检测记录（shield）与无待屏蔽项（filter）均提供下一步 CTA', async () => {
+    const browserMock = (
+      globalThis as unknown as {
+        browser: { tabs: { query: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> } };
+      }
+    ).browser;
+    browserMock.tabs.query.mockResolvedValue([{ id: 1, url: 'https://x.com/home', active: true }]);
+
+    const { host } = await render(undefined, { aiEligible: [], aiListCount: 12 });
+    expect(
+      host.querySelector('[data-slot="empty-illustration"][data-kind="profile"]'),
+    ).not.toBeNull();
+    expect(
+      host.querySelector('[data-slot="empty-illustration"][data-kind="filter"]'),
+    ).not.toBeNull();
+    expect(
+      host.querySelector('[data-slot="empty-illustration"][data-kind="shield"]'),
+    ).not.toBeNull();
+
+    const browseBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (btn) => btn.textContent?.trim() === '去 X 浏览',
+    );
+    expect(browseBtn).toBeDefined();
+    await act(async () => browseBtn!.click());
+    expect(browserMock.tabs.update).toHaveBeenCalledWith(1, { url: 'https://x.com/home' });
+  });
 });

@@ -31,6 +31,8 @@ import {
   AppIcon,
   FAILURE_LABELS,
   OfficialLinkIcon,
+  openPopupRoute,
+  openXPage,
   SkeletonList,
   TipText,
   useArmedConfirm,
@@ -87,6 +89,83 @@ function FailedList({
   );
 }
 
+const CLEAN_EMPTY_COPY = {
+  zh: {
+    notOnX: '当前不在 x.com 页面',
+    notOnXHint: '切到 x.com 后，页面里被标黄的可疑账号会自动汇总到这里。',
+    openX: '打开 X',
+    refresh: '刷新',
+    adjustRules: '调整规则',
+    viewBlocked: '已屏蔽记录',
+    allDismissedHint: '移除只影响本次清理清单，不会拉黑或加入白名单。',
+  },
+  en: {
+    notOnX: 'Not on an x.com page',
+    notOnXHint: 'Switch to x.com to inspect accounts flagged on the current page.',
+    openX: 'Open X',
+    refresh: 'Refresh',
+    adjustRules: 'Adjust rules',
+    viewBlocked: 'Blocked list',
+    allDismissedHint: 'Removing hides items from this batch without blocking or allowlisting.',
+  },
+} as const;
+
+function useIsOnXTab(): boolean {
+  const [onX, setOnX] = useState(true);
+  useEffect(() => {
+    const tabsApi = (
+      globalThis as {
+        browser?: {
+          tabs?: {
+            query?: (query: {
+              active: boolean;
+              currentWindow: boolean;
+            }) => Promise<Array<{ url?: string }>>;
+            onActivated?: {
+              addListener: (fn: () => void) => void;
+              removeListener: (fn: () => void) => void;
+            };
+            onUpdated?: {
+              addListener: (
+                fn: (id: number, change: { url?: string }, tab: { active?: boolean }) => void,
+              ) => void;
+              removeListener: (
+                fn: (id: number, change: { url?: string }, tab: { active?: boolean }) => void,
+              ) => void;
+            };
+          };
+        };
+      }
+    ).browser?.tabs;
+    if (!tabsApi?.query) return;
+    let active = true;
+    const check = (): void => {
+      void tabsApi
+        .query?.({ active: true, currentWindow: true })
+        .then((tabs) => {
+          if (!active) return;
+          const url = tabs[0]?.url;
+          if (typeof url === 'string') {
+            setOnX(/^https:\/\/(www\.)?x\.com\//.test(url));
+          }
+        })
+        .catch(() => undefined);
+    };
+    const onUpdated = (_id: number, change: { url?: string }, tab: { active?: boolean }): void => {
+      if (change.url && tab.active) check();
+    };
+    check();
+    tabsApi.onActivated?.addListener(check);
+    tabsApi.onUpdated?.addListener(onUpdated);
+    return () => {
+      active = false;
+      tabsApi.onActivated?.removeListener(check);
+      tabsApi.onUpdated?.removeListener(onUpdated);
+    };
+  }, []);
+  return onX;
+}
+
 export default function CleanView({
   language,
   notify,
@@ -100,6 +179,8 @@ export default function CleanView({
   communityLoading,
 }: CleanViewProps) {
   const t = UI_COPY[language];
+  const cleanEmpty = CLEAN_EMPTY_COPY[language];
+  const onXPage = useIsOnXTab();
   const [running, setRunning] = useState(false);
   /** 「全部拉黑」是唯一一次点击影响上百个账号的操作，要求二次确认。 */
   const { isArmed, arm, reset } = useArmedConfirm();
@@ -438,19 +519,66 @@ export default function CleanView({
         {pageCount === null ? (
           <SkeletonList />
         ) : displayedItems.length === 0 ? (
-          <ToneEmptyState
-            icon={<AppIcon name="clean" size={18} />}
-            className="is-clean"
-            title={pageCount === 0 ? t.pageClean : t.allDismissed}
-            hint={t.pageCleanHint}
-            action={
-              pageCount > 0 && dismissedHandles.size > 0 ? (
+          pageCount > 0 && dismissedHandles.size > 0 ? (
+            <ToneEmptyState
+              illustration="inbox"
+              className="is-clean"
+              title={t.allDismissed}
+              hint={cleanEmpty.allDismissedHint}
+              action={
                 <ToneButton variant="secondary" size="xs" onClick={restoreDismissed}>
                   {t.hotRestore}
                 </ToneButton>
-              ) : undefined
-            }
-          />
+              }
+            />
+          ) : !onXPage ? (
+            <ToneEmptyState
+              illustration="offline"
+              className="is-clean"
+              title={cleanEmpty.notOnX}
+              hint={cleanEmpty.notOnXHint}
+              action={
+                <ToneButton variant="primary" size="xs" onClick={() => void openXPage('/home')}>
+                  {cleanEmpty.openX}
+                </ToneButton>
+              }
+              secondaryAction={
+                <ToneButton
+                  variant="ghost"
+                  size="xs"
+                  loading={refreshing}
+                  onClick={() => void handleRefresh()}
+                >
+                  {cleanEmpty.refresh}
+                </ToneButton>
+              }
+            />
+          ) : (
+            <ToneEmptyState
+              illustration="shield"
+              className="is-clean"
+              title={t.pageClean}
+              hint={t.pageCleanHint}
+              action={
+                <ToneButton
+                  variant="secondary"
+                  size="xs"
+                  onClick={() => openPopupRoute('?view=keywords')}
+                >
+                  {cleanEmpty.adjustRules}
+                </ToneButton>
+              }
+              secondaryAction={
+                <ToneButton
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => openPopupRoute('?view=lists&list=blocked')}
+                >
+                  {cleanEmpty.viewBlocked}
+                </ToneButton>
+              }
+            />
+          )
         ) : (
           <>
             <ul className="marked-list" aria-label={t.pageMarked}>

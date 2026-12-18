@@ -1,4 +1,4 @@
-import { useEffect, useState, type ClipboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react';
 import {
   ToneBadge,
   ToneButton,
@@ -39,11 +39,21 @@ interface KeywordsViewProps {
   notify: (message: string | null) => void;
 }
 
+const STARTER_KEYWORDS: Record<UiLanguage, readonly string[]> = {
+  zh: ['加微信', '免费空投', '兼职日结', '同城约'],
+  en: ['free airdrop', 'crypto giveaway', 'link in bio', 'join my telegram'],
+};
+
 const KEYWORD_EXTRA_COPY: Record<
   UiLanguage,
   {
     duplicate: string;
     clear: string;
+    clearSearch: string;
+    searchPlaceholder: string;
+    noMatch: string;
+    addFirst: string;
+    noPacks: string;
     removed: (phrase: string) => string;
     batchResult: (added: number, skipped: number, limitHit: boolean) => string;
     batchAllDuplicate: string;
@@ -53,6 +63,11 @@ const KEYWORD_EXTRA_COPY: Record<
   zh: {
     duplicate: '这个关键词已在列表里',
     clear: '清空',
+    clearSearch: '清空搜索',
+    searchPlaceholder: '筛选我的关键词',
+    noMatch: '没有匹配的关键词',
+    addFirst: '添加首条',
+    noPacks: '暂未同步官方词库',
     removed: (phrase) => `已移除「${phrase}」`,
     batchResult: (added, skipped, limitHit) => {
       const parts = [`已添加 ${added} 个关键词`];
@@ -66,6 +81,11 @@ const KEYWORD_EXTRA_COPY: Record<
   en: {
     duplicate: 'Keyword already exists',
     clear: 'Clear',
+    clearSearch: 'Clear search',
+    searchPlaceholder: 'Filter my keywords',
+    noMatch: 'No matching keywords',
+    addFirst: 'Add first',
+    noPacks: 'Official keyword packs not synced yet',
     removed: (phrase) => `Removed “${phrase}”`,
     batchResult: (added, skipped, limitHit) => {
       const parts = [`Added ${added} keyword${added === 1 ? '' : 's'}`];
@@ -113,11 +133,13 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
   const [catalog, setCatalog] = useState<KeywordPackCatalog>(BUNDLED_KEYWORD_PACK_CATALOG);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [phrase, setPhrase] = useState('');
+  const [customQuery, setCustomQuery] = useState('');
   const [adding, setAdding] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [contributingIds, setContributingIds] = useState<Set<string>>(new Set());
   const [contributedIds, setContributedIds] = useState<Set<string>>(new Set());
   const [contributionsOn, setContributionsOn] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -307,8 +329,19 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
     }
   }
 
-  const customCount = rules?.customRules.length ?? 0;
+  const customRules = useMemo(() => rules?.customRules ?? [], [rules]);
+  const customCount = customRules.length;
   const atLimit = customCount >= MAX_CUSTOM_KEYWORD_RULES;
+  const normalizedQuery = normalizeKeywordPhrase(customQuery);
+  const visibleCustomRules = useMemo(
+    () =>
+      !normalizedQuery
+        ? customRules
+        : customRules.filter((rule) =>
+            normalizeKeywordPhrase(rule.phrase).includes(normalizedQuery),
+          ),
+    [customRules, normalizedQuery],
+  );
 
   return (
     <div className="flex flex-col gap-3">
@@ -320,6 +353,7 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
         }}
       >
         <ToneInput
+          ref={inputRef}
           size="sm"
           wrapperClassName="flex-1"
           value={phrase}
@@ -351,11 +385,63 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
         </ToneBadge>
       ) : null}
 
+      {customCount > 6 || normalizedQuery ? (
+        <ToneInput
+          size="sm"
+          leadingIcon={<AppIcon name="search" size={14} />}
+          value={customQuery}
+          clearable
+          clearLabel={extra.clear}
+          onClear={() => setCustomQuery('')}
+          placeholder={extra.searchPlaceholder}
+          aria-label={extra.searchPlaceholder}
+          onChange={(event) => setCustomQuery(event.target.value)}
+        />
+      ) : null}
+
       {rules === null ? (
         <SkeletonList />
-      ) : rules.customRules.length > 0 ? (
+      ) : customCount === 0 ? (
+        <ToneEmptyState
+          illustration="keywords"
+          title={t.noCustomKeywords}
+          hint={t.keywordRulesHint}
+          action={
+            <ToneButton variant="secondary" size="xs" onClick={() => inputRef.current?.focus()}>
+              {extra.addFirst}
+            </ToneButton>
+          }
+        >
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5">
+            {STARTER_KEYWORDS[language].map((word) => (
+              <ToneButton
+                key={word}
+                variant="ghost"
+                size="xs"
+                pill
+                disabled={adding}
+                className="border border-[var(--tone-border)] bg-[var(--tone-bg-card)] text-[var(--tone-ink-secondary)] hover:text-[var(--tone-ink)]"
+                onClick={() => void addKeywords(word)}
+              >
+                <AppIcon name="plus" size={12} />
+                <span>{word}</span>
+              </ToneButton>
+            ))}
+          </div>
+        </ToneEmptyState>
+      ) : visibleCustomRules.length === 0 ? (
+        <ToneEmptyState
+          illustration="search"
+          title={extra.noMatch}
+          action={
+            <ToneButton variant="secondary" size="xs" onClick={() => setCustomQuery('')}>
+              {extra.clearSearch}
+            </ToneButton>
+          }
+        />
+      ) : (
         <ul className="keyword-chips" aria-label={t.myKeywords}>
-          {rules.customRules.map((rule) => {
+          {visibleCustomRules.map((rule) => {
             const isContributing = contributingIds.has(rule.id);
             return (
               <li key={rule.id}>
@@ -393,8 +479,6 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
             );
           })}
         </ul>
-      ) : (
-        <ToneEmptyState title={t.noCustomKeywords} />
       )}
 
       <section className="group">
@@ -418,67 +502,85 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
           </span>
         </div>
         {rules ? (
-          catalog.packs.map((pack) => {
-            const subscribed = isOfficialKeywordCategorySubscribed(rules, pack.id);
-            const enabledCount = subscribed
-              ? pack.rules.filter((rule) => !rules.disabledOfficialRuleIds.includes(rule.id)).length
-              : 0;
-            const open = expanded === pack.id;
-            return (
-              <div key={pack.id} className="pack">
-                <div className="row">
-                  <button
-                    type="button"
-                    className="row-label disclosure tone-focus"
-                    aria-expanded={open}
-                    onClick={() => setExpanded(open ? null : pack.id)}
-                  >
-                    <span>{pack.name[language]}</span>
-                    <span className="row-meta tone-tabular">
-                      {enabledCount}/{pack.rules.length}
-                    </span>
-                    <span className={`chevron${open ? ' is-open' : ''}`} aria-hidden="true">
-                      <AppIcon name="chevron" size={14} />
-                    </span>
-                  </button>
-                  <ToneHelpIcon text={pack.description[language]} />
-                  <ToneSwitch
-                    checked={subscribed}
-                    label={`${pack.name[language]} · ${
-                      subscribed ? t.unsubscribeKeywordPack : t.subscribeKeywordPack
-                    }`}
-                    onCheckedChange={(next) =>
-                      void setOfficialKeywordCategorySubscribed(pack.id, next)
-                        .then(setRules)
-                        .catch(() => notify(extra.actionFailed))
-                    }
-                  />
+          catalog.packs.length === 0 ? (
+            <ToneEmptyState
+              illustration="keywords"
+              title={extra.noPacks}
+              action={
+                <ToneButton
+                  variant="secondary"
+                  size="xs"
+                  loading={syncing}
+                  onClick={() => void syncPacks()}
+                >
+                  {t.manualSyncAction}
+                </ToneButton>
+              }
+            />
+          ) : (
+            catalog.packs.map((pack) => {
+              const subscribed = isOfficialKeywordCategorySubscribed(rules, pack.id);
+              const enabledCount = subscribed
+                ? pack.rules.filter((rule) => !rules.disabledOfficialRuleIds.includes(rule.id))
+                    .length
+                : 0;
+              const open = expanded === pack.id;
+              return (
+                <div key={pack.id} className="pack">
+                  <div className="row">
+                    <button
+                      type="button"
+                      className="row-label disclosure tone-focus"
+                      aria-expanded={open}
+                      onClick={() => setExpanded(open ? null : pack.id)}
+                    >
+                      <span>{pack.name[language]}</span>
+                      <span className="row-meta tone-tabular">
+                        {enabledCount}/{pack.rules.length}
+                      </span>
+                      <span className={`chevron${open ? ' is-open' : ''}`} aria-hidden="true">
+                        <AppIcon name="chevron" size={14} />
+                      </span>
+                    </button>
+                    <ToneHelpIcon text={pack.description[language]} />
+                    <ToneSwitch
+                      checked={subscribed}
+                      label={`${pack.name[language]} · ${
+                        subscribed ? t.unsubscribeKeywordPack : t.subscribeKeywordPack
+                      }`}
+                      onCheckedChange={(next) =>
+                        void setOfficialKeywordCategorySubscribed(pack.id, next)
+                          .then(setRules)
+                          .catch(() => notify(extra.actionFailed))
+                      }
+                    />
+                  </div>
+                  {open ? (
+                    <ul className="rule-list">
+                      {pack.rules.map((rule) => {
+                        const enabled =
+                          subscribed && !rules.disabledOfficialRuleIds.includes(rule.id);
+                        return (
+                          <li key={rule.id} className={enabled ? '' : 'is-disabled'}>
+                            <ToneCheckbox
+                              checked={enabled}
+                              disabled={!subscribed}
+                              label={rule.name[language]}
+                              onCheckedChange={(next) =>
+                                void setOfficialKeywordRuleEnabled(rule.id, next)
+                                  .then(setRules)
+                                  .catch(() => notify(extra.actionFailed))
+                              }
+                            />
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
                 </div>
-                {open ? (
-                  <ul className="rule-list">
-                    {pack.rules.map((rule) => {
-                      const enabled =
-                        subscribed && !rules.disabledOfficialRuleIds.includes(rule.id);
-                      return (
-                        <li key={rule.id} className={enabled ? '' : 'is-disabled'}>
-                          <ToneCheckbox
-                            checked={enabled}
-                            disabled={!subscribed}
-                            label={rule.name[language]}
-                            onCheckedChange={(next) =>
-                              void setOfficialKeywordRuleEnabled(rule.id, next)
-                                .then(setRules)
-                                .catch(() => notify(extra.actionFailed))
-                            }
-                          />
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : null}
-              </div>
-            );
-          })
+              );
+            })
+          )
         ) : (
           <SkeletonList />
         )}

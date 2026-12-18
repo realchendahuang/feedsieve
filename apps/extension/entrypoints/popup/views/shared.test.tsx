@@ -4,8 +4,9 @@ import React, { act } from 'react';
 import ReactDOM from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToneInput } from '../../../src/components/ui';
+import KeywordsView from './KeywordsView';
 import { Avatar } from './post-parts';
-import { placeTip } from './shared';
+import { EmptyState, placeTip } from './shared';
 
 const VIEW_W = 420;
 const VIEW_H = 600;
@@ -152,6 +153,156 @@ describe('Avatar 与 ToneInput 边界', () => {
       );
     });
     expect(onClear).toHaveBeenCalledTimes(1);
+    act(() => root.unmount());
+  });
+
+  it('EmptyState 透传 illustration 与 action', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = ReactDOM.createRoot(host);
+    const onAction = vi.fn();
+
+    act(() => {
+      root.render(
+        <EmptyState
+          illustration="shield"
+          action={
+            <button type="button" onClick={onAction}>
+              去设置
+            </button>
+          }
+        >
+          本页干净
+        </EmptyState>,
+      );
+    });
+    expect(
+      host.querySelector('[data-slot="empty-illustration"][data-kind="shield"]'),
+    ).not.toBeNull();
+    host.querySelector<HTMLButtonElement>('button')!.click();
+    expect(onAction).toHaveBeenCalledTimes(1);
+    act(() => root.unmount());
+  });
+});
+
+describe('KeywordsView 空态与搜索衔接', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.unstubAllGlobals();
+  });
+
+  it('无自定义关键词时展示 keywords 矢量徽章、添加首条聚焦与快捷推荐词胶囊', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const stored: Record<string, unknown> = {
+      keywordRulesV1: {
+        subscriptionDefaultsVersion: 4,
+        subscribedCategoryIds: [],
+        disabledOfficialRuleIds: [],
+        customRules: [],
+      },
+      keywordPackCatalogV1: { version: '1', updatedAt: 1, packs: [] },
+    };
+    const sendMessage = vi.fn().mockResolvedValue({ outcome: { status: 'ok', version: '2.0' } });
+    vi.stubGlobal('browser', {
+      runtime: { sendMessage },
+      storage: {
+        local: {
+          get: vi.fn(async (key: string) => ({ [key]: stored[key] })),
+          set: vi.fn(async (patch: Record<string, unknown>) => Object.assign(stored, patch)),
+          remove: vi.fn(async () => undefined),
+        },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    });
+
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = ReactDOM.createRoot(host);
+    const notified: Array<string | null> = [];
+
+    await act(async () => {
+      root.render(<KeywordsView language="zh" notify={(m) => notified.push(m)} />);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    // 空态矢量图
+    expect(
+      host.querySelector('[data-slot="empty-illustration"][data-kind="keywords"]'),
+    ).not.toBeNull();
+
+    // 点「添加首条」聚焦输入框
+    const addFirstBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (btn) => btn.textContent?.trim() === '添加首条',
+    )!;
+    await act(async () => addFirstBtn.click());
+    expect(document.activeElement).toBe(host.querySelector('input'));
+
+    // 点快捷推荐词胶囊立即添加
+    const starterBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find((btn) =>
+      btn.textContent?.includes('加微信'),
+    )!;
+    await act(async () => {
+      starterBtn.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(host.querySelector('.keyword-chips')?.textContent).toContain('加微信');
+    expect(notified.some((m) => m?.includes('已添加关键词'))).toBe(true);
+
+    act(() => root.unmount());
+  });
+
+  it('自定义关键词超过 6 条时支持搜索筛选，无匹配时提供一键清空搜索', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const stored: Record<string, unknown> = {
+      keywordRulesV1: {
+        subscriptionDefaultsVersion: 4,
+        subscribedCategoryIds: [],
+        disabledOfficialRuleIds: [],
+        customRules: Array.from({ length: 7 }, (_, i) => ({
+          id: `r-${i}`,
+          phrase: `词条${i}`,
+          createdAt: i + 1,
+        })),
+      },
+    };
+    vi.stubGlobal('browser', {
+      runtime: { sendMessage: vi.fn().mockResolvedValue(undefined) },
+      storage: {
+        local: {
+          get: vi.fn(async (key: string) => ({ [key]: stored[key] })),
+          set: vi.fn(async (patch: Record<string, unknown>) => Object.assign(stored, patch)),
+          remove: vi.fn(async () => undefined),
+        },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    });
+
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = ReactDOM.createRoot(host);
+
+    await act(async () => {
+      root.render(<KeywordsView language="zh" notify={() => undefined} />);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    const searchInput = host.querySelector<HTMLInputElement>('input[aria-label="筛选我的关键词"]')!;
+    expect(searchInput).not.toBeNull();
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(searchInput, '不存在的词');
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(
+      host.querySelector('[data-slot="empty-illustration"][data-kind="search"]'),
+    ).not.toBeNull();
+    const clearBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (btn) => btn.textContent?.trim() === '清空搜索',
+    )!;
+    await act(async () => clearBtn.click());
+    expect(host.querySelectorAll('.keyword-chips li')).toHaveLength(7);
+
     act(() => root.unmount());
   });
 });

@@ -2,6 +2,7 @@
 import React, { act } from 'react';
 import ReactDOM from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { KeywordRuleSettings } from '../../../src/lib/detection/keyword-rules';
 import type { MuteSettings, NativeMute } from '../../../src/lib/mute/mute-store';
 import MuteView from './MuteView';
 
@@ -58,6 +59,10 @@ function saved(): MuteSettings {
   return stored.keywordMutesV1 as MuteSettings;
 }
 
+function savedLocalKeywords(): KeywordRuleSettings | undefined {
+  return stored.keywordRulesV1 as KeywordRuleSettings | undefined;
+}
+
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   stored = { keywordMutesV1: { consented: false, rules: [] } };
@@ -112,12 +117,26 @@ function setInput(selector: string, value: string): void {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+function visibleText(node: Element): string {
+  const clone = node.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll('[aria-hidden="true"]').forEach((el) => el.remove());
+  return clone.textContent?.trim() ?? '';
+}
+
 function buttonByText(selector: string, text: string): HTMLButtonElement {
   const button = [...container.querySelectorAll<HTMLButtonElement>(selector)].find(
-    (item) => item.textContent?.trim() === text,
+    (item) => visibleText(item) === text,
   );
   if (!button) throw new Error(`找不到按钮：${text}`);
   return button;
+}
+
+function tabByLabel(label: string): HTMLButtonElement {
+  const tab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((item) =>
+    visibleText(item).startsWith(label),
+  );
+  if (!tab) throw new Error(`找不到分段 Tab：${label}`);
+  return tab;
 }
 
 async function submitAdd(value: string): Promise<void> {
@@ -130,8 +149,8 @@ async function submitAdd(value: string): Promise<void> {
   });
 }
 
-describe('关键词页（只管理 X 原生静音词）', () => {
-  it('打开时从 X 拉取列表并显示镜像', async () => {
+describe('静音词工作台（双分段 + X 原生静音 + 本地关键词衔接）', () => {
+  it('打开时从 X 拉取列表并显示镜像，支持双分段原地切换（无二级页跳转）', async () => {
     const x = fakeX([mute('11', '免费空投')]);
     await render(x);
 
@@ -139,15 +158,28 @@ describe('关键词页（只管理 X 原生静音词）', () => {
     expect(x.calls).toContain('list');
     expect(saved().rules.map((entry) => entry.phrase)).toEqual(['免费空投']);
     expect(saved().rules[0]?.nativeId).toBe('11');
+    expect(container.querySelector('.subpage-head')).toBeNull();
+
+    // 切到推荐词包分段：原地切换且不渲染 SubpageHeader
+    await act(async () => {
+      tabByLabel('推荐词包').click();
+      await flush();
+    });
+    expect(container.querySelector('.subpage-head')).toBeNull();
+    expect(container.querySelectorAll('.mute-pack').length).toBeGreaterThan(0);
   });
 
-  it('不在 x.com 页面时给出提示，不落库', async () => {
+  it('不在 x.com 页面时给出承接卡提示，不写入 X 静音词镜像', async () => {
     const x = fakeX();
     x.fail = true;
     await render(x);
 
-    const alert = container.querySelector('.alert');
-    expect(alert?.textContent).toContain('先在 x.com 页面打开弹窗');
+    const bridge = container.querySelector('.mute-bridge');
+    expect(bridge?.textContent).toContain('先在 x.com 页面打开弹窗');
+    expect(bridge?.textContent).toContain('打开 X');
+    expect(
+      container.querySelector('[data-slot="empty-illustration"][data-kind="offline"]'),
+    ).not.toBeNull();
 
     await submitAdd('加微信');
     expect(notified.some((message) => message?.includes('先在 x.com 页面打开弹窗'))).toBe(true);
@@ -159,7 +191,6 @@ describe('关键词页（只管理 X 原生静音词）', () => {
     await render(x);
 
     await submitAdd('加微信');
-    // 还没确认：不写 X，规则也没落库
     expect(container.querySelector('.mute-consent')?.textContent).toContain(
       '把静音词写进 X 账号？',
     );
@@ -167,7 +198,7 @@ describe('关键词页（只管理 X 原生静音词）', () => {
     expect(saved().rules).toEqual([]);
 
     await act(async () => {
-      buttonByText('.mute-consent .secondary-button', '开启写入').click();
+      buttonByText('.mute-consent button', '开启写入').click();
       await flush();
     });
 
@@ -183,7 +214,7 @@ describe('关键词页（只管理 X 原生静音词）', () => {
 
     await submitAdd('加微信');
     await act(async () => {
-      buttonByText('.mute-consent .text-button', '先不用').click();
+      buttonByText('.mute-consent button', '先不用').click();
       await flush();
     });
 
@@ -250,7 +281,7 @@ describe('关键词页（只管理 X 原生静音词）', () => {
     expect(x.calls).not.toContain('destroy:11');
 
     await act(async () => {
-      buttonByText('.mute-consent .secondary-button', '开启写入').click();
+      buttonByText('.mute-consent button', '开启写入').click();
       await flush();
     });
     expect(x.calls).toContain('destroy:11');
@@ -258,7 +289,7 @@ describe('关键词页（只管理 X 原生静音词）', () => {
     expect(saved().consented).toBe(true);
   });
 
-  it('删除需要二次确认，完成后从 X 与镜像移除', async () => {
+  it('删除需要二次确认，完成后从 X 与镜像移除并展示空态 CTA', async () => {
     stored.keywordMutesV1 = {
       consented: true,
       rules: [{ id: 'a', phrase: '加微信', nativeId: '11', createdAt: 1 }],
@@ -279,15 +310,25 @@ describe('关键词页（只管理 X 原生静音词）', () => {
     expect(x.calls).toContain('destroy:11');
     expect(saved().rules).toEqual([]);
     expect(container.textContent).toContain('X 账号里还没有静音词');
+    expect(
+      container.querySelector('[data-slot="empty-illustration"][data-kind="mute"]'),
+    ).not.toBeNull();
+
+    // 空态 CTA「浏览推荐词包」一键直达词包分段
+    await act(async () => {
+      buttonByText('button', '浏览推荐词包').click();
+      await flush();
+    });
+    expect(container.querySelectorAll('.mute-pack').length).toBeGreaterThan(0);
   });
 
-  it('词库点词直接写入 X（已确认时），加入后标记为已加入', async () => {
+  it('词包点词直接写入 X（已确认时），加入后标记为已加入', async () => {
     stored.keywordMutesV1 = { consented: true, rules: [] };
     const x = fakeX();
     await render(x);
 
     await act(async () => {
-      buttonByText('.block-head .text-button', '词库').click();
+      tabByLabel('推荐词包').click();
       await flush();
     });
     const chip = container.querySelector<HTMLButtonElement>('.mute-chip')!;
@@ -302,39 +343,105 @@ describe('关键词页（只管理 X 原生静音词）', () => {
     expect(word.length).toBeGreaterThan(0);
   });
 
-  it('新版 X 返回 signer_unavailable 时显示精炼提示与 X 静音词设置直达链接（中英文）', async () => {
+  it('新版 X 返回 signer_unavailable 时展示衔接承接卡并打通本地关键词过滤（中英文）', async () => {
     const x = fakeX();
     x.errorCode = 'signer_unavailable';
     await render(x, 'zh');
 
-    const alert = container.querySelector('.alert');
-    expect(alert?.textContent).toContain('新版 X 暂不支持插件直连静音词');
-    expect(alert?.querySelector('button')).toBeNull();
-    const link = alert?.querySelector<HTMLAnchorElement>('a');
+    const bridge = container.querySelector('.mute-bridge');
+    expect(bridge?.textContent).toContain('新版 X 暂不支持插件直连静音词');
+    expect(bridge?.textContent).toContain('一键导入到本地过滤');
+    const link = bridge?.querySelector<HTMLAnchorElement>('a');
     expect(link?.getAttribute('href')).toBe('https://x.com/settings/muted_keywords');
     expect(link?.getAttribute('target')).toBe('_blank');
     expect(link?.textContent).toBe('打开 X 静音词设置');
 
+    // 直接在表单添加：无缝转入本地关键词过滤（不伪造 X 静音词镜像）
     await submitAdd('加微信');
-    expect(notified).toContain('新版 X 暂不支持插件直连静音词');
     expect(saved().rules).toEqual([]);
+    expect(savedLocalKeywords()?.customRules.map((rule) => rule.phrase)).toContain('加微信');
+    expect(notified.some((msg) => msg?.includes('已加入本地关键词过滤'))).toBe(true);
 
     // 英文界面对应精炼文案与链接
     await render(x, 'en');
-    const enAlert = container.querySelector('.alert');
-    expect(enAlert?.textContent).toContain('Direct muted-words sync is unavailable on the new X');
-    const enLink = enAlert?.querySelector<HTMLAnchorElement>('a');
+    const enBridge = container.querySelector('.mute-bridge');
+    expect(enBridge?.textContent).toContain('Direct muted-words sync is unavailable on the new X');
+    expect(enBridge?.textContent).toContain('Import to local filter');
+    const enLink = enBridge?.querySelector<HTMLAnchorElement>('a');
     expect(enLink?.getAttribute('href')).toBe('https://x.com/settings/muted_keywords');
     expect(enLink?.textContent).toBe('Open X muted words');
   });
 
-  it('未确认写入前在词库点词，词库页原地展示确认条且确认后写入 X', async () => {
+  it('signer_unavailable 且已有本地缓存静音词时，可一键批量导入本地关键词过滤', async () => {
+    stored.keywordMutesV1 = {
+      consented: true,
+      rules: [
+        { id: 'a', phrase: '带单老师', nativeId: '11', createdAt: 1 },
+        { id: 'b', phrase: '稳赚不赔', nativeId: '12', createdAt: 2 },
+      ],
+    };
+    const x = fakeX();
+    x.errorCode = 'signer_unavailable';
+    await render(x, 'zh');
+
+    const importBtn = buttonByText('.mute-bridge button', '一键导入到本地过滤 (2)');
+    await act(async () => {
+      importBtn.click();
+      await flush();
+    });
+
+    expect(savedLocalKeywords()?.customRules.map((rule) => rule.phrase)).toEqual([
+      '带单老师',
+      '稳赚不赔',
+    ]);
+    expect(notified.some((msg) => msg?.includes('已导入 2 个到本地关键词过滤'))).toBe(true);
+  });
+
+  it('推荐词包支持「复制词表」与「导入本地」一键批量落盘', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    const x = fakeX();
+    x.errorCode = 'signer_unavailable';
+    await render(x, 'zh');
+
+    await act(async () => {
+      tabByLabel('推荐词包').click();
+      await flush();
+    });
+
+    const firstPack = container.querySelector('.mute-pack')!;
+    const copyBtn = [...firstPack.querySelectorAll<HTMLButtonElement>('button')].find(
+      (btn) => visibleText(btn) === '复制词表',
+    )!;
+    await act(async () => {
+      copyBtn.click();
+      await flush();
+    });
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText.mock.calls[0]?.[0]).toContain('同城约');
+    expect(firstPack.textContent).toContain('已复制');
+
+    const importPackBtn = [...firstPack.querySelectorAll<HTMLButtonElement>('button')].find(
+      (btn) => visibleText(btn) === '导入本地',
+    )!;
+    await act(async () => {
+      importPackBtn.click();
+      await flush();
+    });
+    expect(savedLocalKeywords()?.customRules.length ?? 0).toBeGreaterThan(0);
+    expect(firstPack.textContent).toContain('已导入');
+  });
+
+  it('未确认写入前在词包点词，原地展示确认条且确认后写入 X', async () => {
     stored.keywordMutesV1 = { consented: false, rules: [] };
     const x = fakeX();
     await render(x);
 
     await act(async () => {
-      buttonByText('.block-head .text-button', '词库').click();
+      tabByLabel('推荐词包').click();
       await flush();
     });
     const chip = container.querySelector<HTMLButtonElement>('.mute-chip')!;
@@ -348,7 +455,7 @@ describe('关键词页（只管理 X 原生静音词）', () => {
     expect(x.calls.filter((call) => call.startsWith('create'))).toEqual([]);
 
     await act(async () => {
-      buttonByText('.mute-consent .secondary-button', '开启写入').click();
+      buttonByText('.mute-consent button', '开启写入').click();
       await flush();
     });
     expect(x.calls.some((call) => call.startsWith('create:'))).toBe(true);
@@ -381,13 +488,13 @@ describe('关键词页（只管理 X 原生静音词）', () => {
     expect(notified).toContain('这个词已经在列表里了。');
   });
 
-  it('词库搜索无结果时提供一键清空搜索按钮', async () => {
+  it('词包搜索无结果时展示 search 矢量徽章与一键清空搜索按钮', async () => {
     stored.keywordMutesV1 = { consented: true, rules: [] };
     const x = fakeX();
     await render(x);
 
     await act(async () => {
-      buttonByText('.block-head .text-button', '词库').click();
+      tabByLabel('推荐词包').click();
       await flush();
     });
     await act(async () => {
@@ -395,6 +502,9 @@ describe('关键词页（只管理 X 原生静音词）', () => {
       await flush();
     });
     expect(container.textContent).toContain('没有匹配的词');
+    expect(
+      container.querySelector('[data-slot="empty-illustration"][data-kind="search"]'),
+    ).not.toBeNull();
     const clearBtn = buttonByText('button', '清空搜索');
     await act(async () => {
       clearBtn.click();

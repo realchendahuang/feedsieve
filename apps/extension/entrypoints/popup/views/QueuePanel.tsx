@@ -1,4 +1,4 @@
-import { ToneBadge, ToneButton } from '../../../src/components/ui';
+import { ToneBadge, ToneButton, ToneStatusIcon } from '../../../src/components/ui';
 import { UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
 import type { PersistentBlockQueueState } from '../../../src/lib/queue/block-queue-store';
 
@@ -36,6 +36,11 @@ export default function QueuePanel({
   return (
     <div className="queue-panel" data-status={queue.status}>
       <div className="queue-line tone-tabular">
+        <ToneStatusIcon
+          tone={queue.status === 'paused' ? 'warning' : 'info'}
+          size="sm"
+          className="shrink-0"
+        />
         <span>{t.queueProgress(done, total)}</span>
         <strong className="font-medium">{statusLabel}</strong>
         {failed > 0 ? (
@@ -84,7 +89,11 @@ export default function QueuePanel({
         aria-valuemax={safeTotal}
         aria-valuenow={done}
       >
-        <div className="queue-fill" data-status={queue.status} style={{ width: `${pct}%` }} />
+        <div
+          className="queue-fill transition-[width] duration-200 ease-out motion-reduce:transition-none"
+          data-status={queue.status}
+          style={{ width: `${pct}%` }}
+        />
       </div>
       {pauseNote ? (
         <div className="queue-note" role="status">

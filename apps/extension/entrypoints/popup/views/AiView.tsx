@@ -18,6 +18,7 @@ import {
 } from '../../../src/components/ui';
 import {
   AI_RECORDS_KEY,
+  syncAiList,
   type AiCheckRecord,
   type AiLookupOutcome,
   type AiRhythm,
@@ -91,10 +92,15 @@ const COPY = {
     historyEmpty: '还没测过账号',
     myVote: { ai: '我投：AI', human: '我投：真人' },
     checkSelf: '测测我自己',
+    browseX: '去 X 浏览',
+    checkCurrent: '立即检测当前账号',
     noSelf: '先在 X 上登录并打开任意页面',
     aiListTitle: '社区 AI 名单',
     aiListMeta: (total: number, eligible: number) => `已收录 ${total} 个 · 可屏蔽 ${eligible} 个`,
     aiListEmpty: '暂无可屏蔽账号',
+    aiListAllHandled: '暂无高风险待屏蔽账号',
+    refreshAiList: '刷新',
+    aiListSynced: 'AI 名单已刷新',
     aiViewSite: '查看全部 AI 号',
     aiListHint:
       '只批量屏蔽已进社区公共名单的账号；疑似号不在范围内。拉黑由本机队列逐个执行，受每日额度限制，可随时暂停或取消。',
@@ -143,10 +149,15 @@ const COPY = {
     historyEmpty: 'No accounts checked yet',
     myVote: { ai: 'My vote: AI', human: 'My vote: human' },
     checkSelf: 'Check myself',
+    browseX: 'Browse X',
+    checkCurrent: 'Check current account',
     noSelf: 'Sign in to X and open any page first',
     aiListTitle: 'Community AI list',
     aiListMeta: (total: number, eligible: number) => `${total} listed · ${eligible} blockable`,
     aiListEmpty: 'Nothing to block',
+    aiListAllHandled: 'No high-risk accounts to block',
+    refreshAiList: 'Refresh',
+    aiListSynced: 'AI list refreshed',
     aiViewSite: 'View all AI accounts',
     aiListHint:
       'Only accounts already on the community public list are included; suspected accounts are left out. Blocks run one by one from this browser, count against the daily limit, and can be paused or cancelled anytime.',
@@ -325,6 +336,7 @@ export function AiView({
   const [previewOpen, setPreviewOpen] = useState(false);
   /** 本月通过「伪人名单」拉黑的 AI 号数量（只读本机记账，origin === 'ai-batch'） */
   const [blockedThisMonth, setBlockedThisMonth] = useState(0);
+  const [syncingAiList, setSyncingAiList] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -514,6 +526,19 @@ export function AiView({
     await startAiBlock();
   }
 
+  async function refreshAiList(): Promise<void> {
+    if (syncingAiList) return;
+    setSyncingAiList(true);
+    try {
+      await syncAiList(true);
+      notify(c.aiListSynced);
+    } catch {
+      notify(t.syncFailed);
+    } finally {
+      setSyncingAiList(false);
+    }
+  }
+
   async function startAiBlock(): Promise<void> {
     if (aiEligible.length === 0 || blocking) return;
     setBlocking(true);
@@ -591,9 +616,25 @@ export function AiView({
         </div>
         {!handle ? (
           <ToneEmptyState
-            icon={<AppIcon name="detect" size={18} />}
+            illustration="profile"
             className="is-clean"
             title={c.noAccount}
+            action={
+              <ToneButton
+                variant="secondary"
+                size="xs"
+                loading={checkingTarget === 'self'}
+                disabled={checking}
+                onClick={() => void checkSelf()}
+              >
+                {c.checkSelf}
+              </ToneButton>
+            }
+            secondaryAction={
+              <ToneButton variant="ghost" size="xs" onClick={() => void openOnX('/home')}>
+                {c.browseX}
+              </ToneButton>
+            }
           />
         ) : lookup === 'loading' ? (
           <SkeletonList />
@@ -636,19 +677,23 @@ export function AiView({
             onRetest={() => void start(handle, true, 'retest')}
           />
         ) : (
-          <div className="ai-empty">
-            <span className="row-meta">{remote?.pending ? c.pendingOther : c.notChecked}</span>
-            <ToneButton
-              variant="primary"
-              size="sm"
-              className="primary-button"
-              loading={checkingTarget === 'current'}
-              disabled={checking}
-              onClick={() => void start(handle, false, 'current')}
-            >
-              {c.start}
-            </ToneButton>
-          </div>
+          <ToneEmptyState
+            illustration="shield"
+            className="is-clean"
+            title={remote?.pending ? c.pendingOther : c.notChecked}
+            action={
+              <ToneButton
+                variant="primary"
+                size="sm"
+                className="primary-button"
+                loading={checkingTarget === 'current'}
+                disabled={checking}
+                onClick={() => void start(handle, false, 'current')}
+              >
+                {c.start}
+              </ToneButton>
+            }
+          />
         )}
       </section>
 
@@ -731,6 +776,24 @@ export function AiView({
             onControl={(action) => void controlQueue(action)}
           />
         ) : null}
+        {!queueActive && aiEligible.length === 0 ? (
+          <ToneEmptyState
+            illustration="filter"
+            compact
+            className="is-clean py-4"
+            title={c.aiListAllHandled}
+            action={
+              <ToneButton
+                variant="ghost"
+                size="xs"
+                loading={syncingAiList}
+                onClick={() => void refreshAiList()}
+              >
+                {c.refreshAiList}
+              </ToneButton>
+            }
+          />
+        ) : null}
         {blockedThisMonth > 0 ? (
           <div className="ai-month-count tone-tabular">{c.aiMonthCount(blockedThisMonth)}</div>
         ) : null}
@@ -744,7 +807,34 @@ export function AiView({
             <div className="block-head">
               <h2>{c.history}</h2>
             </div>
-            <ToneEmptyState title={c.historyEmpty} className="is-clean" />
+            <ToneEmptyState
+              illustration="shield"
+              title={c.historyEmpty}
+              className="is-clean"
+              action={
+                handle ? (
+                  <ToneButton
+                    variant="secondary"
+                    size="xs"
+                    loading={checkingTarget === 'current'}
+                    disabled={checking}
+                    onClick={() => void start(handle, false, 'current')}
+                  >
+                    {c.checkCurrent}
+                  </ToneButton>
+                ) : (
+                  <ToneButton
+                    variant="secondary"
+                    size="xs"
+                    loading={checkingTarget === 'self'}
+                    disabled={checking}
+                    onClick={() => void checkSelf()}
+                  >
+                    {c.checkSelf}
+                  </ToneButton>
+                )
+              }
+            />
           </>
         ) : (
           <>

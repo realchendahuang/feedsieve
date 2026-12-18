@@ -293,4 +293,61 @@ describe('CleanView 恢复与边界状态', () => {
     expect(panel?.querySelector('.queue-failed-badge')?.textContent).toContain('1');
     expect(panel?.querySelector<HTMLElement>('.queue-fill')?.dataset.status).toBe('paused');
   });
+
+  it('区分三种空态：不在 X 页（offline）、本页干净（shield）、全部移除（inbox）', async () => {
+    const tabsCreate = vi.fn().mockResolvedValue({ id: 2 });
+    const browserMock = (
+      globalThis as unknown as {
+        browser: Record<string, unknown>;
+      }
+    ).browser;
+
+    // 1. 不在 X 页
+    browserMock.tabs = {
+      query: vi.fn().mockResolvedValue([{ id: 1, url: 'https://example.com', active: true }]),
+      create: tabsCreate,
+      onActivated: { addListener: vi.fn(), removeListener: vi.fn() },
+      onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+    };
+    const offEl = renderCleanView([]);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(
+      offEl.querySelector('[data-slot="empty-illustration"][data-kind="offline"]'),
+    ).not.toBeNull();
+    const openXBtn = [...offEl.querySelectorAll<HTMLButtonElement>('button')].find(
+      (btn) => btn.textContent?.trim() === '打开 X',
+    );
+    expect(openXBtn).toBeDefined();
+    await act(async () => openXBtn!.click());
+    expect(tabsCreate).toHaveBeenCalledWith({ url: 'https://x.com/home', active: true });
+
+    // 2. 在 X 页且本页干净
+    browserMock.tabs = {
+      query: vi.fn().mockResolvedValue([{ id: 1, url: 'https://x.com/home', active: true }]),
+      create: tabsCreate,
+      onActivated: { addListener: vi.fn(), removeListener: vi.fn() },
+      onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+    };
+    const cleanEl = renderCleanView([]);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(
+      cleanEl.querySelector('[data-slot="empty-illustration"][data-kind="shield"]'),
+    ).not.toBeNull();
+    expect(cleanEl.textContent).toContain('调整规则');
+    expect(cleanEl.textContent).toContain('已屏蔽记录');
+
+    // 3. 已全部移除
+    const inboxEl = renderCleanView(ITEMS);
+    await act(async () => {
+      removeButton(rowOf(inboxEl, 'misfavored')).click();
+      removeButton(rowOf(inboxEl, 'spampeye')).click();
+    });
+    expect(
+      inboxEl.querySelector('[data-slot="empty-illustration"][data-kind="inbox"]'),
+    ).not.toBeNull();
+  });
 });

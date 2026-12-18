@@ -1018,6 +1018,9 @@ describe('smoother reading', () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(root.textContent).toContain('全站热榜暂时不可用');
+    expect(
+      root.querySelector('[data-slot="empty-illustration"][data-kind="offline"]'),
+    ).not.toBeNull();
     const retry = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
       (btn) => btn.textContent?.trim() === '重试',
     );
@@ -1029,17 +1032,44 @@ describe('smoother reading', () => {
     expect(handles(root)).toEqual(['@user_701']);
   });
 
-  it('全被筛选隐藏时提供一键显示全部按钮', async () => {
+  it('全被筛选隐藏时展示 search 徽章与一键显示全部按钮', async () => {
     const englishOnly = [post('1850000000000000702', { lang: 'en', snippet: 'English hot post' })];
     const root = await renderHotView(async (message) =>
       message.type === 'feedsieve:hot-posts' ? englishOnly : null,
     );
     expect(root.textContent).toContain('这一批都看过了，或者不是中文');
+    expect(
+      root.querySelector('[data-slot="empty-illustration"][data-kind="search"]'),
+    ).not.toBeNull();
     const resetBtn = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
       (btn) => btn.textContent?.trim() === '显示全部',
     );
     expect(resetBtn).toBeDefined();
     await act(async () => resetBtn!.click());
     expect(handles(root)).toEqual(['@user_702']);
+  });
+
+  it('暂无热帖时展示 filter 徽章、刷新按钮与切换全站热榜入口', async () => {
+    let calls = 0;
+    const root = await renderHotView(async (message) => {
+      if (message.type === 'feedsieve:hot-posts') {
+        calls += 1;
+        return calls > 1 ? [post('1850000000000000703')] : [];
+      }
+      return null;
+    });
+    expect(
+      root.querySelector('[data-slot="empty-illustration"][data-kind="filter"]'),
+    ).not.toBeNull();
+    expect(root.textContent).toContain('看全站热榜');
+    const refreshBtn = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+      (btn) => btn.textContent?.trim() === '刷新',
+    );
+    expect(refreshBtn).toBeDefined();
+    await act(async () => {
+      refreshBtn!.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(handles(root)).toEqual(['@user_703']);
   });
 });

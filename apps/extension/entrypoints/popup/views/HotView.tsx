@@ -410,6 +410,7 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
   // 手动刷新：每点一次加 1，触发重新取（跳过浏览器缓存，服务端没变化回 304）
   const [globalReload, setGlobalReload] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [mineRefreshing, setMineRefreshing] = useState(false);
   // 「我刷到的」按排序取：带上是哪种排序取的，切排序时旧顺序不会被当成新排序的一批
   const [mine, setMine] = useState<{ sort: HotSort; items: HotPostItem[] } | null>(null);
   const [brief, setBrief] = useState<PageBriefItem | null>(null);
@@ -985,6 +986,20 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
     setGlobalReload((n) => n + 1);
   }
 
+  async function refreshMine(): Promise<void> {
+    if (mineRefreshing) return;
+    setMineRefreshing(true);
+    try {
+      const [nextItems, nextBrief, nextRead] = await fetchAll();
+      setMine({ sort: effectiveSort('mine', sort), items: nextItems });
+      setBrief(nextBrief);
+      setReadIds(new Set(nextRead));
+      setNow(Date.now());
+    } finally {
+      setMineRefreshing(false);
+    }
+  }
+
   const activeFilterCount =
     (langFilter === 'zh' ? 1 : 0) +
     (activeSort !== 'recent' && hideRead ? 1 : 0) +
@@ -1145,7 +1160,8 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
         <SkeletonList />
       ) : isGlobal && global === null ? (
         <EmptyState
-          extra={
+          illustration="offline"
+          action={
             <ToneButton variant="secondary" size="xs" loading={refreshing} onClick={refreshGlobal}>
               {t.profileBoardRetry}
             </ToneButton>
@@ -1154,24 +1170,54 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
           {t.globalUnavailable}
         </EmptyState>
       ) : list.length === 0 ? (
-        <EmptyState
-          hint={isGlobal ? t.globalEmptyHint : t.hotEmptyHint}
-          extra={
-            batch.length > 0 ? (
+        batch.length > 0 ? (
+          <EmptyState
+            illustration="search"
+            hint={isGlobal ? t.globalEmptyHint : t.hotEmptyHint}
+            action={
               <ToneButton variant="secondary" size="xs" onClick={resetFilters}>
                 {language === 'zh' ? '显示全部' : 'Show all'}
               </ToneButton>
-            ) : undefined
-          }
-        >
-          {batch.length > 0
-            ? t.allFiltered
-            : isGlobal
-              ? t.globalEmpty
-              : hasBrief
-                ? t.hotEmptySeen(brief.seen)
-                : t.briefEmpty}
-        </EmptyState>
+            }
+          >
+            {t.allFiltered}
+          </EmptyState>
+        ) : (
+          <EmptyState
+            illustration="filter"
+            hint={isGlobal ? t.globalEmptyHint : t.hotEmptyHint}
+            action={
+              isGlobal ? (
+                <ToneButton
+                  variant="secondary"
+                  size="xs"
+                  loading={refreshing}
+                  onClick={refreshGlobal}
+                >
+                  {t.globalRefresh}
+                </ToneButton>
+              ) : (
+                <ToneButton
+                  variant="secondary"
+                  size="xs"
+                  loading={mineRefreshing}
+                  onClick={() => void refreshMine()}
+                >
+                  {language === 'zh' ? '刷新' : 'Refresh'}
+                </ToneButton>
+              )
+            }
+            secondaryAction={
+              !isGlobal ? (
+                <ToneButton variant="ghost" size="xs" onClick={() => changeScope('global')}>
+                  {language === 'zh' ? '看全站热榜' : 'Global hot'}
+                </ToneButton>
+              ) : undefined
+            }
+          >
+            {isGlobal ? t.globalEmpty : hasBrief ? t.hotEmptySeen(brief.seen) : t.briefEmpty}
+          </EmptyState>
+        )
       ) : (
         <ol className="hot-list" aria-label={t.hotPosts}>
           {shown.map(({ item, more, expanded, leader }) => {
