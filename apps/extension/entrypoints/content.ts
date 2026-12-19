@@ -73,6 +73,8 @@ import {
   loadAccountOriginCache,
 } from '../src/lib/content/account-origin';
 import { createCustomFilterRunner } from '../src/lib/content/custom-filter-runner';
+import { createInlineTranslateController } from '../src/lib/content/inline-translate';
+import { createThreadUnrollController } from '../src/lib/content/thread-unroll';
 import { profileFromPath } from '@feedsieve/x-adapter';
 import { PROFILE_UPDATED_MESSAGE } from '../src/lib/insight/profile-catalog';
 import { createProfileInsight } from '../src/lib/insight/profile-insight';
@@ -525,6 +527,9 @@ export default defineContentScript({
       isEnabled: () => modules.filter,
     });
     customFilterRunner.start();
+    // 任意串推纯净阅读 + Markdown 导出 & Chrome 端侧内联翻译（零上传、Firefox 自动降级预览代理）
+    const threadUnroll = createThreadUnrollController({ isEnabled: () => true });
+    const inlineTranslate = createInlineTranslateController({ isEnabled: () => true });
     // 主页补全：用户点工具条图标后才慢慢往下滚，模拟人滑动的节奏。
     // 状态广播给扩展页：面板关掉再打开也能看到进度和「停止」。
     const profileFill = createProfileFill({
@@ -542,6 +547,8 @@ export default defineContentScript({
       lazyPostInsight.refresh();
       mediaDownload.scanAll();
       customFilterRunner.scanAll();
+      threadUnroll.scanAll();
+      inlineTranslate.scanAll();
       ensureProfileOriginChip(profileFromPath(location.pathname)?.handle ?? null);
     };
     scanWiring.rebuildForEnrichment = scan.rebuildForEnrichment;
@@ -585,6 +592,8 @@ export default defineContentScript({
       onTweets: (tweets) => {
         mediaDownload.recordTweets(tweets);
         customFilterRunner.recordTweets(tweets);
+        threadUnroll.recordTweets(tweets);
+        inlineTranslate.recordTweetLangs(tweets);
         if (!modules.aiCheck) return;
         aiCheck.ingest(
           tweets.map((tweet) => ({
@@ -761,6 +770,8 @@ export default defineContentScript({
       cleanUi.stop();
       mediaDownload.dispose();
       customFilterRunner.stop();
+      threadUnroll.dispose();
+      inlineTranslate.dispose();
       clearProfileOriginChip();
       // 扩展被重载/停用后别再继续滚页面
       profileFill.stop();
