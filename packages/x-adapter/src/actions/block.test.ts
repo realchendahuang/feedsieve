@@ -98,4 +98,35 @@ describe('runNativeAction', () => {
     const result = await runNativeAction('block', '1', fetchMock);
     expect(result).toMatchObject({ ok: false, code: 'auth_required', statusCode: 403 });
   });
+
+  it('429 兼容 HTTP-date 版 Retry-After 与 x-rate-limit-reset', async () => {
+    document.cookie = 'ct0=csrf-token-123';
+    const futureDate = new Date(Date.now() + 12_000).toUTCString();
+    const fetchDate = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 429,
+      headers: new Headers({ 'retry-after': futureDate }),
+    });
+    const resDate = await runNativeAction('block', '1', fetchDate);
+    expect(resDate.ok).toBe(false);
+    if (!resDate.ok) {
+      expect(resDate.code).toBe('rate_limited');
+      expect(resDate.retryAfterMs).toBeGreaterThan(8_000);
+      expect(resDate.retryAfterMs).toBeLessThanOrEqual(13_000);
+    }
+
+    const resetEpoch = String(Math.floor(Date.now() / 1000) + 20);
+    const fetchReset = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 429,
+      headers: new Headers({ 'x-rate-limit-reset': resetEpoch }),
+    });
+    const resReset = await runNativeAction('block', '1', fetchReset);
+    expect(resReset.ok).toBe(false);
+    if (!resReset.ok) {
+      expect(resReset.code).toBe('rate_limited');
+      expect(resReset.retryAfterMs).toBeGreaterThan(15_000);
+      expect(resReset.retryAfterMs).toBeLessThanOrEqual(21_000);
+    }
+  });
 });

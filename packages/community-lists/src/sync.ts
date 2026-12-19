@@ -53,7 +53,7 @@ export interface SyncOptions {
   fetchImpl: FetchLike;
   store: SnapshotStore;
   now?: () => number;
-  /** 跳过 6h 节流（onInstalled / 用户手动刷新时用） */
+  /** 跳过 30m 节流（onInstalled / 用户手动刷新时用） */
   force?: boolean;
   /** 校验 manifest 签名的可信公钥；缺省用扩展内置 TRUSTED_KEYS */
   trustedKeys?: readonly TrustedKey[];
@@ -65,8 +65,9 @@ export interface SyncOptions {
  */
 export async function syncCommunitySnapshot(options: SyncOptions): Promise<SyncOutcome> {
   const now = options.now ?? Date.now;
+  let current: StoredSnapshot | null;
   try {
-    const current = await options.store.get();
+    current = await options.store.get();
     if (!options.force && current && now() - current.synced_at < SYNC_INTERVAL_MS) {
       return { status: 'skipped' };
     }
@@ -79,7 +80,7 @@ export async function syncCommunitySnapshot(options: SyncOptions): Promise<SyncO
 
   let lastError: SyncOutcome = { status: 'error', error: 'no_sources' };
   for (const source of options.sources) {
-    const outcome = await syncFromSource(source, options);
+    const outcome = await syncFromSource(source, current, options);
     if (outcome.status !== 'error') {
       return outcome;
     }
@@ -88,11 +89,13 @@ export async function syncCommunitySnapshot(options: SyncOptions): Promise<SyncO
   return lastError;
 }
 
-async function syncFromSource(source: SyncSource, options: SyncOptions): Promise<SyncOutcome> {
+async function syncFromSource(
+  source: SyncSource,
+  current: StoredSnapshot | null,
+  options: SyncOptions,
+): Promise<SyncOutcome> {
   const now = options.now ?? Date.now;
   try {
-    const current = await options.store.get();
-
     const manifestRes = await options.fetchImpl(source.manifestUrl);
     if (!manifestRes.ok) {
       return { status: 'error', error: `manifest_http_${manifestRes.status}` };
@@ -144,14 +147,23 @@ async function syncFromSource(source: SyncSource, options: SyncOptions): Promise
     if (!file) {
       return { status: 'error', error: 'machine_snapshot_missing' };
     }
-    const accept = async (body: string): Promise<boolean> => {
-      if ((await sha256Hex(body)) !== file.sha256) return false;
-      const parsed = parseSnapshotBody(body);
-      return (
-        parsed.ok &&
-        parsed.value.snapshot_version === manifest.value.snapshot_version &&
-        parsed.value.entries.length === file.entries
-      );
+    const verifyBody = async (
+      body: string,
+    ): Promise<{ ok: true } | { ok: false; error: string }> => {
+      if ((await sha256Hex(body)) !== file.sha256) {
+        return { ok: false, error: 'checksum_mismatch' };
+      }
+      const snapshot = parseSnapshotBody(body);
+      if (!snapshot.ok) {
+        return { ok: false, error: snapshot.error };
+      }
+      if (snapshot.value.snapshot_version !== manifest.value.snapshot_version) {
+        return { ok: false, error: 'version_mismatch' };
+      }
+      if (snapshot.value.entries.length !== file.entries) {
+        return { ok: false, error: 'entry_count_mismatch' };
+      }
+      return { ok: true };
     };
     // 增量：套在本地已验签的旧版上，重建出的全文必须和签名 manifest 的哈希一致，否则退回全量
     if (current && source.deltaUrl) {
@@ -161,7 +173,7 @@ async function syncFromSource(source: SyncSource, options: SyncOptions): Promise
         );
         if (deltaRes.ok) {
           const rebuilt = applySnapshotDelta(current.body, await deltaRes.json());
-          if (rebuilt !== null && (await accept(rebuilt))) {
+          if (rebuilt !== null && (await verifyBody(rebuilt)).ok) {
             await options.store.set({
               snapshot_version: manifest.value.snapshot_version,
               body: rebuilt,
@@ -181,18 +193,9 @@ async function syncFromSource(source: SyncSource, options: SyncOptions): Promise
       return { status: 'error', error: `snapshot_http_${snapshotRes.status}` };
     }
     const body = await snapshotRes.text();
-    if ((await sha256Hex(body)) !== file.sha256) {
-      return { status: 'error', error: 'checksum_mismatch' };
-    }
-    const snapshot = parseSnapshotBody(body);
-    if (!snapshot.ok) {
-      return { status: 'error', error: snapshot.error };
-    }
-    if (snapshot.value.snapshot_version !== manifest.value.snapshot_version) {
-      return { status: 'error', error: 'version_mismatch' };
-    }
-    if (snapshot.value.entries.length !== file.entries) {
-      return { status: 'error', error: 'entry_count_mismatch' };
+    const verified = await verifyBody(body);
+    if (!verified.ok) {
+      return { status: 'error', error: verified.error };
     }
 
     await options.store.set({

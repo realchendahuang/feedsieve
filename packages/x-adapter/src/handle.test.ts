@@ -14,9 +14,12 @@ describe('extractHandleFromPath', () => {
 
   it.each([
     ['/home'],
+    ['/bookmarks'],
+    ['/lists'],
     ['/i/flow/login'],
     ['/search?q=spam'],
     ['/hashtag/foo'],
+    ['/%E0%A4%A'],
     ['/'],
     [''],
     ['not a url'],
@@ -24,12 +27,20 @@ describe('extractHandleFromPath', () => {
   ])('rejects non-account input %s', (input) => {
     expect(extractHandleFromPath(input)).toBeNull();
   });
+
+  it('accepts mobile/www x.com and twitter.com URLs', () => {
+    expect(extractHandleFromPath('https://mobile.x.com/kim/status/1')).toBe('kim');
+    expect(extractHandleFromPath('https://www.twitter.com/kim')).toBe('kim');
+  });
 });
 
 describe('contextFromPath', () => {
   it.each([
     ['/home', 'timeline'],
+    ['/home_user', 'profile'],
+    ['/bookmarks', 'other'],
     ['/search?q=x', 'search'],
+    ['/searcher', 'profile'],
     ['/kim/status/123', 'reply'],
     ['/i/web/status/123', 'reply'],
     ['/notifications', 'other'],
@@ -44,12 +55,14 @@ describe('profileFromPath', () => {
   it.each([
     ['/Kim', { handle: 'kim', tab: 'posts' }],
     ['/kim/with_replies', { handle: 'kim', tab: 'replies' }],
+    ['https://x.com/kim/with_replies', { handle: 'kim', tab: 'replies' }],
     ['/kim/reposts', { handle: 'kim', tab: 'reposts' }],
     ['/kim/media?x=1', { handle: 'kim', tab: 'media' }],
     ['/kim/highlights', { handle: 'kim', tab: 'highlights' }],
     ['/kim/following', { handle: 'kim', tab: 'other' }],
     ['/kim/status/123', null],
     ['/home', null],
+    ['/bookmarks', null],
     ['/search', null],
     ['/i/bookmarks', null],
     ['/a-very-long-handle-name', null],

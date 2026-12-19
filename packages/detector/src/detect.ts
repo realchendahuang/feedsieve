@@ -1,6 +1,5 @@
 import {
   contentFingerprint,
-  contentFingerprintV1,
   fingerprintTextV1,
   MIN_FINGERPRINT_LENGTH,
   normalizeForFingerprintV1,
@@ -120,14 +119,16 @@ export function detect(input: DetectInput, options: DetectorOptions = {}): Detec
     const text = input.text?.trim() ? input.text : input.bio;
     if (text) {
       // exact 优先（v0.4 行为）：同一模板精确出现，直接命中。
-      // v0/v1 指纹值同为 16 位 hex、字符串级匹配天然版本敏感，
-      // 两个版本塞同一个 Set 也能正确区分（v1 值恒以 '3' 开头）。
-      const fpV0 = contentFingerprint({ text });
-      const fpV1 = contentFingerprintV1({ text });
+      // 仅在 fingerprints 集合非空时计算 v0 指纹；v1 指纹在 exact 与 simhash 路径间复用。
+      const hasExactSet = Boolean(options.fingerprints?.size);
+      const hasSimhashSet = Boolean(options.simhashes?.size);
+      const fpV0 = hasExactSet ? contentFingerprint({ text }) : null;
+      const fpV1 = hasExactSet || hasSimhashSet ? fingerprintTextV1(text) : null;
       const exactHit =
-        (fpV0 && options.fingerprints?.has(fpV0) && fpV0) ||
-        (fpV1 && options.fingerprints?.has(fpV1) && fpV1) ||
-        null;
+        hasExactSet &&
+        ((fpV0 && options.fingerprints?.has(fpV0) && fpV0) ||
+          (fpV1 && options.fingerprints?.has(fpV1) && fpV1) ||
+          null);
       if (exactHit) {
         return {
           handle,
@@ -139,8 +140,8 @@ export function detect(input: DetectInput, options: DetectorOptions = {}): Detec
         };
       }
       // 模糊兜底（v0.5）：精确集合 miss 时，按汉明距离找同模板的「换词变体」
-      if (options.simhashes?.size) {
-        const hit = findNearSimhash(text, options.simhashes);
+      if (hasSimhashSet && fpV1) {
+        const hit = findNearSimhash(text, fpV1, options.simhashes!);
         if (hit) {
           return {
             handle,
@@ -210,59 +211,105 @@ export function detect(input: DetectInput, options: DetectorOptions = {}): Detec
  * 假想的 '3' 开头 v0 旧值与 v1 距离属不同哈希族的伪随机值，阈值 2 必然拒绝。
  */
 /**
- * 已知模板 hex→位向量的解析结果按集合缓存：指纹集有数千条，deep_clean
- * 下每条 miss 推文都会整集遍历，每次重新 parse hex 是纯浪费。
+ * 已知 v1 模板按集合对象缓存：预先解析位向量并按 3 段 × 20 bit 建鸽巢分桶索引。
+ * 汉明距离 <= 2 时（v1 低 60 位），至少有 1 个 20 位分段完全相同；
+ * 因此候选取并集后仍按 (dist, index) 精确比较，结果与全量暴力扫描 100% 一致。
  * WeakMap 挂在集合对象上——快照更新产生新 Set 时自然失效。
  */
-const SIMHASH_BITS_CACHE = new WeakMap<
-  ReadonlySet<string>,
-  Map<string, ReturnType<typeof simhashFromHex>>
->();
+const BAND_MASK_20 = 0xfffffn;
 
-function knownSimhashBits(
-  simhashes: ReadonlySet<string>,
-): Map<string, ReturnType<typeof simhashFromHex>> {
-  let parsed = SIMHASH_BITS_CACHE.get(simhashes);
-  if (!parsed) {
-    parsed = new Map();
-    SIMHASH_BITS_CACHE.set(simhashes, parsed);
-  }
-  return parsed;
+interface SimhashEntry {
+  hex: string;
+  bits: bigint;
+  index: number;
 }
 
-function findNearSimhash(text: string, simhashes: ReadonlySet<string>): string | null {
+interface SimhashIndex {
+  size: number;
+  entries: SimhashEntry[];
+  bands: [Map<number, number[]>, Map<number, number[]>, Map<number, number[]>];
+}
+
+const SIMHASH_INDEX_CACHE = new WeakMap<ReadonlySet<string>, SimhashIndex>();
+
+function bandKeysOf(bits: bigint): [number, number, number] {
+  return [
+    Number(bits & BAND_MASK_20),
+    Number((bits >> 20n) & BAND_MASK_20),
+    Number((bits >> 40n) & BAND_MASK_20),
+  ];
+}
+
+function getSimhashIndex(simhashes: ReadonlySet<string>): SimhashIndex {
+  const cached = SIMHASH_INDEX_CACHE.get(simhashes);
+  if (cached && cached.size === simhashes.size) {
+    return cached;
+  }
+  const entries: SimhashEntry[] = [];
+  const bands: [Map<number, number[]>, Map<number, number[]>, Map<number, number[]>] = [
+    new Map(),
+    new Map(),
+    new Map(),
+  ];
+  for (const known of simhashes) {
+    if (!isSimhashV1(known)) continue;
+    const bits = simhashFromHex(known);
+    if (bits === null) continue;
+    const idx = entries.length;
+    entries.push({ hex: known, bits, index: idx });
+    const keys = bandKeysOf(bits);
+    for (let b = 0; b < 3; b++) {
+      const bucketMap = bands[b]!;
+      const key = keys[b]!;
+      const bucket = bucketMap.get(key);
+      if (bucket) bucket.push(idx);
+      else bucketMap.set(key, [idx]);
+    }
+  }
+  const built: SimhashIndex = { size: simhashes.size, entries, bands };
+  SIMHASH_INDEX_CACHE.set(simhashes, built);
+  return built;
+}
+
+function findNearSimhash(
+  text: string,
+  localV1Hex: string,
+  simhashes: ReadonlySet<string>,
+): string | null {
   // 退化的 v0 旧指纹（hashTokenLegacy）存在 21/64 位恒定坍缩，模糊匹配会误伤大量正常推文
   // （如 @cz_binance / @amazon）；只对分布均匀的 v1 指纹（'3' 开头）做汉明距离模糊匹配，
   // 且模糊匹配要求归一化正文 ≥ MIN_FINGERPRINT_LENGTH（12 字符），短隐语只走精确命中。
   if (normalizeForFingerprintV1(text).length < MIN_FINGERPRINT_LENGTH) {
     return null;
   }
-  const localV1 = fingerprintTextV1(text);
-  const localBitsV1 = localV1 ? simhashFromHex(localV1) : null;
+  const localBitsV1 = simhashFromHex(localV1Hex);
   if (localBitsV1 === null) {
     return null;
   }
-  const parsedBits = knownSimhashBits(simhashes);
+  const index = getSimhashIndex(simhashes);
+  if (index.entries.length === 0) {
+    return null;
+  }
 
+  const keys = bandKeysOf(localBitsV1);
+  const visited = new Set<number>();
   let nearest: string | null = null;
+  let nearestIndex = Number.POSITIVE_INFINITY;
   let nearestDist = SIMHASH_HAMMING_THRESHOLD + 1;
-  for (const known of simhashes) {
-    if (!isSimhashV1(known)) {
-      continue;
-    }
-    let knownBits = parsedBits.get(known);
-    if (knownBits === undefined) {
-      knownBits = simhashFromHex(known);
-      parsedBits.set(known, knownBits);
-      if (parsedBits.size > 100_000) parsedBits.clear(); // 环形保鲜，不熬内存
-    }
-    if (knownBits === null) {
-      continue;
-    }
-    const dist = hammingDistance(localBitsV1, knownBits);
-    if (dist < nearestDist) {
-      nearestDist = dist;
-      nearest = known;
+
+  for (let b = 0; b < 3; b++) {
+    const bucket = index.bands[b]!.get(keys[b]!);
+    if (!bucket) continue;
+    for (const idx of bucket) {
+      if (visited.has(idx)) continue;
+      visited.add(idx);
+      const entry = index.entries[idx]!;
+      const dist = hammingDistance(localBitsV1, entry.bits);
+      if (dist < nearestDist || (dist === nearestDist && entry.index < nearestIndex)) {
+        nearestDist = dist;
+        nearestIndex = entry.index;
+        nearest = entry.hex;
+      }
     }
   }
   return nearestDist <= SIMHASH_HAMMING_THRESHOLD ? nearest : null;

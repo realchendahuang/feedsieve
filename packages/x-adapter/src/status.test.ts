@@ -94,4 +94,30 @@ describe('readCapabilities（非破坏性观测汇总）', () => {
     vi.advanceTimersByTime(16 * 60 * 1000);
     expect(readCapabilities().block).toBe('unknown');
   });
+
+  it('resolve 报 no_csrf 会使 sessionUsable 变 false；后续成功操作立即解除锁定', () => {
+    document.cookie = 'ct0=garbage-token';
+    noteResolveTrace('no_csrf');
+    expect(readCapabilities().sessionUsable).toBe(false);
+    expect(shouldPauseDestructive(readCapabilities())).toBe(true);
+
+    noteResolveTrace('ok');
+    expect(readCapabilities().sessionUsable).toBe(true);
+    expect(shouldPauseDestructive(readCapabilities())).toBe(false);
+  });
+
+  it('block 认证失败后重登操作成功立即恢复 sessionUsable；5xx 归为 degraded 不锁死破坏性操作', () => {
+    document.cookie = 'ct0=garbage-token';
+    noteActionResult('block', { ok: false, code: 'auth_required', statusCode: 401 });
+    expect(readCapabilities().sessionUsable).toBe(false);
+
+    noteActionResult('block', { ok: true });
+    expect(readCapabilities().sessionUsable).toBe(true);
+    expect(readCapabilities().block).toBe('working');
+
+    noteActionResult('block', { ok: false, code: 'http_error', statusCode: 503 });
+    const caps503 = readCapabilities();
+    expect(caps503.block).toBe('degraded');
+    expect(shouldPauseDestructive(caps503)).toBe(false);
+  });
 });

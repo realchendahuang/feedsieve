@@ -264,9 +264,38 @@ describe('runQueuedBlocks（持久化队列 runner）', () => {
       return { ok: true };
     });
     await h.run();
-    // runner 写前复核发现 paused → 放弃写入并退出；任务保持 running 留给下次恢复重做
+    // runner 保留宿主 paused 不覆盖，同时把已完成动作的任务落盘为 success，防恢复后重复拉黑
     expect(h.session.status).toBe('paused');
+    expect(h.session.tasks[0]?.status).toBe('success');
     expect(h.perform).toHaveBeenCalledTimes(1);
+  });
+
+  it('启动/恢复时尊重未到期的 task.retryAt，不会跳过退避立即执行', async () => {
+    const h = makeHarness([task('backoff-task', { retryAt: 1_005_000 })]);
+    h.perform.mockResolvedValue({ ok: true });
+    await h.run();
+    // 先等满未到期的 retryAt（3000 + 2000），再执行成功并走默认 PACE_FLOOR_MS（400）
+    expect(h.sleeps).toEqual([3000, 2000, 400]);
+    expect(h.perform).toHaveBeenCalledTimes(1);
+    expect(h.session.tasks[0]?.status).toBe('success');
+  });
+
+  it('options.save 抛错时返回 false 并停止，不再继续执行 onSuccess 或后续任务', async () => {
+    let saves = 0;
+    const h = makeHarness([task('a'), task('b')], 'running', {
+      save: async (next) => {
+        saves += 1;
+        if (saves >= 2) {
+          throw new Error('storage quota exceeded');
+        }
+        h.session.status = next.status;
+        h.session.tasks = next.tasks;
+      },
+    });
+    h.perform.mockResolvedValue({ ok: true });
+    await h.run();
+    expect(h.perform).toHaveBeenCalledTimes(1);
+    expect(h.onSuccess).not.toHaveBeenCalled();
   });
 
   it('长退避兜底模式（无事件订阅）相比旧版 250ms 轮询降低 10x 以上存储读取', async () => {

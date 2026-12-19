@@ -93,14 +93,33 @@ describe('checkSafeRegex (ReDoS static guard)', () => {
   });
 
   it('rejects overlapping alternation inside quantified groups', () => {
-    for (const bad of ['(a|aa)+', '(a|ab)+$', '(foo|foobar)*', '(.|a)+', '(|a)+']) {
-      const res = checkSafeRegex(bad);
+    for (const bad of [
+      '(a|aa)+',
+      '(a|ab)+$',
+      '(foo|foobar)*',
+      '(.|a)+',
+      '(|a)+',
+      '^(a|[ab])+$',
+      '^([a]|a)+$',
+      '^((?:a)|a)+$',
+      '^(a|\\p{L})+$',
+    ]) {
+      const res = checkSafeRegex(bad, bad.includes('\\p{') ? 'u' : undefined);
       expect(res.ok).toBe(false);
     }
+    expect(checkSafeRegex('^(a|A)+$', 'i').ok).toBe(false);
   });
 
   it('rejects polynomial backtracking wildcard chains', () => {
-    for (const bad of ['.*.*', '.+.+', 'a.*a.*a', '\\w+\\w+', '\\s*\\s*']) {
+    for (const bad of [
+      '.*.*',
+      '.+.+',
+      'a.*a.*a',
+      '\\w+\\w+',
+      '\\s*\\s*',
+      '^(.*)(.*)(.*)!$',
+      '(\\w+)(\\w+)(\\w+)!',
+    ]) {
       const res = checkSafeRegex(bad);
       expect(res.ok).toBe(false);
     }

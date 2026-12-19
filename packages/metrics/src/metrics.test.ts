@@ -956,4 +956,10 @@ describe('replyOpportunityV2: 热评垄断度惩罚 + CRM 关系加权', () => {
       'crm_cooldown',
     ]);
   });
+
+  it('followRatio 对 NaN 与 Infinity 返回 null', () => {
+    expect(followRatio(Number.NaN, 10)).toBeNull();
+    expect(followRatio(10, Number.POSITIVE_INFINITY)).toBeNull();
+    expect(followRatio(20, 4)).toBe(5);
+  });
 });

@@ -633,3 +633,38 @@ describe('启发式输入复用', () => {
     expect(result?.ruleId).toBe('second');
   });
 });
+
+describe('SimHash 3×20bit 分桶索引一致性', () => {
+  it('汉明距离 0/1/2 必命中且优先最近/最先插入；距离 3 拒绝', async () => {
+    const { hammingDistance, simhashFromHex, simhashToHex } = await import('./simhash');
+    const text = 'free crypto airdrop giveaway claim reward now join telegram group';
+    const localHex = fingerprintTextV1(text)!;
+    const localBits = simhashFromHex(localHex)!;
+
+    // 分别在 3 个不同 20-bit 段制造 1/2/3 bit 翻转（跨段确保测试鸽巢分桶）
+    const flip1 = simhashToHex(localBits ^ (1n << 3n)); // dist 1 (band 0)
+    const flip2 = simhashToHex(localBits ^ (1n << 22n) ^ (1n << 45n)); // dist 2 (band 1+2, band 0 untouched)
+    const flip3 = simhashToHex(localBits ^ (1n << 2n) ^ (1n << 22n) ^ (1n << 45n)); // dist 3
+
+    expect(hammingDistance(localBits, simhashFromHex(flip2)!)).toBe(2);
+    expect(hammingDistance(localBits, simhashFromHex(flip3)!)).toBe(3);
+
+    const hit2 = detect(
+      { handle: 'spam_user', text },
+      { simhashes: new Set([flip3, flip2]), heuristics: [] },
+    );
+    expect(hit2?.matchedFingerprint).toBe(flip2);
+
+    const hit1 = detect(
+      { handle: 'spam_user', text },
+      { simhashes: new Set([flip2, flip1]), heuristics: [] },
+    );
+    expect(hit1?.matchedFingerprint).toBe(flip1);
+
+    const miss3 = detect(
+      { handle: 'spam_user', text },
+      { simhashes: new Set([flip3]), heuristics: [] },
+    );
+    expect(miss3).toBeNull();
+  });
+});

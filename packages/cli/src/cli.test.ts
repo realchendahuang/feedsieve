@@ -423,4 +423,40 @@ describe('feedsieve CLI', () => {
     expect(binStatus.ok).toBe(true);
     expect(binStatus.paired).toBe(false);
   });
+
+  it('支持以 - 开头的参数值、拦截未知 flag，并校验 --file 普通文件与大小上限', async () => {
+    const dataDir = makeTempDir();
+    const draftDir = makeTempDir('feedsieve-draft-dir-');
+
+    // 以 - 开头的 --text 参数值
+    const cDash = captureCli();
+    expect(
+      await runCli(['draft', '--text', '- 第一条要点', '--data-dir', dataDir, '--json'], cDash.io),
+    ).toBe(0);
+    const dashRes = JSON.parse(cDash.out.join('\n')) as { draft: { text: string } };
+    expect(dashRes.draft.text).toBe('- 第一条要点');
+
+    // 未知 flag 报错
+    const cUnknown = captureCli();
+    expect(
+      await runCli(['status', '--bogus-flag', '--data-dir', dataDir, '--json'], cUnknown.io),
+    ).toBe(1);
+    expect(JSON.parse(cUnknown.out.join('\n')).error).toBe('unknown_flag');
+
+    // --file 传目录返回 invalid_draft_file
+    const cDir = captureCli();
+    expect(
+      await runCli(['draft', '--file', draftDir, '--data-dir', dataDir, '--json'], cDir.io),
+    ).toBe(1);
+    expect(JSON.parse(cDir.out.join('\n')).error).toBe('invalid_draft_file');
+
+    // --file 超大文件返回 draft_file_too_large
+    const bigFile = path.join(draftDir, 'huge.md');
+    fs.writeFileSync(bigFile, 'a'.repeat(120_000), 'utf8');
+    const cBig = captureCli();
+    expect(
+      await runCli(['draft', '--file', bigFile, '--data-dir', dataDir, '--json'], cBig.io),
+    ).toBe(1);
+    expect(JSON.parse(cBig.out.join('\n')).error).toBe('draft_file_too_large');
+  });
 });

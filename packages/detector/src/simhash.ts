@@ -224,19 +224,18 @@ function voteBits(tokens: string[], hashToken: (token: string) => bigint): bigin
     }
     weights.push({ hash: hashToken(token), weight: w });
   }
-  const bits = Array.from<number>({ length: 64 }).fill(0);
+  const bits = new Int32Array(64);
   for (const { hash, weight } of weights) {
-    for (let b = 0; b < 64; b++) {
-      if ((hash >> BigInt(b)) & 1n) {
-        bits[b] = (bits[b] ?? 0) + weight;
-      } else {
-        bits[b] = (bits[b] ?? 0) - weight;
-      }
+    const lo = Number(hash & 0xffffffffn);
+    const hi = Number((hash >> 32n) & 0xffffffffn);
+    for (let b = 0; b < 32; b++) {
+      bits[b] = bits[b]! + ((lo >>> b) & 1 ? weight : -weight);
+      bits[b + 32] = bits[b + 32]! + ((hi >>> b) & 1 ? weight : -weight);
     }
   }
   let result = 0n;
   for (let b = 63; b >= 0; b--) {
-    result = (result << 1n) | ((bits[b] ?? 0) > 0 ? 1n : 0n);
+    result = (result << 1n) | (bits[b]! > 0 ? 1n : 0n);
   }
   return result;
 }

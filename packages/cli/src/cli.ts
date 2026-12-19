@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   LOCAL_BRIDGE_DEFAULT_PORT,
+  LOCAL_BRIDGE_MAX_DRAFT_TEXT_LEN,
   LOCAL_BRIDGE_PROTOCOL_VERSION,
   buildObsidianBookmarkFilename,
   isAllowedBridgeScope,
@@ -57,10 +58,27 @@ interface ParsedArgs {
 }
 
 const BOOLEAN_FLAGS = new Set(['json', 'dry-run', 'draft', 'help', 'h', 'version', 'v']);
+const VALUE_FLAGS = new Set([
+  'data-dir',
+  'code',
+  'token',
+  'scopes',
+  'port',
+  'pair-code',
+  'limit',
+  'query',
+  'author',
+  'to',
+  'text',
+  'file',
+  'kind',
+  'title',
+]);
 
-function parseArgv(argv: readonly string[]): ParsedArgs {
+function parseArgv(argv: readonly string[]): ParsedArgs & { unknownFlags: string[] } {
   const positionals: string[] = [];
   const flags = new Map<string, string | boolean>();
+  const unknownFlags: string[] = [];
 
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
@@ -75,20 +93,28 @@ function parseArgv(argv: readonly string[]): ParsedArgs {
       const body = token.slice(2);
       const eqIdx = body.indexOf('=');
       if (eqIdx !== -1) {
-        flags.set(body.slice(0, eqIdx), body.slice(eqIdx + 1));
+        const key = body.slice(0, eqIdx);
+        if (!BOOLEAN_FLAGS.has(key) && !VALUE_FLAGS.has(key)) {
+          unknownFlags.push(`--${key}`);
+        }
+        flags.set(key, body.slice(eqIdx + 1));
         continue;
       }
       if (BOOLEAN_FLAGS.has(body)) {
         flags.set(body, true);
         continue;
       }
-      const next = argv[i + 1];
-      if (next !== undefined && !next.startsWith('-')) {
-        flags.set(body, next);
-        i++;
-      } else {
-        flags.set(body, true);
+      if (VALUE_FLAGS.has(body)) {
+        const next = argv[i + 1];
+        if (next !== undefined) {
+          flags.set(body, next);
+          i++;
+        } else {
+          flags.set(body, true);
+        }
+        continue;
       }
+      unknownFlags.push(`--${body}`);
       continue;
     }
 
@@ -109,6 +135,7 @@ function parseArgv(argv: readonly string[]): ParsedArgs {
     command,
     positionals: positionals.slice(1),
     flags,
+    unknownFlags,
   };
 }
 
@@ -267,6 +294,7 @@ function printHelp(io: CliIo): void {
 全局选项:
   --json                                              输出结构化 JSON
   --data-dir <path>                                   指定本地数据目录（默认 ~/.feedsieve）
+  -v, --version                                       显示版本号
   -h, --help                                          显示帮助`);
 }
 
@@ -427,11 +455,13 @@ async function handleServe(
         host: handle.host,
         port: handle.port,
         dataDir: handle.dataDir,
+        pairCode: handle.pairCode,
         protocolVersion: LOCAL_BRIDGE_PROTOCOL_VERSION,
       }),
     );
   } else {
     io.stdout(`FeedSieve Local Bridge 已启动: ${handle.url}（仅限本机回环 127.0.0.1）`);
+    io.stdout(`一次性配对码: ${handle.pairCode}`);
     io.stdout(`数据目录: ${handle.dataDir}`);
   }
 
@@ -828,8 +858,23 @@ function handleDraft(
   let source = 'cli';
   if (filePath !== undefined) {
     const resolved = path.resolve(filePath);
-    if (!fs.existsSync(resolved)) {
+    let stat: fs.Stats;
+    try {
+      stat = fs.statSync(resolved);
+    } catch {
       return emitError(io, json, 'draft_file_not_found', `草稿文件不存在: ${resolved}`);
+    }
+    if (!stat.isFile()) {
+      return emitError(io, json, 'invalid_draft_file', `草稿路径不是普通文件: ${resolved}`);
+    }
+    const maxFileBytes = LOCAL_BRIDGE_MAX_DRAFT_TEXT_LEN * 4 + 4096;
+    if (stat.size > maxFileBytes) {
+      return emitError(
+        io,
+        json,
+        'draft_file_too_large',
+        `草稿文件超出大小上限（${maxFileBytes} 字节）: ${resolved}`,
+      );
     }
     text = fs.readFileSync(resolved, 'utf8');
     source = `cli:file:${path.basename(resolved)}`;
@@ -885,6 +930,15 @@ export async function runCli(argv: readonly string[], io: CliIo = DEFAULT_IO): P
   if (getBoolFlag(parsed.flags, 'help') || parsed.command === 'help') {
     printHelp(io);
     return 0;
+  }
+
+  if (parsed.unknownFlags.length > 0) {
+    return emitError(
+      io,
+      json,
+      'unknown_flag',
+      `未知选项: ${parsed.unknownFlags.join(', ')}，运行 \`feedsieve --help\` 查看用法。`,
+    );
   }
 
   switch (parsed.command) {

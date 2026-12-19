@@ -268,4 +268,18 @@ describe('resolveUserIdByHandle', () => {
     expect(fetchUnavailable).toHaveBeenCalledTimes(1);
     expect(registry.getCaptured('UserByScreenName')?.queryId).toBe('HealthyQid_2026');
   });
+
+  it('200 但非合法 JSON（如登录墙 HTML）-> parse，不误归 network_error 重试', async () => {
+    document.cookie = 'ct0=csrf-token-123';
+    const htmlFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => {
+        throw new SyntaxError('Unexpected token < in JSON');
+      },
+    });
+    expect(await resolveUserIdByHandle('target', htmlFetch as unknown as typeof fetch)).toEqual({
+      ok: false,
+      code: 'parse',
+    });
+  });
 });

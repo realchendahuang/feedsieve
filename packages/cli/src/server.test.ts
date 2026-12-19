@@ -270,11 +270,19 @@ describe('Local Bridge HTTP server (127.0.0.1)', () => {
     const server = await createLocalBridgeServer({ port: 0, dataDir });
     handles.push(server);
 
+    // 未提供正确一次性配对码必须拒绝（默认 fail-closed）
+    const unauthPair = await requestRaw(server.port, {
+      method: 'POST',
+      path: '/v1/pair',
+      body: { pairCode: '112233', scopes: ['hot'], draftChannelEnabled: true },
+    });
+    expect(unauthPair.status).toBe(403);
+
     const pair = await requestRaw(server.port, {
       method: 'POST',
       path: '/v1/pair',
       body: {
-        pairCode: '112233',
+        pairCode: server.pairCode,
         scopes: ['hot'],
         draftChannelEnabled: true,
       },
@@ -354,5 +362,41 @@ describe('Local Bridge HTTP server (127.0.0.1)', () => {
       headers: { Authorization: `Bearer ${token}` },
     });
     expect(ack2.status).toBe(404);
+
+    // 畸形百分号编码必须安全返回 400（鉴权后）而不是抛出未捕获 URIError
+    const malformedAck = await requestRaw(server.port, {
+      method: 'POST',
+      path: '/v1/draft/%E0%A4%A/ack',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(malformedAck.status).toBe(400);
+    expect(malformedAck.body.error).toBe('invalid_draft_id');
+  });
+
+  it('POST /v1/pair 连续失败 5 次触发 429 锁定防爆破', async () => {
+    const dataDir = makeTempDir();
+    const server = await createLocalBridgeServer({
+      port: 0,
+      dataDir,
+      expectedPairCode: '987654',
+    });
+    handles.push(server);
+
+    for (let i = 0; i < 5; i++) {
+      const fail = await requestRaw(server.port, {
+        method: 'POST',
+        path: '/v1/pair',
+        body: { pairCode: '000000', scopes: ['hot'] },
+      });
+      expect(fail.status).toBe(403);
+    }
+
+    const locked = await requestRaw(server.port, {
+      method: 'POST',
+      path: '/v1/pair',
+      body: { pairCode: '987654', scopes: ['hot'] },
+    });
+    expect(locked.status).toBe(429);
+    expect(locked.body.error).toBe('too_many_pair_attempts');
   });
 });

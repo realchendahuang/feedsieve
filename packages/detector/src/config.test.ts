@@ -59,4 +59,12 @@ describe('detector 运行时配置覆写', () => {
     expect(detectorConfig.wordSalad.strongMinWords).toBe(4);
     applyDetectorConfigOverride(null);
   });
+
+  it('允许远端将 garbledHandle.trailingDigits 覆写为 0', () => {
+    expect(validateDetectorConfigOverride({ garbledHandle: { trailingDigits: 0 } })).toBe(true);
+    expect(applyDetectorConfigOverride({ garbledHandle: { trailingDigits: 0 } })).toBe(true);
+    expect(detectorConfig.garbledHandle.trailingDigits).toBe(0);
+    applyDetectorConfigOverride(null);
+    expect(detectorConfig.garbledHandle.trailingDigits).toBe(2);
+  });
 });

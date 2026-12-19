@@ -208,7 +208,10 @@ export function analyzeProfile(
   const byFormat = new Map<ProfileFormat, number[]>();
   for (const post of mature) {
     const format = formatOf(post);
-    byFormat.set(format, [...(byFormat.get(format) ?? []), scores.get(post.postId)!.multiple!]);
+    const list = byFormat.get(format);
+    const value = scores.get(post.postId)!.multiple!;
+    if (list) list.push(value);
+    else byFormat.set(format, [value]);
   }
   const formats = [...byFormat.entries()]
     .filter(([, values]) => values.length >= PROFILE_GROUP_MIN)

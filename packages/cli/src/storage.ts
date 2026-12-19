@@ -43,6 +43,59 @@ export interface VaultScopeSummary {
 
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
+const LOCK_STALE_MS = 10_000;
+const LOCK_WAIT_MS = 2_000;
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * 轻量跨进程文件锁（`O_EXCL`）：保护草稿队列读-改-写，避免并发写入丢更新。
+ * 保持 `enqueueDraft` / `ackDraft` 同步签名向后兼容。
+ */
+function withFileLock<T>(targetPath: string, fn: () => T): T {
+  const parentDir = path.dirname(targetPath);
+  ensureSecureDir(parentDir);
+  const lockPath = `${targetPath}.lock`;
+  const deadline = Date.now() + LOCK_WAIT_MS;
+
+  let acquired = false;
+  while (!acquired) {
+    try {
+      const fd = fs.openSync(lockPath, 'wx', FILE_MODE);
+      fs.writeSync(fd, `${process.pid}\n`);
+      fs.closeSync(fd);
+      acquired = true;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'EEXIST') throw error;
+      try {
+        const stat = fs.statSync(lockPath);
+        if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) {
+          fs.unlinkSync(lockPath);
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      if (Date.now() >= deadline) {
+        throw new Error(`Timed out waiting for lock: ${lockPath}`, { cause: error });
+      }
+      sleepSync(10);
+    }
+  }
+
+  try {
+    return fn();
+  } finally {
+    try {
+      fs.unlinkSync(lockPath);
+    } catch {
+      // ignore cleanup error
+    }
+  }
+}
 
 export function resolveDataDir(explicitDir?: string): string {
   if (explicitDir && explicitDir.trim().length > 0) {
@@ -283,25 +336,31 @@ export function enqueueDraft(
   input: BridgeDraftInput,
   now: number = Date.now(),
 ): BridgeDraftItem {
-  const existing = readDraftQueue(dataDir);
-  const item: BridgeDraftItem = {
-    id: `draft_${now.toString(36)}_${crypto.randomBytes(4).toString('hex')}`,
-    kind: input.kind,
-    ...(input.title !== undefined ? { title: input.title } : {}),
-    text: input.text,
-    createdAt: now,
-    ...(input.source !== undefined ? { source: input.source } : {}),
-  };
-  writeJsonAtomicSecure(getDraftQueuePath(dataDir), { items: [...existing, item] });
-  return item;
+  const queuePath = getDraftQueuePath(dataDir);
+  return withFileLock(queuePath, () => {
+    const existing = readDraftQueue(dataDir);
+    const item: BridgeDraftItem = {
+      id: `draft_${now.toString(36)}_${crypto.randomBytes(4).toString('hex')}`,
+      kind: input.kind,
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      text: input.text,
+      createdAt: now,
+      ...(input.source !== undefined ? { source: input.source } : {}),
+    };
+    writeJsonAtomicSecure(queuePath, { items: [...existing, item] });
+    return item;
+  });
 }
 
 export function ackDraft(dataDir: string, draftId: string): boolean {
   const cleanId = draftId.trim();
   if (!cleanId) return false;
-  const existing = readDraftQueue(dataDir);
-  const next = existing.filter((item) => item.id !== cleanId);
-  if (next.length === existing.length) return false;
-  writeJsonAtomicSecure(getDraftQueuePath(dataDir), { items: next });
-  return true;
+  const queuePath = getDraftQueuePath(dataDir);
+  return withFileLock(queuePath, () => {
+    const existing = readDraftQueue(dataDir);
+    const next = existing.filter((item) => item.id !== cleanId);
+    if (next.length === existing.length) return false;
+    writeJsonAtomicSecure(queuePath, { items: next });
+    return true;
+  });
 }

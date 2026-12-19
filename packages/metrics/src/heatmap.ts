@@ -65,12 +65,15 @@ export interface YearHeatmapData {
   p90: number;
 }
 
-export function formatLocalDateKey(ms: number): string {
-  const d = new Date(ms);
+function formatDateObjKey(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+export function formatLocalDateKey(ms: number): string {
+  return formatDateObjKey(new Date(ms));
 }
 
 function localMidnightMs(ms: number): number {
@@ -176,17 +179,17 @@ export function buildYearHeatmap(
         ]!
       : 1;
 
-  // 逐天扫描计算统计与连更（仅限 [startMidnight, todayMidnight]）
+  // 逐天扫描计算统计与连更（仅限 [startMidnight, todayMidnight]，复用单个 Date 游标避免千次临时分配）
   let totalPosts = 0;
   let activeDays = 0;
   let outlierDays = 0;
   let superOutlierDays = 0;
   let longestStreak = 0;
   let running = 0;
+  const statCursor = new Date(startMidnight);
 
   for (let i = 0; i < totalDays; i += 1) {
-    const dayMs = addLocalDays(startMidnight, i);
-    const key = formatLocalDateKey(dayMs);
+    const key = formatDateObjKey(statCursor);
     const bucket = buckets.get(key);
     if (bucket && bucket.count > 0) {
       totalPosts += bucket.count;
@@ -198,30 +201,32 @@ export function buildYearHeatmap(
     } else {
       running = 0;
     }
+    statCursor.setDate(statCursor.getDate() + 1);
   }
 
   // 今日宽容连更：今天有发帖从今天往回数；今天没发帖则从昨天往回数
   let currentStreak = 0;
   const todayCount = buckets.get(endDate)?.count ?? 0;
-  let probeMs = todayCount > 0 ? todayMidnight : addLocalDays(todayMidnight, -1);
-  while (probeMs >= startMidnight) {
-    const key = formatLocalDateKey(probeMs);
+  const probeDate = new Date(todayMidnight);
+  if (todayCount === 0) probeDate.setDate(probeDate.getDate() - 1);
+  while (probeDate.getTime() >= startMidnight) {
+    const key = formatDateObjKey(probeDate);
     if ((buckets.get(key)?.count ?? 0) > 0) {
       currentStreak += 1;
-      probeMs = addLocalDays(probeMs, -1);
+      probeDate.setDate(probeDate.getDate() - 1);
     } else {
       break;
     }
   }
 
-  // 构建完整周列矩阵
+  // 构建完整周列矩阵（复用单个 Date 游标）
   const weeks: YearHeatmapCell[][] = [];
-  let cursor = gridStart;
-  while (cursor <= gridEnd) {
+  const gridCursor = new Date(gridStart);
+  while (gridCursor.getTime() <= gridEnd) {
     const week: YearHeatmapCell[] = [];
     for (let dow = 0; dow < 7; dow += 1) {
-      const dayMs = addLocalDays(cursor, dow);
-      const date = formatLocalDateKey(dayMs);
+      const dayMs = gridCursor.getTime();
+      const date = formatDateObjKey(gridCursor);
       const inRange = dayMs >= startMidnight && dayMs <= todayMidnight;
       const bucket = inRange ? buckets.get(date) : undefined;
       const count = bucket?.count ?? 0;
@@ -236,11 +241,11 @@ export function buildYearHeatmap(
         totalViews: bucket?.totalViews ?? 0,
         future: dayMs > todayMidnight || dayMs < startMidnight,
       });
+      gridCursor.setDate(gridCursor.getDate() + 1);
     }
     weeks.push(week);
-    cursor = addLocalDays(cursor, 7);
     // 安全退出防 DST 死循环
-    if (weeks.length > 56 || cursor - gridStart > 400 * DAY_MS) break;
+    if (weeks.length > 56 || gridCursor.getTime() - gridStart > 400 * DAY_MS) break;
   }
 
   return {

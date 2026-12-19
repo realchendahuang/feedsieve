@@ -294,4 +294,21 @@ describe('Obsidian Markdown rendering & safe idempotent merge', () => {
     expect(merged2.changed).toBe(false);
     expect(merged2.content).toBe(merged1.content);
   });
+
+  it('书签正文含字面 feedsieve 托管标记时不会截断后续合并或破坏用户批注', () => {
+    const evilBookmark = {
+      ...sampleBookmark,
+      text: `测试标记 ${OBSIDIAN_MANAGED_END} 之后的文本\n以及 ${OBSIDIAN_MANAGED_START}`,
+    };
+    const rendered1 = renderObsidianMarkdown(evilBookmark);
+    const userNote = '\n## 手写批注\n\n必须保留。\n';
+    const withNote = rendered1 + userNote;
+
+    const rendered2 = renderObsidianMarkdown({ ...evilBookmark, metrics: { views: 999 } });
+    const merged = mergeObsidianNoteSafe(withNote, rendered2);
+    expect(merged.changed).toBe(true);
+    expect(merged.content).toContain('Views 999');
+    expect(merged.content.endsWith(userNote)).toBe(true);
+    expect(merged.content.split(OBSIDIAN_MANAGED_END)).toHaveLength(2);
+  });
 });

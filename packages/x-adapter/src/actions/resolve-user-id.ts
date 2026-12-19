@@ -20,8 +20,8 @@ import {
   type GraphqlQueryFallback,
   type GraphqlQueryRegistry,
 } from '../api/graphql-registry';
+import { readCsrfToken, X_WEB_BEARER } from '../auth';
 import { noteResolveTrace } from '../status';
-import { readCsrfToken, X_WEB_BEARER } from './block';
 
 const OPERATION_NAME = 'UserByScreenName';
 
@@ -158,13 +158,19 @@ async function executeResolveRequest(
         trace: 'http',
       };
     }
-    const body = (await response.json()) as {
+    let body: {
       errors?: Array<{ code?: number; message?: string }>;
       data?: {
         user?: { result?: { __typename?: string; rest_id?: string } };
         user_result_by_screen_name?: { result?: { __typename?: string; rest_id?: string } };
       };
     };
+    try {
+      body = (await response.json()) as typeof body;
+    } catch {
+      // 200 但非合法 JSON（常见于登录墙 HTML / 反爬拦截页）：归为 parse，避免误当网络抖动盲目重试
+      return { outcome: { ok: false, code: 'parse' }, trace: 'parse' };
+    }
     // X 偶尔用 200 承载失败（限流 errors code 88 等）；其余 errors 按契约异常处理
     if (Array.isArray(body.errors) && body.errors.length > 0) {
       const rateLimited = body.errors.some(

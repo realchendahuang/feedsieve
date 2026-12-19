@@ -35,6 +35,7 @@ import {
   CLI_VERSION,
   ackDraft,
   enqueueDraft,
+  generatePairCode,
   generateSecureToken,
   readBridgeAuth,
   readDraftQueue,
@@ -61,8 +62,13 @@ export interface LocalBridgeServerHandle {
   port: number;
   dataDir: string;
   url: string;
+  /** 本次服务会话生效的一次性 6 位配对码（未显式传 expectedPairCode 时自动生成）。 */
+  pairCode: string;
   close(): Promise<void>;
 }
+
+const MAX_PAIR_FAILURES = 5;
+const PAIR_LOCKOUT_MS = 60_000;
 
 class HttpBodyError extends Error {
   readonly status: number;
@@ -246,11 +252,20 @@ export async function createLocalBridgeServer(
   const dataDir = resolveDataDir(options.dataDir);
   const maxBodyBytes = options.maxBodyBytes ?? LOCAL_BRIDGE_MAX_PAYLOAD_BYTES;
   const startedAt = Date.now();
+  const activePairCode = options.expectedPairCode ?? generatePairCode();
   let pairCodeConsumed = false;
+  let pairFailures = 0;
+  let pairLockedUntil = 0;
   let boundPort = requestedPort;
 
   const server = http.createServer((req, res) => {
-    void handleRequest(req, res);
+    void handleRequest(req, res).catch(() => {
+      if (!res.headersSent) {
+        sendJson(res, 500, { ok: false, error: 'internal_error' });
+      } else {
+        res.end();
+      }
+    });
   });
 
   async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -352,12 +367,30 @@ export async function createLocalBridgeServer(
         return;
       }
 
-      if (options.expectedPairCode !== undefined) {
-        if (pairCodeConsumed || !timingSafeEqualString(body.pairCode, options.expectedPairCode)) {
-          sendJson(res, 403, { ok: false, error: 'pair_code_mismatch' }, allowedOrigin);
-          return;
-        }
+      const nowMs = Date.now();
+      if (pairLockedUntil > nowMs) {
+        const retryAfterSec = Math.max(1, Math.ceil((pairLockedUntil - nowMs) / 1000));
+        sendJson(
+          res,
+          429,
+          { ok: false, error: 'too_many_pair_attempts', retryAfterSec },
+          allowedOrigin,
+        );
+        return;
       }
+
+      if (pairCodeConsumed || !timingSafeEqualString(body.pairCode, activePairCode)) {
+        if (!pairCodeConsumed) {
+          pairFailures += 1;
+          if (pairFailures >= MAX_PAIR_FAILURES) {
+            pairLockedUntil = nowMs + PAIR_LOCKOUT_MS;
+            pairFailures = 0;
+          }
+        }
+        sendJson(res, 403, { ok: false, error: 'pair_code_mismatch' }, allowedOrigin);
+        return;
+      }
+      pairFailures = 0;
 
       const parsedScopes = parseStrictPairScopes(body.scopes);
       if (!parsedScopes.ok) {
@@ -390,9 +423,7 @@ export async function createLocalBridgeServer(
         protocolVersion: LOCAL_BRIDGE_PROTOCOL_VERSION,
       });
 
-      if (options.expectedPairCode !== undefined) {
-        pairCodeConsumed = true;
-      }
+      pairCodeConsumed = true;
 
       const response: BridgePairResponse = {
         ok: true,
@@ -591,14 +622,6 @@ export async function createLocalBridgeServer(
 
     // POST /v1/draft/:id/ack
     if (method === 'POST' && pathname.startsWith('/v1/draft/') && pathname.endsWith('/ack')) {
-      const draftId = decodeURIComponent(
-        pathname.slice('/v1/draft/'.length, pathname.length - '/ack'.length),
-      );
-      if (!draftId || draftId.includes('/')) {
-        sendJson(res, 400, { ok: false, error: 'invalid_draft_id' }, allowedOrigin);
-        return;
-      }
-
       const authCheck = requireBearerAuth(req, dataDir);
       if (!authCheck.ok) {
         sendJson(res, authCheck.status, { ok: false, error: authCheck.error }, allowedOrigin);
@@ -606,6 +629,20 @@ export async function createLocalBridgeServer(
       }
       if (!authCheck.auth.draftChannelEnabled) {
         sendJson(res, 403, { ok: false, error: 'draft_channel_disabled' }, allowedOrigin);
+        return;
+      }
+
+      let draftId: string;
+      try {
+        draftId = decodeURIComponent(
+          pathname.slice('/v1/draft/'.length, pathname.length - '/ack'.length),
+        );
+      } catch {
+        sendJson(res, 400, { ok: false, error: 'invalid_draft_id' }, allowedOrigin);
+        return;
+      }
+      if (!draftId || draftId.includes('/')) {
+        sendJson(res, 400, { ok: false, error: 'invalid_draft_id' }, allowedOrigin);
         return;
       }
 
@@ -646,6 +683,7 @@ export async function createLocalBridgeServer(
     port: boundPort,
     dataDir,
     url: `http://${LOCAL_BRIDGE_HOST}:${boundPort}`,
+    pairCode: activePairCode,
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.close((err) => {

@@ -112,12 +112,16 @@ export function validateDetectorConfigOverride(raw: unknown): boolean {
       const def =
         (DETECTOR_CONFIG as Record<string, Record<string, number> | undefined>)[section]?.[key] ??
         0;
+      const minAllowed =
+        section === 'garbledHandle' && key === 'trailingDigits'
+          ? 0
+          : Math.max(1, Math.floor(def / 4));
       if (
         typeof value !== 'number' ||
         !Number.isFinite(value) ||
         !Number.isInteger(value) ||
         value < 0 ||
-        value < Math.max(1, Math.floor(def / 4)) ||
+        value < minAllowed ||
         value > Math.max(4, def * 4)
       ) {
         return false;

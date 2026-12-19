@@ -11,7 +11,7 @@
  * 破坏性操作暂停并在 popup 说明原因（「检测正常但 Block 暂不可用」）。
  */
 
-import { readCsrfToken } from './actions/block';
+import { readCsrfToken } from './auth';
 
 export type OpState = 'unknown' | 'working' | 'degraded' | 'failed' | 'unsupported';
 
@@ -104,12 +104,18 @@ function nativeActionState(latest: OpTrace): OpState {
       // 瞬时故障：端点本身可能正常
       return 'degraded';
     case 'http_error':
+      // 与 block-queue/src/failure.ts 对齐：5xx 属瞬时故障，不锁死破坏性操作
+      if (latest.statusCode !== undefined && latest.statusCode >= 500) {
+        return 'degraded';
+      }
       // 端点被移除/换契约 = X 侧结构性变化，属于不兼容而非可恢复故障
       return latest.statusCode !== undefined && [404, 405, 410].includes(latest.statusCode)
         ? 'unsupported'
         : 'failed';
     case 'auth_required':
     case 'missing_csrf':
+    case 'no_csrf':
+    case 'challenge':
       return 'failed';
     default:
       return 'failed';
@@ -130,10 +136,17 @@ function timelineState(latest: OpTrace): OpState {
   return latest.ok ? 'working' : 'degraded';
 }
 
+const AUTH_FAILURE_REASONS = new Set(['auth_required', 'missing_csrf', 'no_csrf', 'challenge']);
+
+/** 仅检查最近一次成功之后的认证失败（重登并操作成功后自动解除锁定，不再被 15 分钟内旧失败锁死）。 */
 function authFailed(kind: TraceKind): boolean {
-  return freshTraces(kind).some(
-    (trace) => trace.reason === 'auth_required' || trace.reason === 'missing_csrf',
-  );
+  const fresh = freshTraces(kind);
+  for (let i = fresh.length - 1; i >= 0; i--) {
+    const trace = fresh[i]!;
+    if (trace.ok) return false;
+    if (AUTH_FAILURE_REASONS.has(trace.reason)) return true;
+  }
+  return false;
 }
 
 /** 读当前能力快照（调用时取 15 分钟窗口内的观测 + 当前 cookie 状态）。 */

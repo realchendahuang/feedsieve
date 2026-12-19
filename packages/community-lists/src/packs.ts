@@ -420,6 +420,9 @@ function isSafeHttpsUrl(value: unknown, maxLength = 240): value is string {
   return true;
 }
 
+const LOCALIZED_TEXT_KEYS = new Set(['zh', 'en']);
+const REGEX_SPEC_KEYS = new Set(['pattern', 'flags']);
+
 function parseLocalizedText(
   raw: unknown,
   field: string,
@@ -433,7 +436,7 @@ function parseLocalizedText(
     return { ok: true, value: { zh: trimmed } };
   }
   if (!isPlainObject(raw)) return { ok: false, error: `invalid_${field}` };
-  const keyErr = checkAllowedKeys(raw, new Set(['zh', 'en']));
+  const keyErr = checkAllowedKeys(raw, LOCALIZED_TEXT_KEYS);
   if (keyErr) return { ok: false, error: keyErr };
   if (typeof raw.zh !== 'string') return { ok: false, error: `invalid_${field}` };
   const zh = raw.zh.trim();
@@ -587,23 +590,161 @@ function splitTopLevelBranches(body: string): string[] {
 
 const BROAD_WILDCARD_BRANCH = new Set(['.', '\\w', '\\W', '\\d', '\\D', '\\s', '\\S', '[\\s\\S]']);
 
-function hasOverlappingAlternation(body: string): boolean {
+function stripWrappingGroups(expr: string): string {
+  let current = expr;
+  for (;;) {
+    if (!current.startsWith('(') || !current.endsWith(')')) return current;
+    let depth = 0;
+    let inClass = false;
+    let wrapsAll = true;
+    for (let i = 0; i < current.length; i++) {
+      const ch = current[i]!;
+      if (ch === '\\') {
+        i++;
+        continue;
+      }
+      if (inClass) {
+        if (ch === ']') inClass = false;
+        continue;
+      }
+      if (ch === '[') {
+        inClass = true;
+        continue;
+      }
+      if (ch === '(') depth++;
+      else if (ch === ')') {
+        depth--;
+        if (depth === 0 && i < current.length - 1) {
+          wrapsAll = false;
+          break;
+        }
+      }
+    }
+    if (!wrapsAll) return current;
+    if (current.startsWith('(?:')) current = current.slice(3, -1);
+    else if (current.startsWith('(?<')) {
+      const close = current.indexOf('>', 3);
+      if (close === -1) return current;
+      current = current.slice(close + 1, -1);
+    } else {
+      current = current.slice(1, -1);
+    }
+  }
+}
+
+interface BranchCharInfo {
+  broad: boolean;
+  chars: Set<string>;
+}
+
+/** 保守估算分支首字符集合：用于拦截 (a|[ab])+、(a|A)+/i、(a|\p{L})+ 等重叠交替 ReDoS。 */
+function analyzeLeadingChars(rawBranch: string, caseInsensitive: boolean): BranchCharInfo {
+  const branch = stripWrappingGroups(rawBranch);
+  const chars = new Set<string>();
+  const addChar = (ch: string): void => {
+    chars.add(caseInsensitive ? ch.toLowerCase() : ch);
+  };
+  if (!branch) return { broad: true, chars };
+  if (branch.includes('|') && splitTopLevelBranches(branch).length > 1) {
+    return { broad: true, chars };
+  }
+  const ch = branch[0]!;
+  if (ch === '.' || ch === '(') {
+    return { broad: true, chars };
+  }
+  if (ch === '\\') {
+    const next = branch[1];
+    if (!next) return { broad: true, chars };
+    if (
+      next === 'w' ||
+      next === 'W' ||
+      next === 'd' ||
+      next === 'D' ||
+      next === 's' ||
+      next === 'S' ||
+      next === 'p' ||
+      next === 'P'
+    ) {
+      return { broad: true, chars };
+    }
+    addChar(next);
+    return { broad: false, chars };
+  }
+  if (ch === '[') {
+    if (branch[1] === '^') return { broad: true, chars };
+    let i = 1;
+    while (i < branch.length && branch[i] !== ']') {
+      const c = branch[i]!;
+      if (c === '\\') {
+        const next = branch[i + 1];
+        if (
+          !next ||
+          next === 'w' ||
+          next === 'W' ||
+          next === 'd' ||
+          next === 'D' ||
+          next === 's' ||
+          next === 'S' ||
+          next === 'p' ||
+          next === 'P'
+        ) {
+          return { broad: true, chars };
+        }
+        addChar(next);
+        i += 2;
+        continue;
+      }
+      if (branch[i + 1] === '-' && branch[i + 2] && branch[i + 2] !== ']') {
+        const start = c.charCodeAt(0);
+        const end = branch[i + 2]!.charCodeAt(0);
+        if (end < start || end - start > 128) return { broad: true, chars };
+        for (let code = start; code <= end; code++) {
+          addChar(String.fromCharCode(code));
+        }
+        i += 3;
+        continue;
+      }
+      addChar(c);
+      i++;
+    }
+    return { broad: false, chars };
+  }
+  addChar(ch);
+  return { broad: false, chars };
+}
+
+function leadingCharsOverlap(a: BranchCharInfo, b: BranchCharInfo): boolean {
+  if (a.broad || b.broad) return true;
+  for (const ch of a.chars) {
+    if (b.chars.has(ch)) return true;
+  }
+  return false;
+}
+
+function hasOverlappingAlternation(body: string, flags?: string): boolean {
+  const caseInsensitive = Boolean(flags?.includes('i'));
   const branches = splitTopLevelBranches(body);
   if (branches.length < 2) return false;
   for (const branch of branches) {
     if (branch.length === 0) return true;
   }
+  const normalized = branches.map((b) => {
+    const unwrapped = stripWrappingGroups(b);
+    return caseInsensitive ? unwrapped.toLowerCase() : unwrapped;
+  });
+  const infos = branches.map((b) => analyzeLeadingChars(b, caseInsensitive));
   for (let i = 0; i < branches.length; i++) {
-    const a = branches[i]!;
+    const a = normalized[i]!;
+    const rawA = branches[i]!;
     for (let j = i + 1; j < branches.length; j++) {
-      const b = branches[j]!;
+      const b = normalized[j]!;
+      const rawB = branches[j]!;
       if (a === b) return true;
-      if (BROAD_WILDCARD_BRANCH.has(a) || BROAD_WILDCARD_BRANCH.has(b)) return true;
+      if (BROAD_WILDCARD_BRANCH.has(rawA) || BROAD_WILDCARD_BRANCH.has(rawB)) return true;
       if (a.startsWith(b) || b.startsWith(a) || a.endsWith(b) || b.endsWith(a)) {
         return true;
       }
-      // 简单字符类包含重叠（如 [a-z] 与 [a-z0-9]）
-      if (a.startsWith('[') && a.endsWith(']') && b.startsWith('[') && b.endsWith(']')) {
+      if (leadingCharsOverlap(infos[i]!, infos[j]!)) {
         return true;
       }
     }
@@ -619,7 +760,9 @@ function tokenIsBroadAtom(atom: string): boolean {
     atom === '\\s' ||
     atom === '\\S' ||
     atom === '\\W' ||
-    atom === '\\D'
+    atom === '\\D' ||
+    atom === '\\p' ||
+    atom === '\\P'
   ) {
     return true;
   }
@@ -654,6 +797,7 @@ export function checkSafeRegex(pattern: string, flags?: string): ParseResult<Saf
     hasQuantifier: boolean;
     hasRepeatOverOne: boolean;
     hasAlternation: boolean;
+    hasUnboundedBroad: boolean;
   }
 
   const stack: GroupFrame[] = [];
@@ -661,7 +805,45 @@ export function checkSafeRegex(pattern: string, flags?: string): ParseResult<Saf
   let lastAtom = '';
   let lastWasQuantified = false;
   let lastWasUnboundedBroad = false;
-  let topLevelUnboundedWildcards = 0;
+  let totalUnboundedWildcards = 0;
+
+  /** 收敛字符类 / 转义 / 普通原子 / 分组四处共享的量词消费与 ReDoS 检查逻辑。 */
+  const consumeQuantifier = (
+    startIndex: number,
+    isBroadUnbounded: (q: QuantifierToken) => boolean,
+  ):
+    | { handled: false }
+    | { handled: true; nextIndex: number }
+    | { handled: 'error'; error: string } => {
+    const q = readQuantifier(pattern, startIndex);
+    if (q === 'excessive') {
+      return { handled: 'error', error: 'unsafe_regex_excessive_quantifier' };
+    }
+    if (!q) {
+      return { handled: false };
+    }
+    const broadUnbounded = isBroadUnbounded(q);
+    if (broadUnbounded && lastWasUnboundedBroad) {
+      return { handled: 'error', error: 'unsafe_regex_polynomial_backtracking' };
+    }
+    if (broadUnbounded) {
+      totalUnboundedWildcards++;
+      if (totalUnboundedWildcards >= 2) {
+        return { handled: 'error', error: 'unsafe_regex_polynomial_backtracking' };
+      }
+    }
+    for (const frame of stack) {
+      frame.hasQuantifier = true;
+      if (q.max > 1) frame.hasRepeatOverOne = true;
+      if (broadUnbounded) frame.hasUnboundedBroad = true;
+    }
+    lastWasQuantified = true;
+    lastWasUnboundedBroad = broadUnbounded;
+    if (q.end < pattern.length && readQuantifier(pattern, q.end) !== null) {
+      return { handled: 'error', error: 'unsafe_regex_nested_quantifier' };
+    }
+    return { handled: true, nextIndex: q.end };
+  };
 
   for (let i = 0; i < pattern.length;) {
     const ch = pattern[i]!;
@@ -673,30 +855,10 @@ export function checkSafeRegex(pattern: string, flags?: string): ParseResult<Saf
       }
       if (ch === ']') {
         inClass = false;
-        const q = readQuantifier(pattern, i + 1);
-        if (q === 'excessive') return { ok: false, error: 'unsafe_regex_excessive_quantifier' };
-        if (q) {
-          const isBroadUnbounded = q.unbounded;
-          if (isBroadUnbounded && lastWasUnboundedBroad) {
-            return { ok: false, error: 'unsafe_regex_polynomial_backtracking' };
-          }
-          if (q.unbounded && stack.length === 0) {
-            topLevelUnboundedWildcards++;
-            if (topLevelUnboundedWildcards >= 2) {
-              return { ok: false, error: 'unsafe_regex_polynomial_backtracking' };
-            }
-          }
-          for (const frame of stack) {
-            frame.hasQuantifier = true;
-            if (q.max > 1) frame.hasRepeatOverOne = true;
-          }
-          lastWasQuantified = true;
-          lastWasUnboundedBroad = isBroadUnbounded;
-          i = q.end;
-          // 检测直接堆叠量词（如 [a-z]++）
-          if (i < pattern.length && readQuantifier(pattern, i) !== null) {
-            return { ok: false, error: 'unsafe_regex_nested_quantifier' };
-          }
+        const consumed = consumeQuantifier(i + 1, (q) => q.unbounded);
+        if (consumed.handled === 'error') return { ok: false, error: consumed.error };
+        if (consumed.handled) {
+          i = consumed.nextIndex;
           continue;
         }
         lastWasQuantified = false;
@@ -716,34 +878,24 @@ export function checkSafeRegex(pattern: string, flags?: string): ParseResult<Saf
         return { ok: false, error: 'unsafe_regex_backreference' };
       }
       lastAtom = `\\${next}`;
-      i += 2;
-      const q = readQuantifier(pattern, i);
-      if (q === 'excessive') return { ok: false, error: 'unsafe_regex_excessive_quantifier' };
-      if (q) {
-        const isBroadUnbounded = q.unbounded && tokenIsBroadAtom(lastAtom);
-        if (isBroadUnbounded && lastWasUnboundedBroad) {
-          return { ok: false, error: 'unsafe_regex_polynomial_backtracking' };
-        }
-        if (isBroadUnbounded && stack.length === 0) {
-          topLevelUnboundedWildcards++;
-          if (topLevelUnboundedWildcards >= 2) {
-            return { ok: false, error: 'unsafe_regex_polynomial_backtracking' };
-          }
-        }
-        for (const frame of stack) {
-          frame.hasQuantifier = true;
-          if (q.max > 1) frame.hasRepeatOverOne = true;
-        }
-        lastWasQuantified = true;
-        lastWasUnboundedBroad = isBroadUnbounded;
-        i = q.end;
-        if (i < pattern.length && readQuantifier(pattern, i) !== null) {
-          return { ok: false, error: 'unsafe_regex_nested_quantifier' };
-        }
+      let afterEscape = i + 2;
+      // 跳过 \p{...} / \P{...} 属性名体，避免把花括号误读为量词
+      if ((next === 'p' || next === 'P') && pattern[afterEscape] === '{') {
+        const closeBrace = pattern.indexOf('}', afterEscape + 1);
+        if (closeBrace !== -1) afterEscape = closeBrace + 1;
+      }
+      const consumed = consumeQuantifier(
+        afterEscape,
+        (q) => q.unbounded && tokenIsBroadAtom(lastAtom),
+      );
+      if (consumed.handled === 'error') return { ok: false, error: consumed.error };
+      if (consumed.handled) {
+        i = consumed.nextIndex;
         continue;
       }
       lastWasQuantified = false;
       lastWasUnboundedBroad = false;
+      i = afterEscape;
       continue;
     }
 
@@ -777,9 +929,9 @@ export function checkSafeRegex(pattern: string, flags?: string): ParseResult<Saf
         hasQuantifier: false,
         hasRepeatOverOne: false,
         hasAlternation: false,
+        hasUnboundedBroad: false,
       });
       lastWasQuantified = false;
-      lastWasUnboundedBroad = false;
       i = bodyStart;
       continue;
     }
@@ -797,8 +949,7 @@ export function checkSafeRegex(pattern: string, flags?: string): ParseResult<Saf
       const frame = stack.pop();
       if (!frame) return { ok: false, error: 'invalid_regex_syntax' };
       const body = pattern.slice(frame.bodyStart, i);
-      i++;
-      const q = readQuantifier(pattern, i);
+      const q = readQuantifier(pattern, i + 1);
       if (q === 'excessive') return { ok: false, error: 'unsafe_regex_excessive_quantifier' };
       if (q) {
         if (body.length === 0) {
@@ -808,24 +959,24 @@ export function checkSafeRegex(pattern: string, flags?: string): ParseResult<Saf
         if (q.max > 1 && (frame.hasRepeatOverOne || (frame.hasQuantifier && q.unbounded))) {
           return { ok: false, error: 'unsafe_regex_nested_quantifier' };
         }
-        // 核心 ReDoS 门禁：可重复分组内存在重叠或空分支选择（如 (a|aa)+、(a|ab)+、(|a)+）
-        if (q.max > 1 && frame.hasAlternation && hasOverlappingAlternation(body)) {
+        // 核心 ReDoS 门禁：可重复分组内存在重叠或空分支选择（如 (a|aa)+、(a|[ab])+、(a|A)+/i）
+        if (q.max > 1 && frame.hasAlternation && hasOverlappingAlternation(body, flags)) {
           return { ok: false, error: 'unsafe_regex_overlapping_alternation' };
         }
-        for (const parent of stack) {
-          parent.hasQuantifier = true;
-          if (q.max > 1) parent.hasRepeatOverOne = true;
+        const consumed = consumeQuantifier(
+          i + 1,
+          (tok) =>
+            tok.unbounded && (frame.hasUnboundedBroad || body === '.' || body.includes('.*')),
+        );
+        if (consumed.handled === 'error') return { ok: false, error: consumed.error };
+        if (consumed.handled) {
+          i = consumed.nextIndex;
+          continue;
         }
-        lastWasQuantified = true;
-        lastWasUnboundedBroad = q.unbounded && (body === '.' || body.includes('.*'));
-        i = q.end;
-        if (i < pattern.length && readQuantifier(pattern, i) !== null) {
-          return { ok: false, error: 'unsafe_regex_nested_quantifier' };
-        }
-        continue;
       }
       lastWasQuantified = false;
-      lastWasUnboundedBroad = false;
+      lastWasUnboundedBroad = frame.hasUnboundedBroad;
+      i++;
       continue;
     }
 
@@ -834,34 +985,15 @@ export function checkSafeRegex(pattern: string, flags?: string): ParseResult<Saf
       if (lastWasQuantified) return { ok: false, error: 'unsafe_regex_nested_quantifier' };
     }
     lastAtom = ch;
-    i++;
-    const q = readQuantifier(pattern, i);
-    if (q === 'excessive') return { ok: false, error: 'unsafe_regex_excessive_quantifier' };
-    if (q) {
-      const isBroadUnbounded = q.unbounded && tokenIsBroadAtom(lastAtom);
-      if (isBroadUnbounded && lastWasUnboundedBroad) {
-        return { ok: false, error: 'unsafe_regex_polynomial_backtracking' };
-      }
-      if (isBroadUnbounded && stack.length === 0) {
-        topLevelUnboundedWildcards++;
-        if (topLevelUnboundedWildcards >= 2) {
-          return { ok: false, error: 'unsafe_regex_polynomial_backtracking' };
-        }
-      }
-      for (const frame of stack) {
-        frame.hasQuantifier = true;
-        if (q.max > 1) frame.hasRepeatOverOne = true;
-      }
-      lastWasQuantified = true;
-      lastWasUnboundedBroad = isBroadUnbounded;
-      i = q.end;
-      if (i < pattern.length && readQuantifier(pattern, i) !== null) {
-        return { ok: false, error: 'unsafe_regex_nested_quantifier' };
-      }
+    const consumed = consumeQuantifier(i + 1, (q) => q.unbounded && tokenIsBroadAtom(lastAtom));
+    if (consumed.handled === 'error') return { ok: false, error: consumed.error };
+    if (consumed.handled) {
+      i = consumed.nextIndex;
       continue;
     }
     lastWasQuantified = false;
     lastWasUnboundedBroad = false;
+    i++;
   }
 
   return {
@@ -1236,7 +1368,7 @@ function validateFilterPack(obj: Record<string, unknown>): ParseResult<Community
     let regex: SafeRegexSpec | undefined;
     if (rawRule.regex !== undefined) {
       if (!isPlainObject(rawRule.regex)) return { ok: false, error: 'invalid_rule_regex' };
-      const rxKeyErr = checkAllowedKeys(rawRule.regex, new Set(['pattern', 'flags']));
+      const rxKeyErr = checkAllowedKeys(rawRule.regex, REGEX_SPEC_KEYS);
       if (rxKeyErr) return { ok: false, error: rxKeyErr };
       if (typeof rawRule.regex.pattern !== 'string') {
         return { ok: false, error: 'invalid_rule_regex' };

@@ -157,6 +157,8 @@ export async function runQueuedBlocks<T extends TaskRunRecord>(
         : DEFAULT_FALLBACK_CHECK_INTERVAL_MS;
 
   const isAborted = (): boolean => Boolean(options.signal?.aborted || options.wakeSignal?.aborted);
+  // 记录已完整等待完的 (handle -> retryAt)，防止注入了不推进时钟的 fake sleep 时死循环
+  const completedBackoffs = new Map<string, number>();
 
   // perform 是主风险面：网络/会话失败已结构化，但 DOM / 页面异常仍可能裸抛。
   // 一律按瞬时网络失败走统一分类退避，任务不会卡死在 running。
@@ -177,7 +179,7 @@ export async function runQueuedBlocks<T extends TaskRunRecord>(
   };
   /** 写前复核：宿主可能在执行 / 等待期间暂停了队列（load 能感知到，
    *  但直接把内存里的旧 session 写回会覆盖宿主刚写下的 paused）。
-   *  返回 false = 队列已非 running（或存储不可读），放弃写入并让 runner 退出。 */
+   *  返回 false = 队列已非 running、存储不可读或保存失败，放弃继续执行。 */
   const save = async (session: QueueSession<T>): Promise<boolean> => {
     const fresh = await load();
     if (!fresh || fresh.status !== 'running') {
@@ -185,10 +187,33 @@ export async function runQueuedBlocks<T extends TaskRunRecord>(
     }
     try {
       await options.save(session);
+      return true;
     } catch {
-      // storage 写故障：放弃本次写；任务保持 running，下次启动按 at-least-once 重做
+      // storage 写故障：不假装成功，返回 false 停止后续动作（任务保持 running，下次按 at-least-once 重做）
+      return false;
     }
-    return true;
+  };
+  /** perform 已成功但宿主期间暂停/取消：保留宿主 status/pauseReason，同时把该任务落盘为 success 防恢复后重复拉黑。 */
+  const saveSuccessWithoutResuming = async (
+    fresh: QueueSession<T>,
+    taskHandle: string,
+    attempts: number,
+    latency: number,
+  ): Promise<void> => {
+    const target = fresh.tasks.find((candidate) => candidate.handle === taskHandle);
+    if (!target) return;
+    target.status = 'success';
+    target.attempts = attempts;
+    target.lastLatencyMs = latency;
+    delete target.lastErrorCode;
+    delete target.lastHttpStatus;
+    delete target.retryAt;
+    delete target.retryAfterMs;
+    try {
+      await options.save(fresh);
+    } catch {
+      // 保存失败时维持原状，不抛错逃逸
+    }
   };
 
   /** 可取消定时器等待：到期、外部唤醒或 abort 任一发生即立刻清理定时器与全部监听。 */
@@ -317,10 +342,10 @@ export async function runQueuedBlocks<T extends TaskRunRecord>(
     if (!session || session.status !== 'running') {
       return;
     }
-    const task = session.tasks.find(
+    const activeTasks = session.tasks.filter(
       (candidate) => candidate.status === 'pending' || candidate.status === 'running',
     );
-    if (!task) {
+    if (activeTasks.length === 0) {
       session.status = 'completed';
       delete session.pauseReason;
       if (!(await save(session))) {
@@ -328,6 +353,31 @@ export async function runQueuedBlocks<T extends TaskRunRecord>(
       }
       return;
     }
+
+    const currentNow = now();
+    const task = activeTasks.find(
+      (candidate) =>
+        candidate.retryAt === undefined ||
+        candidate.retryAt <= currentNow ||
+        completedBackoffs.get(candidate.handle) === candidate.retryAt,
+    );
+    if (!task) {
+      // 剩余待办任务均处于退避窗口（例如 SW 重启后恢复）：等待最早到期的 retryAt，绝不提前执行
+      let earliest = activeTasks[0]!;
+      for (const candidate of activeTasks) {
+        if ((candidate.retryAt ?? 0) < (earliest.retryAt ?? 0)) {
+          earliest = candidate;
+        }
+      }
+      const targetRetryAt = earliest.retryAt ?? currentNow;
+      const waitMs = Math.max(0, targetRetryAt - currentNow);
+      if (!(await waitFor(waitMs, earliest.handle))) {
+        return;
+      }
+      completedBackoffs.set(earliest.handle, targetRetryAt);
+      continue;
+    }
+    completedBackoffs.delete(task.handle);
 
     task.status = 'running';
     if (!(await save(session))) {
@@ -358,7 +408,15 @@ export async function runQueuedBlocks<T extends TaskRunRecord>(
       delete current.retryAt;
       delete current.retryAfterMs;
       delete reloaded.pauseReason;
+      if (reloaded.status !== 'running') {
+        await saveSuccessWithoutResuming(reloaded, task.handle, current.attempts, latency);
+        return;
+      }
       if (!(await save(reloaded))) {
+        const latest = await load();
+        if (latest && latest.status !== 'running') {
+          await saveSuccessWithoutResuming(latest, task.handle, current.attempts, latency);
+        }
         return;
       }
       if (options.onSuccess) {
@@ -399,14 +457,16 @@ export async function runQueuedBlocks<T extends TaskRunRecord>(
       (current.attempts ?? 0) < maxAttemptsForClass(failureClass)
     ) {
       current.status = 'pending';
-      current.retryAt = now() + nextBackoffMs(current.attempts, outcome.retryAfterMs);
+      const targetRetryAt = now() + nextBackoffMs(current.attempts, outcome.retryAfterMs);
+      current.retryAt = targetRetryAt;
       if (!(await save(reloaded))) {
         return;
       }
       // 可取消等待至 retryAt：有唤醒钩子时零定时读盘且即时响应 pause/cancel/resume
-      if (!(await waitFor((current.retryAt ?? now()) - now(), current.handle))) {
+      if (!(await waitFor(targetRetryAt - now(), current.handle))) {
         return;
       }
+      completedBackoffs.set(current.handle, targetRetryAt);
       continue;
     }
 

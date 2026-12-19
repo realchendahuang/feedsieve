@@ -48,7 +48,14 @@ export function followRatio(
   followingCount: number | undefined,
   followers: number | undefined,
 ): number | null {
-  if (typeof followingCount !== 'number' || typeof followers !== 'number') return null;
+  if (
+    typeof followingCount !== 'number' ||
+    typeof followers !== 'number' ||
+    !Number.isFinite(followingCount) ||
+    !Number.isFinite(followers)
+  ) {
+    return null;
+  }
   if (followingCount < 0 || followers < 0) return null;
   return followingCount / Math.max(followers, 1);
 }

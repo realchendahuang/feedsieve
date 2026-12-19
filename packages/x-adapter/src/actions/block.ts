@@ -12,10 +12,10 @@
  * 参考：third_party/tbwl/index.user.js（MIT）与 X 网页端公开实现。
  */
 
+import { readCsrfToken, X_WEB_BEARER } from '../auth';
 import { noteActionResult } from '../status';
 
-export const X_WEB_BEARER =
-  'Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA';
+export { readCsrfToken, X_WEB_BEARER };
 
 export type NativeActionFailureCode =
   | 'auth_required'
@@ -44,14 +44,30 @@ const ENDPOINTS: Record<NativeActionType, string> = {
   unblock: 'https://x.com/i/api/1.1/blocks/destroy.json',
 };
 
-export function readCsrfToken(): string | null {
-  for (const part of document.cookie.split(';')) {
-    const trimmed = part.trim();
-    if (trimmed.startsWith('ct0=')) {
-      return trimmed.substring('ct0='.length) || null;
+function parseRetryAfterMs(
+  headers: Headers | undefined,
+  now: number = Date.now(),
+): number | undefined {
+  const retryAfter = headers?.get?.('retry-after')?.trim();
+  if (retryAfter) {
+    const sec = Number(retryAfter);
+    if (Number.isFinite(sec) && sec > 0) {
+      return Math.round(sec * 1000);
+    }
+    const asDate = Date.parse(retryAfter);
+    if (Number.isFinite(asDate) && asDate > now) {
+      return asDate - now;
     }
   }
-  return null;
+  const reset = headers?.get?.('x-rate-limit-reset')?.trim();
+  if (reset) {
+    const epochSec = Number(reset);
+    if (Number.isFinite(epochSec) && epochSec > 0) {
+      const waitMs = Math.round(epochSec * 1000 - now);
+      if (waitMs > 0) return waitMs;
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -127,15 +143,13 @@ export async function runNativeAction(
         statusCode: response.status,
       };
     } else if (response.status === 429) {
-      const retryAfterSec = Number(response.headers?.get?.('retry-after'));
+      const retryAfterMs = parseRetryAfterMs(response.headers);
       result = {
         ok: false,
         code: 'rate_limited',
         message: 'HTTP 429',
         statusCode: 429,
-        ...(Number.isFinite(retryAfterSec) && retryAfterSec > 0
-          ? { retryAfterMs: retryAfterSec * 1000 }
-          : {}),
+        ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
       };
     } else {
       result = {

@@ -610,8 +610,14 @@ function formatMetricsSummary(metrics: BridgeTweetMetrics | undefined): string |
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
-function quoteMarkdownBlock(text: string): string {
+function neutralizeManagedMarkers(text: string): string {
   return text
+    .replaceAll(OBSIDIAN_MANAGED_START, '&lt;!-- feedsieve:start --&gt;')
+    .replaceAll(OBSIDIAN_MANAGED_END, '&lt;!-- feedsieve:end --&gt;');
+}
+
+function quoteMarkdownBlock(text: string): string {
+  return neutralizeManagedMarkers(text)
     .replace(/\r\n/g, '\n')
     .split('\n')
     .map((line) => (line.length > 0 ? `> ${line}` : '>'))
@@ -620,10 +626,10 @@ function quoteMarkdownBlock(text: string): string {
 
 function deriveNoteHeading(bookmark: BridgeBookmarkItem): string {
   if (bookmark.articleTitle?.trim()) {
-    return bookmark.articleTitle.trim().replace(/\r?\n/g, ' ');
+    return neutralizeManagedMarkers(bookmark.articleTitle.trim()).replace(/\r?\n/g, ' ');
   }
   const handle = bookmark.authorHandle.replace(/^@+/, '').trim() || 'unknown';
-  const firstLine = bookmark.text
+  const firstLine = neutralizeManagedMarkers(bookmark.text)
     .replace(/\r\n/g, '\n')
     .split('\n')
     .map((line) => line.trim())
@@ -685,13 +691,18 @@ export function renderObsidianMarkdown(bookmark: BridgeBookmarkItem): string {
   const metricsSummary = formatMetricsSummary(bookmark.metrics);
   if (metricsSummary) managed.push(`- 互动数据：${metricsSummary}`);
 
-  const bodyText = bookmark.text.replace(/\r\n/g, '\n').trim();
+  const bodyText = neutralizeManagedMarkers(bookmark.text).replace(/\r\n/g, '\n').trim();
   if (bodyText) {
     managed.push('', bodyText);
   }
 
   if (bookmark.articlePreview?.trim()) {
-    managed.push('', '## 文章摘要', '', bookmark.articlePreview.replace(/\r\n/g, '\n').trim());
+    managed.push(
+      '',
+      '## 文章摘要',
+      '',
+      neutralizeManagedMarkers(bookmark.articlePreview).replace(/\r\n/g, '\n').trim(),
+    );
   }
 
   if (bookmark.threadTweets && bookmark.threadTweets.length > 1) {
@@ -699,15 +710,20 @@ export function renderObsidianMarkdown(bookmark: BridgeBookmarkItem): string {
     for (let i = 0; i < bookmark.threadTweets.length; i++) {
       const part = bookmark.threadTweets[i];
       if (!part) continue;
-      const partText = part.text.replace(/\r\n/g, '\n').trim();
+      const partText = neutralizeManagedMarkers(part.text).replace(/\r\n/g, '\n').trim();
       if (!partText) continue;
       managed.push('', `### ${i + 1}/${bookmark.threadTweets.length}`, '', partText);
     }
   } else if (
     bookmark.threadCombinedText?.trim() &&
-    bookmark.threadCombinedText.trim() !== bodyText
+    neutralizeManagedMarkers(bookmark.threadCombinedText).replace(/\r\n/g, '\n').trim() !== bodyText
   ) {
-    managed.push('', '## 串推全文', '', bookmark.threadCombinedText.replace(/\r\n/g, '\n').trim());
+    managed.push(
+      '',
+      '## 串推全文',
+      '',
+      neutralizeManagedMarkers(bookmark.threadCombinedText).replace(/\r\n/g, '\n').trim(),
+    );
   }
 
   if (bookmark.quotedTweet) {
