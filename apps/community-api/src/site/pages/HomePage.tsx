@@ -279,7 +279,7 @@ export default function HomePage() {
 
         {/* 4. 极简收尾安装卡 */}
         <section aria-labelledby="closing-cta-heading" className="mx-auto max-w-[780px]">
-          <ToneCard variant="subtle" radius="xl" className="px-6 py-10 text-center sm:px-10">
+          <ToneCard variant="subtle" radius="lg" className="px-6 py-10 text-center sm:px-10">
             <h2
               id="closing-cta-heading"
               className="text-[22px] font-semibold tracking-[var(--tone-tracking-heading)] text-[var(--tone-ink)] sm:text-[26px]"
@@ -309,7 +309,7 @@ function HeroShowcase() {
   const [sampleBlocked, setSampleBlocked] = useState(false);
 
   return (
-    <ToneCard variant="elevated" radius="xl" className="mt-10 p-3 text-left sm:p-4">
+    <ToneCard variant="default" radius="lg" className="mt-10 p-3 text-left sm:p-4">
       {/* 顶部控制条：移动端 2×2 网格避免裁切，桌面端单行零轨道玻璃切换 */}
       <div className="px-1 sm:flex sm:items-center sm:justify-between sm:gap-2">
         <ToneSegmentedControl

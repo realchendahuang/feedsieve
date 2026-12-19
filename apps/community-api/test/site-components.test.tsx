@@ -303,7 +303,8 @@ describe('通用组件 · 头像与帮助浮层', () => {
     expect(html).toContain('aria-describedby=');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('免责声明');
-    expect(html).not.toContain('pointer-events-none');
+    const tooltipHtml = html.slice(html.indexOf('role="tooltip"'));
+    expect(tooltipHtml).not.toContain('pointer-events-none');
   });
 });
 

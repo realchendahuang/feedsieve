@@ -68,22 +68,23 @@ export function SettingsPage() {
             {THEME_MODES.map(({ value, label, icon: Icon }) => {
               const active = mode === value;
               return (
-                <button
+                <Button
                   key={value}
-                  type="button"
+                  variant="ghost"
+                  size="xs"
                   role="radio"
                   aria-checked={active}
                   data-active={active}
                   onClick={() => setMode(value)}
                   className={cn(
-                    'admin-segment-btn tone-focus inline-flex min-h-0 cursor-pointer items-center gap-1.5 border-0 shadow-none transition-colors',
+                    'admin-segment-btn gap-1.5',
                     active &&
                       'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
                   )}
                 >
                   <Icon className="size-3.5" strokeWidth={1.5} />
                   {label}
-                </button>
+                </Button>
               );
             })}
           </div>

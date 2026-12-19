@@ -225,9 +225,10 @@ export function ApplicationsPage() {
           {STATUS_OPTIONS.map((option) => {
             const active = status === option.value;
             return (
-              <button
+              <Button
                 key={option.value}
-                type="button"
+                variant="ghost"
+                size="xs"
                 role="tab"
                 aria-selected={active}
                 data-active={active}
@@ -235,13 +236,13 @@ export function ApplicationsPage() {
                   updateSearch({ status: option.value === 'all' ? undefined : option.value })
                 }
                 className={cn(
-                  'admin-segment-btn tone-focus min-h-0 cursor-pointer border-0 shadow-none transition-colors',
+                  'admin-segment-btn',
                   active &&
                     'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
                 )}
               >
                 {option.label}
-              </button>
+              </Button>
             );
           })}
         </div>

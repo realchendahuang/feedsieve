@@ -104,9 +104,10 @@ export function ReleasesPage() {
           {KIND_OPTIONS.map((option) => {
             const active = kind === option.value;
             return (
-              <button
+              <Button
                 key={option.value}
-                type="button"
+                variant="ghost"
+                size="xs"
                 role="tab"
                 aria-selected={active}
                 data-active={active}
@@ -117,13 +118,13 @@ export function ReleasesPage() {
                   })
                 }
                 className={cn(
-                  'admin-segment-btn tone-focus min-h-0 cursor-pointer border-0 px-3 shadow-none transition-colors',
+                  'admin-segment-btn px-3',
                   active &&
                     'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
                 )}
               >
                 {option.label}
-              </button>
+              </Button>
             );
           })}
         </div>

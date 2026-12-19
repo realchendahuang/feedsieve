@@ -98,14 +98,16 @@ export function HelpIcon({
 
   return (
     <span ref={rootRef} className="group relative inline-flex items-center align-middle">
-      <button
+      <ToneButton
         type="button"
+        variant="ghost"
+        size="icon-sm"
         aria-label={ariaLabel}
         aria-expanded={pinned}
         aria-describedby={tooltipId}
         onClick={() => setPinned((prev) => !prev)}
         className={cn(
-          'tone-focus inline-flex size-6 min-h-0 cursor-help items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--tone-ink-muted)] shadow-none transition-colors duration-[var(--tone-dur-micro)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]',
+          'size-6 min-h-0 cursor-help rounded-full text-[var(--tone-ink-muted)] hover:text-[var(--tone-ink)]',
           pinned && 'bg-[var(--tone-bg-hover)] text-[var(--tone-ink)]',
         )}
       >
@@ -115,7 +117,7 @@ export function HelpIcon({
           absoluteStrokeWidth
           aria-hidden="true"
         />
-      </button>
+      </ToneButton>
       <span
         id={tooltipId}
         role="tooltip"

@@ -1000,7 +1000,7 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
       { handle: 'charlie', category: 'bot_spam', reason: 'r' },
     ]);
     const rootEl = renderApp();
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await waitForLazy(() => rootEl.querySelector('.primary-button')?.textContent === '拉黑 3 个');
 
     const blockAll = rootEl.querySelector<HTMLButtonElement>('.primary-button');
     expect(blockAll?.disabled).toBe(false);
@@ -1021,7 +1021,7 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     tabSendMessage.mockResolvedValueOnce([]);
     storedQueue = { ...storedQueue, status: 'completed', updatedAt: 1 };
     fireStorageChange({ persistentBlockQueueV1: {} });
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await waitForLazy(() => rootEl.textContent?.includes('本页没有标黄的账号') ?? false);
 
     const refreshCalls = tabSendMessage.mock.calls.filter(
       ([, message]) =>

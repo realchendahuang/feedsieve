@@ -119,21 +119,22 @@ export function RuleFeedbackPanel() {
               { value: 'exempt', label: '已恢复' },
             ] as const
           ).map((item) => (
-            <button
+            <Button
               key={item.value}
-              type="button"
+              variant="ghost"
+              size="xs"
               role="tab"
               aria-selected={stateFilter === item.value}
               data-active={stateFilter === item.value}
               onClick={() => setStateFilter(item.value)}
               className={cn(
-                'admin-segment-btn tone-focus tone-tabular min-h-0 cursor-pointer border-0 shadow-none transition-colors',
+                'admin-segment-btn tone-tabular',
                 stateFilter === item.value &&
                   'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
               )}
             >
               {item.label}
-            </button>
+            </Button>
           ))}
         </div>
         <SearchInput value={q} onChange={setQ} placeholder="搜规则 ID" />

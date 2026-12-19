@@ -1624,10 +1624,10 @@
   .crm-reply-tag {
     display: inline-flex;
     align-items: center;
-    height: 18px;
+    height: var(--badge-height);
     padding: 0 6px;
     border-radius: 999px;
-    font-size: 11px;
+    font-size: var(--fs-xs);
     font-weight: 500;
     line-height: 1;
     white-space: nowrap;

@@ -146,21 +146,22 @@ export function SamplesPanel() {
               { value: 'reviewed', label: `已复核 (${allEntriesCount - unreviewedCount})` },
             ] as const
           ).map((item) => (
-            <button
+            <Button
               key={item.value}
-              type="button"
+              variant="ghost"
+              size="xs"
               role="tab"
               aria-selected={reviewFilter === item.value}
               data-active={reviewFilter === item.value}
               onClick={() => setReviewFilter(item.value)}
               className={cn(
-                'admin-segment-btn tone-focus tone-tabular min-h-0 cursor-pointer border-0 shadow-none transition-colors',
+                'admin-segment-btn tone-tabular',
                 reviewFilter === item.value &&
                   'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
               )}
             >
               {item.label}
-            </button>
+            </Button>
           ))}
         </div>
 
@@ -453,22 +454,23 @@ function SampleCard({ entry }: { entry: SampleEntry }) {
             className="inline-flex items-center gap-0.5 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5"
           >
             {VERDICT_OPTIONS.map((option) => (
-              <button
+              <Button
                 key={option.value}
-                type="button"
+                variant="ghost"
+                size="xs"
                 role="radio"
                 aria-checked={verdict === option.value}
                 data-active={verdict === option.value}
                 disabled={mutation.isPending}
                 onClick={() => setVerdict(option.value)}
                 className={cn(
-                  'admin-segment-btn tone-focus min-h-0 cursor-pointer border-0 shadow-none transition-colors',
+                  'admin-segment-btn',
                   verdict === option.value &&
                     'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
                 )}
               >
                 {option.label}
-              </button>
+              </Button>
             ))}
           </div>
 
@@ -476,23 +478,19 @@ function SampleCard({ entry }: { entry: SampleEntry }) {
             {SEMANTIC_TAGS.map((tag) => {
               const active = selectedTags.includes(tag);
               return (
-                <button
+                <Button
                   key={tag}
-                  type="button"
+                  variant={active ? 'default' : 'outline'}
+                  size="xs"
                   aria-pressed={active}
                   disabled={mutation.isPending}
                   onClick={() =>
                     setTags(active ? selectedTags.filter((x) => x !== tag) : [...selectedTags, tag])
                   }
-                  className={cn(
-                    'admin-chip-btn tone-focus min-h-0 cursor-pointer border shadow-none transition-colors',
-                    active
-                      ? 'border-[var(--tone-primary)] bg-[var(--tone-primary)] text-[var(--tone-ink-on-primary)] hover:border-[var(--tone-primary)] hover:bg-[var(--tone-primary-hover)]'
-                      : 'border-[var(--tone-border-strong)] bg-[var(--tone-bg-surface)] text-[var(--tone-ink-secondary)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]',
-                  )}
+                  className="admin-chip-btn"
                 >
                   {TAG_LABELS[tag] ?? tag}
-                </button>
+                </Button>
               );
             })}
           </div>

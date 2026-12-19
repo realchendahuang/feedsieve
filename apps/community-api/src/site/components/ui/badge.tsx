@@ -114,8 +114,6 @@ export interface ToneBadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   size?: 'sm' | 'md';
   /** 默认为语义色附带 1.5px Lucide 图标；传 `null` 可隐藏图标，传自定义节点可替换 */
   icon?: React.ReactNode | null;
-  /** `chip` 为暖沙中性元数据胶囊，`chromeless` 为无底色纯 1.5px 图标 + 语义墨色 */
-  variant?: 'chip' | 'chromeless';
 }
 
 const BADGE_SIZE = {
@@ -129,21 +127,20 @@ const BADGE_CHROMELESS_SIZE = {
 } as const;
 
 /**
- * Tone UI v1.2 Badge：
+ * Tone UI v1.3 Badge：
  * - `neutral` / `accent`：暖沙中性胶囊（`--tone-bg-subtle` + `--tone-border`），零彩色底块。
- * - `success` / `warning` / `error` / `info` / `ai`：默认无底色 1.5px 线性图标 + 语义墨色。
+ * - `success` / `warning` / `error` / `info` / `ai`：无底色 1.5px 线性图标 + 语义墨色。
  */
 export function ToneBadge({
   tone = 'neutral',
   size = 'sm',
   icon,
-  variant,
   className,
   children,
   ...props
 }: ToneBadgeProps) {
-  const resolvedVariant = variant ?? (tone === 'neutral' || tone === 'accent' ? 'chip' : 'chromeless');
-  const isSemantic = tone !== 'neutral' && tone !== 'accent';
+  const isNeutral = tone === 'neutral' || tone === 'accent';
+  const isSemantic = !isNeutral;
   const renderedIcon =
     icon === null ? null : icon !== undefined ? (
       <span className="inline-flex shrink-0 items-center">{icon}</span>
@@ -157,14 +154,12 @@ export function ToneBadge({
       data-tone={tone}
       className={cn(
         'inline-flex shrink-0 items-center leading-tight font-medium whitespace-nowrap',
-        resolvedVariant === 'chip'
+        isNeutral
           ? cn(
               'rounded-[var(--tone-radius-sm)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] [corner-shape:var(--tone-corner-shape)]',
               tone === 'accent'
                 ? 'border-[var(--tone-border-strong)] text-[var(--tone-ink)]'
-                : tone === 'neutral'
-                  ? 'text-[var(--tone-ink-secondary)]'
-                  : STATUS_INK[tone],
+                : 'text-[var(--tone-ink-secondary)]',
               BADGE_SIZE[size],
             )
           : cn(STATUS_INK[tone], BADGE_CHROMELESS_SIZE[size]),

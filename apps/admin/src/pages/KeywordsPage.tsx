@@ -577,14 +577,15 @@ export function KeywordsPage() {
           aria-label="词库视图"
           className="inline-flex items-center gap-0.5 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5"
         >
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
             role="tab"
             aria-selected={view === 'catalog'}
             data-active={view === 'catalog'}
             onClick={() => updateSearch({ view: undefined })}
             className={cn(
-              'admin-segment-btn tone-focus min-h-0 cursor-pointer border-0 px-3 shadow-none transition-colors',
+              'admin-segment-btn px-3',
               view === 'catalog' &&
                 'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
             )}
@@ -595,15 +596,16 @@ export function KeywordsPage() {
                 {activePacks.length}
               </span>
             ) : null}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
             role="tab"
             aria-selected={view === 'config'}
             data-active={view === 'config'}
             onClick={() => updateSearch({ view: 'config' })}
             className={cn(
-              'admin-segment-btn tone-focus inline-flex min-h-0 cursor-pointer items-center gap-1.5 border-0 px-3 shadow-none transition-colors',
+              'admin-segment-btn gap-1.5 px-3',
               view === 'config' &&
                 'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
             )}
@@ -615,7 +617,7 @@ export function KeywordsPage() {
                 className="inline-block size-1.5 rounded-full bg-[var(--tone-warning)]"
               />
             ) : null}
-          </button>
+          </Button>
         </div>
 
         {view === 'catalog' ? (

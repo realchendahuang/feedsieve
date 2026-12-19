@@ -1,8 +1,8 @@
 import * as React from 'react';
 import { cn } from './../../lib/utils';
 
-export type ToneCardVariant = 'default' | 'subtle' | 'elevated';
-export type ToneCardRadius = 'md' | 'lg' | 'xl';
+export type ToneCardVariant = 'default' | 'subtle';
+export type ToneCardRadius = 'md' | 'lg';
 
 export interface ToneCardProps extends React.HTMLAttributes<HTMLDivElement> {
   variant?: ToneCardVariant;
@@ -13,24 +13,21 @@ export interface ToneCardProps extends React.HTMLAttributes<HTMLDivElement> {
 const RADIUS_CLS: Record<ToneCardRadius, string> = {
   md: 'rounded-[var(--tone-radius-md)]',
   lg: 'rounded-[var(--tone-radius-lg)]',
-  xl: 'rounded-[var(--tone-radius-xl)]',
 };
 
 /**
- * Tone UI v1.2 不透明中性卡片：
+ * Tone UI v1.3 不透明中性卡片：
  * - `default`：`.tone-card` 暖白纸面（深色自动带 `--tone-specular-top` 顶部 1px 高光）
  * - `subtle`：凹陷次表面 `--tone-bg-subtle` + `--tone-border-subtle`（用于卡片内嵌套或低层级分组）
- * - `elevated`：首页/展示面板专用大圆角容器（`--tone-radius-xl`，对齐 `/zh/ai` 展示面板）
  * 严禁在布局卡片上使用玻璃模糊。
  */
 export function ToneCard({
   variant = 'default',
-  radius,
+  radius = 'lg',
   interactive = false,
   className,
   ...props
 }: ToneCardProps) {
-  const resolvedRadius = radius ?? (variant === 'elevated' ? 'xl' : 'lg');
   return (
     <div
       data-slot="card"
@@ -40,9 +37,7 @@ export function ToneCard({
         variant === 'default' && 'tone-card',
         variant === 'subtle' &&
           'tone-card tone-card-subtle border border-[var(--tone-border-subtle)] bg-[var(--tone-bg-subtle)] shadow-none',
-        variant === 'elevated' &&
-          'relative isolate border border-[var(--tone-border)] bg-[var(--tone-bg-surface)] shadow-[var(--tone-shadow-xs)] dark:shadow-[var(--tone-specular-top),var(--tone-shadow-xs)]',
-        RADIUS_CLS[resolvedRadius],
+        RADIUS_CLS[radius],
         interactive &&
           'tone-card-interactive hover:border-[var(--tone-border-strong)] hover:bg-[var(--tone-bg-hover)]',
         className,

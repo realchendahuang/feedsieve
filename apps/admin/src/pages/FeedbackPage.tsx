@@ -96,21 +96,22 @@ export function FeedbackPage() {
           {TABS.map((item) => {
             const active = tab === item.value;
             return (
-              <button
+              <Button
                 key={item.value}
-                type="button"
+                variant="ghost"
+                size="xs"
                 role="tab"
                 aria-selected={active}
                 data-active={active}
                 onClick={() => updateSearch({ tab: item.value })}
                 className={cn(
-                  'admin-segment-btn tone-focus min-h-0 cursor-pointer border-0 px-3 shadow-none transition-colors',
+                  'admin-segment-btn px-3',
                   active &&
                     'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
                 )}
               >
                 {item.label}
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -193,14 +194,15 @@ export function FeedbackPage() {
                   {activeRule ? (
                     <Badge variant="secondary" className="gap-1 font-mono text-xs">
                       {activeRule}
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
                         aria-label="清除规则筛选"
                         onClick={() => updateSearch({ rule: undefined })}
-                        className="admin-bare-btn tone-focus ml-0.5 inline-flex size-4 min-h-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--tone-ink-muted)] shadow-none hover:bg-transparent hover:text-[var(--tone-ink)]"
+                        className="admin-bare-btn ml-0.5 size-4 rounded-full text-[var(--tone-ink-muted)] hover:bg-transparent hover:text-[var(--tone-ink)]"
                       >
                         <X className="size-3" />
-                      </button>
+                      </Button>
                     </Badge>
                   ) : null}
                 </div>

@@ -107,7 +107,7 @@ export function AiPublicPage({
       <div className="mx-auto max-w-[780px] px-[var(--tone-page-px)] pt-8 pb-16">
         <BackToSquare />
 
-        <ToneCard variant="elevated" radius="xl" className="mt-4 p-6 sm:p-8">
+        <ToneCard variant="default" radius="lg" className="mt-4 p-6 sm:p-8">
           <div className="flex flex-wrap items-center gap-2">
             <ToneBadge
               tone="accent"
@@ -200,7 +200,7 @@ export function AiPublicPage({
     <div className="mx-auto max-w-[780px] px-[var(--tone-page-px)] pt-8 pb-16">
       <BackToSquare />
 
-      <ToneCard variant="elevated" radius="xl" className="mt-4 p-6 sm:p-8">
+      <ToneCard variant="default" radius="lg" className="mt-4 p-6 sm:p-8">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink-secondary)]">
             {kicker}

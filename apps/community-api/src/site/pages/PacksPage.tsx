@@ -396,7 +396,6 @@ function FilterPackCard({
           <div className="flex flex-wrap items-center gap-2">
             <ToneBadge
               tone="info"
-              variant="chromeless"
               icon={
                 <Filter
                   className="size-3.5"
@@ -409,7 +408,7 @@ function FilterPackCard({
               过滤规则包
             </ToneBadge>
             <ToneBadge tone="neutral">{categoryLabel(pack.category)}</ToneBadge>
-            <ToneBadge tone={pack.default_action === 'fold' ? 'neutral' : 'warning'} variant="chip">
+            <ToneBadge tone={pack.default_action === 'fold' ? 'neutral' : 'warning'}>
               {ACTION_LABELS[pack.default_action]}
             </ToneBadge>
             <span className="tone-tabular text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
@@ -500,7 +499,6 @@ function StarterPackCard({
           <div className="flex flex-wrap items-center gap-2">
             <ToneBadge
               tone="success"
-              variant="chromeless"
               icon={
                 <Users
                   className="size-3.5"
@@ -526,7 +524,7 @@ function StarterPackCard({
         <p className="text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-secondary)]">
           {pack.description.zh}
         </p>
-        <p className="mt-2 text-[length:var(--tone-text-xs)] text-[var(--tone-success-ink)]">
+        <p className="mt-2 text-[length:var(--tone-text-sm)] text-[var(--tone-success-ink)]">
           {pack.pledge.statement}
         </p>
 
@@ -553,7 +551,7 @@ function StarterPackCard({
                       @{entry.handle}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-[length:var(--tone-text-xs)] leading-relaxed text-[var(--tone-ink-secondary)]">
+                  <p className="mt-0.5 text-[length:var(--tone-text-sm)] leading-relaxed text-[var(--tone-ink-secondary)]">
                     {entry.note}
                   </p>
                 </div>
