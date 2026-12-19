@@ -1,5 +1,6 @@
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import * as React from 'react';
+import { useToneGlassPill } from './../../lib/use-tone-glass-pill';
 import { cn } from './../../lib/utils';
 
 export interface ToneTabItem<T extends string = string> {
@@ -55,6 +56,7 @@ export function ToneTabs<T extends string = string>({
     defaultValue ?? items[0]?.value,
   );
   const currentValue = value ?? internalValue;
+  const itemValues = React.useMemo(() => items.map((item) => item.value), [items]);
 
   const handleValueChange = (next: unknown) => {
     if (typeof next !== 'string') return;
@@ -64,6 +66,17 @@ export function ToneTabs<T extends string = string>({
     onChange?.(next as T);
   };
 
+  const pill = useToneGlassPill<T>({
+    activeValue: currentValue ?? null,
+    items: itemValues,
+    onSelect: (next) => {
+      if (value === undefined) {
+        setInternalValue(next);
+      }
+      onChange?.(next);
+    },
+  });
+
   return (
     <BaseTabs.Root
       data-slot="tabs"
@@ -72,29 +85,41 @@ export function ToneTabs<T extends string = string>({
       className={cn('min-w-0', rootClassName)}
     >
       <BaseTabs.List
+        ref={pill.setHostRef}
         aria-label={ariaLabel ?? ariaLabelAttr}
-        data-tone-glass-host="true"
+        {...pill.hostProps}
         className={cn(
-          'tone-no-scrollbar inline-flex max-w-full items-center gap-1 overflow-x-auto bg-transparent p-0.5',
+          'tone-no-scrollbar relative inline-flex max-w-full items-center gap-1 overflow-x-auto bg-transparent p-0.5',
           fullWidth && 'flex w-full',
           className,
         )}
       >
+        <span
+          ref={pill.pillRef}
+          aria-hidden="true"
+          className="tone-glass-pill-active tone-pill-indicator"
+          data-tone-glass-highlight=""
+        />
         {items.map((item) => {
           const active = item.value === currentValue;
           return (
             <BaseTabs.Tab
               key={item.value}
+              ref={pill.registerItem(item.value)}
               value={item.value}
               disabled={item.disabled}
               data-testid={item.testId}
               data-tone-glass-surface={active ? 'true' : undefined}
+              onPointerDown={(e) => pill.onItemPointerDown(e, item.value)}
+              onClick={(e) => {
+                if (pill.shouldSuppressClick()) e.preventDefault();
+              }}
               className={cn(
-                'tone-focus relative inline-flex min-h-0 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full [corner-shape:round] whitespace-nowrap select-none transition-[color,background-color] duration-[var(--tone-dur-micro)] ease-[var(--tone-ease-out)] disabled:pointer-events-none disabled:opacity-45',
+                'tone-focus relative z-10 inline-flex min-h-0 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full [corner-shape:round] whitespace-nowrap select-none transition-[color,background-color] duration-[var(--tone-dur-micro)] ease-[var(--tone-ease-out)] disabled:pointer-events-none disabled:opacity-45',
                 fullWidth && 'flex-1',
                 PILL_SIZE[size],
                 active
-                  ? 'tone-glass-pill-active font-medium text-[var(--tone-ink)]'
+                  ? 'tone-glass-pill-active tone-pill-item-active font-medium text-[var(--tone-ink)]'
                   : 'border border-transparent bg-transparent font-normal text-[var(--tone-ink-secondary)] shadow-none hover:text-[var(--tone-ink)]',
               )}
             >

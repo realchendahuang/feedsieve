@@ -1,7 +1,8 @@
-import { Link, useLocation } from '@tanstack/react-router';
+import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { Info, Menu, Monitor, Moon, Sun, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cycleTheme, type ThemeMode } from '../lib/theme';
+import { useToneGlassPill } from '../lib/use-tone-glass-pill';
 import { cn } from '../lib/utils';
 import { GITHUB_URL, SITE_NAME } from '../site';
 import { useTheme } from './ThemeProvider';
@@ -145,11 +146,21 @@ const NAV_LINK_BASE =
 export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
   const { mode, setMode } = useTheme();
   const pathname = useLocation().pathname;
+  const navigate = useNavigate();
   const [openPath, setOpenPath] = useState<string | null>(null);
   const headerRef = useRef<HTMLElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const mobileOpen = openPath === pathname;
   const isApplyActive = pathname === '/lists/apply' || pathname.startsWith('/lists/apply/');
+  const navValues = useMemo(() => NAV_ITEMS.map((item) => item.to), []);
+  const activeNav = NAV_ITEMS.find((item) => item.match(pathname))?.to ?? null;
+  const navPill = useToneGlassPill({
+    activeValue: activeNav,
+    items: navValues,
+    onSelect: (to) => {
+      void navigate({ to });
+    },
+  });
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -210,24 +221,38 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
           </span>
         </Link>
 
-        {/* 中间：零轨道液滴玻璃导航（桌面端居中） */}
+        {/* 中间：零轨道灵动液态玻璃导航（桌面端居中） */}
         <nav
+          ref={navPill.setHostRef}
           aria-label="主导航"
-          data-tone-glass-host="true"
-          className="tone-no-scrollbar hidden items-center gap-0.5 bg-transparent md:flex"
+          {...navPill.hostProps}
+          className="tone-no-scrollbar relative hidden items-center gap-0.5 bg-transparent md:flex"
         >
+          <span
+            ref={navPill.pillRef}
+            aria-hidden="true"
+            className="tone-glass-pill-active tone-pill-indicator"
+            data-tone-glass-highlight=""
+          />
           {NAV_ITEMS.map((item) => {
             const active = item.match(pathname);
             return (
               <Link
                 key={item.to}
+                ref={navPill.registerItem(item.to)}
                 to={item.to}
                 aria-current={active ? 'page' : undefined}
                 data-tone-glass-surface={active ? 'true' : undefined}
+                onPointerDown={(e) => navPill.onItemPointerDown(e, item.to)}
+                onClick={(e) => {
+                  if (navPill.shouldSuppressClick()) e.preventDefault();
+                }}
+                onKeyDown={(e) => navPill.onItemKeyDown(e, item.to)}
                 className={cn(
                   NAV_LINK_BASE,
+                  'z-10',
                   active
-                    ? 'tone-glass-pill-active font-medium text-[var(--tone-ink)]'
+                    ? 'tone-glass-pill-active tone-pill-item-active font-medium text-[var(--tone-ink)]'
                     : 'border border-transparent bg-transparent font-normal text-[var(--tone-ink-secondary)] hover:text-[var(--tone-ink)]',
                 )}
               >

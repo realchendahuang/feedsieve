@@ -31,6 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { ToneSegmentedControl } from '@/components/ui/tabs';
 import { decideApplication, getApplications, type ApplicationEntry } from '@/lib/api';
 import { errorText } from '@/lib/errors';
 import { formatAgo, formatDateTime } from '@/lib/format';
@@ -217,35 +218,12 @@ export function ApplicationsPage() {
         <RefreshButton fetching={response.isFetching} onRefresh={() => void response.refetch()} />
       </PageHeader>
       <div className="mt-5 flex flex-wrap items-center gap-2.5">
-        <div
-          role="tablist"
-          aria-label="按申请状态筛选"
-          className="inline-flex flex-wrap items-center gap-0.5 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5"
-        >
-          {STATUS_OPTIONS.map((option) => {
-            const active = status === option.value;
-            return (
-              <Button
-                key={option.value}
-                variant="ghost"
-                size="xs"
-                role="tab"
-                aria-selected={active}
-                data-active={active}
-                onClick={() =>
-                  updateSearch({ status: option.value === 'all' ? undefined : option.value })
-                }
-                className={cn(
-                  'admin-segment-btn',
-                  active &&
-                    'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
-                )}
-              >
-                {option.label}
-              </Button>
-            );
-          })}
-        </div>
+        <ToneSegmentedControl
+          ariaLabel="按申请状态筛选"
+          value={status}
+          onChange={(next) => updateSearch({ status: next === 'all' ? undefined : next })}
+          options={STATUS_OPTIONS}
+        />
         <SearchInput
           value={filter}
           onChange={(value) => updateSearch({ q: value || undefined })}

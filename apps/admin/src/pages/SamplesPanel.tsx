@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ToneSegmentedControl } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { getSamples, reviewSample, type SampleEntry } from '@/lib/api';
 import { errorText, isAbortError } from '@/lib/errors';
@@ -134,36 +135,16 @@ export function SamplesPanel() {
   return (
     <div className="admin-page-enter mt-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
-          role="tablist"
-          aria-label="按复核状态筛选本页样本"
-          className="inline-flex items-center gap-0.5 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5"
-        >
-          {(
-            [
-              { value: 'all', label: `全部 (${allEntriesCount})` },
-              { value: 'unreviewed', label: `待复核 (${unreviewedCount})` },
-              { value: 'reviewed', label: `已复核 (${allEntriesCount - unreviewedCount})` },
-            ] as const
-          ).map((item) => (
-            <Button
-              key={item.value}
-              variant="ghost"
-              size="xs"
-              role="tab"
-              aria-selected={reviewFilter === item.value}
-              data-active={reviewFilter === item.value}
-              onClick={() => setReviewFilter(item.value)}
-              className={cn(
-                'admin-segment-btn tone-tabular',
-                reviewFilter === item.value &&
-                  'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
-              )}
-            >
-              {item.label}
-            </Button>
-          ))}
-        </div>
+        <ToneSegmentedControl
+          ariaLabel="按复核状态筛选本页样本"
+          value={reviewFilter}
+          onChange={setReviewFilter}
+          options={[
+            { value: 'all', label: '全部', count: allEntriesCount },
+            { value: 'unreviewed', label: '待复核', count: unreviewedCount },
+            { value: 'reviewed', label: '已复核', count: allEntriesCount - unreviewedCount },
+          ]}
+        />
 
         <div className="flex items-center gap-1.5">
           {exportState.active ? (
@@ -451,31 +432,16 @@ function SampleCard({ entry }: { entry: SampleEntry }) {
 
       <div className="grid gap-3 border-t border-[var(--tone-border-subtle)] pt-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="radiogroup"
-            aria-label="复核结论"
-            className="inline-flex items-center gap-0.5 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5"
-          >
-            {VERDICT_OPTIONS.map((option) => (
-              <Button
-                key={option.value}
-                variant="ghost"
-                size="xs"
-                role="radio"
-                aria-checked={verdict === option.value}
-                data-active={verdict === option.value}
-                disabled={mutation.isPending}
-                onClick={() => setVerdict(option.value)}
-                className={cn(
-                  'admin-segment-btn',
-                  verdict === option.value &&
-                    'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
-                )}
-              >
-                {option.label}
-              </Button>
-            ))}
-          </div>
+          <ToneSegmentedControl
+            ariaLabel="复核结论"
+            value={verdict}
+            onChange={setVerdict}
+            options={VERDICT_OPTIONS.map((option) => ({
+              value: option.value,
+              label: option.label,
+              disabled: mutation.isPending,
+            }))}
+          />
 
           <div className="flex flex-wrap gap-1.5">
             {SEMANTIC_TAGS.map((tag) => {

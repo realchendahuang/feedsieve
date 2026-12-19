@@ -483,6 +483,14 @@
     }
   }
 
+  :root[data-tone-motion='instant'] .tone-pill-indicator,
+  :root[data-tone-motion='instant'] .tone-pill-indicator[data-animated='true'],
+  :root[data-tone-motion='instant'] .tone-pill-indicator[data-gliding='true'],
+  :root[data-tone-motion='instant'] .tone-pill-indicator[data-scrubbing='true'] {
+    scale: 1;
+    transition: none;
+  }
+
   /* 隐形 600 字重占位：切换选中态时零宽度抖动且不污染 textContent */
   .tone-pill-label {
     display: inline-grid;
@@ -551,7 +559,8 @@
 
   /* 滑动液滴层就绪后清空按钮自身胶囊样式，避免双层叠加 */
   [data-tone-pill-ready='true'] .subnav-pill.is-active,
-  [data-tone-pill-ready='true'] .dock-item.is-active {
+  [data-tone-pill-ready='true'] .dock-item.is-active,
+  [data-tone-pill-ready='true'] [data-tone-tab-active='true'] {
     overflow: visible;
     border-color: transparent;
     background-color: transparent;
@@ -559,6 +568,11 @@
     box-shadow: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+
+  [data-tone-pill-ready='true'] [data-tone-tab-active='true']::before,
+  [data-tone-pill-ready='true'] [data-tone-tab-active='true']::after {
+    content: none;
   }
 
   /* 底部浮岛主场景 Dock（ToneFloatingDock 纯 CSS 浮层玻璃 + 滑动液滴胶囊）

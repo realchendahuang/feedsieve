@@ -47,6 +47,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { ToneTabs } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import {
   getDetectorConfig,
@@ -62,7 +63,6 @@ import {
 } from '@/lib/api';
 import { errorText } from '@/lib/errors';
 import { useBeforeUnload } from '@/lib/hooks';
-import { cn } from '@/lib/utils';
 
 const splitTerms = (value: string): string[] =>
   value
@@ -575,53 +575,24 @@ export function KeywordsPage() {
       </PageHeader>
 
       <div className="mt-5 flex flex-wrap items-center gap-2.5">
-        <div
-          role="tablist"
-          aria-label="词库视图"
-          className="inline-flex items-center gap-0.5 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5"
-        >
-          <Button
-            variant="ghost"
-            size="xs"
-            role="tab"
-            aria-selected={view === 'catalog'}
-            data-active={view === 'catalog'}
-            onClick={() => updateSearch({ view: undefined })}
-            className={cn(
-              'admin-segment-btn px-3',
-              view === 'catalog' &&
-                'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
-            )}
-          >
-            词库目录
-            {keywords.data ? (
-              <span className="tone-tabular ml-1.5 text-[var(--tone-ink-faint)]">
-                {activePacks.length}
-              </span>
-            ) : null}
-          </Button>
-          <Button
-            variant="ghost"
-            size="xs"
-            role="tab"
-            aria-selected={view === 'config'}
-            data-active={view === 'config'}
-            onClick={() => updateSearch({ view: 'config' })}
-            className={cn(
-              'admin-segment-btn gap-1.5 px-3',
-              view === 'config' &&
-                'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
-            )}
-          >
-            <span>检测参数</span>
-            {configDirty ? (
-              <span
-                aria-label="有未保存修改"
-                className="inline-block size-1.5 rounded-full bg-[var(--tone-warning)]"
-              />
-            ) : null}
-          </Button>
-        </div>
+        <ToneTabs
+          ariaLabel="词库视图"
+          value={view}
+          onChange={(next) => updateSearch({ view: next === 'catalog' ? undefined : next })}
+          items={[
+            {
+              value: 'catalog',
+              label: '词库目录',
+              count: keywords.data ? activePacks.length : undefined,
+            },
+            {
+              value: 'config',
+              label: '检测参数',
+              dot: configDirty,
+              dotLabel: '有未保存修改',
+            },
+          ]}
+        />
 
         {view === 'catalog' ? (
           <>

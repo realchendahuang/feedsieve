@@ -21,6 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { ToneSegmentedControl } from '@/components/ui/tabs';
 import { getRuleFeedback, setRuleMuted } from '@/lib/api';
 import { errorText } from '@/lib/errors';
 import { formatPercent } from '@/lib/format';
@@ -106,37 +107,17 @@ export function RuleFeedbackPanel() {
   return (
     <div className="admin-page-enter mt-5 space-y-4">
       <div className="flex flex-wrap items-center gap-2.5">
-        <div
-          role="tablist"
-          aria-label="按规则状态筛选"
-          className="inline-flex items-center gap-0.5 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5"
-        >
-          {(
-            [
-              { value: 'all', label: `全部 (${rulesCount})` },
-              { value: 'active', label: '启用' },
-              { value: 'muted', label: '已静音' },
-              { value: 'exempt', label: '已恢复' },
-            ] as const
-          ).map((item) => (
-            <Button
-              key={item.value}
-              variant="ghost"
-              size="xs"
-              role="tab"
-              aria-selected={stateFilter === item.value}
-              data-active={stateFilter === item.value}
-              onClick={() => setStateFilter(item.value)}
-              className={cn(
-                'admin-segment-btn tone-tabular',
-                stateFilter === item.value &&
-                  'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
-              )}
-            >
-              {item.label}
-            </Button>
-          ))}
-        </div>
+        <ToneSegmentedControl
+          ariaLabel="按规则状态筛选"
+          value={stateFilter}
+          onChange={setStateFilter}
+          options={[
+            { value: 'all', label: '全部', count: rulesCount },
+            { value: 'active', label: '启用' },
+            { value: 'muted', label: '已静音' },
+            { value: 'exempt', label: '已恢复' },
+          ]}
+        />
         <SearchInput value={q} onChange={setQ} placeholder="搜规则 ID" />
         <Hint text="14 天内误标账号 ÷ 命中账号；超线自动静音，手动切换后随下轮快照下发。" />
       </div>

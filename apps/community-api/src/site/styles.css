@@ -376,12 +376,82 @@ details[open] summary ~ * {
     animation: none;
     opacity: 0.72;
   }
+  .tone-pill-indicator,
+  .tone-pill-indicator[data-animated='true'],
+  .tone-pill-indicator[data-gliding='true'],
+  .tone-pill-indicator[data-scrubbing='true'] {
+    scale: 1;
+    transition-property: opacity;
+    transition-duration: 120ms;
+    transition-timing-function: ease-out;
+  }
   .tone-card-interactive,
   .tone-card-interactive:hover,
   .tone-card-interactive:active {
     transform: none;
     transition-property: border-color, background-color, box-shadow;
   }
+}
+
+/* 灵动液态玻璃滑行胶囊（独立指示层 + 指针跟随折射光斑，零双层模糊） */
+.tone-pill-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  border-radius: 9999px;
+  corner-shape: round;
+  scale: 1;
+  will-change: transform, width;
+}
+
+.tone-pill-indicator::before,
+.tone-pill-indicator::after {
+  corner-shape: round;
+}
+
+[data-tone-pill-ready='true'] > .tone-pill-indicator {
+  opacity: 1;
+}
+
+/* 独立滑块就绪后剥离激活项自身的重复玻璃底色，避免叠双层 backdrop-filter */
+[data-tone-pill-ready='true'] > .tone-pill-item-active {
+  background: transparent;
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-tone-pill-ready='true'] > .tone-pill-item-active::before,
+[data-tone-pill-ready='true'] > .tone-pill-item-active::after {
+  display: none;
+}
+
+.tone-pill-indicator[data-animated='true'] {
+  transition-property: transform, width, scale, background-color, border-color, box-shadow;
+  transition-duration:
+    var(--tone-dur-surface, 220ms), var(--tone-dur-surface, 220ms), var(--tone-dur-control, 160ms),
+    var(--tone-dur-micro, 110ms), var(--tone-dur-micro, 110ms), var(--tone-dur-control, 160ms);
+  transition-timing-function:
+    var(--tone-ease-spring-snappy, var(--tone-ease-out)),
+    var(--tone-ease-spring-snappy, var(--tone-ease-out)),
+    var(--tone-ease-spring-snappy, var(--tone-ease-out)), var(--tone-ease-out),
+    var(--tone-ease-out), var(--tone-ease-out);
+}
+
+.tone-pill-indicator[data-gliding='true'] {
+  z-index: 0;
+  scale: 1.045 1.09;
+}
+
+.tone-pill-indicator[data-scrubbing='true'] {
+  transition-property: scale, background-color, box-shadow;
+  transition-duration: 120ms, var(--tone-dur-micro, 110ms), var(--tone-dur-micro, 110ms);
+  transition-timing-function: var(--tone-ease-out);
 }
 
 /* 瞬时动效模式（data-tone-motion="instant"）：全部 0ms */
@@ -395,6 +465,10 @@ details[open] summary ~ * {
 [data-tone-motion='instant'] .tone-check-pop,
 [data-tone-motion='instant'] .tone-bar-grow,
 [data-tone-motion='instant'] .tone-skeleton-breathe,
+[data-tone-motion='instant'] .tone-pill-indicator,
+[data-tone-motion='instant'] .tone-pill-indicator[data-animated='true'],
+[data-tone-motion='instant'] .tone-pill-indicator[data-gliding='true'],
+[data-tone-motion='instant'] .tone-pill-indicator[data-scrubbing='true'],
 [data-tone-motion='instant'] .tone-card-interactive,
 [data-tone-motion='instant'] .tone-card-interactive:hover,
 [data-tone-motion='instant'] .tone-card-interactive:active,

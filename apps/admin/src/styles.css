@@ -108,6 +108,60 @@
     box-shadow: none;
   }
 
+  /* 零轨道灵动液态玻璃滑动胶囊（Tone UI v1.3） */
+  .tone-pill-indicator {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    pointer-events: none;
+    border-radius: 9999px;
+    opacity: 0;
+    transform-origin: center;
+    will-change: transform, width;
+  }
+  .tone-pill-host[data-tone-pill-ready='true'] > .tone-pill-indicator {
+    opacity: 1;
+  }
+  .tone-pill-indicator[data-animated='true'] {
+    transition-property: transform, width, opacity, box-shadow, filter;
+    transition-duration: var(--tone-dur-control, 220ms);
+    transition-timing-function: var(--tone-ease-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1));
+  }
+  .tone-pill-indicator[data-gliding='true'] {
+    filter: saturate(1.12) brightness(1.03);
+  }
+  .tone-pill-indicator[data-scrubbing='true'] {
+    transition-property: opacity, box-shadow, filter;
+    transition-duration: var(--tone-dur-micro, 110ms);
+    transition-timing-function: var(--tone-ease-out, ease-out);
+  }
+  .tone-pill-indicator::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: var(--tone-glint-o, 0);
+    background: radial-gradient(
+      110px circle at var(--tone-glint-x, 50%) var(--tone-glint-y, 50%),
+      var(--tone-glass-press-glow),
+      transparent 70%
+    );
+    transition-property: opacity;
+    transition-duration: var(--tone-dur-micro, 110ms);
+    transition-timing-function: var(--tone-ease-out, ease-out);
+  }
+  /* 首帧 / jsdom 兜底：pill 就位前由激活按钮自身渲染胶囊背景；就位后避免双层玻璃叠底 */
+  .tone-pill-host:not([data-tone-pill-ready='true']) .tone-pill-tab-active {
+    background-color: var(--tone-bg-surface);
+    box-shadow: var(--tone-shadow-xs);
+  }
+  .tone-pill-host[data-tone-pill-ready='true'] .tone-pill-tab-active {
+    background-color: transparent;
+    box-shadow: none;
+  }
+
   /* 管理端卡片微交互：GPU transform + 表面/边线过渡，严禁 transition-all */
   .admin-tile-interactive {
     transition:
@@ -219,6 +273,16 @@
     transform: none;
     transition-property: background-color, border-color, box-shadow;
   }
+  .tone-pill-indicator,
+  .tone-pill-indicator[data-animated='true'],
+  .tone-pill-indicator[data-gliding='true'],
+  .tone-pill-indicator[data-scrubbing='true'] {
+    transition: none;
+    filter: none;
+  }
+  .tone-pill-indicator::after {
+    display: none;
+  }
 }
 
 [data-tone-motion='instant'] .admin-page-enter,
@@ -226,7 +290,9 @@
 [data-tone-motion='instant'] .admin-check-pop,
 [data-tone-motion='instant'] .admin-skeleton-breathe,
 [data-tone-motion='instant'] .admin-tile-interactive,
-[data-tone-motion='instant'] .animate-spin {
+[data-tone-motion='instant'] .animate-spin,
+[data-tone-motion='instant'] .tone-pill-indicator,
+[data-tone-motion='instant'] .tone-pill-indicator::after {
   animation: none !important;
   transition-duration: 0ms !important;
 }
@@ -238,7 +304,8 @@
 @media (prefers-contrast: more) {
   .admin-tile-interactive,
   .admin-segment-btn[data-active='true'],
-  .admin-chip-btn {
+  .admin-chip-btn,
+  .tone-pill-indicator {
     border: 1px solid var(--tone-border-strong);
   }
   .admin-skeleton-breathe {
@@ -253,7 +320,8 @@
     border: 1px solid ButtonText;
     box-shadow: none;
   }
-  .admin-segment-btn[data-active='true'] {
+  .admin-segment-btn[data-active='true'],
+  .tone-pill-indicator {
     border: 1px solid Highlight;
     box-shadow: none;
     forced-color-adjust: auto;

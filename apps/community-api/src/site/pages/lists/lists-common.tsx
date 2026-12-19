@@ -1,9 +1,10 @@
-import { Link, useLocation, useRouter } from '@tanstack/react-router';
-import { Children, Fragment, isValidElement, useState, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-router';
+import { Children, Fragment, isValidElement, useMemo, useState, type ReactNode } from 'react';
 import { xProfileUrl } from '../../site';
 import { HelpIcon } from './../../components/SiteHeader';
 import { ToneButton } from './../../components/ui/button';
 import { ToneEmptyState } from './../../components/ui/empty-state';
+import { useToneGlassPill } from './../../lib/use-tone-glass-pill';
 import { cn } from './../../lib/utils';
 
 /** 公示家族子导航（真路由 + 零轨道液滴玻璃胶囊）：当前路由高亮。 */
@@ -16,27 +17,51 @@ const TABS = [
 
 export function ListsTabs({ className }: { className?: string }) {
   const pathname = useLocation().pathname;
+  const navigate = useNavigate();
+  const tabPaths = useMemo(() => TABS.map((t) => t.to), []);
+  const activeTab = TABS.find((t) => t.to === pathname)?.to ?? null;
+  const pill = useToneGlassPill({
+    activeValue: activeTab,
+    items: tabPaths,
+    onSelect: (to) => {
+      void navigate({ to });
+    },
+  });
+
   return (
     <nav
+      ref={pill.setHostRef}
       aria-label="公示分区"
-      data-tone-glass-host="true"
+      {...pill.hostProps}
       className={cn(
-        'tone-no-scrollbar inline-flex max-w-full items-center gap-1 overflow-x-auto bg-transparent p-0.5',
+        'tone-no-scrollbar relative inline-flex max-w-full items-center gap-1 overflow-x-auto bg-transparent p-0.5',
         className,
       )}
     >
+      <span
+        ref={pill.pillRef}
+        aria-hidden="true"
+        className="tone-glass-pill-active tone-pill-indicator"
+        data-tone-glass-highlight=""
+      />
       {TABS.map((tab) => {
         const active = pathname === tab.to;
         return (
           <Link
             key={tab.key}
+            ref={pill.registerItem(tab.to)}
             to={tab.to}
             aria-current={active ? 'page' : undefined}
             data-tone-glass-surface={active ? 'true' : undefined}
+            onPointerDown={(e) => pill.onItemPointerDown(e, tab.to)}
+            onClick={(e) => {
+              if (pill.shouldSuppressClick()) e.preventDefault();
+            }}
+            onKeyDown={(e) => pill.onItemKeyDown(e, tab.to)}
             className={cn(
-              'tone-focus relative inline-flex h-[var(--tone-control-h-sm)] shrink-0 items-center justify-center rounded-full px-3.5 text-[length:var(--tone-text-sm)] whitespace-nowrap no-underline transition-[color,background-color] duration-[var(--tone-dur-micro)] ease-[var(--tone-ease-out)] select-none [corner-shape:round]',
+              'tone-focus relative z-10 inline-flex h-[var(--tone-control-h-sm)] shrink-0 items-center justify-center rounded-full px-3.5 text-[length:var(--tone-text-sm)] whitespace-nowrap no-underline transition-[color,background-color] duration-[var(--tone-dur-micro)] ease-[var(--tone-ease-out)] select-none [corner-shape:round]',
               active
-                ? 'tone-glass-pill-active font-medium text-[var(--tone-ink)]'
+                ? 'tone-glass-pill-active tone-pill-item-active font-medium text-[var(--tone-ink)]'
                 : 'border border-transparent bg-transparent font-normal text-[var(--tone-ink-secondary)] hover:text-[var(--tone-ink)]',
             )}
           >

@@ -21,9 +21,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { ToneTabs } from '@/components/ui/tabs';
 import { getFeedback } from '@/lib/api';
 import { formatAgo, formatDateTime } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import { RuleFeedbackPanel } from './RuleFeedbackPanel';
 import { SamplesPanel } from './SamplesPanel';
 
@@ -88,33 +88,12 @@ export function FeedbackPage() {
       </PageHeader>
 
       <div className="mt-5 flex flex-wrap items-center gap-2.5">
-        <div
-          role="tablist"
-          aria-label="反馈视图"
-          className="inline-flex items-center gap-0.5 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5"
-        >
-          {TABS.map((item) => {
-            const active = tab === item.value;
-            return (
-              <Button
-                key={item.value}
-                variant="ghost"
-                size="xs"
-                role="tab"
-                aria-selected={active}
-                data-active={active}
-                onClick={() => updateSearch({ tab: item.value })}
-                className={cn(
-                  'admin-segment-btn px-3',
-                  active &&
-                    'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
-                )}
-              >
-                {item.label}
-              </Button>
-            );
-          })}
-        </div>
+        <ToneTabs
+          ariaLabel="反馈视图"
+          value={tab}
+          onChange={(next) => updateSearch({ tab: next })}
+          items={TABS}
+        />
       </div>
 
       {tab === 'samples' ? <SamplesPanel /> : null}

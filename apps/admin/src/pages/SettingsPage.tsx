@@ -6,9 +6,9 @@ import { InlineCopyButton } from '@/components/admin-primitives';
 import { LoadError, Loading, PageHeader } from '@/components/layout';
 import { useTheme } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
+import { ToneSegmentedControl } from '@/components/ui/tabs';
 import { getMe } from '@/lib/api';
 import type { ThemeMode } from '@/lib/theme';
-import { cn } from '@/lib/utils';
 
 const THEME_MODES: ReadonlyArray<{ value: ThemeMode; label: string; icon: React.ElementType }> = [
   { value: 'system', label: '跟随系统', icon: Monitor },
@@ -60,34 +60,16 @@ export function SettingsPage() {
           <span className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink-muted)]">
             外观模式
           </span>
-          <div
-            role="radiogroup"
-            aria-label="外观模式"
-            className="inline-flex items-center gap-0.5 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5"
-          >
-            {THEME_MODES.map(({ value, label, icon: Icon }) => {
-              const active = mode === value;
-              return (
-                <Button
-                  key={value}
-                  variant="ghost"
-                  size="xs"
-                  role="radio"
-                  aria-checked={active}
-                  data-active={active}
-                  onClick={() => setMode(value)}
-                  className={cn(
-                    'admin-segment-btn gap-1.5',
-                    active &&
-                      'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
-                  )}
-                >
-                  <Icon className="size-3.5" strokeWidth={1.5} />
-                  {label}
-                </Button>
-              );
-            })}
-          </div>
+          <ToneSegmentedControl
+            ariaLabel="外观模式"
+            value={mode}
+            onChange={setMode}
+            options={THEME_MODES.map(({ value, label, icon: Icon }) => ({
+              value,
+              label,
+              icon: <Icon className="size-3.5" strokeWidth={1.5} />,
+            }))}
+          />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">

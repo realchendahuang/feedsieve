@@ -15,10 +15,10 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { ToneSegmentedControl } from '@/components/ui/tabs';
 import { getReleases, rollbackRelease, type Release } from '@/lib/api';
 import { errorText } from '@/lib/errors';
 import { formatAgo, formatDateTime } from '@/lib/format';
-import { cn } from '@/lib/utils';
 
 const KIND_OPTIONS = [
   { value: 'all', label: '全部' },
@@ -96,38 +96,17 @@ export function ReleasesPage() {
         <RefreshButton fetching={releases.isFetching} onRefresh={() => void releases.refetch()} />
       </PageHeader>
       <div className="mt-5 flex items-center gap-2">
-        <div
-          role="tablist"
-          aria-label="按发布类型筛选"
-          className="inline-flex items-center gap-0.5 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5"
-        >
-          {KIND_OPTIONS.map((option) => {
-            const active = kind === option.value;
-            return (
-              <Button
-                key={option.value}
-                variant="ghost"
-                size="xs"
-                role="tab"
-                aria-selected={active}
-                data-active={active}
-                onClick={() =>
-                  void navigate({
-                    replace: true,
-                    search: { kind: option.value === 'all' ? undefined : option.value },
-                  })
-                }
-                className={cn(
-                  'admin-segment-btn px-3',
-                  active &&
-                    'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)]',
-                )}
-              >
-                {option.label}
-              </Button>
-            );
-          })}
-        </div>
+        <ToneSegmentedControl
+          ariaLabel="按发布类型筛选"
+          value={kind}
+          onChange={(next) =>
+            void navigate({
+              replace: true,
+              search: { kind: next === 'all' ? undefined : next },
+            })
+          }
+          options={KIND_OPTIONS}
+        />
       </div>
 
       {releases.isPending ? (
