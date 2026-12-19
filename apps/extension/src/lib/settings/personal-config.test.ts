@@ -664,6 +664,8 @@ describe('个人配置备份与迁移', () => {
           dimPremiumReplies: false,
           systemFont: false,
           hideMetrics: false,
+          searchDefaultLatest: false,
+          wideTimeline: false,
           themeMode: 'dark',
         },
       }),

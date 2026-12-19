@@ -29,11 +29,7 @@ export interface ThreadTweetItem {
 }
 
 export interface ThreadReaderModalController {
-  open(params: {
-    anchor: HTMLElement;
-    handle: string;
-    items: ThreadTweetItem[];
-  }): void;
+  open(params: { anchor: HTMLElement; handle: string; items: ThreadTweetItem[] }): void;
   close(): void;
 }
 
@@ -127,19 +123,21 @@ function domArticlesAsThreadItems(): ThreadTweetItem[] {
   const out: ThreadTweetItem[] = [];
   for (const article of document.querySelectorAll<HTMLElement>(tweetSelectors.article)) {
     const id = extractTweetIdentity(article);
-    if (!id?.tweetId || !id.handle) continue;
+    if (!id?.postId || !id.author.handle) continue;
     const textEl = findTweetOwnTextElements(article)[0] as HTMLElement | undefined;
     const text = textEl?.innerText?.trim() ?? textEl?.textContent?.trim() ?? '';
     const mediaUrls: string[] = [];
-    for (const img of article.querySelectorAll<HTMLImageElement>('img[src*="pbs.twimg.com/media/"]')) {
+    for (const img of article.querySelectorAll<HTMLImageElement>(
+      'img[src*="pbs.twimg.com/media/"]',
+    )) {
       const closest = img.closest('article');
       if (closest && closest !== article) continue;
       const orig = toOriginalPhotoUrl(img.getAttribute('src') ?? img.src);
       if (orig && !mediaUrls.includes(orig.url)) mediaUrls.push(orig.url);
     }
     out.push({
-      postId: id.tweetId,
-      handle: id.handle,
+      postId: id.postId,
+      handle: id.author.handle,
       text,
       mediaUrls,
     });
@@ -154,22 +152,29 @@ export function createThreadUnrollController(deps?: {
   const isEnabled = deps?.isEnabled ?? (() => true);
   const loadModal =
     deps?.loadModal ??
-    (() => loadLazyModule<() => ThreadReaderModalController>('lazy-thread-reader.js').then((fn) => fn()));
+    (() =>
+      loadLazyModule<() => ThreadReaderModalController>('lazy-thread-reader.js').then((fn) =>
+        fn(),
+      ));
 
   const tweetCache = new Map<string, ThreadTweetItem>();
   const slots = new WeakMap<HTMLElement, ActionSlot>();
   let modalInstance: ThreadReaderModalController | null = null;
 
-  const openForArticle = async (article: HTMLElement, slot: ActionSlot, event: MouseEvent): Promise<void> => {
+  const openForArticle = async (
+    article: HTMLElement,
+    slot: ActionSlot,
+    event: MouseEvent,
+  ): Promise<void> => {
     event.preventDefault();
     event.stopPropagation();
     const id = extractTweetIdentity(article);
-    if (!id?.tweetId) return;
+    if (!id?.postId) return;
 
     const mergedPool: ThreadTweetItem[] = [...tweetCache.values(), ...domArticlesAsThreadItems()];
-    let items = assembleAuthorThread(mergedPool, id.tweetId, id.handle);
+    let items = assembleAuthorThread(mergedPool, id.postId, id.author.handle);
     if (items.length === 0) {
-      const fallback = domArticlesAsThreadItems().find((t) => t.postId === id.tweetId);
+      const fallback = domArticlesAsThreadItems().find((t) => t.postId === id.postId);
       if (fallback) items = [fallback];
     }
     if (items.length === 0) return;
@@ -193,9 +198,7 @@ export function createThreadUnrollController(deps?: {
   return {
     recordTweets(tweets: readonly SanitizedTweetStat[]): void {
       for (const t of tweets) {
-        const mediaUrls = (t.mediaItems ?? [])
-          .filter((m) => m.kind === 'photo')
-          .map((m) => m.url);
+        const mediaUrls = (t.mediaItems ?? []).filter((m) => m.kind === 'photo').map((m) => m.url);
         if (mediaUrls.length === 0 && t.mediaUrl) mediaUrls.push(t.mediaUrl);
         tweetCache.set(t.postId, {
           postId: t.postId,

@@ -48,7 +48,10 @@ export function resolveDefaultTargetLang(uiLang?: string): string {
   return 'en';
 }
 
-export function shouldOfferInlineTranslate(sourceLang: string | undefined, targetLang: string): boolean {
+export function shouldOfferInlineTranslate(
+  sourceLang: string | undefined,
+  targetLang: string,
+): boolean {
   if (!sourceLang) return false;
   const src = sourceLang.toLowerCase().split('-')[0] ?? '';
   const tgt = targetLang.toLowerCase().split('-')[0] ?? '';
@@ -57,12 +60,18 @@ export function shouldOfferInlineTranslate(sourceLang: string | undefined, targe
 }
 
 export function hasOnDeviceTranslator(): boolean {
-  return typeof (globalThis as { Translator?: unknown }).Translator === 'object' &&
-    (globalThis as { Translator?: unknown }).Translator !== null ||
-    typeof (globalThis as { Translator?: unknown }).Translator === 'function';
+  return (
+    (typeof (globalThis as { Translator?: unknown }).Translator === 'object' &&
+      (globalThis as { Translator?: unknown }).Translator !== null) ||
+    typeof (globalThis as { Translator?: unknown }).Translator === 'function'
+  );
 }
 
-export function buildTranslateFallbackUrl(handle: string, postId: string, targetLang: string): string {
+export function buildTranslateFallbackUrl(
+  handle: string,
+  postId: string,
+  targetLang: string,
+): string {
   const cleanHandle = handle.trim().replace(/^@+/, '') || 'i';
   const lang = targetLang.startsWith('zh') ? 'zh' : 'en';
   return `https://fixupx.com/${cleanHandle}/status/${postId}/${lang}`;
@@ -70,7 +79,11 @@ export function buildTranslateFallbackUrl(handle: string, postId: string, target
 
 export type TranslateResult =
   | { ok: true; text: string; sourceLang: string }
-  | { ok: false; reason: 'unsupported' | 'unavailable' | 'same-lang' | 'failed'; fallbackUrl?: string };
+  | {
+      ok: false;
+      reason: 'unsupported' | 'unavailable' | 'same-lang' | 'failed';
+      fallbackUrl?: string;
+    };
 
 const resultCache = new Map<string, string>();
 const sessionCache = new Map<string, TranslatorSessionLike>();
@@ -89,7 +102,8 @@ async function detectSourceLang(text: string, hint?: string): Promise<string | n
   if (hint && !SKIP_LANGS.has(hint.toLowerCase())) {
     return hint.toLowerCase().split('-')[0] ?? null;
   }
-  const Detector = (globalThis as { LanguageDetector?: LanguageDetectorGlobalLike }).LanguageDetector;
+  const Detector = (globalThis as { LanguageDetector?: LanguageDetectorGlobalLike })
+    .LanguageDetector;
   if (Detector && typeof Detector.create === 'function') {
     try {
       const detector = await Detector.create();
@@ -161,7 +175,13 @@ export async function translateTextOnDevice(input: {
             ok: false,
             reason: 'unavailable',
             ...(input.postId
-              ? { fallbackUrl: buildTranslateFallbackUrl(input.handle ?? 'i', input.postId, targetLang) }
+              ? {
+                  fallbackUrl: buildTranslateFallbackUrl(
+                    input.handle ?? 'i',
+                    input.postId,
+                    targetLang,
+                  ),
+                }
               : {}),
           };
         }
@@ -191,6 +211,33 @@ export async function translateTextOnDevice(input: {
   }
 }
 
+function toggleTranslationBlock(
+  article: HTMLElement,
+  textEl: HTMLElement,
+  translated: string,
+): void {
+  const existing = article.querySelector<HTMLElement>(`[${TRANSLATION_BLOCK_ATTR}]`);
+  if (existing) {
+    existing.textContent = translated;
+    return;
+  }
+  const block = document.createElement('div');
+  block.setAttribute(TRANSLATION_BLOCK_ATTR, '1');
+  block.textContent = translated;
+  Object.assign(block.style, {
+    marginTop: '6px',
+    paddingLeft: '10px',
+    borderLeft: '2px solid var(--fs-tone-accent, #0ea5e9)',
+    color: 'var(--fs-tone-ink, inherit)',
+    opacity: '0.92',
+    fontSize: '0.95em',
+    lineHeight: '1.5',
+    whiteSpace: 'pre-wrap',
+    fontFamily: 'var(--fs-tone-sans, system-ui, sans-serif)',
+  });
+  textEl.insertAdjacentElement('afterend', block);
+}
+
 export function createInlineTranslateController(deps?: {
   getTargetLang?: () => string;
   isEnabled?: () => boolean;
@@ -200,30 +247,11 @@ export function createInlineTranslateController(deps?: {
   const slots = new WeakMap<HTMLElement, ActionSlot>();
   const langMap = new Map<string, string>();
 
-  const toggleBlock = (article: HTMLElement, textEl: HTMLElement, translated: string): void => {
-    const existing = article.querySelector<HTMLElement>(`[${TRANSLATION_BLOCK_ATTR}]`);
-    if (existing) {
-      existing.textContent = translated;
-      return;
-    }
-    const block = document.createElement('div');
-    block.setAttribute(TRANSLATION_BLOCK_ATTR, '1');
-    block.textContent = translated;
-    Object.assign(block.style, {
-      marginTop: '6px',
-      paddingLeft: '10px',
-      borderLeft: '2px solid var(--fs-tone-accent, #0ea5e9)',
-      color: 'var(--fs-tone-ink, inherit)',
-      opacity: '0.92',
-      fontSize: '0.95em',
-      lineHeight: '1.5',
-      whiteSpace: 'pre-wrap',
-      fontFamily: 'var(--fs-tone-sans, system-ui, sans-serif)',
-    });
-    textEl.insertAdjacentElement('afterend', block);
-  };
-
-  const onTranslateClick = async (article: HTMLElement, slot: ActionSlot, event: MouseEvent): Promise<void> => {
+  const onTranslateClick = async (
+    article: HTMLElement,
+    slot: ActionSlot,
+    event: MouseEvent,
+  ): Promise<void> => {
     event.preventDefault();
     event.stopPropagation();
     const existing = article.querySelector<HTMLElement>(`[${TRANSLATION_BLOCK_ATTR}]`);
@@ -236,7 +264,7 @@ export function createInlineTranslateController(deps?: {
     const rawText = textEl?.innerText?.trim() ?? textEl?.textContent?.trim() ?? '';
     if (!textEl || !rawText) return;
     const identity = extractTweetIdentity(article);
-    const postId = identity?.tweetId;
+    const postId = identity?.postId;
     const targetLang = getTargetLang();
 
     slot.button.disabled = true;
@@ -246,14 +274,14 @@ export function createInlineTranslateController(deps?: {
       cacheKey: postId,
       sourceLangHint: postId ? langMap.get(postId) : undefined,
       targetLang,
-      handle: identity?.handle,
+      handle: identity?.author.handle,
       postId,
       onProgress: (pct) => slot.setContent(`${pct}%`),
     });
     slot.button.disabled = false;
 
     if (result.ok) {
-      toggleBlock(article, textEl, result.text);
+      toggleTranslationBlock(article, textEl, result.text);
       slot.setContent(actionIcon('translate'));
       return;
     }
@@ -284,7 +312,7 @@ export function createInlineTranslateController(deps?: {
       for (const article of root.querySelectorAll<HTMLElement>(tweetSelectors.article)) {
         if (slots.has(article)) continue;
         const identity = extractTweetIdentity(article);
-        const lang = identity?.tweetId ? langMap.get(identity.tweetId) : undefined;
+        const lang = identity?.postId ? langMap.get(identity.postId) : undefined;
         // 克制注入：时间线只给确定非目标语言的帖子挂「译」，详情页全部可点
         if (!isDetail && !shouldOfferInlineTranslate(lang, targetLang)) continue;
         if (!findTweetOwnTextElements(article)[0]) continue;

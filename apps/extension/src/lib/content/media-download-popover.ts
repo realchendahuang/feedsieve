@@ -172,9 +172,15 @@ export function createMediaDownloadPopover(): MediaDownloadPopoverController {
 
       const rect = anchor.getBoundingClientRect();
       const panelRect = panel.getBoundingClientRect();
-      const left = Math.min(window.innerWidth - panelRect.width - 12, Math.max(12, rect.right - panelRect.width));
+      const left = Math.min(
+        window.innerWidth - panelRect.width - 12,
+        Math.max(12, rect.right - panelRect.width),
+      );
       const topAbove = rect.top - panelRect.height - 8;
-      const top = topAbove >= 12 ? topAbove : Math.min(window.innerHeight - panelRect.height - 12, rect.bottom + 8);
+      const top =
+        topAbove >= 12
+          ? topAbove
+          : Math.min(window.innerHeight - panelRect.height - 12, rect.bottom + 8);
       panel.style.left = `${left}px`;
       panel.style.top = `${top}px`;
 

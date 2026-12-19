@@ -28,7 +28,7 @@ assert.equal(manifest.background?.service_worker, undefined);
 // Firefox 没有 sidePanel：权限里不能有，界面走 sidebar_action。
 assert.deepEqual(
   [...manifest.permissions].toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
-  ['storage', 'unlimitedStorage'],
+  ['downloads', 'storage', 'unlimitedStorage'],
 );
 assert.equal(manifest.permissions.includes('sidePanel'), false);
 assert.equal(manifest.side_panel, undefined);

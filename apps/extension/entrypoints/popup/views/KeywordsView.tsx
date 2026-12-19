@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react';
-import { CustomRulesSection } from './CustomRulesSection';
 import {
   ToneBadge,
   ToneButton,
@@ -33,6 +32,7 @@ import {
 } from '../../../src/lib/detection/keyword-rules';
 import { UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
 import { showToast } from '../../../src/lib/platform/toast';
+import { CustomRulesSection } from './CustomRulesSection';
 import { AppIcon, OfficialLinkIcon, SkeletonList } from './shared';
 
 interface KeywordsViewProps {

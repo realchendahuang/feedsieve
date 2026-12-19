@@ -1,5 +1,6 @@
 import { outlierMultiple } from '@feedsieve/metrics';
 import { noteTimelineHealth } from '@feedsieve/x-adapter';
+import { profileFromPath } from '@feedsieve/x-adapter';
 import { createAiCheckCore } from '../src/lib/ai-check/ai-check-core';
 import { BOOKMARK_INGEST_MESSAGE } from '../src/lib/bookmarks/bookmark-ingest';
 import { subscribeCommunity } from '../src/lib/community/community-settings';
@@ -10,15 +11,23 @@ import type { createArticleHelper } from '../src/lib/compose/article-editor';
 import { createComposePreFlight } from '../src/lib/compose/compose-preflight';
 import { createComposeSchedule } from '../src/lib/compose/compose-schedule';
 import { getScheduleSettings, subscribeScheduleSettings } from '../src/lib/compose/schedule-store';
+import {
+  clearProfileOriginChip,
+  ensureProfileOriginChip,
+  loadAccountOriginCache,
+} from '../src/lib/content/account-origin';
 import { createAuthorNotes, createLazyNoteEditor } from '../src/lib/content/author-notes';
 import { createBadges } from '../src/lib/content/badges';
 import { createBlockOne } from '../src/lib/content/block-core';
 import { createBlockQueueRunner } from '../src/lib/content/block-queue';
 import { createBlockedFold } from '../src/lib/content/blocked-fold';
 import { createCleanUi } from '../src/lib/content/clean-ui';
+import { createCustomFilterRunner } from '../src/lib/content/custom-filter-runner';
 import { createGraphqlQueryBridge } from '../src/lib/content/graphql-query-store';
+import { createInlineTranslateController } from '../src/lib/content/inline-translate';
 import { loadLazyModule } from '../src/lib/content/lazy-chunk';
 import { createManualActions } from '../src/lib/content/manual-actions';
+import { createMediaDownloadController } from '../src/lib/content/media-download';
 import { registerContentMessageHandlers } from '../src/lib/content/messages';
 import { registerMuteMessageHandlers } from '../src/lib/content/mute-messages';
 import { createContentState, MARK_ATTRIBUTE } from '../src/lib/content/page-state';
@@ -29,6 +38,7 @@ import { createScan } from '../src/lib/content/scan';
 import { createSearchAssistTrigger } from '../src/lib/content/search-assist-trigger';
 import { createStateSync } from '../src/lib/content/state-sync';
 import { ensureStyles, unwatchPageTheme } from '../src/lib/content/styles';
+import { createThreadUnrollController } from '../src/lib/content/thread-unroll';
 import { detectContentTheme } from '../src/lib/content/tone-tokens';
 import { createXhrIngest } from '../src/lib/content/xhr-ingest';
 import {
@@ -65,17 +75,11 @@ import {
   createKnownBaselines,
   PROFILE_BASELINES_MESSAGE,
 } from '../src/lib/insight/insight-sync';
-import { createLazyPostInsight, type PostInsightMultiple, type PostInsightSnapshot } from '../src/lib/insight/post-insight-loader';
-import { createMediaDownloadController } from '../src/lib/content/media-download';
 import {
-  clearProfileOriginChip,
-  ensureProfileOriginChip,
-  loadAccountOriginCache,
-} from '../src/lib/content/account-origin';
-import { createCustomFilterRunner } from '../src/lib/content/custom-filter-runner';
-import { createInlineTranslateController } from '../src/lib/content/inline-translate';
-import { createThreadUnrollController } from '../src/lib/content/thread-unroll';
-import { profileFromPath } from '@feedsieve/x-adapter';
+  createLazyPostInsight,
+  type PostInsightMultiple,
+  type PostInsightSnapshot,
+} from '../src/lib/insight/post-insight-loader';
 import { PROFILE_UPDATED_MESSAGE } from '../src/lib/insight/profile-catalog';
 import { createProfileInsight } from '../src/lib/insight/profile-insight';
 import {

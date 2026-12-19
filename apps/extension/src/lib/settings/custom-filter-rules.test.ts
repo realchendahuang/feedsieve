@@ -9,7 +9,14 @@ import {
 describe('custom-filter-rules', () => {
   it('严格收敛 schema 并拒绝无效/空名规则', () => {
     const rules = normalizeCustomFilterRules([
-      { id: 'r1', name: '新号蓝V', action: 'fold', applyOn: 'replies', maxAccountAgeDays: 30, blueVerified: 'only' },
+      {
+        id: 'r1',
+        name: '新号蓝V',
+        action: 'fold',
+        applyOn: 'replies',
+        maxAccountAgeDays: 30,
+        blueVerified: 'only',
+      },
       { id: 'r1', name: '重复ID', action: 'mark' },
       { id: '', name: '无ID' },
       { id: 'r2', name: '非法动作', action: 'block' },

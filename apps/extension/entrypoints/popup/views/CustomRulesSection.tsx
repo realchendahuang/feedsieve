@@ -154,7 +154,9 @@ export function CustomRulesSection() {
                   checked={rule.enabled}
                   onChange={(e) =>
                     void persist(
-                      rules.map((r) => (r.id === rule.id ? { ...r, enabled: e.target.checked } : r)),
+                      rules.map((r) =>
+                        r.id === rule.id ? { ...r, enabled: e.target.checked } : r,
+                      ),
                     )
                   }
                 />

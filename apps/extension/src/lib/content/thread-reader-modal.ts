@@ -92,7 +92,13 @@ export function createThreadReaderModal(): ThreadReaderModalController {
 
       const title = document.createElement('div');
       title.textContent = `@${handle} · ${items.length} 条`;
-      Object.assign(title.style, { fontSize: '14px', fontWeight: '700', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' });
+      Object.assign(title.style, {
+        fontSize: '14px',
+        fontWeight: '700',
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+      });
 
       const actions = document.createElement('div');
       Object.assign(actions.style, { display: 'flex', alignItems: 'center', gap: '6px' });

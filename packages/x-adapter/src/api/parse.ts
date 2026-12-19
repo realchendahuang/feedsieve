@@ -939,10 +939,10 @@ export function parseAboutProfileFromUserResult(result: Json): ParsedAboutProfil
       typeof about.signup_source === 'string' && about.signup_source.trim()
         ? about.signup_source.trim().slice(0, 64)
         : undefined;
-    const createdAt = toTimestamp(result?.core?.created_at_ms ?? result?.core?.created_at ?? result?.legacy?.created_at);
-    const changesRaw =
-      about.username_changes?.count ??
-      about.username_changes_count;
+    const createdAt = toTimestamp(
+      result?.core?.created_at_ms ?? result?.core?.created_at ?? result?.legacy?.created_at,
+    );
+    const changesRaw = about.username_changes?.count ?? about.username_changes_count;
     const usernameChangesCount =
       typeof changesRaw === 'number' && Number.isFinite(changesRaw) && changesRaw >= 0
         ? Math.round(changesRaw)
@@ -977,10 +977,7 @@ export function parseAboutProfileFromUserResult(result: Json): ParsedAboutProfil
 
 export function parseAboutAccountQuery(body: Json): ParsedApiData {
   const out = emptyData();
-  const result =
-    body?.data?.user_result_by_screen_name?.result ??
-    body?.data?.user?.result ??
-    null;
+  const result = body?.data?.user_result_by_screen_name?.result ?? body?.data?.user?.result ?? null;
   const parsed = parseAboutProfileFromUserResult(result);
   if (parsed) {
     out.aboutProfiles = [parsed];

@@ -50,7 +50,7 @@ export interface MediaDownloadController {
   getEntry(postId: string): TweetMediaEntry | undefined;
 }
 
-function setSlotFeedback(slot: ActionSlot, iconOrText: 'download' | 'check' | string, ms = 1400): void {
+function setSlotFeedback(slot: ActionSlot, iconOrText: string, ms = 1400): void {
   const prev = slot.root.dataset.fsTimer;
   if (prev) window.clearTimeout(Number(prev));
   slot.setContent(
@@ -149,11 +149,11 @@ async function sendMediaDownload(
     ext: item.ext,
   });
   try {
-    const res = (await browser.runtime.sendMessage({
+    const res = await browser.runtime.sendMessage<unknown, MediaDownloadResponse | undefined>({
       type: MEDIA_DOWNLOAD_MESSAGE,
       url: item.url,
       filename,
-    })) as MediaDownloadResponse | undefined;
+    });
     return res?.ok === true;
   } catch {
     return false;
@@ -168,7 +168,10 @@ export function createMediaDownloadController(deps?: {
   const isEnabled = deps?.isEnabled ?? (() => true);
   const loadPopover =
     deps?.loadPopover ??
-    (() => loadLazyModule<() => MediaDownloadPopoverController>('lazy-media-download.js').then((fn) => fn()));
+    (() =>
+      loadLazyModule<() => MediaDownloadPopoverController>('lazy-media-download.js').then((fn) =>
+        fn(),
+      ));
   const downloadFn = deps?.download ?? sendMediaDownload;
 
   const cache = new Map<string, TweetMediaEntry>();
@@ -187,21 +190,25 @@ export function createMediaDownloadController(deps?: {
 
   const resolveEntryForArticle = (article: HTMLElement): TweetMediaEntry | null => {
     const identity = extractTweetIdentity(article);
-    const postId = identity?.tweetId ?? '';
+    const postId = identity?.postId ?? '';
     const cached = postId ? cache.get(postId) : undefined;
     if (cached && cached.items.length > 0) return cached;
     const domPhotos = extractDomPhotoItems(article);
     if (domPhotos.length > 0 && postId) {
       return {
         postId,
-        handle: identity?.handle ?? 'x',
+        handle: identity?.author.handle ?? 'x',
         items: domPhotos,
       };
     }
     return null;
   };
 
-  const onButtonClick = async (article: HTMLElement, slot: ActionSlot, event: MouseEvent): Promise<void> => {
+  const onButtonClick = async (
+    article: HTMLElement,
+    slot: ActionSlot,
+    event: MouseEvent,
+  ): Promise<void> => {
     event.preventDefault();
     event.stopPropagation();
     if (!isEnabled()) return;
@@ -245,7 +252,9 @@ export function createMediaDownloadController(deps?: {
           setSlotFeedback(slot, okCount > 0 ? 'check' : '!');
           showInlineNotice(
             slot.button,
-            okCount === entry.items.length ? `已开始下载 ${okCount} 项` : `成功 ${okCount}/${entry.items.length}`,
+            okCount === entry.items.length
+              ? `已开始下载 ${okCount} 项`
+              : `成功 ${okCount}/${entry.items.length}`,
           );
           return okCount;
         },
@@ -264,7 +273,7 @@ export function createMediaDownloadController(deps?: {
     if (!isEnabled()) return;
     if (article.getAttribute('data-testid') === 'twitterArticleReadView') return;
     const identity = extractTweetIdentity(article);
-    const cached = identity?.tweetId ? cache.get(identity.tweetId) : undefined;
+    const cached = identity?.postId ? cache.get(identity.postId) : undefined;
     if (!cached && !articleHasMediaDom(article)) return;
     if (slots.has(article)) return;
     const group = findTweetActionGroup(article);

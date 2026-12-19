@@ -224,9 +224,11 @@ export async function getCustomFilterRules(): Promise<CustomFilterRule[]> {
   }
 }
 
-export function saveCustomFilterRules(rules: readonly CustomFilterRule[]): Promise<CustomFilterRule[]> {
+export function saveCustomFilterRules(
+  rules: readonly CustomFilterRule[],
+): Promise<CustomFilterRule[]> {
   const normalized = normalizeCustomFilterRules(rules);
-  return enqueueStorageWrite(CUSTOM_FILTER_RULES_KEY, async () => {
+  return enqueueStorageWrite(async () => {
     await browser.storage.local.set({ [CUSTOM_FILTER_RULES_KEY]: normalized });
     return normalized;
   });
@@ -235,10 +237,7 @@ export function saveCustomFilterRules(rules: readonly CustomFilterRule[]): Promi
 export function subscribeCustomFilterRules(
   listener: (rules: CustomFilterRule[]) => void,
 ): () => void {
-  const onChange = (
-    changes: Record<string, { newValue?: unknown }>,
-    area: string,
-  ): void => {
+  const onChange = (changes: Record<string, { newValue?: unknown }>, area: string): void => {
     if (area !== 'local' || !(CUSTOM_FILTER_RULES_KEY in changes)) return;
     listener(normalizeCustomFilterRules(changes[CUSTOM_FILTER_RULES_KEY]?.newValue));
   };

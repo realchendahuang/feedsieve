@@ -99,7 +99,10 @@ export function handleMediaDownloadMessage(
   if (!message || typeof message !== 'object') return undefined;
   const msg = message as Partial<MediaDownloadRequest>;
   if (msg.type !== MEDIA_DOWNLOAD_MESSAGE) return undefined;
-  const runtimeId = globalThis.browser?.runtime?.id;
+  const runtimeBrowser = (
+    globalThis as { browser?: { runtime?: { id?: string }; downloads?: DownloadsApiLike } }
+  ).browser;
+  const runtimeId = runtimeBrowser?.runtime?.id;
   if (sender?.id && runtimeId && sender.id !== runtimeId) return undefined;
 
   const url = sanitizeMediaDownloadUrl(msg.url);
@@ -107,9 +110,7 @@ export function handleMediaDownloadMessage(
   const filename = sanitizeDownloadFilename(msg.filename);
   if (!filename) return Promise.resolve({ ok: false, error: 'invalid-filename' });
 
-  const api =
-    downloadsApi ??
-    (globalThis.browser as unknown as { downloads?: DownloadsApiLike } | undefined)?.downloads;
+  const api = downloadsApi ?? runtimeBrowser?.downloads;
   if (!api || typeof api.download !== 'function') {
     return Promise.resolve({ ok: false, error: 'unavailable' });
   }

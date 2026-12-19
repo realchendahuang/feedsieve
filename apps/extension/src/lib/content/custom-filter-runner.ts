@@ -45,6 +45,12 @@ function ensureStyles(): void {
   (document.head ?? document.documentElement).appendChild(style);
 }
 
+function clearCell(cell: HTMLElement): void {
+  cell.removeAttribute(CUSTOM_FOLD_ATTR);
+  cell.removeAttribute(CUSTOM_MARK_ATTR);
+  cell.querySelector(`.${CUSTOM_TAG_CLASS}`)?.remove();
+}
+
 export function createCustomFilterRunner(deps: {
   state: ContentState;
   insightStore: TweetStatsStore;
@@ -55,12 +61,6 @@ export function createCustomFilterRunner(deps: {
   let rules: CustomFilterRule[] = [];
   let unsub: (() => void) | null = null;
   const authorMeta = new Map<string, { displayName?: string; verified?: boolean }>();
-
-  const clearCell = (cell: HTMLElement): void => {
-    cell.removeAttribute(CUSTOM_FOLD_ATTR);
-    cell.removeAttribute(CUSTOM_MARK_ATTR);
-    cell.querySelector(`.${CUSTOM_TAG_CLASS}`)?.remove();
-  };
 
   const scanAll = (): void => {
     if (!isEnabled() || rules.length === 0) {
@@ -78,10 +78,10 @@ export function createCustomFilterRunner(deps: {
     const now = Date.now();
 
     for (const article of document.querySelectorAll<HTMLElement>(tweetSelectors.article)) {
-      const cell = (article.closest('[data-testid="cellInnerDiv"]') as HTMLElement | null) ?? article;
+      const cell = article.closest<HTMLElement>('[data-testid="cellInnerDiv"]') ?? article;
       const identity = extractTweetIdentity(article);
-      if (!identity?.handle) continue;
-      const handle = identity.handle.toLowerCase();
+      if (!identity?.author.handle) continue;
+      const handle = identity.author.handle.toLowerCase();
       const isExempt =
         (state.selfHandle !== null && state.selfHandle === handle) ||
         state.followingCache.has(handle) ||
@@ -95,7 +95,9 @@ export function createCustomFilterRunner(deps: {
       const origin = getCachedAccountOrigin(handle);
       const createdAt = author?.createdAt ?? origin?.createdAt;
       const accountAgeDays =
-        createdAt && Number.isFinite(createdAt) ? Math.max(0, (now - createdAt) / DAY_MS) : undefined;
+        createdAt && Number.isFinite(createdAt)
+          ? Math.max(0, (now - createdAt) / DAY_MS)
+          : undefined;
       const match = evaluateCustomFilterRules(rules, {
         handle,
         displayName: meta?.displayName,

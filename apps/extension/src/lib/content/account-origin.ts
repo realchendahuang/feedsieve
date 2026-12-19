@@ -85,7 +85,10 @@ let memoryCache = new Map<string, CachedAccountOrigin>();
 let loaded = false;
 let cooldownUntil = 0;
 
-function pruneAndTrim(map: Map<string, CachedAccountOrigin>, now = Date.now()): Map<string, CachedAccountOrigin> {
+function pruneAndTrim(
+  map: Map<string, CachedAccountOrigin>,
+  now = Date.now(),
+): Map<string, CachedAccountOrigin> {
   const next = new Map<string, CachedAccountOrigin>();
   const entries = [...map.entries()]
     .filter(([, v]) => now - v.fetchedAt < TTL_MS)
@@ -121,7 +124,10 @@ export function getCachedAccountOrigin(handle: string): CachedAccountOrigin | un
   return memoryCache.get(handle.trim().replace(/^@+/, '').toLowerCase());
 }
 
-export function recordAboutProfiles(profiles: readonly ParsedAboutProfile[], now = Date.now()): void {
+export function recordAboutProfiles(
+  profiles: readonly ParsedAboutProfile[],
+  now = Date.now(),
+): void {
   if (profiles.length === 0) return;
   for (const p of profiles) {
     const key = p.handle.trim().replace(/^@+/, '').toLowerCase();
@@ -132,12 +138,14 @@ export function recordAboutProfiles(profiles: readonly ParsedAboutProfile[], now
       ...(p.isLocationAccurate !== undefined ? { isLocationAccurate: p.isLocationAccurate } : {}),
       ...(p.signupSource ? { signupSource: p.signupSource } : {}),
       ...(p.createdAt !== undefined ? { createdAt: p.createdAt } : {}),
-      ...(p.usernameChangesCount !== undefined ? { usernameChangesCount: p.usernameChangesCount } : {}),
+      ...(p.usernameChangesCount !== undefined
+        ? { usernameChangesCount: p.usernameChangesCount }
+        : {}),
       fetchedAt: now,
     });
   }
   memoryCache = pruneAndTrim(memoryCache, now);
-  void enqueueStorageWrite(ACCOUNT_ORIGIN_CACHE_KEY, async () => {
+  void enqueueStorageWrite(async () => {
     await browser.storage.local.set({
       [ACCOUNT_ORIGIN_CACHE_KEY]: Object.fromEntries(memoryCache.entries()),
     });
@@ -152,7 +160,10 @@ function readCsrfCookie(): string | null {
 /** 仅在用户主动点击属地徽章时单发 1 次 AboutAccountQuery。 */
 export async function fetchAboutProfileOnce(
   handle: string,
-): Promise<{ ok: true; origin: CachedAccountOrigin } | { ok: false; reason: 'cooldown' | 'no-query' | 'failed' | 'empty' }> {
+): Promise<
+  | { ok: true; origin: CachedAccountOrigin }
+  | { ok: false; reason: 'cooldown' | 'no-query' | 'failed' | 'empty' }
+> {
   const key = handle.trim().replace(/^@+/, '').toLowerCase();
   const cached = getCachedAccountOrigin(key);
   if (cached && Date.now() - cached.fetchedAt < TTL_MS) {
@@ -229,9 +240,10 @@ export function ensureProfileOriginChip(handle: string | null): void {
     borderRadius: '999px',
     border: '1px solid var(--fs-tone-border, rgba(128,128,128,0.28))',
     background: 'transparent',
-    color: cached?.isLocationAccurate === false
-      ? 'var(--fs-tone-warning-ink, #d97706)'
-      : 'var(--fs-tone-ink-muted, #6b7280)',
+    color:
+      cached?.isLocationAccurate === false
+        ? 'var(--fs-tone-warning-ink, #d97706)'
+        : 'var(--fs-tone-ink-muted, #6b7280)',
     fontFamily: 'var(--fs-tone-sans, system-ui, sans-serif)',
     fontSize: '12px',
     lineHeight: '1.4',
