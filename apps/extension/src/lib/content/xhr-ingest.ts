@@ -13,6 +13,7 @@ import { sanitizeBookmarkEvent } from '../bookmarks/bookmark-ingest';
 import { setSelfHandle, upsertFollowingAccounts } from '../community/following-allowlist';
 import type { FollowingSync } from '../community/following-sync';
 import { saveUserIds } from '../community/user-ids';
+import { recordAboutProfiles } from '../content/account-origin';
 import type { AccountIdentityObservation } from '../crm/account-notes';
 import type { PageScanController } from '../detection/page-scan-controller';
 import type { InsightDecorations } from '../insight/decorations';
@@ -113,6 +114,9 @@ export function createXhrIngest(deps: {
           ...(sanitized.sourceUrl ? { sourceUrl: sanitized.sourceUrl } : {}),
           matchedEndpoints: ['Following'],
         });
+      }
+      if (sanitized.aboutProfiles && sanitized.aboutProfiles.length > 0) {
+        recordAboutProfiles(sanitized.aboutProfiles);
       }
       if (sanitized.idEntries.length > 0) {
         void saveUserIds(sanitized.idEntries).catch(() => {

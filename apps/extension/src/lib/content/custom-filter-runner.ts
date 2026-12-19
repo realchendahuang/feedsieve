@@ -1,0 +1,173 @@
+/**
+ * 自定义过滤规则执行器（时间线 / 评论区 / 搜索页）：
+ * - 严格只做 `mark`（左琥珀警示条 + 规则名胶囊）或 `fold`（温和折叠 `data-fs-custom-fold="1"`，
+ *   自动联动搜索页「已折叠 N 条 · 展开」），绝不自动拉黑。
+ * - 自动豁免自己、已关注、个人白名单。
+ */
+import { extractTweetIdentity, tweetSelectors } from '@feedsieve/x-adapter';
+import type { TweetStatsStore } from '../insight/tweet-stats';
+import type { SanitizedTweetStat } from '../platform/xhr-bridge-guard';
+import {
+  evaluateCustomFilterRules,
+  getCustomFilterRules,
+  subscribeCustomFilterRules,
+  type CustomFilterRule,
+} from '../settings/custom-filter-rules';
+import { getCachedAccountOrigin } from './account-origin';
+import type { ContentState } from './page-state';
+import { updateSearchFoldBar } from './search-fold-bar';
+
+export const CUSTOM_FOLD_ATTR = 'data-fs-custom-fold';
+export const CUSTOM_MARK_ATTR = 'data-fs-custom-mark';
+const CUSTOM_TAG_CLASS = 'fs-custom-rule-tag';
+const STYLE_ID = 'feedsieve-custom-filter-styles';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function ensureStyles(): void {
+  if (document.getElementById(STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = `
+    [${CUSTOM_FOLD_ATTR}="1"] { display: none !important; }
+    [${CUSTOM_MARK_ATTR}] { box-shadow: inset 3px 0 0 var(--fs-tone-warning, #d97706); }
+    .${CUSTOM_TAG_CLASS} {
+      display: inline-flex;
+      align-items: center;
+      margin: 0 16px 6px 64px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-family: var(--fs-tone-sans, system-ui, sans-serif);
+      color: var(--fs-tone-warning-ink, #b45309);
+      background: var(--fs-tone-warning-soft, rgba(217,119,6,0.12));
+    }
+  `;
+  (document.head ?? document.documentElement).appendChild(style);
+}
+
+export function createCustomFilterRunner(deps: {
+  state: ContentState;
+  insightStore: TweetStatsStore;
+  isEnabled?: () => boolean;
+}) {
+  const { state, insightStore } = deps;
+  const isEnabled = deps.isEnabled ?? (() => true);
+  let rules: CustomFilterRule[] = [];
+  let unsub: (() => void) | null = null;
+  const authorMeta = new Map<string, { displayName?: string; verified?: boolean }>();
+
+  const clearCell = (cell: HTMLElement): void => {
+    cell.removeAttribute(CUSTOM_FOLD_ATTR);
+    cell.removeAttribute(CUSTOM_MARK_ATTR);
+    cell.querySelector(`.${CUSTOM_TAG_CLASS}`)?.remove();
+  };
+
+  const scanAll = (): void => {
+    if (!isEnabled() || rules.length === 0) {
+      for (const el of document.querySelectorAll<HTMLElement>(
+        `[${CUSTOM_FOLD_ATTR}], [${CUSTOM_MARK_ATTR}]`,
+      )) {
+        clearCell(el);
+      }
+      updateSearchFoldBar();
+      return;
+    }
+    ensureStyles();
+    const isSearch = location.pathname === '/search';
+    const isDetail = /\/status\/\d+/.test(location.pathname);
+    const now = Date.now();
+
+    for (const article of document.querySelectorAll<HTMLElement>(tweetSelectors.article)) {
+      const cell = (article.closest('[data-testid="cellInnerDiv"]') as HTMLElement | null) ?? article;
+      const identity = extractTweetIdentity(article);
+      if (!identity?.handle) continue;
+      const handle = identity.handle.toLowerCase();
+      const isExempt =
+        (state.selfHandle !== null && state.selfHandle === handle) ||
+        state.followingCache.has(handle) ||
+        state.allowCache.has(handle);
+      if (isExempt) {
+        clearCell(cell);
+        continue;
+      }
+      const author = insightStore.author(handle);
+      const meta = authorMeta.get(handle);
+      const origin = getCachedAccountOrigin(handle);
+      const createdAt = author?.createdAt ?? origin?.createdAt;
+      const accountAgeDays =
+        createdAt && Number.isFinite(createdAt) ? Math.max(0, (now - createdAt) / DAY_MS) : undefined;
+      const match = evaluateCustomFilterRules(rules, {
+        handle,
+        displayName: meta?.displayName,
+        bio: state.bioCache.get(handle),
+        followers: author?.followers,
+        followingCount: author?.followingCount,
+        accountAgeDays,
+        isBlueVerified: meta?.verified,
+        country: origin?.accountBasedIn,
+        isReply: isDetail,
+        isSearch,
+        isExempt: false,
+      });
+
+      if (!match) {
+        clearCell(cell);
+        continue;
+      }
+      if (match.action === 'fold') {
+        cell.removeAttribute(CUSTOM_MARK_ATTR);
+        cell.querySelector(`.${CUSTOM_TAG_CLASS}`)?.remove();
+        cell.setAttribute(CUSTOM_FOLD_ATTR, '1');
+      } else {
+        cell.removeAttribute(CUSTOM_FOLD_ATTR);
+        cell.setAttribute(CUSTOM_MARK_ATTR, match.ruleId);
+        if (!cell.querySelector(`.${CUSTOM_TAG_CLASS}`)) {
+          const tag = document.createElement('div');
+          tag.className = CUSTOM_TAG_CLASS;
+          tag.textContent = match.reason;
+          cell.appendChild(tag);
+        }
+      }
+    }
+    updateSearchFoldBar();
+  };
+
+  return {
+    recordTweets(tweets: readonly SanitizedTweetStat[]): void {
+      for (const tweet of tweets) {
+        if (!tweet.displayName && tweet.verified === undefined) continue;
+        const key = tweet.handle.toLowerCase();
+        const prev = authorMeta.get(key) ?? {};
+        authorMeta.set(key, {
+          displayName: tweet.displayName ?? prev.displayName,
+          verified: tweet.verified ?? prev.verified,
+        });
+        if (authorMeta.size > 3000) {
+          const oldest = authorMeta.keys().next().value;
+          if (oldest) authorMeta.delete(oldest);
+        }
+      }
+    },
+    start(): void {
+      void getCustomFilterRules().then((loaded) => {
+        rules = loaded;
+        scanAll();
+      });
+      unsub = subscribeCustomFilterRules((next) => {
+        rules = next;
+        scanAll();
+      });
+    },
+    scanAll,
+    stop(): void {
+      unsub?.();
+      unsub = null;
+      for (const el of document.querySelectorAll<HTMLElement>(
+        `[${CUSTOM_FOLD_ATTR}], [${CUSTOM_MARK_ATTR}]`,
+      )) {
+        clearCell(el);
+      }
+      document.getElementById(STYLE_ID)?.remove();
+    },
+  };
+}

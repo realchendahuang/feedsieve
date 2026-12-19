@@ -116,6 +116,17 @@ export interface ParsedFollowingAccount {
   xUserId?: string;
 }
 
+/** X「关于此账号 / AboutAccountQuery」公开透明度元数据。 */
+export interface ParsedAboutProfile {
+  handle: string;
+  xUserId?: string;
+  accountBasedIn?: string;
+  isLocationAccurate?: boolean;
+  signupSource?: string;
+  createdAt?: number;
+  usernameChangesCount?: number;
+}
+
 export interface ParsedApiData {
   tweets: ParsedTweet[];
   promoted: ParsedTweet[];
@@ -129,6 +140,8 @@ export interface ParsedApiData {
   selfHandle?: string;
   /** 资料端点（UserByScreenName）返回的账号。 */
   users: ParsedProfileUser[];
+  /** AboutAccountQuery 或用户资料内联的账号属地/透明度数据。 */
+  aboutProfiles?: ParsedAboutProfile[];
   /** 命中的端点类别，便于调试与统计。 */
   matchedEndpoints: string[];
 }
@@ -908,7 +921,78 @@ function isBareGraphqlUrl(url: string): boolean {
   }
 }
 
+/** 从 UserResult 节点抽 about_profile 透明度字段（不存在时返回 null）。 */
+export function parseAboutProfileFromUserResult(result: Json): ParsedAboutProfile | null {
+  try {
+    const about = result?.about_profile;
+    if (!about || typeof about !== 'object') return null;
+    const rawHandle = result?.core?.screen_name ?? result?.legacy?.screen_name;
+    const handle = typeof rawHandle === 'string' && rawHandle.trim() ? rawHandle.trim() : '';
+    if (!handle) return null;
+    const accountBasedIn =
+      typeof about.account_based_in === 'string' && about.account_based_in.trim()
+        ? about.account_based_in.trim().slice(0, 80)
+        : undefined;
+    const isLocationAccurate =
+      typeof about.is_location_accurate === 'boolean' ? about.is_location_accurate : undefined;
+    const signupSource =
+      typeof about.signup_source === 'string' && about.signup_source.trim()
+        ? about.signup_source.trim().slice(0, 64)
+        : undefined;
+    const createdAt = toTimestamp(result?.core?.created_at_ms ?? result?.core?.created_at ?? result?.legacy?.created_at);
+    const changesRaw =
+      about.username_changes?.count ??
+      about.username_changes_count;
+    const usernameChangesCount =
+      typeof changesRaw === 'number' && Number.isFinite(changesRaw) && changesRaw >= 0
+        ? Math.round(changesRaw)
+        : typeof changesRaw === 'string' && /^\d+$/.test(changesRaw)
+          ? Number.parseInt(changesRaw, 10)
+          : undefined;
+    if (
+      accountBasedIn === undefined &&
+      isLocationAccurate === undefined &&
+      signupSource === undefined &&
+      usernameChangesCount === undefined
+    ) {
+      return null;
+    }
+    const xUserId =
+      typeof result?.rest_id === 'string' && /^\d+$/.test(result.rest_id)
+        ? (result.rest_id as string)
+        : undefined;
+    return {
+      handle,
+      ...(xUserId ? { xUserId } : {}),
+      ...(accountBasedIn ? { accountBasedIn } : {}),
+      ...(isLocationAccurate !== undefined ? { isLocationAccurate } : {}),
+      ...(signupSource ? { signupSource } : {}),
+      ...(createdAt !== undefined ? { createdAt } : {}),
+      ...(usernameChangesCount !== undefined ? { usernameChangesCount } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function parseAboutAccountQuery(body: Json): ParsedApiData {
+  const out = emptyData();
+  const result =
+    body?.data?.user_result_by_screen_name?.result ??
+    body?.data?.user?.result ??
+    null;
+  const parsed = parseAboutProfileFromUserResult(result);
+  if (parsed) {
+    out.aboutProfiles = [parsed];
+    out.matchedEndpoints.push('AboutAccountQuery');
+  }
+  return out;
+}
+
 function dispatchByOperation(operation: string, body: Json): ParsedApiData | null {
+  if (operation === 'AboutAccountQuery' || operation.startsWith('AboutAccountQuery')) {
+    return parseAboutAccountQuery(body);
+  }
   if ((TWEET_DETAIL_OPERATIONS as readonly string[]).includes(operation)) {
     return parseTweetDetail(body);
   }
@@ -971,6 +1055,10 @@ function parseGraphqlByShape(body: Json, operationName?: string | null): ParsedA
   }
   if (data.search_by_raw_query?.search_timeline?.timeline?.instructions) {
     return attachScreenNameUser(body, parseSearchTimeline(body));
+  }
+  const aboutResult = data.user_result_by_screen_name?.result ?? data.user?.result;
+  if (aboutResult?.about_profile) {
+    return parseAboutAccountQuery(body);
   }
   if (
     data.bookmark_timeline_v2?.timeline?.instructions ||

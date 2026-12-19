@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react';
+import { CustomRulesSection } from './CustomRulesSection';
 import {
   ToneBadge,
   ToneButton,
@@ -585,6 +586,7 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
           <SkeletonList />
         )}
       </section>
+      <CustomRulesSection />
     </div>
   );
 }

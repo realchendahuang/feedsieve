@@ -67,6 +67,13 @@ import {
 } from '../src/lib/insight/insight-sync';
 import { createLazyPostInsight, type PostInsightMultiple, type PostInsightSnapshot } from '../src/lib/insight/post-insight-loader';
 import { createMediaDownloadController } from '../src/lib/content/media-download';
+import {
+  clearProfileOriginChip,
+  ensureProfileOriginChip,
+  loadAccountOriginCache,
+} from '../src/lib/content/account-origin';
+import { createCustomFilterRunner } from '../src/lib/content/custom-filter-runner';
+import { profileFromPath } from '@feedsieve/x-adapter';
 import { PROFILE_UPDATED_MESSAGE } from '../src/lib/insight/profile-catalog';
 import { createProfileInsight } from '../src/lib/insight/profile-insight';
 import {
@@ -507,6 +514,17 @@ export default defineContentScript({
     const mediaDownload = createMediaDownloadController({
       isEnabled: () => true,
     });
+    // 账号属地本地缓存 + 自定义过滤规则（仅标黄/温和折叠，绝不自动拉黑）
+    void loadAccountOriginCache().then(() => {
+      if (contentInvalidated) return;
+      ensureProfileOriginChip(profileFromPath(location.pathname)?.handle ?? null);
+    });
+    const customFilterRunner = createCustomFilterRunner({
+      state,
+      insightStore,
+      isEnabled: () => modules.filter,
+    });
+    customFilterRunner.start();
     // 主页补全：用户点工具条图标后才慢慢往下滚，模拟人滑动的节奏。
     // 状态广播给扩展页：面板关掉再打开也能看到进度和「停止」。
     const profileFill = createProfileFill({
@@ -523,6 +541,8 @@ export default defineContentScript({
       aiCheck.decorate();
       lazyPostInsight.refresh();
       mediaDownload.scanAll();
+      customFilterRunner.scanAll();
+      ensureProfileOriginChip(profileFromPath(location.pathname)?.handle ?? null);
     };
     scanWiring.rebuildForEnrichment = scan.rebuildForEnrichment;
     const sync = createStateSync({
@@ -564,6 +584,7 @@ export default defineContentScript({
       },
       onTweets: (tweets) => {
         mediaDownload.recordTweets(tweets);
+        customFilterRunner.recordTweets(tweets);
         if (!modules.aiCheck) return;
         aiCheck.ingest(
           tweets.map((tweet) => ({
@@ -739,6 +760,8 @@ export default defineContentScript({
       articleHelper?.stop();
       cleanUi.stop();
       mediaDownload.dispose();
+      customFilterRunner.stop();
+      clearProfileOriginChip();
       // 扩展被重载/停用后别再继续滚页面
       profileFill.stop();
       insight.dispose();

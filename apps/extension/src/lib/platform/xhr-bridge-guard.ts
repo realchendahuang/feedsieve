@@ -131,6 +131,18 @@ export interface SanitizedBridgeData {
   tweetStats: SanitizedTweetStat[];
   /** 作者公开统计（量级标签）：来自推文作者与资料端点。 */
   authorStats: SanitizedAuthorStat[];
+  /** AboutAccountQuery 或用户资料内联的账号属地/透明度元数据。 */
+  aboutProfiles?: SanitizedAboutProfile[];
+}
+
+export interface SanitizedAboutProfile {
+  handle: string;
+  xUserId?: string;
+  accountBasedIn?: string;
+  isLocationAccurate?: boolean;
+  signupSource?: string;
+  createdAt?: number;
+  usernameChangesCount?: number;
 }
 
 export type PostMediaItemKind = 'photo' | 'video' | 'gif';
@@ -491,6 +503,31 @@ export function sanitizeBridgePayload(raw: unknown): SanitizedBridgeData | null 
   const sourceUrl =
     typeof data.sourceUrl === 'string' && data.sourceUrl.length > 0 ? data.sourceUrl : undefined;
 
+  const aboutProfiles: SanitizedAboutProfile[] = [];
+  const rawAbout = Array.isArray(data.aboutProfiles) ? data.aboutProfiles : [];
+  for (const item of rawAbout) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const handle = normalizeStrictHandle(obj.handle);
+    if (!handle) continue;
+    const xUserId = sanitizeXUserId(obj.xUserId);
+    const accountBasedIn = sanitizeText(obj.accountBasedIn, 80);
+    const signupSource = sanitizeText(obj.signupSource, 64);
+    const createdAt = sanitizeTimestamp(obj.createdAt);
+    const usernameChangesCount = sanitizeCount(obj.usernameChangesCount);
+    const isLocationAccurate =
+      typeof obj.isLocationAccurate === 'boolean' ? obj.isLocationAccurate : undefined;
+    aboutProfiles.push({
+      handle,
+      ...(xUserId ? { xUserId } : {}),
+      ...(accountBasedIn ? { accountBasedIn } : {}),
+      ...(isLocationAccurate !== undefined ? { isLocationAccurate } : {}),
+      ...(signupSource ? { signupSource } : {}),
+      ...(createdAt !== undefined ? { createdAt } : {}),
+      ...(usernameChangesCount !== undefined ? { usernameChangesCount } : {}),
+    });
+  }
+
   return {
     ...(data.replay === true ? { replay: true } : {}),
     idEntries,
@@ -503,5 +540,6 @@ export function sanitizeBridgePayload(raw: unknown): SanitizedBridgeData | null 
     ...(sourceUrl ? { sourceUrl } : {}),
     tweetStats,
     authorStats,
+    ...(aboutProfiles.length > 0 ? { aboutProfiles } : {}),
   };
 }
