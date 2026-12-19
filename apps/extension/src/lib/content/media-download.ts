@@ -44,7 +44,7 @@ export interface MediaDownloadPopoverController {
 export interface MediaDownloadController {
   recordTweets(tweets: readonly SanitizedTweetStat[]): void;
   decorateArticle(article: HTMLElement): void;
-  scanAll(root?: ParentNode): void;
+  scanAll(root?: ParentNode, articles?: readonly HTMLElement[]): void;
   closePopover(): void;
   dispose(): void;
   getEntry(postId: string): TweetMediaEntry | undefined;
@@ -304,9 +304,10 @@ export function createMediaDownloadController(deps?: {
       }
     },
     decorateArticle,
-    scanAll(root: ParentNode = document) {
+    scanAll(root: ParentNode = document, articles?: readonly HTMLElement[]) {
       if (!isEnabled()) return;
-      for (const article of root.querySelectorAll<HTMLElement>(tweetSelectors.article)) {
+      const list = articles ?? root.querySelectorAll<HTMLElement>(tweetSelectors.article);
+      for (const article of list) {
         decorateArticle(article);
       }
     },

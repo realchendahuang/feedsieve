@@ -217,11 +217,12 @@ export function createThreadUnrollController(deps?: {
         }
       }
     },
-    scanAll(root: ParentNode = document): void {
+    scanAll(root: ParentNode = document, articles?: readonly HTMLElement[]): void {
       if (!isEnabled()) return;
       // 克制入口：只在推文详情页提供「展开串推」按钮，保持时间线干净
       if (!/\/status\/\d+/.test(location.pathname)) return;
-      for (const article of root.querySelectorAll<HTMLElement>(tweetSelectors.article)) {
+      const list = articles ?? root.querySelectorAll<HTMLElement>(tweetSelectors.article);
+      for (const article of list) {
         if (slots.has(article)) continue;
         const group = findTweetActionGroup(article);
         if (!group || group.querySelector(`[data-fs-action="${UNROLL_SLOT_ID}"]`)) continue;

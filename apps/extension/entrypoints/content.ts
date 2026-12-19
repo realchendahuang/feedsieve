@@ -1,6 +1,5 @@
 import { outlierMultiple } from '@feedsieve/metrics';
-import { noteTimelineHealth } from '@feedsieve/x-adapter';
-import { profileFromPath } from '@feedsieve/x-adapter';
+import { noteTimelineHealth, profileFromPath, tweetSelectors } from '@feedsieve/x-adapter';
 import { createAiCheckCore } from '../src/lib/ai-check/ai-check-core';
 import { BOOKMARK_INGEST_MESSAGE } from '../src/lib/bookmarks/bookmark-ingest';
 import { subscribeCommunity } from '../src/lib/community/community-settings';
@@ -155,6 +154,14 @@ import {
  * src/lib/content/ 各内聚模块（page-state / scan / badges / manual-actions /
  * block-core / blocked-fold / block-queue / state-sync / xhr-ingest / messages / styles）。
  */
+function runSafe(fn: () => void): void {
+  try {
+    fn();
+  } catch {
+    // 单个增强模块异常不得阻塞其余模块与属地徽章更新
+  }
+}
+
 export default defineContentScript({
   matches: ['https://x.com/*'],
   main(ctx) {
@@ -549,11 +556,12 @@ export default defineContentScript({
     scanWiring.scanDone = () => {
       aiCheck.decorate();
       lazyPostInsight.refresh();
-      mediaDownload.scanAll();
-      customFilterRunner.scanAll();
-      threadUnroll.scanAll();
-      inlineTranslate.scanAll();
-      ensureProfileOriginChip(profileFromPath(location.pathname)?.handle ?? null);
+      const articles = [...document.querySelectorAll<HTMLElement>(tweetSelectors.article)];
+      runSafe(() => mediaDownload.scanAll(document, articles));
+      runSafe(() => customFilterRunner.scanAll(articles));
+      runSafe(() => threadUnroll.scanAll(document, articles));
+      runSafe(() => inlineTranslate.scanAll(document, articles));
+      runSafe(() => ensureProfileOriginChip(profileFromPath(location.pathname)?.handle ?? null));
     };
     scanWiring.rebuildForEnrichment = scan.rebuildForEnrichment;
     const sync = createStateSync({

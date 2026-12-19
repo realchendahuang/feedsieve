@@ -6,6 +6,23 @@
 
 export const SEARCH_FOLD_BAR_ID = 'feedsieve-search-fold-bar';
 export const SEARCH_UNFOLD_ATTR = 'data-fs-search-unfolded';
+const SEARCH_FOLD_STYLE_ID = 'feedsieve-search-fold-style';
+
+function ensureFoldBarStyles(): void {
+  if (document.getElementById(SEARCH_FOLD_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = SEARCH_FOLD_STYLE_ID;
+  style.textContent = `
+    #${SEARCH_FOLD_BAR_ID} button:focus-visible {
+      outline: 2px solid var(--fs-tone-accent, #0ea5e9);
+      outline-offset: 2px;
+    }
+    #${SEARCH_FOLD_BAR_ID} button:hover {
+      color: var(--fs-tone-ink, inherit);
+    }
+  `;
+  (document.head ?? document.documentElement).appendChild(style);
+}
 
 function countFoldedOnSearch(): number {
   if (location.pathname !== '/search') return 0;
@@ -40,6 +57,7 @@ export function updateSearchFoldBar(): void {
     document.querySelector('[data-testid="primaryColumn"] section[role="region"]') ??
     document.querySelector('[data-testid="primaryColumn"]');
   if (!host) return;
+  ensureFoldBarStyles();
 
   const bar = document.createElement('div');
   bar.id = SEARCH_FOLD_BAR_ID;
@@ -70,11 +88,15 @@ export function updateSearchFoldBar(): void {
   });
   btn.addEventListener('click', () => {
     const nextUnfolded = document.documentElement.getAttribute(SEARCH_UNFOLD_ATTR) !== 'true';
-    document.documentElement.toggleAttribute(SEARCH_UNFOLD_ATTR, nextUnfolded);
     if (nextUnfolded) {
       document.documentElement.setAttribute(SEARCH_UNFOLD_ATTR, 'true');
+    } else {
+      document.documentElement.removeAttribute(SEARCH_UNFOLD_ATTR);
     }
-    btn.textContent = nextUnfolded ? `已显示 ${count} 条 · 收起` : `已折叠 ${count} 条 · 展开`;
+    const currentCount = countFoldedOnSearch();
+    btn.textContent = nextUnfolded
+      ? `已显示 ${currentCount} 条 · 收起`
+      : `已折叠 ${currentCount} 条 · 展开`;
   });
 
   bar.appendChild(btn);

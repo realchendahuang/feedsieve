@@ -961,13 +961,15 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
                   </ToneButton>
                 }
                 secondaryAction={
-                  <ToneButton
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => openPopupRoute('?view=keywords')}
-                  >
-                    {copy.manageLocal}
-                  </ToneButton>
+                  importableCachedRules.length > 0 ? (
+                    <ToneButton
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => openPopupRoute('?view=keywords')}
+                    >
+                      {copy.manageLocal}
+                    </ToneButton>
+                  ) : undefined
                 }
               />
             ) : (

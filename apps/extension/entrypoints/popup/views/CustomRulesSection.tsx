@@ -1,181 +1,386 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ToneBadge,
+  ToneButton,
+  ToneCheckbox,
+  ToneHelpIcon,
+  ToneInput,
+  ToneSelect,
+} from '../../../src/components/ui';
+import type { UiLanguage } from '../../../src/lib/platform/i18n';
 import {
   getCustomFilterRules,
   saveCustomFilterRules,
+  type BlueVerifiedMode,
   type CustomFilterAction,
   type CustomFilterRule,
   type CustomFilterScope,
 } from '../../../src/lib/settings/custom-filter-rules';
 
-export function CustomRulesSection() {
+const COPY = {
+  zh: {
+    title: '自定义过滤规则',
+    hint: '仅本地标黄或温和折叠（可展开），绝不自动拉黑；自己、已关注与个人白名单始终豁免。至少填写一个匹配条件。',
+    count: (n: number) => `${n} 条`,
+    namePlaceholder: '规则名称',
+    fold: '温和折叠',
+    mark: '仅标黄',
+    foldShort: '折叠',
+    markShort: '标黄',
+    scopeAll: '全部页面',
+    scopeReplies: '仅评论区',
+    scopeSearch: '仅搜索页',
+    bioPlaceholder: '简介词（逗号分隔）',
+    nameContainsPlaceholder: '昵称 / @词（逗号分隔）',
+    countriesPlaceholder: '地区（如 India）',
+    minFollowersPlaceholder: '粉丝 ≥',
+    maxFollowersPlaceholder: '粉丝 ≤',
+    maxAgePlaceholder: '注册 ≤ 天数',
+    minRatioPlaceholder: '关注比 ≥',
+    blueAny: '蓝V不限',
+    blueOnly: '仅蓝V',
+    blueExclude: '仅非蓝V',
+    addRule: '添加规则',
+    saveEdit: '保存修改',
+    cancelEdit: '取消',
+    edit: '编辑',
+    remove: '删除',
+    needName: '请输入规则名称',
+    needCondition: '请至少填写一个匹配条件',
+    invalidRange: '粉丝下限不能大于上限',
+  },
+  en: {
+    title: 'Custom filter rules',
+    hint: 'Local mark or soft fold only (expandable), never auto-blocks. You, accounts you follow, and your allowlist are always exempt. Add at least one condition.',
+    count: (n: number) => `${n}`,
+    namePlaceholder: 'Rule name',
+    fold: 'Soft fold',
+    mark: 'Mark only',
+    foldShort: 'Fold',
+    markShort: 'Mark',
+    scopeAll: 'All pages',
+    scopeReplies: 'Replies only',
+    scopeSearch: 'Search only',
+    bioPlaceholder: 'Bio terms (comma-separated)',
+    nameContainsPlaceholder: 'Name / @handle terms',
+    countriesPlaceholder: 'Region (e.g. India)',
+    minFollowersPlaceholder: 'Followers ≥',
+    maxFollowersPlaceholder: 'Followers ≤',
+    maxAgePlaceholder: 'Account age ≤ days',
+    minRatioPlaceholder: 'Following ratio ≥',
+    blueAny: 'Any verified',
+    blueOnly: 'Blue verified only',
+    blueExclude: 'Non-blue only',
+    addRule: 'Add rule',
+    saveEdit: 'Save changes',
+    cancelEdit: 'Cancel',
+    edit: 'Edit',
+    remove: 'Delete',
+    needName: 'Enter a rule name',
+    needCondition: 'Set at least one condition',
+    invalidRange: 'Min followers cannot exceed max',
+  },
+} as const;
+
+function parseOptionalNumber(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const n = Number(trimmed);
+  if (!Number.isFinite(n) || n < 0) return undefined;
+  return n;
+}
+
+export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage }) {
+  const copy = COPY[language];
   const [rules, setRules] = useState<CustomFilterRule[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const errorTimerRef = useRef<number | null>(null);
+
   const [name, setName] = useState('');
   const [action, setAction] = useState<CustomFilterAction>('fold');
   const [applyOn, setApplyOn] = useState<CustomFilterScope>('all');
   const [bioContains, setBioContains] = useState('');
+  const [nameContains, setNameContains] = useState('');
   const [countries, setCountries] = useState('');
+  const [minFollowers, setMinFollowers] = useState('');
+  const [maxFollowers, setMaxFollowers] = useState('');
   const [maxAgeDays, setMaxAgeDays] = useState('');
   const [minRatio, setMinRatio] = useState('');
-  const [blueVerified, setBlueVerified] = useState<'any' | 'only' | 'exclude'>('any');
+  const [blueVerified, setBlueVerified] = useState<BlueVerifiedMode>('any');
 
   useEffect(() => {
     void getCustomFilterRules().then(setRules);
+    return () => {
+      if (errorTimerRef.current !== null) window.clearTimeout(errorTimerRef.current);
+    };
   }, []);
+
+  const showError = (msg: string) => {
+    if (errorTimerRef.current !== null) window.clearTimeout(errorTimerRef.current);
+    setError(msg);
+    errorTimerRef.current = window.setTimeout(() => {
+      errorTimerRef.current = null;
+      setError(null);
+    }, 3000);
+  };
+
+  const resetForm = () => {
+    setEditingId(null);
+    setName('');
+    setAction('fold');
+    setApplyOn('all');
+    setBioContains('');
+    setNameContains('');
+    setCountries('');
+    setMinFollowers('');
+    setMaxFollowers('');
+    setMaxAgeDays('');
+    setMinRatio('');
+    setBlueVerified('any');
+  };
 
   const persist = async (next: CustomFilterRule[]) => {
     const saved = await saveCustomFilterRules(next);
     setRules(saved);
   };
 
-  const onAdd = async () => {
+  const startEdit = (rule: CustomFilterRule) => {
+    setEditingId(rule.id);
+    setError(null);
+    setName(rule.name);
+    setAction(rule.action);
+    setApplyOn(rule.applyOn);
+    setBioContains(rule.bioContains ?? '');
+    setNameContains(rule.nameContains ?? '');
+    setCountries(rule.countries?.join(', ') ?? '');
+    setMinFollowers(rule.minFollowers !== undefined ? String(rule.minFollowers) : '');
+    setMaxFollowers(rule.maxFollowers !== undefined ? String(rule.maxFollowers) : '');
+    setMaxAgeDays(rule.maxAccountAgeDays !== undefined ? String(rule.maxAccountAgeDays) : '');
+    setMinRatio(rule.minFollowingRatio !== undefined ? String(rule.minFollowingRatio) : '');
+    setBlueVerified(rule.blueVerified ?? 'any');
+  };
+
+  const onSubmit = async () => {
     const trimmed = name.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      showError(copy.needName);
+      return;
+    }
+
+    const parsedMinFollowers = parseOptionalNumber(minFollowers);
+    const parsedMaxFollowers = parseOptionalNumber(maxFollowers);
+    const parsedMaxAge = parseOptionalNumber(maxAgeDays);
+    const parsedMinRatio = parseOptionalNumber(minRatio);
+    const parsedCountries = countries
+      .split(/[,，]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const parsedBio = bioContains.trim();
+    const parsedNameContains = nameContains.trim();
+
+    if (
+      parsedMinFollowers !== undefined &&
+      parsedMaxFollowers !== undefined &&
+      parsedMinFollowers > parsedMaxFollowers
+    ) {
+      showError(copy.invalidRange);
+      return;
+    }
+
+    const hasCondition =
+      parsedMinFollowers !== undefined ||
+      parsedMaxFollowers !== undefined ||
+      parsedMaxAge !== undefined ||
+      parsedMinRatio !== undefined ||
+      parsedCountries.length > 0 ||
+      parsedBio.length > 0 ||
+      parsedNameContains.length > 0 ||
+      blueVerified !== 'any';
+
+    if (!hasCondition) {
+      showError(copy.needCondition);
+      return;
+    }
+
+    const existing = editingId ? rules.find((r) => r.id === editingId) : undefined;
     const rule: CustomFilterRule = {
-      id: `cr_${Date.now().toString(36)}`,
+      id: existing?.id ?? `cr_${Date.now().toString(36)}`,
       name: trimmed,
-      enabled: true,
+      enabled: existing?.enabled ?? true,
       action,
       applyOn,
-      ...(bioContains.trim() ? { bioContains: bioContains.trim() } : {}),
-      ...(countries.trim()
-        ? {
-            countries: countries
-              .split(/[,，]/)
-              .map((s) => s.trim())
-              .filter(Boolean),
-          }
-        : {}),
-      ...(maxAgeDays.trim() && Number.isFinite(Number(maxAgeDays))
-        ? { maxAccountAgeDays: Math.max(0, Number(maxAgeDays)) }
-        : {}),
-      ...(minRatio.trim() && Number.isFinite(Number(minRatio))
-        ? { minFollowingRatio: Math.max(0, Number(minRatio)) }
-        : {}),
+      ...(parsedBio ? { bioContains: parsedBio } : {}),
+      ...(parsedNameContains ? { nameContains: parsedNameContains } : {}),
+      ...(parsedCountries.length > 0 ? { countries: parsedCountries } : {}),
+      ...(parsedMinFollowers !== undefined ? { minFollowers: parsedMinFollowers } : {}),
+      ...(parsedMaxFollowers !== undefined ? { maxFollowers: parsedMaxFollowers } : {}),
+      ...(parsedMaxAge !== undefined ? { maxAccountAgeDays: parsedMaxAge } : {}),
+      ...(parsedMinRatio !== undefined ? { minFollowingRatio: parsedMinRatio } : {}),
       ...(blueVerified !== 'any' ? { blueVerified } : {}),
     };
-    await persist([rule, ...rules]);
-    setName('');
-    setBioContains('');
-    setCountries('');
-    setMaxAgeDays('');
-    setMinRatio('');
-    setBlueVerified('any');
+
+    const next = existing ? rules.map((r) => (r.id === existing.id ? rule : r)) : [rule, ...rules];
+    await persist(next);
+    setError(null);
+    resetForm();
   };
 
   return (
-    <section className="space-y-2 border-t border-[var(--tone-border)] pt-3">
-      <div className="flex items-center justify-between">
-        <span className="text-[12px] font-semibold text-[var(--tone-text)]">自定义过滤规则</span>
-        <span className="text-[11px] text-[var(--tone-text-muted)]">{rules.length} 条</span>
+    <section className="space-y-2.5 border-t border-[var(--tone-border)] pt-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <h3 className="text-[12px] font-semibold text-[var(--tone-ink)]">{copy.title}</h3>
+          {rules.length > 0 ? (
+            <ToneBadge tone="neutral" size="sm" icon={null} className="tone-tabular">
+              {copy.count(rules.length)}
+            </ToneBadge>
+          ) : null}
+          <ToneHelpIcon text={copy.hint} />
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-1.5">
-        <input
-          className="col-span-2 h-8 rounded-lg border border-[var(--tone-border)] bg-[var(--tone-surface)] px-2.5 text-[12px] text-[var(--tone-text)]"
-          placeholder="规则名称"
+        <ToneInput
+          className="col-span-2"
+          placeholder={copy.namePlaceholder}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <select
-          className="h-8 rounded-lg border border-[var(--tone-border)] bg-[var(--tone-surface)] px-2 text-[12px] text-[var(--tone-text)]"
+        <ToneSelect<CustomFilterAction>
           value={action}
-          onChange={(e) => setAction(e.target.value as CustomFilterAction)}
-        >
-          <option value="fold">温和折叠</option>
-          <option value="mark">仅标黄</option>
-        </select>
-        <select
-          className="h-8 rounded-lg border border-[var(--tone-border)] bg-[var(--tone-surface)] px-2 text-[12px] text-[var(--tone-text)]"
+          onValueChange={setAction}
+          ariaLabel={copy.fold}
+          options={[
+            { value: 'fold', label: copy.fold },
+            { value: 'mark', label: copy.mark },
+          ]}
+        />
+        <ToneSelect<CustomFilterScope>
           value={applyOn}
-          onChange={(e) => setApplyOn(e.target.value as CustomFilterScope)}
-        >
-          <option value="all">全部页面</option>
-          <option value="replies">仅评论区</option>
-          <option value="search">仅搜索页</option>
-        </select>
-        <input
-          className="h-8 rounded-lg border border-[var(--tone-border)] bg-[var(--tone-surface)] px-2 text-[12px] text-[var(--tone-text)]"
-          placeholder="简介词（逗号分隔）"
+          onValueChange={setApplyOn}
+          ariaLabel={copy.scopeAll}
+          options={[
+            { value: 'all', label: copy.scopeAll },
+            { value: 'replies', label: copy.scopeReplies },
+            { value: 'search', label: copy.scopeSearch },
+          ]}
+        />
+        <ToneInput
+          placeholder={copy.bioPlaceholder}
           value={bioContains}
           onChange={(e) => setBioContains(e.target.value)}
         />
-        <input
-          className="h-8 rounded-lg border border-[var(--tone-border)] bg-[var(--tone-surface)] px-2 text-[12px] text-[var(--tone-text)]"
-          placeholder="地区（如 India）"
-          value={countries}
-          onChange={(e) => setCountries(e.target.value)}
+        <ToneInput
+          placeholder={copy.nameContainsPlaceholder}
+          value={nameContains}
+          onChange={(e) => setNameContains(e.target.value)}
         />
-        <input
-          className="h-8 rounded-lg border border-[var(--tone-border)] bg-[var(--tone-surface)] px-2 text-[12px] text-[var(--tone-text)]"
-          placeholder="注册 ≤ 天数"
+        <ToneInput
+          placeholder={copy.minFollowersPlaceholder}
+          type="number"
+          min={0}
+          value={minFollowers}
+          onChange={(e) => setMinFollowers(e.target.value)}
+        />
+        <ToneInput
+          placeholder={copy.maxFollowersPlaceholder}
+          type="number"
+          min={0}
+          value={maxFollowers}
+          onChange={(e) => setMaxFollowers(e.target.value)}
+        />
+        <ToneInput
+          placeholder={copy.maxAgePlaceholder}
           type="number"
           min={0}
           value={maxAgeDays}
           onChange={(e) => setMaxAgeDays(e.target.value)}
         />
-        <input
-          className="h-8 rounded-lg border border-[var(--tone-border)] bg-[var(--tone-surface)] px-2 text-[12px] text-[var(--tone-text)]"
-          placeholder="关注比 ≥"
+        <ToneInput
+          placeholder={copy.minRatioPlaceholder}
           type="number"
           min={0}
           step="0.5"
           value={minRatio}
           onChange={(e) => setMinRatio(e.target.value)}
         />
-        <select
-          className="h-8 rounded-lg border border-[var(--tone-border)] bg-[var(--tone-surface)] px-2 text-[12px] text-[var(--tone-text)]"
+        <ToneInput
+          className="col-span-2"
+          placeholder={copy.countriesPlaceholder}
+          value={countries}
+          onChange={(e) => setCountries(e.target.value)}
+        />
+        <ToneSelect<BlueVerifiedMode>
           value={blueVerified}
-          onChange={(e) => setBlueVerified(e.target.value as 'any' | 'only' | 'exclude')}
-        >
-          <option value="any">蓝V不限</option>
-          <option value="only">仅蓝V</option>
-          <option value="exclude">仅非蓝V</option>
-        </select>
-        <button
-          type="button"
-          className="h-8 rounded-lg bg-[var(--tone-accent)] px-3 text-[12px] font-medium text-white disabled:opacity-50"
-          disabled={!name.trim()}
-          onClick={() => void onAdd()}
-        >
-          添加规则
-        </button>
+          onValueChange={setBlueVerified}
+          ariaLabel={copy.blueAny}
+          options={[
+            { value: 'any', label: copy.blueAny },
+            { value: 'only', label: copy.blueOnly },
+            { value: 'exclude', label: copy.blueExclude },
+          ]}
+        />
+        <div className="flex items-center justify-end gap-1.5">
+          {editingId ? (
+            <ToneButton variant="ghost" size="xs" onClick={resetForm}>
+              {copy.cancelEdit}
+            </ToneButton>
+          ) : null}
+          <ToneButton variant="primary" size="xs" onClick={() => void onSubmit()}>
+            {editingId ? copy.saveEdit : copy.addRule}
+          </ToneButton>
+        </div>
       </div>
 
-      {rules.length > 0 && (
+      {error ? (
+        <p role="alert" className="text-[12px] text-[var(--tone-danger-ink)]">
+          {error}
+        </p>
+      ) : null}
+
+      {rules.length > 0 ? (
         <ul className="space-y-1">
           {rules.map((rule) => (
             <li
               key={rule.id}
-              className="flex items-center justify-between gap-2 rounded-lg border border-[var(--tone-border)] px-2.5 py-1.5 text-[12px]"
+              className="flex items-center justify-between gap-2 rounded-[var(--tone-radius-control,10px)] border border-[var(--tone-border)] bg-[var(--tone-bg-card)] px-2.5 py-1.5 text-[12px]"
             >
-              <label className="flex min-w-0 flex-1 items-center gap-2">
-                <input
-                  type="checkbox"
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <ToneCheckbox
                   checked={rule.enabled}
-                  onChange={(e) =>
+                  aria-label={rule.name}
+                  onCheckedChange={(checked) =>
                     void persist(
-                      rules.map((r) =>
-                        r.id === rule.id ? { ...r, enabled: e.target.checked } : r,
-                      ),
+                      rules.map((r) => (r.id === rule.id ? { ...r, enabled: checked } : r)),
                     )
                   }
                 />
-                <span className="truncate text-[var(--tone-text)]">{rule.name}</span>
-                <span className="shrink-0 text-[11px] text-[var(--tone-text-muted)]">
-                  {rule.action === 'fold' ? '折叠' : '标黄'}
-                </span>
-              </label>
-              <button
-                type="button"
-                className="shrink-0 text-[11px] text-[var(--tone-text-muted)] hover:text-[var(--tone-danger)]"
-                onClick={() => void persist(rules.filter((r) => r.id !== rule.id))}
-              >
-                删除
-              </button>
+                <span className="truncate text-[var(--tone-ink)]">{rule.name}</span>
+                <ToneBadge
+                  tone={rule.action === 'fold' ? 'neutral' : 'warning'}
+                  size="sm"
+                  icon={null}
+                >
+                  {rule.action === 'fold' ? copy.foldShort : copy.markShort}
+                </ToneBadge>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <ToneButton variant="ghost" size="xs" onClick={() => startEdit(rule)}>
+                  {copy.edit}
+                </ToneButton>
+                <ToneButton
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => void persist(rules.filter((r) => r.id !== rule.id))}
+                >
+                  {copy.remove}
+                </ToneButton>
+              </div>
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
     </section>
   );
 }

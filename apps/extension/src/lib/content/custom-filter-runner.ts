@@ -59,10 +59,12 @@ export function createCustomFilterRunner(deps: {
   const { state, insightStore } = deps;
   const isEnabled = deps.isEnabled ?? (() => true);
   let rules: CustomFilterRule[] = [];
+  let rulesVersion = 0;
   let unsub: (() => void) | null = null;
   const authorMeta = new Map<string, { displayName?: string; verified?: boolean }>();
+  const lastEvalKey = new WeakMap<HTMLElement, string>();
 
-  const scanAll = (): void => {
+  const scanAll = (articles?: readonly HTMLElement[]): void => {
     if (!isEnabled() || rules.length === 0) {
       for (const el of document.querySelectorAll<HTMLElement>(
         `[${CUSTOM_FOLD_ATTR}], [${CUSTOM_MARK_ATTR}]`,
@@ -76,8 +78,9 @@ export function createCustomFilterRunner(deps: {
     const isSearch = location.pathname === '/search';
     const isDetail = /\/status\/\d+/.test(location.pathname);
     const now = Date.now();
+    const list = articles ?? document.querySelectorAll<HTMLElement>(tweetSelectors.article);
 
-    for (const article of document.querySelectorAll<HTMLElement>(tweetSelectors.article)) {
+    for (const article of list) {
       const cell = article.closest<HTMLElement>('[data-testid="cellInnerDiv"]') ?? article;
       const identity = extractTweetIdentity(article);
       if (!identity?.author.handle) continue;
@@ -86,13 +89,18 @@ export function createCustomFilterRunner(deps: {
         (state.selfHandle !== null && state.selfHandle === handle) ||
         state.followingCache.has(handle) ||
         state.allowCache.has(handle);
+      const author = isExempt ? undefined : insightStore.author(handle);
+      const meta = isExempt ? undefined : authorMeta.get(handle);
+      const origin = isExempt ? undefined : getCachedAccountOrigin(handle);
+      const bio = isExempt ? undefined : state.bioCache.get(handle);
+      const evalKey = `${rulesVersion}|${isSearch ? 1 : 0}|${isDetail ? 1 : 0}|${handle}|${isExempt ? 1 : 0}|${author?.followers ?? ''}|${author?.followingCount ?? ''}|${meta?.displayName ?? ''}|${meta?.verified ?? ''}|${origin?.accountBasedIn ?? ''}|${bio ?? ''}`;
+      if (lastEvalKey.get(article) === evalKey) continue;
+      lastEvalKey.set(article, evalKey);
+
       if (isExempt) {
         clearCell(cell);
         continue;
       }
-      const author = insightStore.author(handle);
-      const meta = authorMeta.get(handle);
-      const origin = getCachedAccountOrigin(handle);
       const createdAt = author?.createdAt ?? origin?.createdAt;
       const accountAgeDays =
         createdAt && Number.isFinite(createdAt)
@@ -101,7 +109,7 @@ export function createCustomFilterRunner(deps: {
       const match = evaluateCustomFilterRules(rules, {
         handle,
         displayName: meta?.displayName,
-        bio: state.bioCache.get(handle),
+        bio,
         followers: author?.followers,
         followingCount: author?.followingCount,
         accountAgeDays,
@@ -153,10 +161,12 @@ export function createCustomFilterRunner(deps: {
     start(): void {
       void getCustomFilterRules().then((loaded) => {
         rules = loaded;
+        rulesVersion++;
         scanAll();
       });
       unsub = subscribeCustomFilterRules((next) => {
         rules = next;
+        rulesVersion++;
         scanAll();
       });
     },

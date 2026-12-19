@@ -514,7 +514,17 @@ export default function CleanView({
               {displayedItems.length}
             </ToneBadge>
           ) : null}
-          <ToneHelpIcon text={t.manualBlockHint} />
+          <ToneHelpIcon
+            text={
+              displayedItems.length === 0
+                ? !onXPage
+                  ? cleanEmpty.notOnXHint
+                  : pageCount !== null && pageCount > 0 && dismissedHandles.size > 0
+                    ? cleanEmpty.allDismissedHint
+                    : t.pageCleanHint
+                : t.manualBlockHint
+            }
+          />
           {safety && safetyUsed > 0 ? (
             <ToneBadge tone="neutral" className="quota">
               {t.safetyQuota(safetyUsed, safety.budget)}
@@ -542,7 +552,6 @@ export default function CleanView({
               illustration="inbox"
               className="is-clean"
               title={t.allDismissed}
-              hint={cleanEmpty.allDismissedHint}
               action={
                 <ToneButton variant="secondary" size="xs" onClick={restoreDismissed}>
                   {t.hotRestore}
@@ -554,7 +563,6 @@ export default function CleanView({
               illustration="offline"
               className="is-clean"
               title={cleanEmpty.notOnX}
-              hint={cleanEmpty.notOnXHint}
               action={
                 <ToneButton variant="primary" size="xs" onClick={() => void openXPage('/home')}>
                   {cleanEmpty.openX}
@@ -576,7 +584,6 @@ export default function CleanView({
               illustration="shield"
               className="is-clean"
               title={t.pageClean}
-              hint={t.pageCleanHint}
               action={
                 <ToneButton
                   variant="secondary"

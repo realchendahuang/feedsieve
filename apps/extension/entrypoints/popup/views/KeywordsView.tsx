@@ -586,7 +586,7 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
           <SkeletonList />
         )}
       </section>
-      <CustomRulesSection />
+      <CustomRulesSection language={language} />
     </div>
   );
 }

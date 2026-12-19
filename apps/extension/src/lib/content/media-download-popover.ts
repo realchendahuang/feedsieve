@@ -6,6 +6,44 @@ import type { SanitizedMediaItem } from '../platform/xhr-bridge-guard';
 import type { MediaDownloadPopoverController } from './media-download';
 
 const POPOVER_ID = 'feedsieve-media-popover';
+const STYLE_ID = 'feedsieve-media-popover-style';
+
+function ensurePopoverStyles(): void {
+  if (document.getElementById(STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = `
+    #${POPOVER_ID} {
+      background: var(--fs-tone-surface-solid, #18181b);
+      color: var(--fs-tone-ink, #f4f4f5);
+      border: 1px solid var(--fs-tone-border, rgba(128,128,128,0.28));
+      box-shadow: var(--fs-tone-shadow-pop, 0 14px 36px rgba(0,0,0,0.28));
+      font-family: var(--fs-tone-sans, system-ui, sans-serif);
+    }
+    #${POPOVER_ID} .fs-mp-all {
+      background: var(--fs-tone-accent, #0ea5e9);
+      color: var(--fs-tone-accent-ink, #ffffff);
+      border: 0;
+    }
+    #${POPOVER_ID} .fs-mp-row {
+      border: 1px solid var(--fs-tone-border, rgba(128,128,128,0.22));
+      background: transparent;
+      color: inherit;
+    }
+    #${POPOVER_ID} .fs-mp-row:hover {
+      background: var(--fs-tone-hover, rgba(128,128,128,0.12));
+    }
+    #${POPOVER_ID} .fs-mp-row[data-started="true"] {
+      border-color: var(--fs-tone-success, var(--fs-tone-accent, #0ea5e9));
+      color: var(--fs-tone-success-ink, var(--fs-tone-ink, inherit));
+    }
+    #${POPOVER_ID} button:focus-visible {
+      outline: 2px solid var(--fs-tone-accent, #0ea5e9);
+      outline-offset: 2px;
+    }
+  `;
+  (document.head ?? document.documentElement).appendChild(style);
+}
 
 function formatBitrate(bps?: number): string {
   if (!bps || bps <= 0) return '';
@@ -17,6 +55,7 @@ function itemLabel(item: SanitizedMediaItem, index: number): string {
   const kindText = item.kind === 'video' ? '视频' : item.kind === 'gif' ? 'GIF' : '原图';
   const parts = [`${kindText} ${index + 1}`];
   if (item.width && item.height) parts.push(`${item.width}×${item.height}`);
+  else if (item.kind === 'photo') parts.push('orig');
   const br = formatBitrate(item.bitrate);
   if (br) parts.push(br);
   return parts.join(' · ');
@@ -39,7 +78,9 @@ export function createMediaDownloadPopover(): MediaDownloadPopoverController {
   return {
     open({ anchor, entry, downloadItem, downloadAll }) {
       close();
+      ensurePopoverStyles();
       lastAnchor = anchor;
+      const startedIndexes = new Set<number>();
 
       const panel = document.createElement('div');
       panel.id = POPOVER_ID;
@@ -48,14 +89,9 @@ export function createMediaDownloadPopover(): MediaDownloadPopoverController {
       Object.assign(panel.style, {
         position: 'fixed',
         zIndex: '2147483642',
-        width: '264px',
+        width: '272px',
         padding: '10px',
         borderRadius: '14px',
-        background: 'var(--fs-tone-surface-solid, #18181b)',
-        color: 'var(--fs-tone-ink, #f4f4f5)',
-        border: '1px solid var(--fs-tone-border, rgba(255,255,255,0.14))',
-        boxShadow: '0 14px 36px rgba(0,0,0,0.28)',
-        fontFamily: 'var(--fs-tone-sans, system-ui, sans-serif)',
         fontSize: '13px',
       });
 
@@ -74,14 +110,12 @@ export function createMediaDownloadPopover(): MediaDownloadPopoverController {
 
       const allBtn = document.createElement('button');
       allBtn.type = 'button';
+      allBtn.className = 'fs-mp-all';
       allBtn.textContent = '全部下载';
       Object.assign(allBtn.style, {
         height: '26px',
         padding: '0 10px',
         borderRadius: '999px',
-        border: '0',
-        background: 'var(--fs-tone-accent, #0ea5e9)',
-        color: '#ffffff',
         font: 'inherit',
         fontSize: '12px',
         fontWeight: '600',
@@ -109,6 +143,7 @@ export function createMediaDownloadPopover(): MediaDownloadPopoverController {
       entry.items.forEach((item, index) => {
         const row = document.createElement('button');
         row.type = 'button';
+        row.className = 'fs-mp-row';
         Object.assign(row.style, {
           display: 'flex',
           alignItems: 'center',
@@ -116,19 +151,10 @@ export function createMediaDownloadPopover(): MediaDownloadPopoverController {
           width: '100%',
           padding: '6px',
           borderRadius: '10px',
-          border: '1px solid var(--fs-tone-border, rgba(255,255,255,0.1))',
-          background: 'transparent',
-          color: 'inherit',
           font: 'inherit',
           fontSize: '12px',
           textAlign: 'left',
           cursor: 'pointer',
-        });
-        row.addEventListener('mouseenter', () => {
-          row.style.background = 'var(--fs-tone-hover, rgba(255,255,255,0.08))';
-        });
-        row.addEventListener('mouseleave', () => {
-          row.style.background = 'transparent';
         });
 
         if (item.previewUrl) {
@@ -160,7 +186,13 @@ export function createMediaDownloadPopover(): MediaDownloadPopoverController {
           row.disabled = true;
           void downloadItem(item, index).then((ok) => {
             row.disabled = false;
-            label.textContent = ok ? `已开始 · ${itemLabel(item, index)}` : itemLabel(item, index);
+            if (ok) {
+              startedIndexes.add(index);
+              row.dataset.started = 'true';
+              label.textContent = `已开始 ✓ · ${itemLabel(item, index)}`;
+            } else if (!startedIndexes.has(index)) {
+              label.textContent = itemLabel(item, index);
+            }
           });
         });
         list.appendChild(row);

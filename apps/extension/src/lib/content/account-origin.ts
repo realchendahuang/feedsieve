@@ -17,6 +17,29 @@ const MAX_CACHE_ENTRIES = 3000;
 const TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const RATE_LIMIT_COOLDOWN_MS = 10 * 60 * 1000;
 const ORIGIN_BADGE_ID = 'feedsieve-account-origin-chip';
+const ORIGIN_CARD_ID = 'feedsieve-account-origin-card';
+const ORIGIN_STYLE_ID = 'feedsieve-account-origin-style';
+
+function ensureOriginStyles(): void {
+  if (document.getElementById(ORIGIN_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = ORIGIN_STYLE_ID;
+  style.textContent = `
+    #${ORIGIN_BADGE_ID}:focus-visible,
+    #${ORIGIN_CARD_ID} button:focus-visible {
+      outline: 2px solid var(--fs-tone-accent, #0ea5e9);
+      outline-offset: 2px;
+    }
+    #${ORIGIN_CARD_ID} {
+      background: var(--fs-tone-surface-solid, #18181b);
+      color: var(--fs-tone-ink, #f4f4f5);
+      border: 1px solid var(--fs-tone-border, rgba(128,128,128,0.28));
+      box-shadow: var(--fs-tone-shadow-pop, 0 14px 36px rgba(0,0,0,0.28));
+      font-family: var(--fs-tone-sans, system-ui, sans-serif);
+    }
+  `;
+  (document.head ?? document.documentElement).appendChild(style);
+}
 
 export interface CachedAccountOrigin {
   handle: string;
@@ -84,6 +107,147 @@ export function formatOriginChipText(origin: CachedAccountOrigin): string {
 let memoryCache = new Map<string, CachedAccountOrigin>();
 let loaded = false;
 let cooldownUntil = 0;
+type FetchOriginResult =
+  | { ok: true; origin: CachedAccountOrigin }
+  | { ok: false; reason: 'cooldown' | 'no-query' | 'failed' | 'empty'; retryInMin?: number };
+const inFlightRequests = new Map<string, Promise<FetchOriginResult>>();
+let cardCleanup: (() => void) | null = null;
+
+function closeOriginCard(restoreFocus = false): void {
+  cardCleanup?.();
+  cardCleanup = null;
+  const card = document.getElementById(ORIGIN_CARD_ID);
+  card?.remove();
+  if (restoreFocus) {
+    document.getElementById(ORIGIN_BADGE_ID)?.focus({ preventScroll: true });
+  }
+}
+
+function formatCreatedInfo(createdAt?: number): string {
+  if (!createdAt || !Number.isFinite(createdAt)) return '未知';
+  const d = new Date(createdAt);
+  const dateStr = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+  const days = Math.max(0, Math.floor((Date.now() - createdAt) / (24 * 60 * 60 * 1000)));
+  if (days >= 365) return `${dateStr}（${(days / 365).toFixed(1)} 年）`;
+  return `${dateStr}（${days} 天）`;
+}
+
+function onOriginCardKeyDown(e: KeyboardEvent): void {
+  if (e.key === 'Escape') {
+    e.stopPropagation();
+    closeOriginCard(true);
+  }
+}
+
+function openOriginCard(anchor: HTMLElement, origin: CachedAccountOrigin): void {
+  if (document.getElementById(ORIGIN_CARD_ID)) {
+    closeOriginCard(true);
+    return;
+  }
+  ensureOriginStyles();
+  const card = document.createElement('div');
+  card.id = ORIGIN_CARD_ID;
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-label', `@${origin.handle} 属地与透明度`);
+  Object.assign(card.style, {
+    position: 'fixed',
+    zIndex: '2147483642',
+    width: '256px',
+    padding: '10px 12px',
+    borderRadius: '12px',
+    fontSize: '12px',
+    lineHeight: '1.5',
+  });
+
+  const head = document.createElement('div');
+  Object.assign(head.style, {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '8px',
+    marginBottom: '6px',
+    fontWeight: '600',
+  });
+  const title = document.createElement('span');
+  title.textContent = `@${origin.handle}`;
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.textContent = '×';
+  closeBtn.setAttribute('aria-label', '关闭');
+  Object.assign(closeBtn.style, {
+    border: '0',
+    background: 'transparent',
+    color: 'var(--fs-tone-ink-muted, inherit)',
+    fontSize: '16px',
+    lineHeight: '1',
+    cursor: 'pointer',
+    padding: '0 4px',
+  });
+  closeBtn.addEventListener('click', () => closeOriginCard(true));
+  head.append(title, closeBtn);
+
+  const rows: Array<[string, string]> = [
+    [
+      '属地',
+      origin.accountBasedIn
+        ? `${countryFlagFor(origin.accountBasedIn)} ${origin.accountBasedIn}`
+        : '未知',
+    ],
+    [
+      '准确度',
+      origin.isLocationAccurate === false
+        ? '可能使用代理 / VPN'
+        : origin.isLocationAccurate === true
+          ? '较高'
+          : '未知',
+    ],
+    ['注册时间', formatCreatedInfo(origin.createdAt)],
+    [
+      '改名次数',
+      origin.usernameChangesCount !== undefined ? `${origin.usernameChangesCount} 次` : '未知',
+    ],
+    ['注册来源', origin.signupSource ?? '未知'],
+  ];
+
+  const dl = document.createElement('dl');
+  Object.assign(dl.style, {
+    margin: '0',
+    display: 'grid',
+    gridTemplateColumns: '64px 1fr',
+    gap: '4px 8px',
+  });
+  for (const [k, v] of rows) {
+    const dt = document.createElement('dt');
+    dt.textContent = k;
+    dt.style.color = 'var(--fs-tone-ink-muted, #9ca3af)';
+    const dd = document.createElement('dd');
+    dd.textContent = v;
+    dd.style.margin = '0';
+    dd.style.wordBreak = 'break-word';
+    dl.append(dt, dd);
+  }
+
+  card.append(head, dl);
+  document.body.appendChild(card);
+
+  const rect = anchor.getBoundingClientRect();
+  const cRect = card.getBoundingClientRect();
+  card.style.left = `${Math.min(window.innerWidth - cRect.width - 12, Math.max(12, rect.left))}px`;
+  card.style.top = `${Math.min(window.innerHeight - cRect.height - 12, rect.bottom + 6)}px`;
+
+  const onPointer = (e: PointerEvent): void => {
+    if (!card.contains(e.target as Node) && !anchor.contains(e.target as Node)) {
+      closeOriginCard(false);
+    }
+  };
+  document.addEventListener('keydown', onOriginCardKeyDown, true);
+  document.addEventListener('pointerdown', onPointer, true);
+  cardCleanup = () => {
+    document.removeEventListener('keydown', onOriginCardKeyDown, true);
+    document.removeEventListener('pointerdown', onPointer, true);
+  };
+  closeBtn.focus({ preventScroll: true });
+}
 
 function pruneAndTrim(
   map: Map<string, CachedAccountOrigin>,
@@ -157,59 +321,75 @@ function readCsrfCookie(): string | null {
   return match?.[1] ? decodeURIComponent(match[1]) : null;
 }
 
-/** 仅在用户主动点击属地徽章时单发 1 次 AboutAccountQuery。 */
-export async function fetchAboutProfileOnce(
-  handle: string,
-): Promise<
-  | { ok: true; origin: CachedAccountOrigin }
-  | { ok: false; reason: 'cooldown' | 'no-query' | 'failed' | 'empty' }
-> {
+/** 仅在用户主动点击属地徽章时单发 1 次 AboutAccountQuery（带 in-flight 并发去重）。 */
+export async function fetchAboutProfileOnce(handle: string): Promise<FetchOriginResult> {
   const key = handle.trim().replace(/^@+/, '').toLowerCase();
   const cached = getCachedAccountOrigin(key);
   if (cached && Date.now() - cached.fetchedAt < TTL_MS) {
     return { ok: true, origin: cached };
   }
-  if (Date.now() < cooldownUntil) return { ok: false, reason: 'cooldown' };
+  if (Date.now() < cooldownUntil) {
+    return {
+      ok: false,
+      reason: 'cooldown',
+      retryInMin: Math.max(1, Math.ceil((cooldownUntil - Date.now()) / 60_000)),
+    };
+  }
+  const existingReq = inFlightRequests.get(key);
+  if (existingReq) return existingReq;
+
   const entry = defaultGraphqlQueryRegistry.get('AboutAccountQuery');
   const csrf = readCsrfCookie();
   if (!entry?.queryId || !csrf) return { ok: false, reason: 'no-query' };
 
   const variables = encodeURIComponent(JSON.stringify({ screenName: handle.replace(/^@+/, '') }));
   const url = `https://x.com/i/api/graphql/${entry.queryId}/AboutAccountQuery?variables=${variables}`;
-  try {
-    const res = await fetch(url, {
-      credentials: 'include',
-      headers: {
-        'x-csrf-token': csrf,
-        'x-twitter-active-user': 'yes',
-        'x-twitter-auth-type': 'OAuth2Session',
-      },
-    });
-    if (res.status === 429) {
-      cooldownUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
-      return { ok: false, reason: 'cooldown' };
+  const req = (async (): Promise<FetchOriginResult> => {
+    try {
+      const res = await fetch(url, {
+        credentials: 'include',
+        headers: {
+          'x-csrf-token': csrf,
+          'x-twitter-active-user': 'yes',
+          'x-twitter-auth-type': 'OAuth2Session',
+        },
+      });
+      if (res.status === 429) {
+        cooldownUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
+        return {
+          ok: false,
+          reason: 'cooldown',
+          retryInMin: Math.ceil(RATE_LIMIT_COOLDOWN_MS / 60_000),
+        };
+      }
+      if (!res.ok) return { ok: false, reason: 'failed' };
+      const body = await res.json();
+      const parsed = parseAboutAccountQuery(body);
+      if (!parsed.aboutProfiles || parsed.aboutProfiles.length === 0) {
+        return { ok: false, reason: 'empty' };
+      }
+      recordAboutProfiles(parsed.aboutProfiles);
+      const saved = getCachedAccountOrigin(key);
+      return saved ? { ok: true, origin: saved } : { ok: false, reason: 'empty' };
+    } catch {
+      return { ok: false, reason: 'failed' };
+    } finally {
+      inFlightRequests.delete(key);
     }
-    if (!res.ok) return { ok: false, reason: 'failed' };
-    const body = await res.json();
-    const parsed = parseAboutAccountQuery(body);
-    if (!parsed.aboutProfiles || parsed.aboutProfiles.length === 0) {
-      return { ok: false, reason: 'empty' };
-    }
-    recordAboutProfiles(parsed.aboutProfiles);
-    const saved = getCachedAccountOrigin(key);
-    return saved ? { ok: true, origin: saved } : { ok: false, reason: 'empty' };
-  } catch {
-    return { ok: false, reason: 'failed' };
-  }
+  })();
+  inFlightRequests.set(key, req);
+  return req;
 }
 
 /** 在当前博主主页资料卡渲染 1 枚轻量属地微徽章（已缓存直接展示，未缓存点击单查）。 */
 export function ensureProfileOriginChip(handle: string | null): void {
   const existing = document.getElementById(ORIGIN_BADGE_ID);
   if (!handle) {
+    closeOriginCard(false);
     existing?.remove();
     return;
   }
+  ensureOriginStyles();
   const key = handle.trim().replace(/^@+/, '').toLowerCase();
   const cached = getCachedAccountOrigin(key);
   const label = cached ? formatOriginChipText(cached) : '🌐 查看属地';
@@ -218,6 +398,7 @@ export function ensureProfileOriginChip(handle: string | null): void {
     if (existing.textContent !== label) existing.textContent = label;
     return;
   }
+  closeOriginCard(false);
   existing?.remove();
 
   const host =
@@ -253,6 +434,11 @@ export function ensureProfileOriginChip(handle: string | null): void {
   btn.addEventListener('click', (event) => {
     event.preventDefault();
     event.stopPropagation();
+    const latest = getCachedAccountOrigin(key);
+    if (latest && Date.now() - latest.fetchedAt < TTL_MS) {
+      openOriginCard(btn, latest);
+      return;
+    }
     btn.disabled = true;
     btn.textContent = '查询中…';
     void fetchAboutProfileOnce(key).then((result) => {
@@ -262,8 +448,9 @@ export function ensureProfileOriginChip(handle: string | null): void {
         if (result.origin.isLocationAccurate === false) {
           btn.style.color = 'var(--fs-tone-warning-ink, #d97706)';
         }
+        openOriginCard(btn, result.origin);
       } else if (result.reason === 'cooldown') {
-        btn.textContent = '限流休息中';
+        btn.textContent = result.retryInMin ? `限流休息中（${result.retryInMin}m）` : '限流休息中';
       } else if (result.reason === 'no-query') {
         btn.textContent = '需先浏览「关于」';
       } else {
@@ -275,5 +462,6 @@ export function ensureProfileOriginChip(handle: string | null): void {
 }
 
 export function clearProfileOriginChip(): void {
+  closeOriginCard(false);
   document.getElementById(ORIGIN_BADGE_ID)?.remove();
 }

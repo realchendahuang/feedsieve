@@ -238,6 +238,44 @@ function toggleTranslationBlock(
   textEl.insertAdjacentElement('afterend', block);
 }
 
+function showFallbackTranslateHint(
+  article: HTMLElement,
+  textEl: HTMLElement,
+  fallbackUrl: string,
+): void {
+  article.querySelector<HTMLElement>(`[${TRANSLATION_BLOCK_ATTR}]`)?.remove();
+  const block = document.createElement('div');
+  block.setAttribute(TRANSLATION_BLOCK_ATTR, '1');
+  Object.assign(block.style, {
+    marginTop: '6px',
+    paddingLeft: '10px',
+    borderLeft: '2px solid var(--fs-tone-border, rgba(128,128,128,0.4))',
+    color: 'var(--fs-tone-ink-muted, inherit)',
+    fontSize: '12px',
+    lineHeight: '1.5',
+    fontFamily: 'var(--fs-tone-sans, system-ui, sans-serif)',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    flexWrap: 'wrap',
+  });
+  const tip = document.createElement('span');
+  tip.textContent = '浏览器不支持端侧翻译';
+  const link = document.createElement('a');
+  link.href = fallbackUrl;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = '打开 fixupx 译文 →';
+  Object.assign(link.style, {
+    color: 'var(--fs-tone-accent, #0ea5e9)',
+    textDecoration: 'none',
+    fontWeight: '600',
+  });
+  link.addEventListener('click', (e) => e.stopPropagation());
+  block.append(tip, link);
+  textEl.insertAdjacentElement('afterend', block);
+}
+
 export function createInlineTranslateController(deps?: {
   getTargetLang?: () => string;
   isEnabled?: () => boolean;
@@ -286,7 +324,7 @@ export function createInlineTranslateController(deps?: {
       return;
     }
     if (result.reason === 'unsupported' && result.fallbackUrl) {
-      window.open(result.fallbackUrl, '_blank', 'noopener,noreferrer');
+      showFallbackTranslateHint(article, textEl, result.fallbackUrl);
       slot.setContent(actionIcon('translate'));
       return;
     }
@@ -305,11 +343,12 @@ export function createInlineTranslateController(deps?: {
         }
       }
     },
-    scanAll(root: ParentNode = document): void {
+    scanAll(root: ParentNode = document, articles?: readonly HTMLElement[]): void {
       if (!isEnabled()) return;
       const targetLang = getTargetLang();
       const isDetail = /\/status\/\d+/.test(location.pathname);
-      for (const article of root.querySelectorAll<HTMLElement>(tweetSelectors.article)) {
+      const list = articles ?? root.querySelectorAll<HTMLElement>(tweetSelectors.article);
+      for (const article of list) {
         if (slots.has(article)) continue;
         const identity = extractTweetIdentity(article);
         const lang = identity?.postId ? langMap.get(identity.postId) : undefined;
