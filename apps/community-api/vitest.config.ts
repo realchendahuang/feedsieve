@@ -18,6 +18,7 @@ export default defineConfig(() => {
           // Access 中间件用占位配置驱动（JWKS 由测试的 fetchMock 拦截提供假密钥）。
           bindings: {
             FEEDSIEVE_TEST: '1',
+            WORKER_ENV: 'test',
             ADMIN_HOST: 'admin.feedsieve-api.chendahuang.com',
             SITE_HOST: 'feedsieve.test',
             ACCESS_AUD: 'feedsieve-test-aud',

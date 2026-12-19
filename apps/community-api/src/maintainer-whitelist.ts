@@ -46,7 +46,8 @@ export function validateWhitelistEntry(raw: unknown): WhitelistEntryValidation {
     return { ok: false, error: 'entry_must_be_object' };
   }
   const input = raw as Record<string, unknown>;
-  if (typeof input.handle !== 'string' || !HANDLE_RE.test(input.handle)) {
+  const handleMatch = typeof input.handle === 'string' ? HANDLE_RE.exec(input.handle) : null;
+  if (!handleMatch || !handleMatch[1]) {
     return { ok: false, error: 'invalid_handle' };
   }
   const xUserId =
@@ -62,11 +63,12 @@ export function validateWhitelistEntry(raw: unknown): WhitelistEntryValidation {
   if (note.length < 4 || note.length > 240) {
     return { ok: false, error: 'invalid_note' };
   }
+  const cleanName = typeof input.name === 'string' ? stripNul(input.name) : null;
   const name =
     input.name === undefined || input.name === null
       ? null
-      : typeof input.name === 'string' && NAME_RE.test(input.name)
-        ? input.name
+      : cleanName !== null && NAME_RE.test(cleanName)
+        ? cleanName
         : undefined;
   if (name === undefined) {
     return { ok: false, error: 'invalid_name' };
@@ -82,7 +84,7 @@ export function validateWhitelistEntry(raw: unknown): WhitelistEntryValidation {
   }
   return {
     ok: true,
-    value: { handle: input.handle.toLowerCase(), xUserId, name, avatarUrl, note },
+    value: { handle: handleMatch[1].toLowerCase(), xUserId, name, avatarUrl, note },
   };
 }
 

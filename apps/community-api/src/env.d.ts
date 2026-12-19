@@ -28,7 +28,7 @@ declare namespace Cloudflare {
     DESTRUCTIVE_KILL_SWITCH?: string;
     /** Agent 维护通道密钥（`id:secret` 逗号分隔，secret ≥16 位）；缺省 = 该通道不可用 */
     AGENT_API_KEYS?: string;
-    /** 部署环境标记；置 "production" 后发邮箱验证码时若未配置邮件通道，绝不返回 dev_code */
+    /** 部署环境标记；仅 "development"/"test" 在未配置邮件通道时回退返回 dev_code（默认 fail-closed） */
     WORKER_ENV?: string;
     /** 仅测试："1" 时允许在 withDb 作用域外调用 getDb（vitest.config.ts 注入） */
     FEEDSIEVE_TEST?: string;

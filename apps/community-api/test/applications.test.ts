@@ -253,4 +253,49 @@ describe('邮件通道生产守卫', () => {
     expect(body.error).toBe('mail_unconfigured');
     expect(body.dev_code).toBeUndefined();
   });
+
+  it('WORKER_ENV 缺省时默认 fail-closed：绝不返回 dev_code（503 mail_unconfigured）', async () => {
+    const res = await worker.fetch(
+      new Request(`${ORIGIN}/v1/applications`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.98' },
+        body: JSON.stringify({
+          handle: '@unset_env_guard',
+          kind: 'whitelist',
+          email: 'unset-env-guard@example.com',
+          statement: '本人宣言：不刷屏不引流。',
+        }),
+      }),
+      { ...env, WORKER_ENV: undefined },
+    );
+    expect(res.status).toBe(503);
+    const body = await res.json<Record<string, unknown>>();
+    expect(body.error).toBe('mail_unconfigured');
+    expect(body.dev_code).toBeUndefined();
+    const queue = await listApplications(env, {});
+    expect(queue.entries.some((row) => row.handle === 'unset_env_guard')).toBe(false);
+  });
+
+  it('并发提交同邮箱：原子限频确保 1 小时内最多发码 3 次', async () => {
+    const results = await Promise.all(
+      Array.from({ length: 6 }, (_, i) =>
+        submitApplication(
+          env,
+          {
+            handle: `burst_app_${i}`,
+            kind: 'whitelist',
+            email: 'burst-limit@example.com',
+            statement: '本人宣言：不刷屏不引流。',
+          },
+          `198.51.100.${20 + i}`,
+        ),
+      ),
+    );
+    const okCount = results.filter((r) => r.ok).length;
+    const limited = results.filter((r) => !r.ok && r.error === 'too_many_code_requests');
+    expect(okCount).toBe(3);
+    expect(limited.length).toBe(3);
+    const queue = await listApplications(env, {});
+    expect(queue.entries.filter((row) => row.handle.startsWith('burst_app_')).length).toBe(3);
+  });
 });

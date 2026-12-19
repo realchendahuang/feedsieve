@@ -9,7 +9,7 @@
  * - 审计：所有写操作记 `admin_audit_log`，actor 为 `agent:<id>`，与人工操作同表可查。
  */
 
-import { asc, desc } from 'drizzle-orm';
+import { asc, desc, sql } from 'drizzle-orm';
 import {
   deactivateAdminAccountDraft,
   getAdminRelease,
@@ -33,29 +33,16 @@ import {
   saveAdminKeywordRule,
   setKeywordDetectorConfig,
 } from './keyword-admin';
+import { buildKillSwitch } from './kill-switch';
 import { refreshAccountsFromLabels } from './labels';
+import { timingSafeEqual } from './lib/hash';
 import { publicErrorCode } from './lib/public-error';
 import { collateC } from './lib/sql';
 import { listMaintainerEntries } from './maintainer-blocklist';
-import { buildKillSwitch, getLatestSnapshotVersion } from './snapshot';
+import { getLatestSnapshotVersion } from './snapshot';
 
 /** id 短写（业务名），secret 至少 16 位，避免弱密钥。 */
 const AGENT_KEY_PAIR = /^([A-Za-z0-9_-]{1,32}):(.{16,128})$/;
-
-async function timingSafeEqual(a: string, b: string): Promise<boolean> {
-  const [ha, hb] = await Promise.all([
-    crypto.subtle.digest('SHA-256', new TextEncoder().encode(a)),
-    crypto.subtle.digest('SHA-256', new TextEncoder().encode(b)),
-  ]);
-  const ba = new Uint8Array(ha);
-  const bb = new Uint8Array(hb);
-  if (ba.length !== bb.length) return false;
-  let diff = 0;
-  for (let index = 0; index < ba.length; index += 1) {
-    diff |= (ba[index] ?? 0) ^ (bb[index] ?? 0);
-  }
-  return diff === 0;
-}
 
 /** 校验 X-Agent-Key；匹配返回 key id，否则 null。 */
 export async function agentKeyIdentity(
@@ -153,21 +140,20 @@ export async function recomputeAllAccountCategories(
   actor: string,
 ): Promise<{ accounts: number }> {
   const CHUNK = 100;
-  let offset = 0;
+  let cursor: string | null = null;
   let total = 0;
+  const handleC = collateC(accounts.handle);
   for (;;) {
-    const rows = await getDb(env)
-      .select({ handle: accounts.handle })
-      .from(accounts)
-      .orderBy(asc(collateC(accounts.handle)))
-      .limit(CHUNK)
-      .offset(offset);
+    const query = getDb(env).select({ handle: accounts.handle }).from(accounts);
+    const rows = await (cursor === null ? query : query.where(sql`${handleC} > ${cursor}::text`))
+      .orderBy(asc(handleC))
+      .limit(CHUNK);
     const handles = rows.map((row) => row.handle);
     if (handles.length === 0) break;
     await refreshAccountsFromLabels(env, handles);
     total += handles.length;
     if (handles.length < CHUNK) break;
-    offset += CHUNK;
+    cursor = handles.at(-1)!;
   }
   await recordAdminAudit(env, actor, 'recompute_categories', 'accounts', 'all', {
     accounts: total,

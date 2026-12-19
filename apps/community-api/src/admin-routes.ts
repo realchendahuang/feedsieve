@@ -81,7 +81,7 @@ async function republishKeywords(
     const code = publicErrorCode(error, 'publish_failed');
     // 移除全部分类时无法产出空词库：变更已生效，线上保持上一个版本。
     if (code === 'no_active_packs') return c.json({ ...extra, version: null });
-    return c.json({ error: code }, 500);
+    return c.json({ error: code, saved: true }, 500);
   }
 }
 
@@ -198,8 +198,8 @@ export function createAdminApp() {
       String(id),
       {
         decision,
-        handle: typeof body.handle === 'string' ? body.handle : undefined,
-        kind: typeof body.kind === 'string' ? body.kind : undefined,
+        handle: result.handle,
+        kind: result.kind,
       },
     );
     return c.json({ changed: true });
@@ -227,7 +227,7 @@ export function createAdminApp() {
         201,
       );
     } catch (error) {
-      return c.json({ error: publicErrorCode(error, 'publish_failed') }, 500);
+      return c.json({ error: publicErrorCode(error, 'publish_failed'), draft_saved: true }, 500);
     }
   });
   app.delete('/api/admin/accounts/:handle', async (c) => {
@@ -245,7 +245,7 @@ export function createAdminApp() {
       const published = await publishAdminAccountDrafts(c.env, c.get('maintainerEmail'));
       return c.json({ changed: true, snapshot_version: published.snapshot_version });
     } catch (error) {
-      return c.json({ error: publicErrorCode(error, 'publish_failed') }, 500);
+      return c.json({ error: publicErrorCode(error, 'publish_failed'), draft_saved: true }, 500);
     }
   });
   app.post('/api/admin/accounts/publish', async (c) => {
@@ -494,7 +494,7 @@ export function createAdminApp() {
   app.post('/api/admin/releases/:id/rollback', async (c) => {
     const id = Number(c.req.param('id'));
     // 按主键直查，历史发布记录（不在最近 100 条内）同样可以回退。
-    const release = Number.isInteger(id) ? await getAdminRelease(c.env, id) : null;
+    const release = Number.isInteger(id) && id > 0 ? await getAdminRelease(c.env, id) : null;
     if (!release) return c.json({ error: 'release_not_found' }, 404);
     try {
       return c.json(

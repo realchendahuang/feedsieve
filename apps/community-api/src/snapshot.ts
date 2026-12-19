@@ -437,17 +437,8 @@ export function serializePublicBlocklistYaml(input: {
   return `${lines.join('\n')}\n`;
 }
 
-/** kill_switch 载荷构造（纯函数，便于单测；reason 为空串/空白视为未设置）。 */
-export function buildKillSwitch(
-  reason: string | undefined,
-  disabledSince: string,
-): { destructive_actions_disabled: true; reason: string; disabled_since: string } | undefined {
-  const trimmed = reason?.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-  return { destructive_actions_disabled: true, reason: trimmed, disabled_since: disabledSince };
-}
+import { buildKillSwitch } from './kill-switch';
+export { buildKillSwitch };
 
 export async function generateSnapshot(
   env: Cloudflare.Env,
@@ -1191,23 +1182,27 @@ export async function cleanupOldSnapshots(
           .catch(() => undefined),
       ),
     );
-    // 顺手清理涉及过期版本的缓存 delta 文件，防止 R2 残留积累
+    // 顺手清理涉及过期版本的缓存 delta 文件，按 cursor 翻页避免超 1000 个残留 R2
     try {
-      const listed = await keywordPacks.list({
-        prefix: `${SNAPSHOT_DELTAS_R2_PREFIX}/`,
-        limit: 1000,
-      });
-      const staleDeltas = listed.objects
-        .map((obj) => obj.key)
-        .filter((key) => {
-          const name = key.slice(`${SNAPSHOT_DELTAS_R2_PREFIX}/`.length).replace(/\.json$/, '');
-          const [from, to] = name.split('__');
-          return (
-            (from !== undefined && expiredSet.has(from)) || (to !== undefined && expiredSet.has(to))
-          );
-        });
-      if (staleDeltas.length > 0) {
-        await keywordPacks.delete(staleDeltas).catch(() => undefined);
+      const prefix = `${SNAPSHOT_DELTAS_R2_PREFIX}/`;
+      let cursor: string | undefined;
+      for (;;) {
+        const listed = await keywordPacks.list({ prefix, limit: 1000, cursor });
+        const staleDeltas = listed.objects
+          .map((obj) => obj.key)
+          .filter((key) => {
+            const name = key.slice(prefix.length).replace(/\.json$/, '');
+            const [from, to] = name.split('__');
+            return (
+              (from !== undefined && expiredSet.has(from)) ||
+              (to !== undefined && expiredSet.has(to))
+            );
+          });
+        if (staleDeltas.length > 0) {
+          await keywordPacks.delete(staleDeltas).catch(() => undefined);
+        }
+        if (!listed.truncated || !listed.cursor) break;
+        cursor = listed.cursor;
       }
     } catch {
       // list/delete 失败不影响主清理流程

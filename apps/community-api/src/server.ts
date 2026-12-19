@@ -123,7 +123,7 @@ export default {
   async scheduled(event: ScheduledController, env: Cloudflare.Env, ctx: ExecutionContext) {
     await withDb(
       async () => {
-        // 一天只跑 48 次，没必要让它进 `/v1/*` 的启动路径。
+        // 一天只跑 12 次（每 2 小时），没必要让它进 `/v1/*` 的启动路径。
         const { runScheduledCron } = await import('./scheduled');
         await runScheduledCron(env, event.cron);
       },

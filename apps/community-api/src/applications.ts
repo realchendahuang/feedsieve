@@ -17,7 +17,7 @@ import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { getDb } from './db/client';
 import { applicationIpUsage, applications, emailCodes } from './db/schema';
 import { emailCodeHash, generateEmailCode } from './lib/email-code';
-import { hashIp, sha256Hex } from './lib/hash';
+import { hashIp, sha256Hex, timingSafeEqual } from './lib/hash';
 import { stripNul } from './lib/sql';
 import { hashEmail, isValidEmail, normalizeEmail, sendMail } from './mail';
 
@@ -93,7 +93,7 @@ export async function submitApplication(
 
   const db = getDb(env);
 
-  // IP 门禁：条件 UPSERT 本身即闸口，并发请求无法同时通过
+  // IP 门禁：条件 UPSERT 本身即闸口，并发请求无法同时通过（过期行由 scheduled.ts 统一清理）
   const usedToday = sql`CASE WHEN ${applicationIpUsage.day} = excluded.day THEN ${applicationIpUsage.submissionsToday} ELSE 0 END`;
   const reserved = await db
     .insert(applicationIpUsage)
@@ -107,12 +107,11 @@ export async function submitApplication(
       setWhere: sql`${usedToday} < ${APPLICATION.submissionsPerIpPerDay}`,
     })
     .returning({ ipHash: applicationIpUsage.ipHash });
-  await db.delete(applicationIpUsage).where(lt(applicationIpUsage.day, today));
   if (reserved.length === 0) {
     return { ok: false, httpStatus: 429, error: 'too_many_submissions' };
   }
 
-  // 幂等：同 handle + kind 已有未决申请 → 不重复建行；pending 视为重发验证码
+  // 幂等：同 handle + kind 已有未决申请 → verified 直接拒绝，pending 待发码成功后更新
   const [open] = await db
     .select({ id: applications.id, status: applications.status })
     .from(applications)
@@ -129,32 +128,9 @@ export async function submitApplication(
     return { ok: false, httpStatus: 409, error: 'application_pending' };
   }
 
-  let applicationId: number;
-  if (open) {
-    applicationId = open.id;
-    await db
-      .update(applications)
-      .set({ statement, emailHash, createdAt: now })
-      .where(eq(applications.id, applicationId));
-  } else {
-    const [inserted] = await db
-      .insert(applications)
-      .values({ handle, kind, statement, emailHash, status: 'pending', ipHash, createdAt: now })
-      .returning({ id: applications.id });
-    applicationId = inserted!.id;
-  }
-
-  // 发码限频（同邮箱滑动 1 小时窗口），复用 email_codes 行上的 send_count
-  const [recent] = await db
-    .select({ sendCount: emailCodes.sendCount, createdAt: emailCodes.createdAt })
-    .from(emailCodes)
-    .where(eq(emailCodes.emailHash, emailHash));
-  if (recent && recent.createdAt > now - 3600 && recent.sendCount >= APPLICATION.sendsPerHour) {
-    return { ok: false, httpStatus: 429, error: 'too_many_code_requests' };
-  }
-
+  // 发码限频（同邮箱滑动 1 小时窗口）：原子条件 UPSERT + setWhere，杜绝并发绕过上限
   const code = generateEmailCode();
-  await db
+  const codeReserved = await db
     .insert(emailCodes)
     .values({
       emailHash,
@@ -175,17 +151,40 @@ export async function submitApplication(
         createdAt: sql`excluded.created_at`,
         expiresAt: sql`excluded.expires_at`,
       },
-    });
+      setWhere: sql`${emailCodes.createdAt} <= ${now - 3600} OR ${emailCodes.sendCount} < ${APPLICATION.sendsPerHour}`,
+    })
+    .returning({ emailHash: emailCodes.emailHash });
+  if (codeReserved.length === 0) {
+    return { ok: false, httpStatus: 429, error: 'too_many_code_requests' };
+  }
 
   const sent = await sendMail(env, {
     to: email,
     subject: 'FeedSieve 名单申请验证码',
     text: `验证码 ${code}，10 分钟内有效。`,
   });
+  const isDevOrTest = env.WORKER_ENV === 'development' || env.WORKER_ENV === 'test';
+  if (!sent && !isDevOrTest) {
+    return { ok: false, httpStatus: 503, error: 'mail_unconfigured' };
+  }
+
+  // 发码限频与通道检查都通过后再落库/更新申请，避免失败请求产生脏 pending 行
+  let applicationId: number;
+  if (open) {
+    applicationId = open.id;
+    await db
+      .update(applications)
+      .set({ statement, emailHash, createdAt: now })
+      .where(eq(applications.id, applicationId));
+  } else {
+    const [inserted] = await db
+      .insert(applications)
+      .values({ handle, kind, statement, emailHash, status: 'pending', ipHash, createdAt: now })
+      .returning({ id: applications.id });
+    applicationId = inserted!.id;
+  }
+
   if (!sent) {
-    if (env.WORKER_ENV === 'production') {
-      return { ok: false, httpStatus: 503, error: 'mail_unconfigured' };
-    }
     return {
       ok: true,
       value: {
@@ -235,7 +234,12 @@ export async function verifyApplication(
     await clearCode();
     return { ok: false, httpStatus: 429, error: 'too_many_attempts' };
   }
-  if ((await emailCodeHash(env.INSTALLATION_SALT, emailHash, code)) !== row.codeHash) {
+  if (
+    !(await timingSafeEqual(
+      await emailCodeHash(env.INSTALLATION_SALT, emailHash, code),
+      row.codeHash,
+    ))
+  ) {
     // 错码计数原子递增（并发错猜不能共享读数翻倍上限）
     const bumped = await db
       .update(emailCodes)
@@ -253,8 +257,8 @@ export async function verifyApplication(
     }
     return { ok: false, httpStatus: 400, error: 'invalid_or_expired_code' };
   }
-  await clearCode();
 
+  // 先确认存在未决申请再消费验证码，避免无 pending 申请时误删码
   // 一次验证只推进该邮箱最新的一份未决申请（防同邮箱批量灌队列）
   const [pending] = await db
     .select({ id: applications.id, handle: applications.handle, kind: applications.kind })
@@ -264,6 +268,7 @@ export async function verifyApplication(
     .limit(1);
   if (!pending) return { ok: false, httpStatus: 400, error: 'application_not_found' };
 
+  await clearCode();
   await db
     .update(applications)
     .set({ status: 'verified', verifiedAt: now })
@@ -304,7 +309,13 @@ export async function decideApplication(
   decision: string,
   note: string | null,
   maintainerEmail: string,
-): Promise<{ ok: boolean; error?: string; changed?: boolean }> {
+): Promise<{
+  ok: boolean;
+  error?: string;
+  changed?: boolean;
+  handle?: string;
+  kind?: string;
+}> {
   if (decision !== 'approved' && decision !== 'rejected') {
     return { ok: false, error: 'invalid_decision' };
   }
@@ -323,7 +334,7 @@ export async function decideApplication(
       decisionNote: trimmedNote || null,
     })
     .where(and(eq(applications.id, id), inArray(applications.status, ['pending', 'verified'])))
-    .returning({ id: applications.id });
+    .returning({ id: applications.id, handle: applications.handle, kind: applications.kind });
   if (updated.length === 0) {
     const [exists] = await db
       .select({ id: applications.id })
@@ -333,5 +344,5 @@ export async function decideApplication(
       ? { ok: false, error: 'application_already_decided' }
       : { ok: false, error: 'application_not_found' };
   }
-  return { ok: true, changed: true };
+  return { ok: true, changed: true, handle: updated[0]!.handle, kind: updated[0]!.kind };
 }

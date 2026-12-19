@@ -1,4 +1,4 @@
-import { count, eq, gte } from 'drizzle-orm';
+import { count, eq, gte, sql } from 'drizzle-orm';
 import { getDb } from './db/client';
 import { accounts, adminAccountDrafts, installations, reports, rescues } from './db/schema';
 import { getLatestSnapshotMeta } from './snapshot';
@@ -27,12 +27,16 @@ export interface DashboardMetrics {
 export async function getDashboardMetrics(env: Cloudflare.Env): Promise<DashboardMetrics> {
   const db = getDb(env);
   const dayAgo = Math.floor(Date.now() / 1000) - 24 * 3600;
-  const [[draftCount], [listed], [candidates], [feedback], [reports24h], [installs], snapshot] =
+  const [[draftCount], [accountCounts], [feedback], [reports24h], [installs], snapshot] =
     await Promise.all([
       db.select({ n: count() }).from(adminAccountDrafts).where(eq(adminAccountDrafts.active, 1)),
-      // 已上榜 / 候选：和公开名单同一口径（快照发布写入 accounts.listed）
-      db.select({ n: count() }).from(accounts).where(eq(accounts.listed, 1)),
-      db.select({ n: count() }).from(accounts).where(eq(accounts.listed, 0)),
+      // 已上榜 / 候选：和公开名单同一口径（快照发布写入 accounts.listed），一次条件聚合省一条往返
+      db
+        .select({
+          listed: sql<number>`count(*) filter (where ${accounts.listed} = 1)`.mapWith(Number),
+          candidates: sql<number>`count(*) filter (where ${accounts.listed} = 0)`.mapWith(Number),
+        })
+        .from(accounts),
       db.select({ n: count() }).from(rescues),
       db.select({ n: count() }).from(reports).where(gte(reports.createdAt, dayAgo)),
       db.select({ n: count() }).from(installations).where(gte(installations.lastSeenAt, dayAgo)),
@@ -40,8 +44,8 @@ export async function getDashboardMetrics(env: Cloudflare.Env): Promise<Dashboar
     ]);
 
   return {
-    community_listed: listed?.n ?? 0,
-    community_candidates: candidates?.n ?? 0,
+    community_listed: accountCounts?.listed ?? 0,
+    community_candidates: accountCounts?.candidates ?? 0,
     maintainer_entries: draftCount?.n ?? 0,
     public_entries: snapshot?.entries ?? 0,
     false_positive_feedback: feedback?.n ?? 0,

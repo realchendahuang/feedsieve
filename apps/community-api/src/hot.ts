@@ -22,7 +22,7 @@ import {
  * 流速取同一时间桶里各会话的中位数；社区黑名单作者和黄推话术不上榜；同一作者每榜最多 2 条。
  */
 import { and, desc, eq, gte, inArray, lt, notExists, sql } from 'drizzle-orm';
-import { getDb, retryOnConflict } from './db/client';
+import { describeDbError, getDb, retryOnConflict } from './db/client';
 import { accounts, hotObservations, hotPosts, meta } from './db/schema';
 import { hashInstallationId, hashIp, ipNet } from './lib/hash';
 export { ipNet };
@@ -882,7 +882,7 @@ export async function getHotBoards(env: Cloudflare.Env, now = Date.now()): Promi
     return await rebuildBoards(env, latest ?? current, now);
   } catch (error) {
     if (!current) throw error;
-    console.error('[community-api] hot board rebuild failed', error);
+    console.error(`[community-api] hot board rebuild failed: ${describeDbError(error)}`);
     return current;
   } finally {
     await db

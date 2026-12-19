@@ -110,6 +110,14 @@ const TIMESTAMP_MIN = Date.UTC(2006, 0, 1);
 
 type CountKey = (typeof COUNT_KEYS)[number];
 type CountColumn = CountKey;
+const EXCLUDED_COUNT_SQL: Record<CountColumn, ReturnType<typeof sql>> = {
+  views: sql`excluded.views`,
+  likes: sql`excluded.likes`,
+  retweets: sql`excluded.retweets`,
+  replies: sql`excluded.replies`,
+  quotes: sql`excluded.quotes`,
+  bookmarks: sql`excluded.bookmarks`,
+};
 
 export interface ProfilePostInput {
   postId: string;
@@ -358,7 +366,7 @@ export async function ingestProfileObservations(
    * 计数合并：只增不减；发出超过 72 小时、数字已经不小的老帖子，单次涨到 3 倍以上不采信（老帖子的数字已经稳定）。
    */
   const mergeCount = (column: AnyColumn, name: CountColumn, floor: number) => {
-    const incoming = sql.raw(`excluded.${name}`);
+    const incoming = EXCLUDED_COUNT_SQL[name];
     return sql`(case
       when ${incoming} is null then ${column}
       when ${column} is null then ${incoming}

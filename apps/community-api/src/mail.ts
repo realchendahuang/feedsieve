@@ -88,6 +88,21 @@ export function verificationCodeEmailHtml(code: string): string {
 </div>`;
 }
 
+function describeMailError(error: unknown): string {
+  if (error instanceof Error) {
+    const code = (error as { code?: unknown }).code;
+    const responseCode = (error as { responseCode?: unknown }).responseCode;
+    return [
+      error.name,
+      typeof code === 'string' ? code : '',
+      typeof responseCode === 'number' ? String(responseCode) : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+  return typeof error;
+}
+
 /** 网络失败不阻塞主流程——收不到码的用户可以重新发码。 */
 export async function sendMail(env: Cloudflare.Env, message: MailMessage): Promise<boolean> {
   // 1. Cloudflare Email Service（send_email 绑定；发件域名需在面板 onboarding）
@@ -105,7 +120,7 @@ export async function sendMail(env: Cloudflare.Env, message: MailMessage): Promi
       // send 不抛错即受理（部分版本响应不含 messageId，不以此判失败）
       return true;
     } catch (error) {
-      console.error('[community-api] email-service send failed:', error);
+      console.error(`[community-api] email-service send failed: ${describeMailError(error)}`);
     }
   }
 
@@ -140,7 +155,7 @@ export async function sendMail(env: Cloudflare.Env, message: MailMessage): Promi
       });
       return true;
     } catch (error) {
-      console.error('[community-api] smtp send failed:', error);
+      console.error(`[community-api] smtp send failed: ${describeMailError(error)}`);
       return false;
     }
   }

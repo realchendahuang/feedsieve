@@ -1,7 +1,8 @@
 import { lt, sql } from 'drizzle-orm';
 import { describeDbError, getDb } from './db/client';
-import { trainingSampleUsage } from './db/schema';
+import { applicationIpUsage, trainingSampleUsage } from './db/schema';
 import { cleanupHotData } from './hot';
+import { utcToday } from './lib/time';
 import { refreshProfileLeaderboard } from './profile-leaderboard';
 import { cleanupOldProfilePosts, cleanupProfileCounters } from './profiles';
 import { autoMuteNoisyRules, cleanupRuleHits } from './rule-hits';
@@ -73,6 +74,17 @@ export async function runScheduledCron(env: Cloudflare.Env, cron = FULL_CRON): P
       lt(
         trainingSampleUsage.day,
         sql`to_char((now() at time zone 'utc') - interval '7 days', 'YYYY-MM-DD')`,
+      ),
+    )
+    .catch((error) =>
+      console.error(`[community-api] cron usage cleanup failed: ${describeDbError(error)}`),
+    );
+  await getDb(env)
+    .delete(applicationIpUsage)
+    .where(lt(applicationIpUsage.day, utcToday()))
+    .catch((error) =>
+      console.error(
+        `[community-api] cron application ip usage cleanup failed: ${describeDbError(error)}`,
       ),
     );
   // 全站热榜只需要最近 48 小时的观测；失败只记日志，下轮重试

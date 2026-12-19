@@ -10,7 +10,7 @@ import { accountFlags, OUTLIER_MULTIPLE, PROFILE_MIN_SAMPLE } from '@feedsieve/m
  *   3. 对通过风控的非白名单候选池按 idx_profile_posts_creator 精确抽样最近 8 条正文，过 @feedsieve/detector、官方词库与推荐榜 NSFW 净化过滤。
  */
 import { and, eq, inArray, or, sql } from 'drizzle-orm';
-import { getDb } from './db/client';
+import { describeDbError, getDb } from './db/client';
 import {
   accounts as communityAccounts,
   adminKeywordPacks,
@@ -648,7 +648,7 @@ export async function getProfileLeaderboard(
     return next;
   } catch (error) {
     if (!current) throw error;
-    console.error('[community-api] profile leaderboard rebuild failed', error);
+    console.error(`[community-api] profile leaderboard rebuild failed: ${describeDbError(error)}`);
     return current;
   } finally {
     await db

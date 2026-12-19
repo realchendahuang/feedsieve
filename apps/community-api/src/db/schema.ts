@@ -185,6 +185,7 @@ export const rescues = pgTable(
     index('idx_rescues_handle').on(t.handle),
     uniqueIndex('idx_rescues_installation_handle').on(t.installationId, t.handle),
     index('idx_rescues_rule_id').on(t.ruleId),
+    index('idx_rescues_source_rule').on(t.detectionSource, t.ruleId),
   ],
 );
 
@@ -212,27 +213,31 @@ export const accountAliasClaims = pgTable(
 // 安装与配额
 // ---------------------------------------------------------------------------
 
-export const installations = pgTable('installations', {
-  /** 加盐哈希后的安装 ID */
-  id: text('id').primaryKey(),
-  firstSeenAt: ts('first_seen_at').notNull(),
-  lastSeenAt: ts('last_seen_at').notNull(),
-  reportsDay: text('reports_day').notNull().default(''),
-  reportsToday: integer('reports_today').notNull().default(0),
-  rescuesDay: text('rescues_day').notNull().default(''),
-  rescuesToday: integer('rescues_today').notNull().default(0),
-  trust: doublePrecision('trust').notNull().default(1),
-  displayName: text('display_name'),
-  bio: text('bio'),
-  emailHash: text('email_hash'),
-  emailVerifiedAt: ts('email_verified_at'),
-  title: text('title'),
-  retractsDay: text('retracts_day').notNull().default(''),
-  retractsToday: integer('retracts_today').notNull().default(0),
-  aliasesDay: text('aliases_day').notNull().default(''),
-  aliasesToday: integer('aliases_today').notNull().default(0),
-  xHandle: text('x_handle'),
-});
+export const installations = pgTable(
+  'installations',
+  {
+    /** 加盐哈希后的安装 ID */
+    id: text('id').primaryKey(),
+    firstSeenAt: ts('first_seen_at').notNull(),
+    lastSeenAt: ts('last_seen_at').notNull(),
+    reportsDay: text('reports_day').notNull().default(''),
+    reportsToday: integer('reports_today').notNull().default(0),
+    rescuesDay: text('rescues_day').notNull().default(''),
+    rescuesToday: integer('rescues_today').notNull().default(0),
+    trust: doublePrecision('trust').notNull().default(1),
+    displayName: text('display_name'),
+    bio: text('bio'),
+    emailHash: text('email_hash'),
+    emailVerifiedAt: ts('email_verified_at'),
+    title: text('title'),
+    retractsDay: text('retracts_day').notNull().default(''),
+    retractsToday: integer('retracts_today').notNull().default(0),
+    aliasesDay: text('aliases_day').notNull().default(''),
+    aliasesToday: integer('aliases_today').notNull().default(0),
+    xHandle: text('x_handle'),
+  },
+  (t) => [index('idx_installations_last_seen_at').on(t.lastSeenAt)],
+);
 
 export const ipUsage = pgTable('ip_usage', {
   ipHash: text('ip_hash').primaryKey(),

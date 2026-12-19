@@ -2,7 +2,7 @@ import { parseTrainingSample, parseSampleReview } from '@feedsieve/shared';
 import { eq, gt, lte, and, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { getDb } from './db/client';
-import { trainingSampleReviews, trainingSamples } from './db/schema';
+import { adminAuditLog, trainingSampleReviews, trainingSamples } from './db/schema';
 import { hashInstallationId, hashIp, sha256Hex } from './lib/hash';
 import { compareText, stripNul } from './lib/sql';
 import { nowSeconds, utcToday } from './lib/time';
@@ -144,11 +144,22 @@ export async function reviewTrainingSample(
 ) {
   const review = parseSampleReview(raw);
   if (!Number.isSafeInteger(id) || id <= 0 || !review) return false;
-  const inserted = await getDb(env).execute(sql`
+  const now = nowSeconds();
+  const db = getDb(env);
+  const inserted = await db.execute(sql`
     INSERT INTO training_sample_reviews (sample_id, verdict, family, tags, note, reviewer, created_at)
     SELECT id, ${review.verdict}::text, ${review.family}::text, ${JSON.stringify(review.tags)}::text,
-           ${stripNul(review.note)}::text, ${actor}::text, ${nowSeconds()}::bigint
+           ${stripNul(review.note)}::text, ${actor}::text, ${now}::bigint
     FROM ${trainingSamples} WHERE id = ${id}
     RETURNING id`);
-  return inserted.length > 0;
+  if (inserted.length === 0) return false;
+  await db.insert(adminAuditLog).values({
+    actorEmail: actor,
+    action: 'review_sample',
+    targetType: 'training_sample',
+    targetId: String(id),
+    detail: JSON.stringify({ verdict: review.verdict, family: review.family }),
+    createdAt: now,
+  });
+  return true;
 }

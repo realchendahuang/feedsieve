@@ -6,6 +6,7 @@
  */
 import { createServerFn } from '@tanstack/react-start';
 import { env } from 'cloudflare:workers';
+import { describeDbError } from '../db/client';
 import type { HotBoards } from '../hot';
 import type { PacksCatalogPayload } from '../packs-catalog';
 import type { ProfileLeaderboard } from '../profile-leaderboard';
@@ -188,7 +189,7 @@ export const getHotBoardsData = createServerFn({ method: 'GET' }).handler(
       const { getHotBoards } = await import('../hot');
       return await getHotBoards(env);
     } catch (error) {
-      console.error('[community-api] getHotBoardsData failed', error);
+      console.error(`[community-api] getHotBoardsData failed: ${describeDbError(error)}`);
       return null;
     }
   },
@@ -201,7 +202,7 @@ export const getCreatorsLeaderboardData = createServerFn({ method: 'GET' }).hand
       const { getProfileLeaderboard } = await import('../profile-leaderboard');
       return await getProfileLeaderboard(env);
     } catch (error) {
-      console.error('[community-api] getCreatorsLeaderboardData failed', error);
+      console.error(`[community-api] getCreatorsLeaderboardData failed: ${describeDbError(error)}`);
       return null;
     }
   },
@@ -214,7 +215,7 @@ export const getPacksCatalogData = createServerFn({ method: 'GET' }).handler(
       const { getPacksCatalog } = await import('../packs-catalog');
       return getPacksCatalog();
     } catch (error) {
-      console.error('[community-api] getPacksCatalogData failed', error);
+      console.error(`[community-api] getPacksCatalogData failed: ${describeDbError(error)}`);
       return null;
     }
   },

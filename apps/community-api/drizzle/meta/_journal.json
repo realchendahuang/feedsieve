@@ -120,6 +120,13 @@
       "when": 1797175884736,
       "tag": "0016_account_health_crowd_dead",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797695643228,
+      "tag": "0017_indexes_installations_rescues",
+      "breakpoints": true
     }
   ]
 }

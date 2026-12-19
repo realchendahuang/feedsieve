@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, gte, ilike, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, gte, ilike, sql, type SQL } from 'drizzle-orm';
 import { getDb } from './db/client';
 import { accounts, activeLabels, maintainerBlocklist, rescues } from './db/schema';
-import { hasNetworkIndependence } from './lib/listing';
+import { LISTING_POLICY } from './lib/listing';
 import { collateC, escapeLike } from './lib/sql';
 /**
  * 社区白名单（verified，只读）：被社区验证为「误标正常」的账号。
@@ -38,6 +38,7 @@ export async function listVerifiedAccounts(
 
   const limit = Math.min(Math.max(Math.trunc(options.limit ?? 500) || 500, 1), 1000);
   const db = getDb(env);
+  const minNets = LISTING_POLICY.minDistinctNetworks;
   const rows = await db
     .select({
       handle: accounts.handle,
@@ -48,51 +49,40 @@ export async function listVerifiedAccounts(
       updated_at: accounts.updatedAt,
     })
     .from(accounts)
-    .where(and(...where))
-    .orderBy(desc(netVotes), asc(collateC(accounts.handle)));
-
-  if (rows.length === 0) return { entries: [] };
-  const handles = rows.map((row) => row.handle);
-  const [maintainedRows, rescueNetRows] = await Promise.all([
-    db
-      .select({ handle: maintainerBlocklist.handle })
-      .from(maintainerBlocklist)
-      .where(and(eq(maintainerBlocklist.active, 1), inArray(maintainerBlocklist.handle, handles))),
-    db
-      .select({
-        handle: activeLabels.handle,
-        total: sql<number>`count(*)`.mapWith(Number),
-        tagged: sql<number>`count(${rescues.ipNet})`.mapWith(Number),
-        distinctNets: sql<number>`count(distinct ${rescues.ipNet})`.mapWith(Number),
-      })
-      .from(activeLabels)
-      .leftJoin(
-        rescues,
-        and(
-          eq(rescues.installationId, activeLabels.installationId),
-          eq(rescues.handle, activeLabels.handle),
-        ),
-      )
-      .where(and(eq(activeLabels.label, 'allowed'), inArray(activeLabels.handle, handles)))
-      .groupBy(activeLabels.handle),
-  ]);
-  const maintainedHandles = new Set(maintainedRows.map((row) => row.handle));
-  const netByHandle = new Map(rescueNetRows.map((row) => [row.handle, row] as const));
-
-  const filtered = rows
-    .filter((row) => {
-      if (maintainedHandles.has(row.handle)) return false;
-      const net = netByHandle.get(row.handle);
-      return hasNetworkIndependence({
-        distinctNets: net?.distinctNets ?? 0,
-        taggedVotes: net?.tagged ?? 0,
-        totalVotes: net?.total ?? row.rescue_count,
-      });
-    })
-    .slice(0, limit);
+    .where(
+      and(
+        ...where,
+        // 排除活跃的维护者黑名单
+        sql`not exists (
+          select 1 from ${maintainerBlocklist}
+          where ${maintainerBlocklist.handle} = ${accounts.handle}
+            and ${maintainerBlocklist.active} = 1
+        )`,
+        // 多网段独立性与 hasNetworkIndependence 保持同口径（SQL 过滤 + limit 下推，避免拉全表与超大 inArray）
+        sql`exists (
+          select 1 from (
+            select
+              count(*) as total,
+              count(${rescues.ipNet}) as tagged,
+              count(distinct ${rescues.ipNet}) as distinct_nets
+            from ${activeLabels}
+            left join ${rescues}
+              on ${rescues.installationId} = ${activeLabels.installationId}
+              and ${rescues.handle} = ${activeLabels.handle}
+            where ${activeLabels.label} = 'allowed'
+              and ${activeLabels.handle} = ${accounts.handle}
+          ) n
+          where n.tagged = 0
+            or n.distinct_nets >= ${minNets}
+            or n.total - n.tagged >= ${minNets}
+        )`,
+      ),
+    )
+    .orderBy(desc(netVotes), asc(collateC(accounts.handle)))
+    .limit(limit);
 
   return {
-    entries: filtered.map((row) => ({
+    entries: rows.map((row) => ({
       ...row,
       net_votes: row.rescue_count - row.report_count,
     })),

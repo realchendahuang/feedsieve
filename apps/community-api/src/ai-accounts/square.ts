@@ -180,13 +180,15 @@ async function loadPublicRows(
   handles?: readonly string[],
 ): Promise<PublicRow[]> {
   const db = getDb(env);
-  const handleFilter =
+  const handleList =
     handles && handles.length
-      ? sql` and coalesce(v.handle, t.handle) in (${sql.join(
+      ? sql`(${sql.join(
           handles.map((h) => sql`${h}`),
           sql`, `,
         )})`
-      : sql``;
+      : null;
+  const voteHandleFilter = handleList ? sql` where handle in ${handleList}` : sql``;
+  const handleFilter = handleList ? sql` and coalesce(v.handle, t.handle) in ${handleList}` : sql``;
   const aiNetOk = sql`(
     coalesce(t.ai_tagged, 0) = 0
     or coalesce(t.ai_nets, 0) >= ${AI_VOTE_MIN_NETS}
@@ -210,7 +212,7 @@ async function loadPublicRows(
              count(*) filter (where vote = 'human') as human,
              count(ip_net) filter (where vote = 'human') as human_tagged,
              count(distinct ip_net) filter (where vote = 'human') as human_nets
-      from ai_account_votes
+      from ai_account_votes${voteHandleFilter}
       group by handle
     )
     select coalesce(v.handle, t.handle) as handle,

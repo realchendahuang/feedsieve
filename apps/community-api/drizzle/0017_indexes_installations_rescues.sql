@@ -1,0 +1,2 @@
+CREATE INDEX "idx_installations_last_seen_at" ON "installations" USING btree ("last_seen_at");--> statement-breakpoint
+CREATE INDEX "idx_rescues_source_rule" ON "rescues" USING btree ("detection_source","rule_id");

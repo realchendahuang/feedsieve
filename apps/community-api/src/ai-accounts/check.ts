@@ -8,7 +8,7 @@
  * 公示；证据不足时不落库。
  */
 import { and, desc, eq, notInArray, sql } from 'drizzle-orm';
-import { getDb } from '../db/client';
+import { describeDbError, getDb } from '../db/client';
 import { aiAccountSamples, aiAccountVerdicts, meta, trainingSampleUsage } from '../db/schema';
 import { hashInstallationId, hashIp, sha256Hex } from '../lib/hash';
 import { stripNul } from '../lib/sql';
@@ -557,7 +557,7 @@ export async function syncVerdictSamples(
   try {
     await saveVerdictSamples(env, handle, verdict, rows, nowS);
   } catch (error) {
-    console.error('[community-api] ai account samples sync failed', error);
+    console.error(`[community-api] ai account samples sync failed: ${describeDbError(error)}`);
   }
 }
 
