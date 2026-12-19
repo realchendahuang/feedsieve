@@ -12,7 +12,7 @@ import {
   type StoredSnapshot,
   type SyncSource,
 } from '@feedsieve/community-lists';
-import { loadRuntimeData } from '../platform/runtime-data';
+import { loadRuntimeData, loadRuntimeDataText } from '../platform/runtime-data';
 import {
   COMMUNITY_API_BASE,
   DEFAULT_COMMUNITY_SETTINGS,
@@ -60,18 +60,20 @@ let bundledSnapshotCache: StoredSnapshot | null | undefined;
 export async function getBundledSnapshot(): Promise<StoredSnapshot | null> {
   if (bundledSnapshotCache !== undefined) return bundledSnapshotCache;
   try {
-    const raw = (await loadRuntimeData(BUNDLED_SNAPSHOT_URL)) as {
-      snapshot_version: string;
-      generated_at: string;
-      entries: unknown;
-    };
-    const body = `${JSON.stringify(raw)}\n`;
+    // 优先直读原始文本，避免 JSON.parse → JSON.stringify → JSON.parse 二次往返
+    let body: string;
+    if (typeof loadRuntimeDataText === 'function') {
+      body = await loadRuntimeDataText(BUNDLED_SNAPSHOT_URL);
+    } else {
+      const raw = await loadRuntimeData(BUNDLED_SNAPSHOT_URL);
+      body = `${JSON.stringify(raw)}\n`;
+    }
     const parsed = parseSnapshotCached(body);
     if (!parsed.ok) throw new Error('Invalid bundled community snapshot');
     bundledSnapshotCache = {
-      snapshot_version: raw.snapshot_version,
+      snapshot_version: parsed.value.snapshot_version,
       body,
-      synced_at: Date.parse(raw.generated_at),
+      synced_at: Date.parse(parsed.value.generated_at),
     };
   } catch (error) {
     console.error('[FeedSieve] 随包名单加载失败，下次读取将重试:', error);

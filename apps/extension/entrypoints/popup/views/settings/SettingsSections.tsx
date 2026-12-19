@@ -72,8 +72,8 @@ import {
   subscribeSearchSidebarChannelsEnabled,
 } from '../../../../src/lib/settings/search-assist';
 import {
+  applyThemeModeToDocument,
   getUiSettings,
-  resolveUiThemeDark,
   setUiSettings,
   setUiThemeMode,
   subscribeUiSettings,
@@ -159,16 +159,7 @@ type BooleanUiSettingKey = Exclude<keyof UiSettings, 'themeMode'>;
 
 function applyThemeModeImmediate(mode: UiThemeMode): void {
   writeCachedUiThemeMode(mode);
-  if (typeof document === 'undefined') return;
-  const root = document.documentElement;
-  const prefersDark =
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const dark = resolveUiThemeDark(mode, prefersDark);
-  root.classList.toggle('dark', dark);
-  root.dataset.toneMode = dark ? 'dark' : 'light';
-  root.dataset.toneThemePref = mode;
+  applyThemeModeToDocument(mode);
 }
 
 export function GeneralDetail({

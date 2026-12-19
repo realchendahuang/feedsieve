@@ -337,17 +337,17 @@ export default defineContentScript({
     });
     aiCheck.start();
     // 发帖：发帖框「下一个空档」、安排表快捷时间、预排期列表顺带记下（只在本机）
+    // 等模块开关读取完成后，仅在 modules.write 开启时才挂载全页观察器与捕获监听
+    let modulesReady = false;
     const composeSchedule = createComposeSchedule({
       getLanguage: () => state.uiLanguage,
       getAccount: () => state.selfHandle ?? null,
     });
-    composeSchedule.start();
     // 发帖前确定性 Pre-Flight 算法自检（零问题 0 像素隐藏，零网络请求）
     const composePreFlight = createComposePreFlight({
       getLanguage: () => state.uiLanguage,
       getAccount: () => state.selfHandle ?? null,
     });
-    composePreFlight.start();
     // 文章编辑器：仅在 /compose/articles* 路径按需加载 lazy-article-editor.js
     let articleHelper: ReturnType<typeof createArticleHelper> | null = null;
     let articleHelperPromise: Promise<void> | null = null;
@@ -378,6 +378,7 @@ export default defineContentScript({
         });
     };
     const applyArticleHelper = (): void => {
+      if (!modulesReady) return;
       syncArticleHelper();
     };
     void getScheduleSettings().then((settings) => {
@@ -410,18 +411,21 @@ export default defineContentScript({
     // 全页统一巡检：地址轮询、AI 味面板巡检、主页洞察那一行、文章编辑器挂载检测
     // 共用一只每秒定时器；页面隐藏时整个停掉，切回来立即补一次（page-ticker.ts）。
     const ticker = createPageTicker();
-    // X 是单页应用：地址变化没有事件，借巡检跟踪详情页与 pushState 路由变化
+    // X 是单页应用：地址变化没有事件，借巡检与 popstate/hashchange 共用同一处理函数
     let lastPath = location.pathname;
-    ticker.add(() => {
-      if (location.pathname === lastPath) return;
-      lastPath = location.pathname;
-      if (modules.hot) readTracker.visit(lastPath);
+    const handleRouteChange = (pathname: string): void => {
+      lastPath = pathname;
+      if (modules.hot) readTracker.visit(pathname);
       resetPageLedger();
       studioIngest.onNavigate();
       studioPageEnhance.tick();
       studioSidebarCard.tick();
       studioGuideUi.tick();
       controller.fullRescan();
+    };
+    ticker.add(() => {
+      if (location.pathname === lastPath) return;
+      handleRouteChange(location.pathname);
     });
     ticker.add(() => {
       if (modules.aiCheck) aiCheck.tick();
@@ -436,7 +440,7 @@ export default defineContentScript({
       searchAssist.tick();
     });
     ticker.add(() => {
-      if (modules.write) syncArticleHelper();
+      if (modulesReady && modules.write) syncArticleHelper();
     });
     ticker.start();
     // 规则命中：本页去重、攒 5 秒交给后台，后台按节奏匿名上报（见 rule-hit-uplink.ts）
@@ -863,12 +867,14 @@ export default defineContentScript({
     // 模块总开关：关掉 = 停止采集 / 注入 / 监听，并把已注入的元素撤掉；数据保留。
     // 各模块仍读 modules 闭包做兜底；这里负责开关切换时的启动 / 停止。
     function applyModules(next: ModuleSettings): void {
+      const firstLoad = !modulesReady;
       const previous = modules;
+      modulesReady = true;
       modules = next;
-      if (previous.hot !== next.hot) {
+      if (firstLoad || previous.hot !== next.hot) {
         applyInsightEnabled();
-        if (next.hot) controller.fullRescan();
-        else insight.clearAll();
+        if (next.hot && !firstLoad) controller.fullRescan();
+        else if (!next.hot) insight.clearAll();
       }
       if (previous.profile !== next.profile) {
         if (next.profile) {
@@ -895,7 +901,7 @@ export default defineContentScript({
           studioGuideUi.stop();
         }
       }
-      if (previous.write !== next.write) {
+      if (firstLoad || previous.write !== next.write) {
         if (next.write) {
           composeSchedule.start();
           composePreFlight.start();
@@ -1028,18 +1034,10 @@ export default defineContentScript({
 
     // SPA 路由变化：X 不触发页面加载，靠 History API 探测以刷新 context
     ctx.addEventListener(window, 'popstate', () => {
-      resetPageLedger();
-      studioIngest.onNavigate();
-      studioPageEnhance.tick();
-      studioSidebarCard.tick();
-      controller.fullRescan();
+      handleRouteChange(location.pathname);
     });
     ctx.addEventListener(window, 'hashchange', () => {
-      resetPageLedger();
-      studioIngest.onNavigate();
-      studioPageEnhance.tick();
-      studioSidebarCard.tick();
-      controller.fullRescan();
+      handleRouteChange(location.pathname);
     });
 
     controller.fullRescan();

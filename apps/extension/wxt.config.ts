@@ -1,6 +1,199 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, extname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'wxt';
 import { copyRuntimeData } from './scripts/copy-runtime-data.mjs';
+
+const EXTENSION_ROOT = dirname(fileURLToPath(import.meta.url));
+
+const TONE_PRUNE_LAYERS = new Set(['tone.base', 'tone.components', 'tone.utilities']);
+
+function collectUsedToneClasses(roots: string[]): Set<string> {
+  const used = new Set<string>();
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir)) {
+      const full = resolve(dir, entry);
+      if (statSync(full).isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!['.ts', '.tsx', '.css', '.html'].includes(extname(full)) || full.includes('.test.')) {
+        continue;
+      }
+      const text = readFileSync(full, 'utf8');
+      for (const match of text.matchAll(/tone-[a-z0-9-]+/g)) {
+        used.add(match[0]);
+      }
+    }
+  };
+  for (const root of roots) {
+    try {
+      walk(root);
+    } catch {
+      // 目录不存在时跳过，保持构建稳定
+    }
+  }
+  return used;
+}
+
+function splitTopLevelSelectors(header: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let parens = 0;
+  let brackets = 0;
+  let quote: string | null = null;
+  for (let i = 0; i < header.length; i++) {
+    const ch = header[i]!;
+    if (quote) {
+      if (ch === '\\') i++;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '(') parens++;
+    else if (ch === ')') parens = Math.max(0, parens - 1);
+    else if (ch === '[') brackets++;
+    else if (ch === ']') brackets = Math.max(0, brackets - 1);
+    else if (ch === ',' && parens === 0 && brackets === 0) {
+      parts.push(header.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(header.slice(start).trim());
+  return parts.filter(Boolean);
+}
+
+function pruneToneCssBlocks(css: string, usedTone: Set<string>, inToneLayer: boolean): string {
+  const out: string[] = [];
+  let i = 0;
+  const n = css.length;
+  while (i < n) {
+    let pos = i;
+    let quote: string | null = null;
+    while (pos < n) {
+      const ch = css[pos]!;
+      if (quote) {
+        if (ch === '\\') pos += 2;
+        else {
+          if (ch === quote) quote = null;
+          pos++;
+        }
+        continue;
+      }
+      if (ch === '\\') {
+        pos += 2;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+        pos++;
+        continue;
+      }
+      if (ch === '/' && css[pos + 1] === '*') {
+        const end = css.indexOf('*/', pos + 2);
+        pos = end === -1 ? n : end + 2;
+        continue;
+      }
+      if (ch === ';' || ch === '{') break;
+      pos++;
+    }
+    if (pos >= n) {
+      out.push(css.slice(i));
+      break;
+    }
+    if (css[pos] === ';') {
+      out.push(css.slice(i, pos + 1));
+      i = pos + 1;
+      continue;
+    }
+    const header = css.slice(i, pos).trim();
+    let depth = 1;
+    let j = pos + 1;
+    quote = null;
+    while (j < n && depth > 0) {
+      const ch = css[j]!;
+      if (quote) {
+        if (ch === '\\') j += 2;
+        else {
+          if (ch === quote) quote = null;
+          j++;
+        }
+        continue;
+      }
+      if (ch === '\\') {
+        j += 2;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+        j++;
+        continue;
+      }
+      if (ch === '/' && css[j + 1] === '*') {
+        const end = css.indexOf('*/', j + 2);
+        j = end === -1 ? n : end + 2;
+        continue;
+      }
+      if (ch === '{') depth++;
+      else if (ch === '}') depth--;
+      j++;
+    }
+    const body = css.slice(pos + 1, j - 1);
+    if (header.startsWith('@layer')) {
+      const layerName = header.slice(6).trim();
+      const nextInTone = inToneLayer || TONE_PRUNE_LAYERS.has(layerName);
+      const pruned = pruneToneCssBlocks(body, usedTone, nextInTone);
+      if (pruned.trim()) out.push(`${header}{${pruned}}`);
+    } else if (header.startsWith('@media') || header.startsWith('@supports')) {
+      const pruned = pruneToneCssBlocks(body, usedTone, inToneLayer);
+      if (pruned.trim()) out.push(`${header}{${pruned}}`);
+    } else if (header.startsWith('@') || !inToneLayer) {
+      out.push(css.slice(i, j));
+    } else {
+      const selectors = splitTopLevelSelectors(header);
+      const kept = selectors.filter((sel) => {
+        const matches = [...sel.matchAll(/\.(tone-[a-z0-9-]+)/g)].map((m) => m[1]!);
+        // 仅当选择器完全依赖未被扩展引用的 .tone-* 类时才裁剪；保留所有通用/标签/Token 选择器
+        if (matches.length === 0) return true;
+        return matches.some((name) => usedTone.has(name));
+      });
+      if (kept.length > 0) {
+        out.push(`${kept.join(',')}{${body}}`);
+      }
+    }
+    i = j;
+  }
+  return out.join('');
+}
+
+// 精简弹窗构建中未消费的 tone.css 组件/排版配方（仅作用于 @layer tone.{base,components,utilities}）
+function pruneUnusedToneCssPlugin() {
+  return {
+    name: 'feedsieve-prune-unused-tone-css',
+    enforce: 'post' as const,
+    generateBundle(
+      _options: unknown,
+      bundle: Record<string, { type: string; fileName: string; source?: string | Uint8Array }>,
+    ) {
+      const usedTone = collectUsedToneClasses([
+        resolve(EXTENSION_ROOT, 'entrypoints/popup'),
+        resolve(EXTENSION_ROOT, 'src/components'),
+      ]);
+      for (const asset of Object.values(bundle)) {
+        if (asset.type !== 'asset' || !asset.fileName.endsWith('.css')) continue;
+        if (typeof asset.source !== 'string' && !(asset.source instanceof Uint8Array)) continue;
+        const raw =
+          typeof asset.source === 'string'
+            ? asset.source
+            : Buffer.from(asset.source).toString('utf8');
+        if (!raw.includes('@layer tone.')) continue;
+        const next = pruneToneCssBlocks(raw, usedTone, false);
+        asset.source = typeof asset.source === 'string' ? next : Buffer.from(next, 'utf8');
+      }
+    },
+  };
+}
 
 // 大数据 JSON 不进 JS chunk：buildStart 时按 scripts/copy-runtime-data.mjs
 // 的唯一清单拷入 public/，随扩展以静态资源发布，运行时
@@ -65,7 +258,8 @@ export default defineConfig({
         'https://x.com/*',
         // dev 模式放行本地社区 API（wrangler dev）；生产构建不包含 localhost。
         ...(env.mode === 'development' ? ['http://localhost/*'] : []),
-        // 社区 API（api.feedsieve.win）不占主机权限：服务端对 /v1/* 开了 CORS，扩展按普通跨域请求访问。
+        // 社区 API（api.feedsieve.win）与订阅包（feedsieve.win 的 /v1/packs/*）均不占主机权限：
+        // 服务端对 /v1/* 开了 CORS，扩展按普通跨域请求访问。
         // 加主机权限会让 Chrome 在升级时停用扩展等用户重新同意，不要加回来。
       ],
       icons: {
@@ -78,7 +272,7 @@ export default defineConfig({
     };
   },
   vite: (env) => ({
-    plugins: [officialJsonPlugin(), tailwindcss()],
+    plugins: [officialJsonPlugin(), tailwindcss(), pruneUnusedToneCssPlugin()],
     build: {
       // 扩展本地产物直接从 chrome-extension:// / moz-extension:// 加载，无需 modulepreload；
       // 禁用可消除 Chrome DevTools 对 popup.html 产出 14 条 cross-world / unused modulepreload 告警。
@@ -95,6 +289,7 @@ export default defineConfig({
   }),
   zip: {
     name: 'feedsieve',
+    excludeSources: ['stats.html', '**/stats.html'],
   },
   hooks: {
     'vite:build:extendConfig': (entrypoints, viteConfig) => {

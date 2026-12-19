@@ -548,6 +548,7 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
   );
 
   useEffect(() => {
+    if (scope !== 'mine') return;
     let active = true;
     let debounce: number | undefined;
     const load = (): void => {
@@ -573,7 +574,7 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
       window.clearInterval(timer);
       browser.runtime.onMessage.removeListener(onMessage);
     };
-  }, [fetchAll, sort]);
+  }, [fetchAll, sort, scope]);
 
   // 只在切到「全站」时才去取；读榜单不上报任何数据。先显示上次取到的，再去服务器取新的
   useEffect(() => {

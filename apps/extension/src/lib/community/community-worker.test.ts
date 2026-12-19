@@ -8,6 +8,7 @@ const mockRuntimeData = vi.hoisted(() => ({
 
 vi.mock('../platform/runtime-data', () => ({
   loadRuntimeData: vi.fn(async () => mockRuntimeData.snapshot),
+  loadRuntimeDataText: vi.fn(async () => `${JSON.stringify(mockRuntimeData.snapshot)}\n`),
 }));
 
 import { COMMUNITY_LOOKUP_MESSAGE, COMMUNITY_RUNTIME_MESSAGE } from './community-protocol';

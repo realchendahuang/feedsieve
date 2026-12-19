@@ -171,8 +171,6 @@ export function createSharedInsight(deps: {
   ): Promise<Array<TweetInsight & { tier: number | null; read: boolean }>> {
     await load();
     const list = store.hotList(now(), sort, SHARED_HOT_LIST_LIMIT, context);
-    // 热帖成员（进出缓冲）跟着存，service worker 重启后帖子不会因为门槛波动被踢出
-    schedulePersist();
     return list.map((item) => ({
       ...item,
       tier: accountTier(item.followers),

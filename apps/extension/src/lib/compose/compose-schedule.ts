@@ -849,7 +849,13 @@ function shiftDialogTime(dialog: Element, minutes: number): number | null {
   return current === null ? null : current + minutes * MINUTE_MS;
 }
 
-function onScheduleMessage(message: unknown): Promise<unknown> | undefined {
+function onScheduleMessage(
+  message: unknown,
+  sender?: { id?: string },
+): Promise<unknown> | undefined {
+  if (sender?.id && browser.runtime?.id && sender.id !== browser.runtime.id) {
+    return undefined;
+  }
   const msg = message as { type?: string } | null;
   if (msg?.type === OPEN_SCHEDULED_MESSAGE) {
     openScheduledList();

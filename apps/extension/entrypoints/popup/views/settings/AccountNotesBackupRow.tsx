@@ -3,7 +3,7 @@
  * 与个人配置备份（BackupRow.tsx）严格分离：不含在 personal-config 中，也不上传任何服务器。
  */
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { ToneButton, ToneCard, ToneHelpIcon } from '../../../../src/components/ui';
+import { ToneButton, ToneHelpIcon } from '../../../../src/components/ui';
 import {
   applyAccountNotesImport,
   exportAccountNotesCsv,
@@ -267,7 +267,7 @@ export default function AccountNotesBackupRow({
       ) : null}
 
       {preview ? (
-        <ToneCard variant="subtle" radius="md" className="import-preview">
+        <div className="import-preview">
           <div role="status">
             <strong className="font-medium">{t.crmImportPreviewTitle}</strong>
             <ul>
@@ -316,7 +316,7 @@ export default function AccountNotesBackupRow({
               {t.personalConfigCancel}
             </ToneButton>
           </div>
-        </ToneCard>
+        </div>
       ) : null}
 
       <div className="row">

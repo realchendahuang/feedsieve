@@ -2,6 +2,14 @@ import { syncCommunitySnapshot } from '@feedsieve/community-lists';
 import { profileBaseline, type ProfileBaseline } from '@feedsieve/metrics';
 import { handleAiCheckMessage } from '../src/lib/ai-check/client';
 import {
+  createBaselineCache,
+  createModuleGate,
+  createMuteSlotCoordinator,
+  MUTE_REFUND_MESSAGE,
+  MUTE_RESERVE_MESSAGE,
+  MUTE_WAIT_SLOT_MESSAGE,
+} from '../src/lib/background/sw-helpers';
+import {
   BOOKMARK_UPDATED_MESSAGE,
   createBookmarkWorker,
 } from '../src/lib/bookmarks/bookmark-ingest';
@@ -44,12 +52,12 @@ import {
   INSIGHT_UPDATED_MESSAGE,
 } from '../src/lib/insight/shared-insight';
 import { isHotSort } from '../src/lib/insight/tweet-stats';
+import { getMuteSettings } from '../src/lib/mute/mute-store';
 import { PANEL_VIEW_REQUEST_KEY } from '../src/lib/platform/panel-route';
 import { openProfilePanel, profileHandleFromUrl } from '../src/lib/platform/profile-panel';
 import { registerRuntimeDataWorker } from '../src/lib/platform/runtime-data';
 import { getChromeSidePanel } from '../src/lib/platform/sidepanel';
 import {
-  DEFAULT_MODULE_SETTINGS,
   getModuleSettings,
   subscribeModuleSettings,
   type ModuleSettings,
@@ -87,16 +95,23 @@ export default defineBackground(() => {
     },
   });
 
-  // 模块总开关：后台只做防御性兜底（正常路径上内容脚本已经不再发对应消息）。
-  // SW 随时可能被回收，这里在每次启动时读一次并订阅变化。
-  let modules: ModuleSettings = DEFAULT_MODULE_SETTINGS;
-  void getModuleSettings()
-    .then((value) => {
-      modules = value;
-    })
-    .catch(() => undefined);
-  subscribeModuleSettings((value) => {
-    modules = value;
+  // 模块总开关：冷启动时先 await 真实存储值再处理首批消息，避免按默认全开误放行；
+  // 热路径（loaded === true）同步读取，避免破坏 sidePanel.open 的用户手势。
+  const moduleGate = createModuleGate({
+    load: getModuleSettings,
+    subscribe: subscribeModuleSettings,
+  });
+  const withModules = <T>(fn: (modules: ModuleSettings) => T | Promise<T>): Promise<T> => {
+    if (!moduleGate.isReady()) return moduleGate.ensure().then(fn);
+    const result = fn(moduleGate.getCached());
+    return result instanceof Promise ? result : Promise.resolve(result);
+  };
+  const muteCoordinator = createMuteSlotCoordinator({
+    storage: {
+      get: (key) => browser.storage.local.get(key),
+      set: (items) => browser.storage.local.set(items),
+    },
+    isConsented: async () => (await getMuteSettings()).consented,
   });
 
   // 热帖：所有 X 标签页的观测在这里合并，存在 storage.session（浏览器关闭即清空、不上传）。
@@ -112,9 +127,16 @@ export default defineBackground(() => {
       });
     },
   });
-  // 已建档博主的常态基线与目录行内存缓存：零网络请求；帖子库变化时失效对应 handle，设上限防 SW 长期驻留内存膨胀
+  // 已建档博主的常态基线与目录行内存缓存：medianViews 镜像到 storage.session，SW 休眠重启后仍可用于热榜离群倍数
   const PROFILE_CACHE_MAX = 500;
-  const profileBaselineCache = new Map<string, ProfileBaseline | null>();
+  const baselineCache = createBaselineCache({
+    storage: {
+      get: (key) => browser.storage.session.get(key),
+      set: (items) => browser.storage.session.set(items),
+    },
+    maxEntries: PROFILE_CACHE_MAX,
+  });
+  void baselineCache.ensureWarmed();
   const profileListCache = new Map<string, CreatorListItem>();
   function setBoundedCache<V>(cache: Map<string, V>, key: string, value: V): void {
     cache.delete(key);
@@ -133,7 +155,7 @@ export default defineBackground(() => {
     },
     broadcast: (handles) => {
       for (const h of handles) {
-        profileBaselineCache.delete(h);
+        baselineCache.invalidate(h);
         profileListCache.delete(h);
       }
       void browser.runtime.sendMessage({ type: PROFILE_UPDATED_MESSAGE, handles }).catch(() => {
@@ -244,155 +266,189 @@ export default defineBackground(() => {
     const bookmarkReply = bookmarkWorker.handleMessage(message);
     if (bookmarkReply) return bookmarkReply;
     const msg = message as { type?: string; observations?: unknown; sort?: unknown } | null;
+    if (msg?.type === MUTE_RESERVE_MESSAGE) {
+      return muteCoordinator.reserve();
+    }
+    if (msg?.type === MUTE_REFUND_MESSAGE) {
+      const date = (message as { date?: unknown }).date;
+      if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return Promise.resolve({ ok: false });
+      }
+      return muteCoordinator.refund(date).then(() => ({ ok: true }));
+    }
+    if (msg?.type === MUTE_WAIT_SLOT_MESSAGE) {
+      return muteCoordinator.waitSlot();
+    }
     if (msg?.type === RULE_HIT_MESSAGE) {
-      if (!modules.filter) return Promise.resolve({ ok: true });
-      return ruleHitUplink.observe((msg as { hits?: unknown }).hits).then(() => ({ ok: true }));
+      return withModules((modules) => {
+        if (!modules.filter) return { ok: true };
+        return ruleHitUplink.observe((msg as { hits?: unknown }).hits).then(() => ({ ok: true }));
+      });
     }
     if (msg?.type === INSIGHT_OBSERVE_MESSAGE) {
-      // 热帖 / 主页都关掉时不再收观测；只剩其中一个时只跑对应的链路
-      if (!modules.hot && !modules.profile) return Promise.resolve({ recorded: 0 });
-      const recorded = modules.hot ? sharedInsight.ingest(msg.observations) : Promise.resolve(0);
-      return recorded.then((count) => {
-        if (modules.hot) {
-          void hotUplink.observe(msg.observations).catch(() => undefined);
-          // 用户在刷 X：顺手看看规则命中是不是到了该上报的时候
-          if (modules.filter) void ruleHitUplink.observe([]).catch(() => undefined);
-        }
-        if (modules.profile) {
-          // 先进本机帖子库（打开主页时在这里建档），再拉服务端的、报新的
-          void profileCatalog
-            .ingest(msg.observations)
-            .then(() => profileSync.observe(msg.observations))
-            .catch(() => undefined);
-          // 仅本机被动沉淀「我 ↔ TA」回复交集，绝不随 profileSync 上传
-          void interactionMemory.ingest(msg.observations).catch(() => undefined);
-        }
-        return { recorded: count };
+      return withModules((modules) => {
+        // 热帖 / 主页都关掉时不再收观测；只剩其中一个时只跑对应的链路
+        if (!modules.hot && !modules.profile) return { recorded: 0 };
+        const recorded = modules.hot ? sharedInsight.ingest(msg.observations) : Promise.resolve(0);
+        return recorded.then((count) => {
+          if (modules.hot) {
+            void hotUplink.observe(msg.observations).catch(() => undefined);
+            // 用户在刷 X：顺手看看规则命中是不是到了该上报的时候
+            if (modules.filter) void ruleHitUplink.observe([]).catch(() => undefined);
+          }
+          if (modules.profile) {
+            // 先进本机帖子库（打开主页时在这里建档），再拉服务端的、报新的
+            void profileCatalog
+              .ingest(msg.observations)
+              .then(() => profileSync.observe(msg.observations))
+              .catch(() => undefined);
+            // 仅本机被动沉淀「我 ↔ TA」回复交集，绝不随 profileSync 上传
+            void interactionMemory.ingest(msg.observations).catch(() => undefined);
+          }
+          return { recorded: count };
+        });
       });
     }
     const handle = (message as { handle?: unknown }).handle;
     if (msg?.type === 'feedsieve:profile-get') {
-      if (!modules.profile || typeof handle !== 'string') return null;
-      // 侧边栏打开时也拉一次（10 分钟内拉过的不重复拉），拉到后经 PROFILE_UPDATED 刷新
-      void profileSync.pull(handle.toLowerCase());
-      return profileCatalog.get(handle.toLowerCase());
+      if (typeof handle !== 'string') return null;
+      return withModules((modules) => {
+        if (!modules.profile) return null;
+        // 侧边栏打开时也拉一次（10 分钟内拉过的不重复拉），拉到后经 PROFILE_UPDATED 刷新
+        void profileSync.pull(handle.toLowerCase());
+        return profileCatalog.get(handle.toLowerCase());
+      });
     }
     if (msg?.type === 'feedsieve:profile-summary') {
-      if (!modules.profile || typeof handle !== 'string') return null;
-      return profileCatalog
-        .get(handle.toLowerCase())
-        .then((entry) => (entry ? summarizeProfile(entry, Date.now()) : null));
+      if (typeof handle !== 'string') return null;
+      return withModules((modules) => {
+        if (!modules.profile) return null;
+        return profileCatalog
+          .get(handle.toLowerCase())
+          .then((entry) => (entry ? summarizeProfile(entry, Date.now()) : null));
+      });
     }
     if (msg?.type === 'feedsieve:profile-clear') {
-      profileBaselineCache.clear();
+      baselineCache.clear();
       profileListCache.clear();
       return profileCatalog.clear().then(() => ({ cleared: true }));
     }
     if (msg?.type === 'feedsieve:profile-list') {
-      if (!modules.profile) return Promise.resolve([]);
-      return profileCatalog.listHandles(100).then(async (items) => {
-        const now = Date.now();
-        const rows = await Promise.all(
-          items.map(
-            async ({ handle: itemHandle, lastVisitAt }): Promise<CreatorListItem | null> => {
-              const cached = profileListCache.get(itemHandle);
-              if (cached) {
-                return cached.lastVisitAt === lastVisitAt ? cached : { ...cached, lastVisitAt };
-              }
-              const entry = await profileCatalog.get(itemHandle);
-              if (!entry) return null;
-              const row = summarizeCreatorListItem(entry, now, lastVisitAt);
-              setBoundedCache(profileListCache, itemHandle, row);
-              return row;
-            },
-          ),
-        );
-        return rows.filter((row): row is CreatorListItem => row !== null);
+      return withModules((modules) => {
+        if (!modules.profile) return [];
+        return profileCatalog.listHandles(100).then(async (items) => {
+          const now = Date.now();
+          const rows = await Promise.all(
+            items.map(
+              async ({ handle: itemHandle, lastVisitAt }): Promise<CreatorListItem | null> => {
+                const cached = profileListCache.get(itemHandle);
+                if (cached) {
+                  return cached.lastVisitAt === lastVisitAt ? cached : { ...cached, lastVisitAt };
+                }
+                const entry = await profileCatalog.get(itemHandle);
+                if (!entry) return null;
+                const row = summarizeCreatorListItem(entry, now, lastVisitAt);
+                setBoundedCache(profileListCache, itemHandle, row);
+                return row;
+              },
+            ),
+          );
+          return rows.filter((row): row is CreatorListItem => row !== null);
+        });
       });
     }
     if (msg?.type === PROFILE_BASELINES_MESSAGE) {
-      if (!modules.profile) return Promise.resolve([]);
       const rawHandles = (message as { handles?: unknown }).handles;
       if (!Array.isArray(rawHandles)) return Promise.resolve([]);
-      const unique = [
-        ...new Set(
-          rawHandles
-            .slice(0, 50)
-            .filter((h): h is string => typeof h === 'string' && /^[a-z0-9_]{1,15}$/i.test(h))
-            .map((h) => h.toLowerCase()),
-        ),
-      ];
-      return Promise.all(
-        unique.map(async (h): Promise<{ handle: string; baseline: ProfileBaseline } | null> => {
-          if (profileBaselineCache.has(h)) {
-            const cached = profileBaselineCache.get(h);
-            return cached ? { handle: h, baseline: cached } : null;
-          }
-          if (!(await profileCatalog.has(h))) return null;
-          const entry = await profileCatalog.get(h);
-          const baseline = entry ? profileBaseline(Object.values(entry.posts), Date.now()) : null;
-          setBoundedCache(profileBaselineCache, h, baseline);
-          return baseline ? { handle: h, baseline } : null;
-        }),
-      ).then((items) =>
-        items.filter(
-          (item): item is { handle: string; baseline: ProfileBaseline } => item !== null,
-        ),
-      );
+      return withModules((modules) => {
+        if (!modules.profile) return [];
+        const unique = [
+          ...new Set(
+            rawHandles
+              .slice(0, 50)
+              .filter((h): h is string => typeof h === 'string' && /^[a-z0-9_]{1,15}$/i.test(h))
+              .map((h) => h.toLowerCase()),
+          ),
+        ];
+        return Promise.all(
+          unique.map(async (h): Promise<{ handle: string; baseline: ProfileBaseline } | null> => {
+            if (baselineCache.has(h)) {
+              const cached = baselineCache.get(h);
+              return cached ? { handle: h, baseline: cached } : null;
+            }
+            if (!(await profileCatalog.has(h))) return null;
+            const entry = await profileCatalog.get(h);
+            const baseline = entry ? profileBaseline(Object.values(entry.posts), Date.now()) : null;
+            baselineCache.set(h, baseline);
+            return baseline ? { handle: h, baseline } : null;
+          }),
+        ).then((items) =>
+          items.filter(
+            (item): item is { handle: string; baseline: ProfileBaseline } => item !== null,
+          ),
+        );
+      });
     }
     if (msg?.type === 'feedsieve:profile-count') {
       return profileCatalog.size();
     }
     if (msg?.type === INTERACTION_GET_MESSAGE) {
-      if (!modules.profile || typeof handle !== 'string') return Promise.resolve(null);
+      if (typeof handle !== 'string') return Promise.resolve(null);
       const selfOverride = (message as { selfHandle?: unknown }).selfHandle;
-      return interactionMemory.get(
-        handle.toLowerCase(),
-        typeof selfOverride === 'string' ? selfOverride : undefined,
-      );
+      return withModules((modules) => {
+        if (!modules.profile) return null;
+        return interactionMemory.get(
+          handle.toLowerCase(),
+          typeof selfOverride === 'string' ? selfOverride : undefined,
+        );
+      });
     }
     if (msg?.type === INTERACTION_CLEAR_MESSAGE) {
       return interactionMemory.clear().then(() => ({ cleared: true }));
     }
     if (msg?.type === 'feedsieve:open-profile-panel') {
-      if (!modules.profile) return { opened: false, via: null };
-      // 主页资料卡下的那一行被点击：打开侧边栏并落到「主页」视图。
-      // 先发起写入、不等它：await 之后再 open 会丢掉用户手势。侧边栏启动时读它，已开着的侧边栏监听变化
-      void browser.storage.session
-        .set({ [PANEL_VIEW_REQUEST_KEY]: { view: 'profile', at: Date.now() } })
-        .catch(() => undefined);
-      // sidePanel.open 要求用户手势；内容脚本转发过来时部分浏览器不认。
-      // 打不开就退回独立小窗口；手机上连 windows API 都没有，最后退回标签页，
-      // 不能静默失败（见 profile-panel.ts）
-      const profileHandle = profileHandleFromUrl(sender.tab?.url);
-      return openProfilePanel({
-        sidePanel: getChromeSidePanel(),
-        windowId: sender.tab?.windowId,
-        popupUrl: browser.runtime.getURL(
-          `/popup.html?view=profile&panel=1${profileHandle ? `&handle=${encodeURIComponent(profileHandle)}` : ''}`,
-        ),
-        openWindow: (url) =>
-          browser.windows.create({ url, type: 'popup', width: 420, height: 680 }),
-        openTab: (url) => browser.tabs.create({ url }),
+      return withModules((modules) => {
+        if (!modules.profile) return { opened: false, via: null };
+        // 主页资料卡下的那一行被点击：打开侧边栏并落到「主页」视图。
+        // 先发起写入、不等它：await 之后再 open 会丢掉用户手势。侧边栏启动时读它，已开着的侧边栏监听变化
+        void browser.storage.session
+          .set({ [PANEL_VIEW_REQUEST_KEY]: { view: 'profile', at: Date.now() } })
+          .catch(() => undefined);
+        // sidePanel.open 要求用户手势；内容脚本转发过来时部分浏览器不认。
+        // 打不开就退回独立小窗口；手机上连 windows API 都没有，最后退回标签页，
+        // 不能静默失败（见 profile-panel.ts）
+        const profileHandle = profileHandleFromUrl(sender.tab?.url);
+        return openProfilePanel({
+          sidePanel: getChromeSidePanel(),
+          windowId: sender.tab?.windowId,
+          popupUrl: browser.runtime.getURL(
+            `/popup.html?view=profile&panel=1${profileHandle ? `&handle=${encodeURIComponent(profileHandle)}` : ''}`,
+          ),
+          openWindow: (url) =>
+            browser.windows.create({ url, type: 'popup', width: 420, height: 680 }),
+          openTab: (url) => browser.tabs.create({ url }),
+        });
       });
     }
     if (msg?.type === 'feedsieve:open-studio-panel') {
       const requested = (message as { view?: unknown }).view;
       const targetView =
         requested === 'studioContent' || requested === 'write' ? requested : 'studioOverview';
-      if (targetView === 'write' ? !modules.write : !modules.studio) {
-        return { opened: false, via: null };
-      }
-      void browser.storage.session
-        .set({ [PANEL_VIEW_REQUEST_KEY]: { view: targetView, at: Date.now() } })
-        .catch(() => undefined);
-      return openProfilePanel({
-        sidePanel: getChromeSidePanel(),
-        windowId: sender.tab?.windowId,
-        popupUrl: browser.runtime.getURL(`/popup.html?view=${targetView}&panel=1`),
-        openWindow: (url) =>
-          browser.windows.create({ url, type: 'popup', width: 420, height: 680 }),
-        openTab: (url) => browser.tabs.create({ url }),
+      return withModules((modules) => {
+        if (targetView === 'write' ? !modules.write : !modules.studio) {
+          return { opened: false, via: null };
+        }
+        void browser.storage.session
+          .set({ [PANEL_VIEW_REQUEST_KEY]: { view: targetView, at: Date.now() } })
+          .catch(() => undefined);
+        return openProfilePanel({
+          sidePanel: getChromeSidePanel(),
+          windowId: sender.tab?.windowId,
+          popupUrl: browser.runtime.getURL(`/popup.html?view=${targetView}&panel=1`),
+          openWindow: (url) =>
+            browser.windows.create({ url, type: 'popup', width: 420, height: 680 }),
+          openTab: (url) => browser.tabs.create({ url }),
+        });
       });
     }
     if (msg?.type === 'feedsieve:open-tab') {
@@ -411,39 +467,45 @@ export default defineBackground(() => {
       );
     }
     if (msg?.type === 'feedsieve:hot-posts') {
-      if (!modules.hot) return Promise.resolve([]);
       const sort = isHotSort(msg.sort) ? msg.sort : 'heat';
-      return loadCrmReplyLookup().then((getCrmContext) =>
-        sharedInsight.hotList(sort, {
-          getCrmContext,
-          getAuthorMedianViews: (authorHandle) =>
-            profileBaselineCache.get(authorHandle)?.medianViews,
-        }),
-      );
+      return withModules((modules) => {
+        if (!modules.hot) return [];
+        return Promise.all([loadCrmReplyLookup(), baselineCache.ensureWarmed()]).then(
+          ([getCrmContext]) =>
+            sharedInsight.hotList(sort, {
+              getCrmContext,
+              getAuthorMedianViews: (authorHandle) => baselineCache.getMedianViews(authorHandle),
+            }),
+        );
+      });
     }
     if (msg?.type === 'feedsieve:hot-brief') {
-      if (!modules.hot) return Promise.resolve(null);
-      return sharedInsight.brief();
+      return withModules((modules) => (modules.hot ? sharedInsight.brief() : null));
     }
     if (msg?.type === INSIGHT_READ_MESSAGE) {
-      if (!modules.hot) return Promise.resolve({ added: 0 });
-      return sharedInsight
-        .markRead((message as { postIds?: unknown }).postIds)
-        .then((added) => ({ added }));
+      return withModules((modules) => {
+        if (!modules.hot) return { added: 0 };
+        return sharedInsight
+          .markRead((message as { postIds?: unknown }).postIds)
+          .then((added) => ({ added }));
+      });
     }
     if (msg?.type === INSIGHT_SEEN_MESSAGE) {
-      if (!modules.hot) return Promise.resolve({ recorded: 0 });
-      return sharedInsight
-        .markSeen((message as { posts?: unknown }).posts)
-        .then((recorded) => ({ recorded }));
+      return withModules((modules) => {
+        if (!modules.hot) return { recorded: 0 };
+        return sharedInsight
+          .markSeen((message as { posts?: unknown }).posts)
+          .then((recorded) => ({ recorded }));
+      });
     }
     if (msg?.type === INSIGHT_HISTORIES_MESSAGE) {
-      if (!modules.hot) return Promise.resolve([]);
-      return sharedInsight.historiesFor((message as { postIds?: unknown }).postIds);
+      return withModules((modules) => {
+        if (!modules.hot) return [];
+        return sharedInsight.historiesFor((message as { postIds?: unknown }).postIds);
+      });
     }
     if (msg?.type === 'feedsieve:hot-read-ids') {
-      if (!modules.hot) return Promise.resolve([]);
-      return sharedInsight.readIds();
+      return withModules((modules) => (modules.hot ? sharedInsight.readIds() : []));
     }
     // AI 味检测：判定 / 投票转发到福滤娃服务器（见 ai-check/client.ts）
     return handleAiCheckMessage(message);

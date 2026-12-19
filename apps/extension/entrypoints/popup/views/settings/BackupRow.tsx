@@ -1,6 +1,6 @@
 import type { MarkStrength } from '@feedsieve/community-lists';
 import { useRef, useState, type ChangeEvent } from 'react';
-import { ToneButton, ToneCard, ToneHelpIcon } from '../../../../src/components/ui';
+import { ToneButton, ToneHelpIcon } from '../../../../src/components/ui';
 import { getAiSettings, setAiSettings } from '../../../../src/lib/ai-check/client';
 import type { CommunitySettings } from '../../../../src/lib/community/community-settings';
 import {
@@ -382,7 +382,7 @@ export default function BackupRow({
         </div>
       ) : null}
       {merge && replace ? (
-        <ToneCard variant="subtle" radius="md" className="import-preview">
+        <div className="import-preview">
           <div role="status">
             <strong className="font-medium">{t.personalConfigPreview}</strong>
             <ul>
@@ -495,7 +495,7 @@ export default function BackupRow({
               {t.personalConfigCancel}
             </ToneButton>
           </div>
-        </ToneCard>
+        </div>
       ) : null}
     </>
   );

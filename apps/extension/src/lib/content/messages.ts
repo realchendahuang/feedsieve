@@ -69,6 +69,9 @@ export function registerContentMessageHandlers(deps: {
     const type = msg?.type;
     // 一键拉黑 = 当前页面黄框账号（支持剔除误删项后仅拉黑选中的账号）
     if (type === 'feedsieve:run-page-block') {
+      if (!filterOn()) {
+        return Promise.resolve({ status: 'error', error: 'module-disabled', id: '', count: 0 });
+      }
       const targetHandles = Array.isArray(msg?.handles)
         ? new Set(
             msg.handles

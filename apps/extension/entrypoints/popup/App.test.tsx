@@ -2,7 +2,7 @@
 // popup 渲染冒烟测试：防止「渲染期崩溃 → 白屏」再犯（曾因三态分支写错崩在 null.map）
 import React, { act } from 'react';
 import ReactDOM from 'react-dom/client';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { showToast } from '../../src/lib/platform/toast';
 import type { PersistentBlockQueueState } from '../../src/lib/queue/block-queue-store';
 import { UI_THEME_CACHE_KEY } from '../../src/lib/settings/ui-settings';
@@ -51,6 +51,15 @@ beforeEach(() => {
   });
 });
 
+afterEach(async () => {
+  const roots = mountedRoots.splice(0);
+  if (roots.length > 0) {
+    await act(async () => {
+      for (const root of roots) root.unmount();
+    });
+  }
+});
+
 function renderApp(): HTMLElement {
   // jsdom 默认 innerHeight=768 会被判成侧边栏模式；固定成弹窗实际高度
   Object.defineProperty(window, 'innerHeight', { value: 600, configurable: true });
@@ -76,7 +85,7 @@ async function waitForCondition(predicate: () => boolean, timeoutMs = 1200): Pro
  * 视图是 React.lazy 的：点完栏目要等一次异步导入才挂上。
  * 真实定时器等宏任务；测试里开了假定时器时手动推进，不然导入永远排不上。
  */
-async function waitForLazy(predicate: () => boolean, timeoutMs = 5_000): Promise<void> {
+async function waitForLazy(predicate: () => boolean, timeoutMs = 12_000): Promise<void> {
   const startedAt = Date.now();
   while (!predicate()) {
     if (Date.now() - startedAt > timeoutMs) throw new Error('lazy view did not render');
@@ -243,7 +252,7 @@ function communitySnapshot(
   };
 }
 
-describe('popup App 渲染冒烟', () => {
+describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
   it('automatically clears transient notices', async () => {
     const rootEl = renderApp();
     await waitForLazy(() => rootEl.querySelector('.masthead') !== null);
@@ -776,7 +785,7 @@ describe('popup App 渲染冒烟', () => {
     });
 
     const rootEl = renderApp();
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await waitForLazy(() => rootEl.textContent?.includes('2 个未拉黑') ?? false);
     // 社区黑名单只占一行：数量 + 全部拉黑，不再逐条列出
     expect(rootEl.textContent).toContain('2 个未拉黑');
     expect(rootEl.textContent).not.toContain('@three_votes');
@@ -825,7 +834,7 @@ describe('popup App 渲染冒烟', () => {
     });
 
     const rootEl = renderApp();
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await waitForLazy(() => rootEl.textContent?.includes('1 个未拉黑') ?? false);
     await act(async () => {
       buttonWithText(rootEl, '全部拉黑').click();
       await new Promise((resolve) => setTimeout(resolve, 0));

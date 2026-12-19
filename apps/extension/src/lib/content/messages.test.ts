@@ -114,6 +114,16 @@ describe('feedsieve:ai-block-start', () => {
     expect(startPersistentQueue).not.toHaveBeenCalled();
   });
 
+  it('returns module-disabled for feedsieve:run-page-block when filter is off', async () => {
+    filterEnabled = false;
+    const result = await send({
+      type: 'feedsieve:run-page-block',
+      handles: ['spammer'],
+    });
+    expect(result).toEqual({ status: 'error', error: 'module-disabled', id: '', count: 0 });
+    expect(startPersistentQueue).not.toHaveBeenCalled();
+  });
+
   it('items 全部非法时返回 invalid-items，不入队', async () => {
     const result = await send({
       type: 'feedsieve:ai-block-start',

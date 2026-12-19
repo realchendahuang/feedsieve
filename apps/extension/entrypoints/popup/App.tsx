@@ -56,10 +56,10 @@ import {
   type ModuleId,
 } from '../../src/lib/settings/modules';
 import {
+  applyThemeModeToDocument,
   getUiSettings,
   nextUiThemeMode,
   readCachedUiThemeMode,
-  resolveUiThemeDark,
   setUiThemeMode,
   subscribeUiSettings,
   writeCachedUiThemeMode,
@@ -404,6 +404,7 @@ export default function App() {
   const [communityEntries, setCommunityEntries] = useState<CommunityEntry[]>([]);
   const [communityEntriesLoading, setCommunityEntriesLoading] = useState(true);
   const [recommendList, setRecommendList] = useState<WhitelistEntry[]>([]);
+  const snapshotRequestedRef = useRef(false);
   const [blocked, setBlocked] = useState<Array<{ handle: string }> | null>(null);
   const [allowlist, setAllowlist] = useState<Array<{ handle: string }> | null>(null);
   const [following, setFollowing] = useState<Array<{ handle: string }> | null>(null);
@@ -559,6 +560,7 @@ export default function App() {
   }, [sendToXPage]);
 
   const refreshCommunitySnapshot = useCallback(async (): Promise<void> => {
+    snapshotRequestedRef.current = true;
     await getCommunitySnapshot().then(applyCommunitySnapshotState);
   }, [applyCommunitySnapshotState]);
 
@@ -584,9 +586,6 @@ export default function App() {
       .catch(() => undefined);
     void getCommunitySettings().then((value) => {
       if (active) setCommunity(value);
-    });
-    void getCommunitySnapshot().then((snapshot) => {
-      if (active) applyCommunitySnapshotState(snapshot);
     });
     void getBlockedAccounts().then((value) => {
       if (active) setBlocked(value);
@@ -640,7 +639,7 @@ export default function App() {
       }
     };
     browser.runtime.onMessage.addListener(onPageMarkedUpdated);
-    void syncAiList(true)
+    void syncAiList(false)
       .then((state) => {
         if (active && state) setAiEntries(state.entries);
       })
@@ -654,6 +653,7 @@ export default function App() {
       setAiEntries(Array.isArray(next?.entries) ? next.entries : []);
     };
     browser.storage.onChanged.addListener(onAiListChanged);
+    let communityTimer: ReturnType<typeof setTimeout> | undefined;
     const unsubs = [
       subscribeUiLanguage((value) => {
         if (active) setLanguage(value);
@@ -671,28 +671,37 @@ export default function App() {
         if (active) setFollowing(value);
       }),
       subscribeCommunity(() => {
-        void getCommunitySettings().then((value) => {
-          if (active) setCommunity(value);
-        });
-        void getCommunitySnapshot().then((snapshot) => {
-          if (active) applyCommunitySnapshotState(snapshot);
-        });
-        void getCommunityKillSwitch()
-          .then((sw) => {
-            if (active) setKillSwitch(sw ?? null);
-          })
-          .catch(() => {
-            if (active) setKillSwitch(null);
+        // 合并同一轮连续写入（如 snapshot + settings），避免重复解析 633KB 快照与连环请求
+        if (communityTimer !== undefined) clearTimeout(communityTimer);
+        communityTimer = setTimeout(() => {
+          communityTimer = undefined;
+          if (!active) return;
+          void getCommunitySettings().then((value) => {
+            if (active) setCommunity(value);
           });
-        void requestOfficialPauseCheck()
-          .then((state) => {
-            if (active) setKillSwitch(state.destructive_actions_disabled ? state : null);
-          })
-          .catch(() => undefined);
+          if (snapshotRequestedRef.current) {
+            void getCommunitySnapshot().then((snapshot) => {
+              if (active) applyCommunitySnapshotState(snapshot);
+            });
+          }
+          void getCommunityKillSwitch()
+            .then((sw) => {
+              if (active) setKillSwitch(sw ?? null);
+            })
+            .catch(() => {
+              if (active) setKillSwitch(null);
+            });
+          void requestOfficialPauseCheck()
+            .then((state) => {
+              if (active) setKillSwitch(state.destructive_actions_disabled ? state : null);
+            })
+            .catch(() => undefined);
+        }, 0);
       }),
     ];
     return () => {
       active = false;
+      if (communityTimer !== undefined) clearTimeout(communityTimer);
       browser.runtime.onMessage.removeListener(onPageMarkedUpdated);
       browser.storage.onChanged.removeListener(onAiListChanged);
       unsubs.forEach((unsub) => unsub());
@@ -704,16 +713,12 @@ export default function App() {
   }, [language]);
 
   useEffect(() => {
-    const root = document.documentElement;
     const media =
       typeof window !== 'undefined' && typeof window.matchMedia === 'function'
         ? window.matchMedia('(prefers-color-scheme: dark)')
         : null;
     const apply = (): void => {
-      const isDark = resolveUiThemeDark(themeMode, media?.matches ?? false);
-      root.classList.toggle('dark', isDark);
-      root.dataset.toneMode = isDark ? 'dark' : 'light';
-      root.dataset.toneThemePref = themeMode;
+      applyThemeModeToDocument(themeMode);
     };
     writeCachedUiThemeMode(themeMode);
     apply();
@@ -811,6 +816,20 @@ export default function App() {
   const effectiveView: PopupView =
     modules && !isViewEnabled(view, modules) ? fallbackViewFor(view, modules) : view;
   const activeGroup = groupOfView(effectiveView);
+
+  // 全量社区快照（633KB）仅在过滤页或设置页按需加载解析，避免默认热帖首屏卡顿
+  useEffect(() => {
+    if (!viewReady || snapshotRequestedRef.current) return;
+    if (!settingsOpen && effectiveView !== 'filter') return;
+    snapshotRequestedRef.current = true;
+    let active = true;
+    void getCommunitySnapshot().then((snapshot) => {
+      if (active) applyCommunitySnapshotState(snapshot);
+    });
+    return () => {
+      active = false;
+    };
+  }, [viewReady, settingsOpen, effectiveView, applyCommunitySnapshotState]);
 
   // 切视图或切设置层级时在绘制前归零滚动位：旧视图卸载已保存位置，新视图异步恢复后不受干扰。
   useLayoutEffect(() => {

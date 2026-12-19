@@ -99,6 +99,21 @@ export function writeCachedUiThemeMode(mode: UiThemeMode): void {
   }
 }
 
+export function applyThemeModeToDocument(mode: UiThemeMode): boolean {
+  const prefersDark =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const isDark = resolveUiThemeDark(mode, prefersDark);
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement;
+    root.classList.toggle('dark', isDark);
+    root.dataset.toneMode = isDark ? 'dark' : 'light';
+    root.dataset.toneThemePref = mode;
+  }
+  return isDark;
+}
+
 export function normalizeUiSettings(raw: unknown): UiSettings {
   const value = (raw ?? {}) as Partial<UiSettings>;
   return {

@@ -128,7 +128,11 @@ describe('createSharedInsight', () => {
     expect(data[SHARED_INSIGHT_KEY]).toBeTruthy();
 
     const restarted = createSharedInsight({ storage, broadcast: () => {}, now: () => NOW });
+    vi.mocked(storage.set).mockClear();
     expect((await restarted.hotList('heat')).map((item) => item.postId)).toEqual(['1']);
+    await vi.advanceTimersByTimeAsync(5_000);
+    // 纯读 hotList 不应触发全量 session 回写
+    expect(storage.set).not.toHaveBeenCalled();
   });
 
   it('drops malformed entries and clamps observation times', async () => {
