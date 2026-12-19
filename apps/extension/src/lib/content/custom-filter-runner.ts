@@ -8,10 +8,11 @@ import { extractTweetIdentity, tweetSelectors } from '@feedsieve/x-adapter';
 import type { TweetStatsStore } from '../insight/tweet-stats';
 import type { SanitizedTweetStat } from '../platform/xhr-bridge-guard';
 import {
-  evaluateCustomFilterRules,
+  evaluateCompiledCustomFilterRules,
   getCustomFilterRules,
+  precompileCustomFilterRules,
   subscribeCustomFilterRules,
-  type CustomFilterRule,
+  type CompiledCustomFilterRule,
 } from '../settings/custom-filter-rules';
 import { getCachedAccountOrigin } from './account-origin';
 import type { ContentState } from './page-state';
@@ -58,14 +59,14 @@ export function createCustomFilterRunner(deps: {
 }) {
   const { state, insightStore } = deps;
   const isEnabled = deps.isEnabled ?? (() => true);
-  let rules: CustomFilterRule[] = [];
+  let compiledRules: CompiledCustomFilterRule[] = [];
   let rulesVersion = 0;
   let unsub: (() => void) | null = null;
   const authorMeta = new Map<string, { displayName?: string; verified?: boolean }>();
   const lastEvalKey = new WeakMap<HTMLElement, string>();
 
   const scanAll = (articles?: readonly HTMLElement[]): void => {
-    if (!isEnabled() || rules.length === 0) {
+    if (!isEnabled() || compiledRules.length === 0) {
       for (const el of document.querySelectorAll<HTMLElement>(
         `[${CUSTOM_FOLD_ATTR}], [${CUSTOM_MARK_ATTR}]`,
       )) {
@@ -106,7 +107,7 @@ export function createCustomFilterRunner(deps: {
         createdAt && Number.isFinite(createdAt)
           ? Math.max(0, (now - createdAt) / DAY_MS)
           : undefined;
-      const match = evaluateCustomFilterRules(rules, {
+      const match = evaluateCompiledCustomFilterRules(compiledRules, {
         handle,
         displayName: meta?.displayName,
         bio,
@@ -160,12 +161,12 @@ export function createCustomFilterRunner(deps: {
     },
     start(): void {
       void getCustomFilterRules().then((loaded) => {
-        rules = loaded;
+        compiledRules = precompileCustomFilterRules(loaded);
         rulesVersion++;
         scanAll();
       });
       unsub = subscribeCustomFilterRules((next) => {
-        rules = next;
+        compiledRules = precompileCustomFilterRules(next);
         rulesVersion++;
         scanAll();
       });
