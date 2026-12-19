@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://feedsieve.dev/schema/account-list.schema.json",
+  "$id": "https://feedsieve.win/schema/account-list.schema.json",
   "title": "FeedSieve Final Community Blocklist Snapshot",
   "type": "object",
   "required": ["schema_version", "snapshot_version", "generated_at", "entries"],
@@ -222,14 +222,60 @@
     },
     "whitelist": {
       "type": "array",
+      "description": "维护者推荐白名单",
       "items": {
-        "type": "object"
-      },
-      "description": "维护者推荐白名单"
+        "type": "object",
+        "required": ["handle", "note", "added_at"],
+        "properties": {
+          "handle": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]{1,15}$"
+          },
+          "x_user_id": {
+            "type": ["string", "null"],
+            "pattern": "^[0-9]{1,20}$"
+          },
+          "name": {
+            "type": ["string", "null"],
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "avatar_url": {
+            "type": ["string", "null"],
+            "pattern": "^https://pbs\\.twimg\\.com/profile_images/"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "added_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      }
     },
     "kill_switch": {
       "type": "object",
-      "description": "官方破坏性动作暂停开关"
+      "description": "官方破坏性动作暂停开关",
+      "required": ["destructive_actions_disabled"],
+      "properties": {
+        "destructive_actions_disabled": {
+          "const": true
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "disabled_since": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

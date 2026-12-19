@@ -8,8 +8,14 @@ set -e
 echo '==> lint'
 pnpm lint
 
+echo '==> format check'
+pnpm fmt:check
+
 echo '==> keyword pack artifacts'
 pnpm keyword-packs:check
+
+echo '==> community schema & packs'
+pnpm packs:check
 
 echo '==> typecheck'
 pnpm typecheck
@@ -21,6 +27,12 @@ echo '==> test community-api (workerd + PostgreSQL)'
 # 测试连本地 PostgreSQL（docker-compose.yml）；已在跑时这一步是空操作
 docker compose up -d --wait postgres
 pnpm --filter @feedsieve/community-api test
+
+echo '==> build admin'
+pnpm --filter @feedsieve/admin build
+
+echo '==> build community-api'
+pnpm --filter @feedsieve/community-api build
 
 echo '==> build extension'
 pnpm build:extension

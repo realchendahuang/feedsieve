@@ -26,6 +26,7 @@
     "keyword-packs:build": "node scripts/build-keyword-packs.mjs",
     "keyword-packs:check": "node scripts/build-keyword-packs.mjs --check",
     "keyword-packs:publish": "sh scripts/publish-keyword-packs.sh",
+    "packs:check": "node scripts/check-packs.mjs",
     "build:extension": "pnpm --filter @feedsieve/extension build",
     "build:extension:firefox": "pnpm --filter @feedsieve/extension build:firefox",
     "check:extension:firefox": "node scripts/check-firefox.mjs",

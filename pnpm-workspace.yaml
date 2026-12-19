@@ -3,8 +3,10 @@
 catalog:
   react: ^19.2.8
   react-dom: ^19.2.8
+  '@types/node': ^22
   '@types/react': ^19.2.18
   '@types/react-dom': ^19.2.5
+  typescript: ^5.9.3
   '@tanstack/react-router': ^1.170.35
   '@base-ui/react': ^1.9.0
   '@fontsource-variable/instrument-sans': ^5.3.1

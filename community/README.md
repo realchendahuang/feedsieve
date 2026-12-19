@@ -37,6 +37,7 @@ final blocklist = community ∪ maintainer
 - [`policy/v4.yaml`](policy/v4.yaml)：当前政策（2026-10-31 起）：阈值、独立性、规则命中佐证、误伤静音与维护者来源。
 - [`policy/v3.yaml`](policy/v3.yaml)：上一版政策，留档。
 - [`schema/account-list.schema.json`](schema/account-list.schema.json)：JSON 快照协议。
+- [`packs/`](packs/README.md)：社区主题过滤规则包（`filters/`）与 Starter Pack 关注清单（`starters/`），由 [`packs/index.json`](packs/index.json) 索引（零新增权限只读订阅，仅本地标黄/折叠，绝不自动拉黑、绝不计票）。
 
 `lists/` 是线上 Worker 快照的仓库镜像，由 [`../scripts/mirror-community-lists.sh`](../scripts/mirror-community-lists.sh) 下载全部 manifest 文件并逐个验证 SHA-256。发版前或名单大变化后由维护者手动运行并提交。镜像不承诺实时：线上快照每 30 分钟检查一次、两版至少隔 25 分钟，扩展按增量（`/v1/snapshots/delta/:from/:to`）同步，增量套在旧版上重建的全文必须与签名 manifest 的 SHA-256 一致，否则退回全量；维护者后台 / Agent 显式发布即时公开。权威数据始终以 Worker API 为准。
 
@@ -76,7 +77,7 @@ https://admin.你的 API 域名
 
 ## 词库（关键词包）怎么维护
 
-公开词库 = 8 个行业包 778 条规则（`keyword-packs/official.json`，源与生成物都提交在仓库，`git diff` 即审计）。发布与审计：
+公开词库 = 2 个行业包 604 条规则（`keyword-packs/official.json`，源与生成物都提交在仓库，`git diff` 即审计）。发布与审计：
 
 - **日常改词走维护后台**：维护后台 → 关键词词库，先「导入公开词库」再用草稿表增删词条，保存即发布。Worker 对 manifest 用 Ed25519 签名（与名单快照同一把 release-1 私钥）后写入 R2 版本化产物；部署配置 `REQUIRE_SIGNED_KEYWORD_PACKS=1` 时密钥缺失会直接拒绝发布，不存在「无签名假发布」。用户在 X 页面最迟 15 分钟收敛到新规则，无需任何操作。
 - **离线兜底**：仓库 `community/keyword-packs/source.json` + `pnpm keyword-packs:build / check / publish`（本机 `.secrets/` 密钥签名）。发布脚本拒绝本地版本 ≤ 远程已有版本的发布，防止把最新指针顶回客户端拒收（`rollback_rejected`）的旧版；内容变更但 `pack_version` 没升时 build 直接报错。

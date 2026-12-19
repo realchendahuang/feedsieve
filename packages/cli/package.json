@@ -23,7 +23,7 @@
     "@feedsieve/shared": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^26.4.1",
-    "typescript": "^5.9.3"
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
   }
 }

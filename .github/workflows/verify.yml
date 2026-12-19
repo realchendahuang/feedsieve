@@ -14,9 +14,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
+  static:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.11.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm fmt:check
+      - run: pnpm keyword-packs:check
+      - run: pnpm packs:check
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm --filter @feedsieve/admin build
+      - run: pnpm --filter @feedsieve/community-api build
+
+  api-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:17-alpine
@@ -41,16 +63,39 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm keyword-packs:check
-      - run: pnpm typecheck
-      - run: pnpm test
       - run: pnpm --filter @feedsieve/community-api test
+
+  extension:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.11.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - run: pnpm build:extension
       - run: pnpm build:extension:firefox
       - run: pnpm check:extension:firefox
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
       # 真实 MV3 冷启动 / 断网恢复验收：把构建产物装进 Chromium 跑一遍。
       # 发版走的是同一个脚本（pack-store.sh），CI 在这里提前拦住回归。
-      - run: pnpm exec playwright install --with-deps chromium
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Install Playwright Chromium system deps
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
       - run: pnpm smoke:extension
       - run: pnpm smoke:redesign
