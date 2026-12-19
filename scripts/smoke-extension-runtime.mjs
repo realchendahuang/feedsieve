@@ -164,8 +164,8 @@ async function run(degraded, remoteCached = false) {
           .map(([key, v]) => ({ key, version: v.version })),
       };
     });
-    // 633KB official.json 不再双份写入 storage.local，仅缓存词库与变体表两份随包数据。
-    assert.equal(stored.bundles.length, 2);
+    // 633KB official.json 不再双份写入 storage.local；远端已缓存词库时仅余变体表 1 份，否则 2 份。
+    assert.equal(stored.bundles.length, remoteCached ? 1 : 2);
     assert(
       !stored.bundles.some((v) => v.key.endsWith('/community/lists/official.json')),
       'official.json must not be duplicated into storage.local',
