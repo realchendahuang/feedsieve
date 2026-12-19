@@ -3633,19 +3633,6 @@
   }
 
   /* ---------- 定个发帖节奏（排期页第一次打开时的引导） ---------- */
-  .setup-scrim {
-    position: fixed;
-    inset: 0;
-    z-index: var(--tone-z-modal);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--pad-x);
-    background: var(--overlay-bg-strong);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
-  }
-
   .setup-dialog {
     display: flex;
     flex-direction: column;
@@ -5825,8 +5812,7 @@
 
   @media (prefers-reduced-transparency: reduce) {
     .help-tooltip,
-    .toast-notice,
-    .setup-scrim {
+    .toast-notice {
       backdrop-filter: none;
       -webkit-backdrop-filter: none;
     }

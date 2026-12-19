@@ -119,7 +119,11 @@ const VARIANT_BY_CODEPOINT = new Map<number, string>();
 // ensureVariantTables()（随包 runtime 资源）。
 if (
   typeof (globalThis as { browser?: { runtime?: { getURL?: unknown } } }).browser?.runtime
-    ?.getURL !== 'function'
+    ?.getURL !== 'function' &&
+  typeof process !== 'undefined' &&
+  typeof process.cwd === 'function' &&
+  typeof fs?.existsSync === 'function' &&
+  typeof fs?.readFileSync === 'function'
 ) {
   const candidates = [resolve(process.cwd(), 'apps/extension'), process.cwd()];
   const found = candidates

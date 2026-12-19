@@ -211,7 +211,16 @@ let bundledLoad: Promise<KeywordPackCatalog> | null = null;
  * 用 cwd 定位（import.meta.url 在 vitest 里可能是非 file 协议）：
  * 仓库根跑 vitest → cwd/apps/extension；应用目录直接跑 → cwd。
  */
+function canReadNodeSource(): boolean {
+  return (
+    typeof process !== 'undefined' &&
+    typeof process.cwd === 'function' &&
+    typeof fs?.existsSync === 'function' &&
+    typeof fs?.readFileSync === 'function'
+  );
+}
 function readBundledCatalogFromSource(): KeywordPackCatalog {
+  if (!canReadNodeSource()) return BUNDLED_KEYWORD_PACK_CATALOG;
   const candidates = [resolve(process.cwd(), 'apps/extension'), process.cwd()];
   const found = candidates
     .map((base) => join(base, 'community/keyword-packs/official.json'))
@@ -243,7 +252,8 @@ export function loadBundledKeywordPackCatalog(): Promise<KeywordPackCatalog> {
 // 在测试里拿到的就是真实目录，无须 async 装配。
 if (
   typeof (globalThis as { browser?: { runtime?: { getURL?: unknown } } }).browser?.runtime
-    ?.getURL !== 'function'
+    ?.getURL !== 'function' &&
+  canReadNodeSource()
 ) {
   readBundledCatalogFromSource();
 }

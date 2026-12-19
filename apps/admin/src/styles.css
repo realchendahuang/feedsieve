@@ -121,6 +121,7 @@
   }
   .admin-tile-interactive:active {
     transform: translateY(0) scale(var(--tone-press-scale-card, 0.99));
+    transition-property: transform, background-color, border-color, box-shadow;
     transition-duration: var(--tone-dur-press-in, 90ms);
   }
 }
@@ -231,4 +232,64 @@
 }
 [data-tone-motion='instant'] .admin-skeleton-breathe {
   opacity: 0.72;
+}
+
+/* 自适应兜底：高对比度、强制色与打印模式 */
+@media (prefers-contrast: more) {
+  .admin-tile-interactive,
+  .admin-segment-btn[data-active='true'],
+  .admin-chip-btn {
+    border: 1px solid var(--tone-border-strong);
+  }
+  .admin-skeleton-breathe {
+    animation: none;
+    background-color: var(--tone-border-strong);
+    opacity: 0.55;
+  }
+}
+
+@media (forced-colors: active) {
+  .admin-tile-interactive {
+    border: 1px solid ButtonText;
+    box-shadow: none;
+  }
+  .admin-segment-btn[data-active='true'] {
+    border: 1px solid Highlight;
+    box-shadow: none;
+    forced-color-adjust: auto;
+  }
+  .admin-chip-btn {
+    border: 1px solid ButtonText;
+  }
+  .admin-skeleton-breathe {
+    animation: none;
+    border: 1px solid GrayText;
+  }
+  .admin-page-enter,
+  .admin-empty-enter,
+  .admin-check-pop {
+    animation: none;
+  }
+}
+
+@media print {
+  .admin-page-enter,
+  .admin-empty-enter,
+  .admin-check-pop,
+  .admin-skeleton-breathe,
+  .animate-spin {
+    animation: none !important;
+    transform: none !important;
+  }
+  .admin-tile-interactive {
+    border: 1px solid #d4d4d0;
+    box-shadow: none !important;
+    transform: none !important;
+    break-inside: avoid;
+  }
+  .admin-segment-btn[data-active='true'],
+  .admin-chip-btn {
+    border: 1px solid #d4d4d0;
+    box-shadow: none !important;
+  }
 }

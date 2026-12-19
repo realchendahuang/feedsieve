@@ -38,14 +38,14 @@ function MetricTile({ metric }: { metric: Metric }) {
   const tone = metric.tone ?? 'neutral';
   const body = (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink-muted)]">
-          {metric.label}
+      <div className="flex items-center justify-between gap-1.5">
+        <span className="inline-flex min-w-0 items-center gap-1 text-[length:var(--tone-text-sm)] font-medium whitespace-nowrap text-[var(--tone-ink-muted)]">
+          <span className="truncate">{metric.label}</span>
           {metric.hint ? <Hint text={metric.hint} /> : null}
         </span>
         {metric.to ? (
           <ArrowUpRight
-            className="size-3.5 text-[var(--tone-ink-faint)] transition-transform duration-[var(--tone-dur-micro)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--tone-ink)]"
+            className="size-3.5 shrink-0 text-[var(--tone-ink-faint)] transition-transform duration-[var(--tone-dur-micro)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--tone-ink)]"
             strokeWidth={1.5}
           />
         ) : null}
@@ -53,7 +53,7 @@ function MetricTile({ metric }: { metric: Metric }) {
       <div
         title={metric.title}
         className={cn(
-          'tone-tabular mt-2 truncate text-3xl font-semibold tracking-tight',
+          'tone-tabular mt-1.5 truncate text-2xl font-semibold tracking-tight sm:mt-2 sm:text-3xl',
           VALUE_TONE[tone],
         )}
       >
@@ -62,24 +62,25 @@ function MetricTile({ metric }: { metric: Metric }) {
     </>
   );
 
-  const surfaceCls =
-    'group block rounded-[var(--tone-radius-lg)] bg-[var(--tone-bg-card)] px-4 py-4 shadow-[var(--tone-shadow-border),var(--tone-shadow-card)] dark:shadow-[var(--tone-specular-top),var(--tone-shadow-border),var(--tone-shadow-card)]';
-
   if (metric.to) {
     return (
       <Link
         to={metric.to}
         search={metric.search as never}
         className={cn(
-          surfaceCls,
-          'admin-tile-interactive tone-focus no-underline hover:bg-[var(--tone-bg-hover)]',
+          'group admin-tile-interactive tone-focus block rounded-[var(--tone-radius-lg)] bg-[var(--tone-bg-card)] px-3 py-3 no-underline shadow-[var(--tone-shadow-border),var(--tone-shadow-card)] hover:bg-[var(--tone-bg-hover)] sm:px-4 sm:py-4 dark:shadow-[var(--tone-specular-top),var(--tone-shadow-border),var(--tone-shadow-card)]',
         )}
       >
         {body}
       </Link>
     );
   }
-  return <div className={surfaceCls}>{body}</div>;
+  // 静态只读指标卡：无悬停浮起与箭头，以更平的次级色调与可跳转卡区分
+  return (
+    <div className="block rounded-[var(--tone-radius-lg)] bg-[var(--tone-bg-subtle)] px-3 py-3 shadow-[var(--tone-shadow-border)] sm:px-4 sm:py-4">
+      {body}
+    </div>
+  );
 }
 
 export function DashboardPage() {
@@ -157,7 +158,7 @@ export function DashboardPage() {
         <LoadError error={dashboard.error} onRetry={() => void dashboard.refetch()} />
       ) : (
         <>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:mt-5 sm:gap-3 lg:grid-cols-4">
             {metrics.map((metric) => (
               <MetricTile key={metric.label} metric={metric} />
             ))}

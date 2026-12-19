@@ -32,9 +32,10 @@
   [data-theme='dark'],
   [data-tn-mode='dark'],
   [data-tone-mode='dark'] {
-    /* Tone UI v1.2 Dark parity + 1px top specular */
+    /* Tone UI v1.3 Dark parity + 1px top specular（严格保持单调暗色阶梯 bg < recessed <= subtle < surface） */
     --tone-bg: #111110;
     --tone-canvas-base: #111110;
+    --tone-bg-recessed: #121211;
     --tone-bg-surface: #191918;
     --tone-bg-card: #191918;
     --tone-bg-subtle: #141413;
@@ -401,4 +402,64 @@ details[open] summary ~ * {
   animation: none !important;
   transition-duration: 0ms !important;
   transform: none !important;
+}
+
+/* 增强对比度：强化自定义交互卡与次级分组卡边界 */
+@media (prefers-contrast: more) {
+  .tone-card-interactive,
+  .tone-card-subtle {
+    border: 1px solid var(--tone-border-strong);
+  }
+  .tone-skeleton-breathe {
+    opacity: 0.9;
+  }
+}
+
+/* 强制颜色模式（Windows 高对比度）：回归系统语义色与明确边框 */
+@media (forced-colors: active) {
+  .tone-card-interactive,
+  .tone-card-subtle,
+  [data-tone-glass-surface='true'] {
+    border: 1px solid CanvasText;
+    background-color: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+  }
+  .tone-card-interactive:hover,
+  .tone-card-interactive:active {
+    transform: none;
+  }
+  .tone-loadbar,
+  .tone-loadbar-finish,
+  .tone-skeleton-breathe {
+    animation: none;
+  }
+  .tone-bar-grow {
+    background-color: Highlight;
+  }
+}
+
+/* 打印样式：隐藏瞬态浮层/加载条，消除动效与阴影并避免卡片断页 */
+@media print {
+  .tone-loadbar,
+  .tone-loadbar-finish,
+  .tone-toast-enter,
+  .tone-toast-exit {
+    display: none !important;
+  }
+  .tone-card-interactive,
+  .tone-card-subtle {
+    box-shadow: none !important;
+    transform: none !important;
+    break-inside: avoid;
+    border: 1px solid #d4d4d0;
+  }
+  .tone-skeleton-breathe,
+  .tone-bar-grow,
+  .tab-in,
+  .tone-empty-enter,
+  .tone-expand-enter,
+  .tone-check-pop {
+    animation: none !important;
+  }
 }

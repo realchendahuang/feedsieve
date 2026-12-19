@@ -22,9 +22,9 @@ import { ToneSegmentedControl, type ToneSegmentedOption } from '../components/ui
 type PreviewTab = 'frame' | 'ai' | 'insight' | 'block';
 
 const PREVIEW_LABELS: Record<PreviewTab, string> = {
-  frame: '只标注不隐藏',
-  ai: 'AI 回复检测',
-  insight: '热帖与主页',
+  frame: '标注',
+  ai: 'AI 检测',
+  insight: '热帖洞察',
   block: '原生拉黑',
 };
 
@@ -34,13 +34,6 @@ const PREVIEW_OPTIONS: ReadonlyArray<ToneSegmentedOption<PreviewTab>> = [
   { value: 'insight', label: PREVIEW_LABELS.insight },
   { value: 'block', label: PREVIEW_LABELS.block },
 ];
-
-const PREVIEW_META: Record<PreviewTab, string> = {
-  frame: '本地沙箱匹配 · 仅标注不隐藏',
-  ai: '多人复核达标后公开',
-  insight: '仅读取页面已加载内容',
-  block: '调用 X 官方原生接口',
-};
 
 const ARCH_FACTS = [
   {
@@ -309,163 +302,150 @@ function HeroShowcase() {
   const [sampleBlocked, setSampleBlocked] = useState(false);
 
   return (
-    <ToneCard variant="default" radius="lg" className="mt-10 p-3 text-left sm:p-4">
-      {/* 顶部控制条：移动端 2×2 网格避免裁切，桌面端单行零轨道玻璃切换 */}
-      <div className="px-1 sm:flex sm:items-center sm:justify-between sm:gap-2">
+    <ToneCard variant="default" radius="lg" className="mt-10 overflow-hidden text-left">
+      {/* 顶部控制条：单行横滑玻璃分段轨道（390px 窄屏亦完整单行、激活胶囊不折行分裂） */}
+      <div className="min-w-0 border-b border-[var(--tone-border-subtle)] px-3 py-2.5 sm:px-4">
         <ToneSegmentedControl
           options={PREVIEW_OPTIONS}
           value={activeTab}
           onChange={setActiveTab}
           size="sm"
           ariaLabel="产品核心能力预览"
-          className="grid w-full grid-cols-2 gap-1 overflow-visible sm:inline-flex sm:w-auto"
+          className="tone-no-scrollbar flex max-w-full flex-nowrap gap-1 overflow-x-auto"
         />
-        <span className="hidden text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)] sm:inline">
-          {PREVIEW_META[activeTab]}
-        </span>
       </div>
 
-      {/* 内嵌凹陷表面（无框同心内圆角 --tone-radius-lg，以表面阶差替代嵌套边框） */}
+      {/* 单层内容区：去除中间凹槽套娃，直接平铺于 ToneCard 纸面 */}
       <div
         role="region"
         aria-label={`功能预览：${PREVIEW_LABELS[activeTab]}`}
-        className="mt-3 rounded-[var(--tone-radius-lg)] bg-[var(--tone-bg-subtle)] p-3.5 [corner-shape:var(--tone-corner-shape)] sm:p-5"
+        className="px-4 py-4 sm:px-5 sm:py-5"
       >
         {activeTab === 'frame' && (
-          <div key="frame" className="tab-in space-y-3">
-            <div
-              className={
-                sampleBlocked
-                  ? 'rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] p-4 [corner-shape:var(--tone-corner-shape)]'
-                  : 'relative overflow-hidden rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] py-4 pr-4 pl-5 [corner-shape:var(--tone-corner-shape)]'
-              }
-            >
-              {!sampleBlocked && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-[var(--tone-warning)]"
-                />
-              )}
-              {sampleBlocked ? (
-                <div className="flex tab-in flex-wrap items-center justify-between gap-3 py-1">
-                  <div className="flex items-center gap-2 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-secondary)]">
-                    <CheckCircle2
-                      className="tone-check-pop size-4 shrink-0 text-[var(--tone-success-ink)]"
-                      strokeWidth={1.5}
-                      absoluteStrokeWidth
-                      aria-hidden="true"
-                    />
-                    <span>已调用 X 原生 Block 屏蔽 @promo_sample_01，全端同步生效。</span>
-                  </div>
-                  <ToneButton
-                    variant="secondary"
-                    size="xs"
-                    className="ml-auto shrink-0"
-                    onClick={() => setSampleBlocked(false)}
-                  >
-                    <RotateCcw
-                      className="size-3.5"
-                      strokeWidth={1.5}
-                      absoluteStrokeWidth
-                      aria-hidden="true"
-                    />
-                    <span>撤销演示</span>
-                  </ToneButton>
+          <div key="frame" className={sampleBlocked ? 'tab-in py-1' : 'relative tab-in pl-4'}>
+            {!sampleBlocked && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0.5 left-0 w-[3px] rounded-full bg-[var(--tone-warning)]"
+              />
+            )}
+            {sampleBlocked ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-secondary)]">
+                  <CheckCircle2
+                    className="tone-check-pop size-4 shrink-0 text-[var(--tone-success-ink)]"
+                    strokeWidth={1.5}
+                    absoluteStrokeWidth
+                    aria-hidden="true"
+                  />
+                  <span>已调用 X 原生 Block 屏蔽 @klin_bonus88，全端同步生效。</span>
                 </div>
-              ) : (
-                <>
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <div
-                      aria-hidden="true"
-                      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--tone-bg-subtle)] text-[length:var(--tone-text-xs)] font-medium text-[var(--tone-ink-secondary)]"
-                    >
-                      示
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink)]">
-                          引流账号示例
-                        </span>
-                        <ToneBadge tone="warning" size="sm">
-                          规则命中
-                        </ToneBadge>
-                      </div>
-                      <div className="text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
-                        @promo_sample_01 · 2 分钟前
-                      </div>
-                    </div>
-                  </div>
-
-                  <p className="mt-3 text-[length:var(--tone-text-caption)] leading-relaxed text-[var(--tone-ink)]">
-                    查看主页置顶链接，限时领取内部资料与返佣入口……
-                  </p>
-
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--tone-border-subtle)] pt-3">
-                    <div className="flex min-w-0 items-start gap-1.5 text-[length:var(--tone-text-xs)] leading-relaxed text-[var(--tone-warning-ink)]">
-                      <AlertTriangle
-                        className="mt-0.5 size-3.5 shrink-0"
-                        strokeWidth={1.5}
-                        absoluteStrokeWidth
-                        aria-hidden="true"
-                      />
-                      <span>命中引流词库 · 含外部短链</span>
-                    </div>
-                    <ToneButton
-                      variant="primary"
-                      size="xs"
-                      className="ml-auto shrink-0"
-                      onClick={() => setSampleBlocked(true)}
-                    >
-                      原生拉黑
-                    </ToneButton>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'ai' && (
-          <div key="ai" className="tab-in space-y-3">
-            <div className="rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] p-4 [corner-shape:var(--tone-corner-shape)]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-[length:var(--tone-text-sm)]">
-                  <span className="font-medium text-[var(--tone-ink)]">@reply_pattern_demo</span>
-                  <span className="text-[var(--tone-ink-faint)]">·</span>
-                  <span className="text-[var(--tone-ink-muted)]">近期 16 条公开回复</span>
-                </div>
-                <ToneBadge tone="ai" size="sm">
-                  AI 倾向 84% · 疑似 AI
-                </ToneBadge>
-              </div>
-
-              <p className="mt-2.5 text-[length:var(--tone-text-caption)] leading-relaxed text-[var(--tone-ink-secondary)]">
-                「这是一个非常值得深入探讨的观点！从本质上讲，它不仅体现了长期主义的价值，也为行业带来了全新的思考维度。」
-              </p>
-
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--tone-border-subtle)] pt-3 text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
-                <span>单人检测仅本人可见，多人复核一致后公开</span>
-                <Link
-                  to="/ai"
-                  className="tone-focus inline-flex items-center gap-1 rounded-[var(--tone-radius-sm)] font-medium whitespace-nowrap text-[var(--tone-ink)] no-underline underline-offset-4 hover:underline"
+                <ToneButton
+                  variant="secondary"
+                  size="xs"
+                  className="ml-auto shrink-0"
+                  onClick={() => setSampleBlocked(false)}
                 >
-                  <span>查看 AI 广场</span>
-                  <ArrowRight
+                  <RotateCcw
                     className="size-3.5"
                     strokeWidth={1.5}
                     absoluteStrokeWidth
                     aria-hidden="true"
                   />
-                </Link>
+                  <span>撤销演示</span>
+                </ToneButton>
               </div>
+            ) : (
+              <>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div
+                    aria-hidden="true"
+                    className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--tone-bg-subtle)] text-[length:var(--tone-text-xs)] font-medium text-[var(--tone-ink-secondary)]"
+                  >
+                    K
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink)]">
+                        K.Lin 返佣速递
+                      </span>
+                      <ToneBadge tone="warning" size="sm">
+                        规则命中
+                      </ToneBadge>
+                    </div>
+                    <div className="text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
+                      @klin_bonus88 · 2 分钟前
+                    </div>
+                  </div>
+                </div>
+
+                <p className="mt-3 text-[length:var(--tone-text-caption)] leading-relaxed text-[var(--tone-ink)]">
+                  查看主页置顶链接，限时领取内部资料与返佣入口……
+                </p>
+
+                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--tone-border-subtle)] pt-3">
+                  <div className="flex min-w-0 items-start gap-1.5 text-[length:var(--tone-text-xs)] leading-relaxed text-[var(--tone-warning-ink)]">
+                    <AlertTriangle
+                      className="mt-0.5 size-3.5 shrink-0"
+                      strokeWidth={1.5}
+                      absoluteStrokeWidth
+                      aria-hidden="true"
+                    />
+                    <span>命中引流词库 · 含外部短链</span>
+                  </div>
+                  <ToneButton
+                    variant="primary"
+                    size="xs"
+                    className="ml-auto shrink-0"
+                    onClick={() => setSampleBlocked(true)}
+                  >
+                    原生拉黑
+                  </ToneButton>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'ai' && (
+          <div key="ai" className="tab-in">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[length:var(--tone-text-sm)]">
+                <span className="font-medium text-[var(--tone-ink)]">@reply_pattern_demo</span>
+                <span className="text-[var(--tone-ink-faint)]">·</span>
+                <span className="text-[var(--tone-ink-muted)]">近期 16 条公开回复</span>
+              </div>
+              <ToneBadge tone="ai" size="sm">
+                AI 倾向 84% · 疑似 AI
+              </ToneBadge>
+            </div>
+
+            <p className="mt-2.5 text-[length:var(--tone-text-caption)] leading-relaxed text-[var(--tone-ink-secondary)]">
+              「这是一个非常值得深入探讨的观点！从本质上讲，它不仅体现了长期主义的价值，也为行业带来了全新的思考维度。」
+            </p>
+
+            <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--tone-border-subtle)] pt-3 text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
+              <span>单人检测仅本人可见，多人复核一致后公开</span>
+              <Link
+                to="/ai"
+                className="tone-focus inline-flex items-center gap-1 rounded-[var(--tone-radius-sm)] font-medium whitespace-nowrap text-[var(--tone-ink)] no-underline underline-offset-4 hover:underline"
+              >
+                <span>查看 AI 广场</span>
+                <ArrowRight
+                  className="size-3.5"
+                  strokeWidth={1.5}
+                  absoluteStrokeWidth
+                  aria-hidden="true"
+                />
+              </Link>
             </div>
           </div>
         )}
 
         {activeTab === 'insight' && (
-          <div key="insight" className="tab-in space-y-3">
+          <div key="insight" className="tab-in space-y-3.5">
             <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
-              <div className="rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] px-2.5 py-2.5 [corner-shape:var(--tone-corner-shape)] sm:px-3.5 sm:py-3">
+              <div className="rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-subtle)] px-2.5 py-2.5 [corner-shape:var(--tone-corner-shape)] sm:px-3.5 sm:py-3">
                 <div className="text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
                   中位浏览
                 </div>
@@ -473,7 +453,7 @@ function HeroShowcase() {
                   18.4K
                 </div>
               </div>
-              <div className="rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] px-2.5 py-2.5 [corner-shape:var(--tone-corner-shape)] sm:px-3.5 sm:py-3">
+              <div className="rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-subtle)] px-2.5 py-2.5 [corner-shape:var(--tone-corner-shape)] sm:px-3.5 sm:py-3">
                 <div className="text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
                   3x 爆款率
                 </div>
@@ -481,7 +461,7 @@ function HeroShowcase() {
                   14.2%
                 </div>
               </div>
-              <div className="rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] px-2.5 py-2.5 [corner-shape:var(--tone-corner-shape)] sm:px-3.5 sm:py-3">
+              <div className="rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-subtle)] px-2.5 py-2.5 [corner-shape:var(--tone-corner-shape)] sm:px-3.5 sm:py-3">
                 <div className="text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
                   高效时段
                 </div>
@@ -491,33 +471,31 @@ function HeroShowcase() {
               </div>
             </div>
 
-            <div className="rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] px-3.5 py-1 [corner-shape:var(--tone-corner-shape)]">
-              <div className="divide-y divide-[var(--tone-border-subtle)] text-[length:var(--tone-text-sm)]">
-                <div className="flex items-center justify-between gap-3 py-2.5">
-                  <span className="truncate text-[var(--tone-ink)]">
-                    长图复盘：独立工具从 0 到首批自然用户的真实渠道
+            <div className="divide-y divide-[var(--tone-border-subtle)] border-y border-[var(--tone-border-subtle)] text-[length:var(--tone-text-sm)]">
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="truncate text-[var(--tone-ink)]">
+                  长图复盘：独立工具从 0 到首批自然用户的真实渠道
+                </span>
+                <div className="tone-tabular flex shrink-0 items-center gap-2.5 whitespace-nowrap">
+                  <span className="text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
+                    +2.6K/h
                   </span>
-                  <div className="tone-tabular flex shrink-0 items-center gap-2.5 whitespace-nowrap">
-                    <span className="text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
-                      +2.6K/h
-                    </span>
-                    <ToneBadge tone="accent" size="sm">
-                      5.4x
-                    </ToneBadge>
-                  </div>
+                  <ToneBadge tone="accent" size="sm">
+                    5.4x
+                  </ToneBadge>
                 </div>
-                <div className="flex items-center justify-between gap-3 py-2.5">
-                  <span className="truncate text-[var(--tone-ink)]">
-                    对比 4 套开源方案后，我们为什么选择本地优先架构
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="truncate text-[var(--tone-ink)]">
+                  对比 4 套开源方案后，我们为什么选择本地优先架构
+                </span>
+                <div className="tone-tabular flex shrink-0 items-center gap-2.5 whitespace-nowrap">
+                  <span className="text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
+                    +1.4K/h
                   </span>
-                  <div className="tone-tabular flex shrink-0 items-center gap-2.5 whitespace-nowrap">
-                    <span className="text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
-                      +1.4K/h
-                    </span>
-                    <ToneBadge tone="neutral" size="sm">
-                      3.2x
-                    </ToneBadge>
-                  </div>
+                  <ToneBadge tone="neutral" size="sm">
+                    3.2x
+                  </ToneBadge>
                 </div>
               </div>
             </div>
@@ -530,56 +508,52 @@ function HeroShowcase() {
         )}
 
         {activeTab === 'block' && (
-          <div key="block" className="tab-in space-y-3">
-            <div className="rounded-[var(--tone-radius-md)] bg-[var(--tone-bg-surface)] px-4 py-1 [corner-shape:var(--tone-corner-shape)]">
-              <div className="divide-y divide-[var(--tone-border-subtle)]">
-                <div className="flex items-start gap-3 py-3">
-                  <Shield
-                    className="mt-0.5 size-4 shrink-0 text-[var(--tone-ink-muted)]"
-                    strokeWidth={1.5}
-                    absoluteStrokeWidth
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0">
-                    <div className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink)]">
-                      1. 关注列表与白名单本地免疫
-                    </div>
-                    <div className="mt-0.5 text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
-                      执行前自动跳过已关注账号与社区白名单，避免误伤。
-                    </div>
-                  </div>
+          <div key="block" className="tab-in divide-y divide-[var(--tone-border-subtle)]">
+            <div className="flex items-start gap-3 py-2.5 first:pt-0">
+              <Shield
+                className="mt-0.5 size-4 shrink-0 text-[var(--tone-ink-muted)]"
+                strokeWidth={1.5}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <div className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink)]">
+                  1. 关注列表与白名单本地免疫
                 </div>
-                <div className="flex items-start gap-3 py-3">
-                  <Zap
-                    className="mt-0.5 size-4 shrink-0 text-[var(--tone-ink-muted)]"
-                    strokeWidth={1.5}
-                    absoluteStrokeWidth
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0">
-                    <div className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink)]">
-                      2. 每日 400 次配额与 429 自动暂停
-                    </div>
-                    <div className="mt-0.5 text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
-                      操作间隔带随机抖动，遇限流响应立即退避休眠。
-                    </div>
-                  </div>
+                <div className="mt-0.5 text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
+                  执行前自动跳过已关注账号与社区白名单，避免误伤。
                 </div>
-                <div className="flex items-start gap-3 py-3">
-                  <CheckCircle2
-                    className="mt-0.5 size-4 shrink-0 text-[var(--tone-success-ink)]"
-                    strokeWidth={1.5}
-                    absoluteStrokeWidth
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0">
-                    <div className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink)]">
-                      3. 调用 X 原生拉黑接口
-                    </div>
-                    <div className="mt-0.5 text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
-                      网页端与移动端全端同步生效，已拉黑列表支持一键撤销。
-                    </div>
-                  </div>
+              </div>
+            </div>
+            <div className="flex items-start gap-3 py-2.5">
+              <Zap
+                className="mt-0.5 size-4 shrink-0 text-[var(--tone-ink-muted)]"
+                strokeWidth={1.5}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <div className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink)]">
+                  2. 每日 400 次配额与 429 自动暂停
+                </div>
+                <div className="mt-0.5 text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
+                  操作间隔带随机抖动，遇限流响应立即退避休眠。
+                </div>
+              </div>
+            </div>
+            <div className="flex items-start gap-3 py-2.5 last:pb-0">
+              <CheckCircle2
+                className="mt-0.5 size-4 shrink-0 text-[var(--tone-success-ink)]"
+                strokeWidth={1.5}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <div className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink)]">
+                  3. 调用 X 原生拉黑接口
+                </div>
+                <div className="mt-0.5 text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
+                  网页端与移动端全端同步生效，已拉黑列表支持一键撤销。
                 </div>
               </div>
             </div>

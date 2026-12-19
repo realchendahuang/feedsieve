@@ -6,6 +6,7 @@ import {
   History,
   Inbox,
   LayoutDashboard,
+  Menu,
   MessageSquareWarning,
   Monitor,
   Moon,
@@ -24,6 +25,7 @@ import { cn } from '../lib/utils';
 import { AdminEmptyGlyph } from './admin-primitives';
 import { useTheme } from './theme-provider';
 import { Button } from './ui/button';
+import { Dialog, DialogContent, DialogTitle } from './ui/dialog';
 import { Skeleton } from './ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 
@@ -54,63 +56,109 @@ const THEME_LABEL: Record<ThemeMode, string> = {
 const navItemClass =
   'tone-focus group flex items-center gap-2.5 rounded-[var(--tone-radius-md)] px-3 py-2 text-[length:var(--tone-text-caption)] font-normal whitespace-nowrap text-[var(--tone-ink-secondary)] no-underline transition-colors duration-[var(--tone-dur-micro)] hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)] data-[status=active]:bg-[var(--tone-bg-surface)] data-[status=active]:font-medium data-[status=active]:text-[var(--tone-ink)] data-[status=active]:shadow-[var(--tone-shadow-xs)]';
 
-function ThemeSwitcher() {
+function MobileThemeButton() {
   const { mode, setMode } = useTheme();
   const nextMode = cycleTheme(mode);
   const ActiveIcon = mode === 'dark' ? Moon : mode === 'light' ? Sun : Monitor;
 
   return (
-    <>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        data-testid="sidebar-theme-cycle"
-        className="tone-press-icon ml-auto shrink-0 md:hidden"
-        onClick={() => setMode(nextMode)}
-        aria-label={`外观：${THEME_LABEL[mode]}，切换为${THEME_LABEL[nextMode]}`}
-        title={`外观：${THEME_LABEL[mode]}（点击切换为${THEME_LABEL[nextMode]}）`}
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      data-testid="sidebar-theme-cycle"
+      className="tone-press-icon shrink-0"
+      onClick={() => setMode(nextMode)}
+      aria-label={`外观：${THEME_LABEL[mode]}，切换为${THEME_LABEL[nextMode]}`}
+      title={`外观：${THEME_LABEL[mode]}（点击切换为${THEME_LABEL[nextMode]}）`}
+    >
+      <ActiveIcon className="size-4" strokeWidth={1.5} absoluteStrokeWidth />
+    </Button>
+  );
+}
+
+function ThemeSwitcher() {
+  const { mode, setMode } = useTheme();
+
+  return (
+    <div className="mt-auto hidden border-t border-[var(--tone-border-subtle)] pt-3 md:block">
+      <div
+        role="radiogroup"
+        aria-label="外观模式"
+        data-testid="sidebar-theme-switcher"
+        className="grid grid-cols-3 gap-0.5 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5"
       >
-        <ActiveIcon className="size-4" strokeWidth={1.5} absoluteStrokeWidth />
-      </Button>
-      <div className="mt-auto hidden border-t border-[var(--tone-border-subtle)] pt-3 md:block">
-        <div
-          role="radiogroup"
-          aria-label="外观模式"
-          data-testid="sidebar-theme-switcher"
-          className="grid grid-cols-3 gap-0.5 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-subtle)] p-0.5"
-        >
-          {THEME_OPTIONS.map(({ value, label, icon: Icon }) => {
-            const active = mode === value;
-            return (
-              <Button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                aria-label={label}
-                title={label}
-                data-theme-option={value}
-                variant="ghost"
-                size="xs"
-                onClick={() => setMode(value)}
-                className={cn(
-                  'h-7 w-full rounded-[var(--tone-radius-sm)] px-0 text-[var(--tone-ink-muted)] shadow-none transition-[background-color,color,box-shadow] duration-[var(--tone-dur-micro)] ease-[var(--tone-ease-out)]',
-                  active
-                    ? 'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)] hover:bg-[var(--tone-bg-surface)] dark:shadow-[var(--tone-specular-top),var(--tone-shadow-xs)]'
-                    : 'hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]',
-                )}
-              >
-                <Icon className="size-3.5" strokeWidth={1.5} absoluteStrokeWidth />
-              </Button>
-            );
-          })}
-        </div>
+        {THEME_OPTIONS.map(({ value, label, icon: Icon }) => {
+          const active = mode === value;
+          return (
+            <Button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              aria-label={label}
+              title={label}
+              data-theme-option={value}
+              variant="ghost"
+              size="xs"
+              onClick={() => setMode(value)}
+              className={cn(
+                'h-7 w-full rounded-[var(--tone-radius-sm)] px-0 text-[var(--tone-ink-muted)] shadow-none transition-[background-color,color,box-shadow] duration-[var(--tone-dur-micro)] ease-[var(--tone-ease-out)]',
+                active
+                  ? 'bg-[var(--tone-bg-surface)] text-[var(--tone-ink)] shadow-[var(--tone-shadow-xs)] hover:bg-[var(--tone-bg-surface)] dark:shadow-[var(--tone-specular-top),var(--tone-shadow-xs)]'
+                  : 'hover:bg-[var(--tone-bg-hover)] hover:text-[var(--tone-ink)]',
+              )}
+            >
+              <Icon className="size-3.5" strokeWidth={1.5} absoluteStrokeWidth />
+            </Button>
+          );
+        })}
       </div>
+    </div>
+  );
+}
+
+function NavLinks({
+  pendingAppCount,
+  onNavigate,
+}: {
+  pendingAppCount: number;
+  onNavigate?: () => void;
+}) {
+  return (
+    <>
+      {navigation.map(({ to, label, icon: Icon }) => {
+        const badgeCount = to === '/applications' ? pendingAppCount : 0;
+        return (
+          <Link
+            key={to}
+            to={to}
+            onClick={onNavigate}
+            activeOptions={to === '/' ? { exact: true } : undefined}
+            className={navItemClass}
+          >
+            <Icon
+              className="size-4 shrink-0 text-[var(--tone-ink-muted)] transition-colors group-hover:text-[var(--tone-ink)] group-data-[status=active]:text-[var(--tone-ink)]"
+              strokeWidth={1.5}
+              absoluteStrokeWidth
+            />
+            <span className="flex-1">{label}</span>
+            {badgeCount > 0 ? (
+              <span
+                aria-label={`${badgeCount} 条待处理`}
+                className="tone-tabular inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--tone-warning-soft)] px-1.5 text-xs font-semibold text-[var(--tone-warning-ink)]"
+              >
+                {badgeCount > 99 ? '99+' : badgeCount}
+              </span>
+            ) : null}
+          </Link>
+        );
+      })}
     </>
   );
 }
 
 export function Layout() {
+  const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
   const pendingApps = useQuery({
     queryKey: ['applications', { status: 'verified' }],
     queryFn: ({ signal }) => getApplications({ status: 'verified' }, signal),
@@ -125,7 +173,7 @@ export function Layout() {
       className="relative flex min-h-svh flex-col bg-[var(--tone-bg)] md:flex-row"
     >
       {/* 实色暖灰侧边栏（Tone UI 严禁给侧边栏加玻璃模糊与装饰性光晕） */}
-      <aside className="tone-vt-persist-sidebar tone-scrollbar sticky top-0 z-20 flex shrink-0 flex-row items-center gap-3 border-b border-[var(--tone-border)] bg-[var(--tone-bg-sidebar)] px-4 py-2.5 md:h-svh md:w-52 md:flex-col md:items-stretch md:gap-5 md:overflow-y-auto md:border-r md:border-b-0 md:px-3 md:py-5">
+      <aside className="tone-vt-persist-sidebar tone-scrollbar sticky top-0 z-20 flex shrink-0 flex-row items-center justify-between gap-3 border-b border-[var(--tone-border)] bg-[var(--tone-bg-sidebar)] px-4 py-2.5 md:h-svh md:w-52 md:flex-col md:items-stretch md:justify-start md:gap-5 md:overflow-y-auto md:border-r md:border-b-0 md:px-3 md:py-5">
         <Link
           to="/"
           className="tone-focus flex shrink-0 items-center gap-2 rounded-[var(--tone-radius-md)] px-1.5 py-0.5 no-underline"
@@ -154,40 +202,62 @@ export function Layout() {
             </span>
           </div>
         </Link>
-        <nav
-          aria-label="管理导航"
-          className="tone-no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto md:flex-none md:flex-col"
-        >
-          {navigation.map(({ to, label, icon: Icon }) => {
-            const badgeCount = to === '/applications' ? pendingAppCount : 0;
-            return (
-              <Link
-                key={to}
-                to={to}
-                activeOptions={to === '/' ? { exact: true } : undefined}
-                className={navItemClass}
-              >
-                <Icon
-                  className="size-4 shrink-0 text-[var(--tone-ink-muted)] transition-colors group-hover:text-[var(--tone-ink)] group-data-[status=active]:text-[var(--tone-ink)]"
-                  strokeWidth={1.5}
-                  absoluteStrokeWidth
-                />
-                <span className="flex-1">{label}</span>
-                {badgeCount > 0 ? (
-                  <span
-                    aria-label={`${badgeCount} 条待处理`}
-                    className="tone-tabular inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--tone-warning-soft)] px-1.5 text-xs font-semibold text-[var(--tone-warning-ink)]"
-                  >
-                    {badgeCount > 99 ? '99+' : badgeCount}
-                  </span>
-                ) : null}
-              </Link>
-            );
-          })}
+
+        {/* 移动端操作区：主题切换 + 抽屉导航入口（消除 9 项水平挤切） */}
+        <div className="flex items-center gap-1 md:hidden">
+          <MobileThemeButton />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            data-testid="mobile-nav-toggle"
+            className="relative shrink-0"
+            aria-label={
+              pendingAppCount > 0 ? `打开导航（${pendingAppCount} 条待处理）` : '打开导航'
+            }
+            aria-expanded={mobileNavOpen}
+            aria-controls="admin-mobile-nav"
+            onClick={() => setMobileNavOpen(true)}
+          >
+            <Menu className="size-4" strokeWidth={1.75} absoluteStrokeWidth />
+            {pendingAppCount > 0 ? (
+              <span
+                aria-hidden="true"
+                className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-[var(--tone-warning)]"
+              />
+            ) : null}
+          </Button>
+        </div>
+
+        {/* 桌面端固定侧边导航 */}
+        <nav aria-label="管理导航" className="hidden md:flex md:flex-none md:flex-col md:gap-1">
+          <NavLinks pendingAppCount={pendingAppCount} />
         </nav>
         <ThemeSwitcher />
       </aside>
-      <main className="tone-vt-main relative min-w-0 flex-1 px-4 py-6 md:px-7 lg:px-10">
+
+      {/* 移动端导航抽屉（基于 @base-ui/react/dialog：天然支持 Esc 关闭、焦点锁定与回归） */}
+      <Dialog open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+        <DialogContent
+          id="admin-mobile-nav"
+          data-testid="mobile-nav-drawer"
+          className="fixed top-0 right-0 left-auto flex h-dvh max-h-dvh w-64 max-w-[82vw] translate-x-0 translate-y-0 flex-col gap-4 rounded-none border-0 border-l border-[var(--tone-border)] bg-[var(--tone-bg-sidebar)] p-4 shadow-[var(--tone-shadow-lg)] backdrop-blur-none sm:max-w-[82vw]"
+        >
+          <DialogTitle className="pr-8 text-[length:var(--tone-text-base)] font-semibold text-[var(--tone-ink)]">
+            管理导航
+          </DialogTitle>
+          <nav
+            aria-label="移动端管理导航"
+            className="tone-scrollbar flex flex-1 flex-col gap-1 overflow-y-auto"
+          >
+            <NavLinks
+              pendingAppCount={pendingAppCount}
+              onNavigate={() => setMobileNavOpen(false)}
+            />
+          </nav>
+        </DialogContent>
+      </Dialog>
+
+      <main className="tone-vt-main relative min-w-0 flex-1 px-4 py-5 md:px-7 md:py-6 lg:px-10">
         <div className="mx-auto w-full max-w-6xl">
           <Outlet />
         </div>

@@ -148,13 +148,18 @@ export default function YearHeatmapCard({
   useEffect(() => {
     if (!tipOpen) return;
     const dismiss = (): void => setActiveTip(null);
+    const onKeyDown = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === 'Escape') dismiss();
+    };
     window.addEventListener('scroll', dismiss, true);
     window.addEventListener('resize', dismiss);
     window.addEventListener('blur', dismiss);
+    document.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('scroll', dismiss, true);
       window.removeEventListener('resize', dismiss);
       window.removeEventListener('blur', dismiss);
+      document.removeEventListener('keydown', onKeyDown);
     };
   }, [tipOpen]);
 

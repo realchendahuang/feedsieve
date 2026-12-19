@@ -431,11 +431,19 @@ export function useTip(text: string) {
     };
     const onScroll = follow(false);
     const onResize = follow(true);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        anchorRef.current = null;
+        setTip(null);
+      }
+    };
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onResize);
+    document.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
 

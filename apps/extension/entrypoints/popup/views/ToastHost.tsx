@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ToneButton } from '../../../src/components/ui';
 import {
   dismissToast,
@@ -16,6 +16,7 @@ import {
 export default function ToastHost() {
   const [toast, setToast] = useState<ToastEntry | null>(getToast);
   const [paused, setPaused] = useState(false);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(
     () =>
@@ -39,6 +40,12 @@ export default function ToastHost() {
 
   if (!toast) return null;
 
+  const restoreFocusIfNeeded = (): void => {
+    const prev = previousFocusRef.current;
+    previousFocusRef.current = null;
+    if (prev?.isConnected) prev.focus();
+  };
+
   return (
     <div
       key={toast.id}
@@ -48,12 +55,35 @@ export default function ToastHost() {
       aria-atomic
       onPointerEnter={hasActions ? () => setPaused(true) : undefined}
       onPointerLeave={hasActions ? () => setPaused(false) : undefined}
-      onFocusCapture={hasActions ? () => setPaused(true) : undefined}
+      onFocusCapture={
+        hasActions
+          ? (event) => {
+              if (
+                event.relatedTarget instanceof HTMLElement &&
+                !event.currentTarget.contains(event.relatedTarget)
+              ) {
+                previousFocusRef.current = event.relatedTarget;
+              }
+              setPaused(true);
+            }
+          : undefined
+      }
       onBlurCapture={
         hasActions
           ? (event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) {
                 setPaused(false);
+              }
+            }
+          : undefined
+      }
+      onKeyDown={
+        hasActions
+          ? (event) => {
+              if (event.key === 'Escape') {
+                event.stopPropagation();
+                dismissToast();
+                restoreFocusIfNeeded();
               }
             }
           : undefined

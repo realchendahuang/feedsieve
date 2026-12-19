@@ -4,9 +4,11 @@ import React, { act } from 'react';
 import ReactDOM from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToneInput } from '../../../src/components/ui';
+import { dismissToast, showToast } from '../../../src/lib/platform/toast';
 import KeywordsView from './KeywordsView';
 import { Avatar } from './post-parts';
-import { EmptyState, placeTip } from './shared';
+import { EmptyState, placeTip, useTip } from './shared';
+import ToastHost from './ToastHost';
 
 const VIEW_W = 420;
 const VIEW_H = 600;
@@ -303,6 +305,77 @@ describe('KeywordsView 空态与搜索衔接', () => {
     await act(async () => clearBtn.click());
     expect(host.querySelectorAll('.keyword-chips li')).toHaveLength(7);
 
+    act(() => root.unmount());
+  });
+});
+
+describe('固定浮层 Escape 关闭与焦点回归', () => {
+  afterEach(() => {
+    dismissToast();
+    document.body.innerHTML = '';
+  });
+
+  it('useTip 支持鼠标悬浮未聚焦时按 document Escape 关闭', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    function Trigger() {
+      const { handlers, node } = useTip('提示内容');
+      return (
+        <>
+          <button type="button" {...handlers}>
+            触发
+          </button>
+          {node}
+        </>
+      );
+    }
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = ReactDOM.createRoot(host);
+    act(() => root.render(<Trigger />));
+
+    const trigger = host.querySelector('button')!;
+    act(() => {
+      trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    expect(document.body.querySelector('[role="tooltip"]')).not.toBeNull();
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+    act(() => root.unmount());
+  });
+
+  it('ToastHost 在含操作按钮聚焦时按 Escape 关闭并把焦点归还给原元素', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = ReactDOM.createRoot(host);
+    act(() => {
+      root.render(
+        <>
+          <button type="button" id="opener">
+            打开
+          </button>
+          <ToastHost />
+        </>,
+      );
+    });
+
+    const opener = host.querySelector<HTMLButtonElement>('#opener')!;
+    act(() => {
+      opener.focus();
+      showToast('已移除', { actions: [{ label: '撤销', run: () => {} }] });
+    });
+    const actionBtn = host.querySelector<HTMLButtonElement>('.toast-notice button')!;
+    expect(actionBtn).not.toBeNull();
+
+    act(() => {
+      actionBtn.focus();
+      actionBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(host.querySelector('.toast-notice')).toBeNull();
+    expect(document.activeElement).toBe(opener);
     act(() => root.unmount());
   });
 });
