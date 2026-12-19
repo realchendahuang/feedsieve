@@ -269,6 +269,8 @@ describe('个人配置备份与迁移', () => {
         dimPremiumReplies: false,
         systemFont: true,
         hideMetrics: true,
+        searchDefaultLatest: false,
+        wideTimeline: false,
         themeMode: 'system',
       },
       composeSchedule: {

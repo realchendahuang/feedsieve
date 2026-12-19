@@ -20,11 +20,13 @@ import {
   tweetSelectors,
 } from '@feedsieve/x-adapter';
 import { getUiSettings, subscribeUiSettings, type UiSettings } from '../settings/ui-settings';
+import { clearSearchFoldBar, updateSearchFoldBar } from './search-fold-bar';
 
 const STYLE_ID = 'feedsieve-clean-ui-styles';
 const MARK_ATTR = 'data-fs-clean';
 const FOR_YOU = ['为你推荐', 'For you'];
 const FOLLOWING = ['正在关注', 'Following'];
+const LATEST_TAB_LABELS = ['最新', 'Latest'];
 const WHO_TO_FOLLOW = ['推荐关注', 'Who to follow', '你可能喜欢', 'You might like'];
 const TRENDS_PREFIXES = [
   '当前趋势',
@@ -111,6 +113,11 @@ const CLEAN_UI_CSS = `
   html[data-fs-clean-promote-btn] [data-fs-clean="promote-btn"] { display: none !important; }
   html[data-fs-clean-grok] [data-fs-clean="grok"] { display: none !important; }
   html[data-fs-clean-foryou] [data-fs-clean="foryou"] { display: none !important; }
+  html[data-fs-clean-wide] [data-testid="sidebarColumn"] { display: none !important; }
+  html[data-fs-clean-wide] [data-testid="primaryColumn"] { max-width: 780px !important; }
+  html[data-fs-search-unfolded="true"] [data-fs-hidden-tweet],
+  html[data-fs-search-unfolded="true"] [data-fs-custom-fold="1"],
+  html[data-fs-search-unfolded="true"] article[data-fs-clean="promoted"] { display: block !important; opacity: 0.72 !important; }
   html[data-fs-clean-trends] [data-fs-clean="trends"] { display: none !important; }
   html[data-fs-clean-follow] [data-fs-clean="follow"] { display: none !important; }
   /* 只淡化真正的推文：页面里还有别的 <article>（长文卡片、模块容器），
@@ -521,6 +528,7 @@ function applyFlags(next: UiSettings): void {
   root.toggleAttribute('data-fs-clean-follow', on && next.hideWhoToFollow);
   root.toggleAttribute('data-fs-clean-premium', on && next.dimPremiumReplies);
   root.toggleAttribute('data-fs-clean-metrics', on && next.hideMetrics);
+  root.toggleAttribute('data-fs-clean-wide', on && next.wideTimeline);
 }
 
 function mark(el: Element | null, kind: string, tracker?: Set<Element>): void {
@@ -802,7 +810,9 @@ export function createCleanUi() {
   let timer: number | undefined;
   let initialTimer: number | undefined;
   let switchedToFollowing = false;
+  let lastSearchLatestKey = '';
   let lastPath = location.pathname;
+  let lastSearch = location.search;
   let unsubscribe: (() => void) | null = null;
   let active = false;
   let needsFullScan = true;
@@ -847,17 +857,35 @@ export function createCleanUi() {
     const following = tabs.find(isFollowingTab) ?? null;
     // 当前选中的 Tab 绝不隐藏：藏掉的是自己正在看的那个，标签栏会像 X 坏了。
     // 停在「为你推荐」时先切到「正在关注」，切过去之后下一轮扫描再隐藏。
+    // 只有真正找到并点击了「正在关注」才置位，避免首屏异步加载时错过一次锁定机会。
     if (
       forYou &&
       (forYou.getAttribute('aria-selected') === 'true' ||
         (forYou.hasAttribute('data-active') && forYou.getAttribute('data-active') !== 'false'))
     ) {
-      if (!switchedToFollowing) {
+      if (!switchedToFollowing && following) {
         switchedToFollowing = true;
-        (following as HTMLElement | null)?.click();
+        (following as HTMLElement).click();
       }
     } else {
       mark(forYou, 'foryou', tracker);
+    }
+  }
+
+  function scanSearchLatestTab(): void {
+    if (location.pathname !== '/search') return;
+    const params = new URLSearchParams(location.search);
+    if (!params.get('q') || params.has('f')) return;
+    const key = `${location.pathname}${location.search}`;
+    if (lastSearchLatestKey === key) return;
+    const tabs = [...document.querySelectorAll('[role="tablist"] [role="tab"]')];
+    const latest = tabs.find(
+      (el) => el.getAttribute('role') === 'tab' && LATEST_TAB_LABELS.includes(visibleTextOf(el)),
+    );
+    if (!latest) return;
+    lastSearchLatestKey = key;
+    if (latest.getAttribute('aria-selected') !== 'true') {
+      (latest as HTMLElement).click();
     }
   }
 
@@ -1078,8 +1106,9 @@ export function createCleanUi() {
     }
     syncObserver(true);
     // 换了页面（SPA 路由）就重新给「为你推荐」一次自动切换的机会并全量重评
-    if (location.pathname !== lastPath) {
+    if (location.pathname !== lastPath || location.search !== lastSearch) {
       lastPath = location.pathname;
+      lastSearch = location.search;
       switchedToFollowing = false;
       focalTweetSeen = false;
       focalMatchedOnPage = false;
@@ -1094,7 +1123,9 @@ export function createCleanUi() {
       focalMatchedOnPage = false;
       clearMarks();
       if (settings.hideForYou) scanForYouTabs();
+      if (settings.searchDefaultLatest) scanSearchLatestTab();
       scanScope(document, settings, true);
+      updateSearchFoldBar();
       return;
     }
 
@@ -1115,6 +1146,8 @@ export function createCleanUi() {
     for (const root of roots) {
       scanScope(root, settings, false);
     }
+    if (settings.searchDefaultLatest) scanSearchLatestTab();
+    updateSearchFoldBar();
   }
 
   function schedule(): void {
@@ -1158,6 +1191,7 @@ export function createCleanUi() {
     unsubscribe = null;
     window.clearTimeout(timer);
     window.clearTimeout(initialTimer);
+    clearSearchFoldBar();
     timer = undefined;
     initialTimer = undefined;
     pendingRoots.clear();

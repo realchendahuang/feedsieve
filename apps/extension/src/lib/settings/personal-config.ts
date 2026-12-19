@@ -82,6 +82,8 @@ const UI_SETTING_BOOL_KEYS: ReadonlyArray<UiBooleanKey> = [
   'dimPremiumReplies',
   'systemFont',
   'hideMetrics',
+  'searchDefaultLatest',
+  'wideTimeline',
 ];
 
 const MODULE_SETTING_KEYS: ReadonlyArray<keyof ModuleSettings> = [

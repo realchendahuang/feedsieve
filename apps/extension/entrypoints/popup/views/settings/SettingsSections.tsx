@@ -800,6 +800,22 @@ export function FilterDetail({
             onCheckedChange={(enabled) => void updateUi('hideForYou', enabled)}
           />
         </Row>
+        <Row label={t.cleanSearchLatest} hint={t.cleanSearchLatestHint}>
+          <ToneSwitch
+            checked={ui?.searchDefaultLatest ?? false}
+            disabled={!ui?.cleanUi}
+            label={t.cleanSearchLatest}
+            onCheckedChange={(enabled) => void updateUi('searchDefaultLatest', enabled)}
+          />
+        </Row>
+        <Row label={t.cleanWideTimeline} hint={t.cleanWideTimelineHint}>
+          <ToneSwitch
+            checked={ui?.wideTimeline ?? false}
+            disabled={!ui?.cleanUi}
+            label={t.cleanWideTimeline}
+            onCheckedChange={(enabled) => void updateUi('wideTimeline', enabled)}
+          />
+        </Row>
         <Row label={t.cleanTrends} hint={t.cleanTrendsHint}>
           <ToneSwitch
             checked={ui?.hideTrends ?? false}

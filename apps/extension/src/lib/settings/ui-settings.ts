@@ -40,6 +40,10 @@ export interface UiSettings {
   systemFont: boolean;
   /** 隐藏全站浏览量、互动数、粉丝数、通知红点与福滤娃流速/量级标签（静心模式） */
   hideMetrics: boolean;
+  /** 搜索页默认切换到「最新（Latest）」标签 */
+  searchDefaultLatest: boolean;
+  /** 宽屏专注模式：收起右侧栏并放宽主时间线 */
+  wideTimeline: boolean;
   /** 弹窗 / 侧边栏外观主题：跟随系统、浅色或深色 */
   themeMode: UiThemeMode;
 }
@@ -55,6 +59,8 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   dimPremiumReplies: false,
   systemFont: false,
   hideMetrics: false,
+  searchDefaultLatest: false,
+  wideTimeline: false,
   themeMode: 'system',
 };
 
@@ -127,6 +133,8 @@ export function normalizeUiSettings(raw: unknown): UiSettings {
     dimPremiumReplies: value.dimPremiumReplies === true,
     systemFont: value.systemFont === true,
     hideMetrics: value.hideMetrics === true,
+    searchDefaultLatest: value.searchDefaultLatest === true,
+    wideTimeline: value.wideTimeline === true,
     themeMode: normalizeUiThemeMode(value.themeMode),
   };
 }
