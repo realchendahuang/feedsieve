@@ -7,6 +7,33 @@
 
 ## [Unreleased]
 
+## [0.23.0] — 2026-12-20
+
+### 新增
+
+- **活体书签实时被动收割、社区规则包零权限订阅与 Local Bridge**：
+  - 扩展新增活体书签被动收割、社区规则包 / Starter Pack 零权限订阅（`https://feedsieve.win/v1/packs/*`）及双向安全分权 Local Bridge 设置页。
+  - 新增 `packages/cli` 回环服务与官方 Agent Skill，补齐 `POST /v1/pair` 一次性配对码默认 fail-closed、失败锁定与草稿队列跨进程文件锁。
+- **官网 `/hot` 热榜、`/creators` 创作者发现与 `/packs` 页面**：
+  - 上线公开热榜、创作者发现与规则包订阅页，统一对齐 Tone UI v1.3.0 基座。
+- **全端灵动液态玻璃切换 Tab（`ToneTabs` / `ToneSegmentedControl`）**：
+  - 扩展内部 `ToneTabs`、官网 `SiteHeader` / 全站 Tab / 列表子导航、管理后台全部 7 个页面 8 处切换栏统一接入零依赖 `useToneGlassPill`（弹簧滑行、液滴微缩放折射、指针光斑与拖拽滑选，自动降级响应 `prefers-reduced-motion` 与 `data-tone-motion="instant"`）。
+
+### 优化
+
+- **基座升级 Tone UI v1.3.0 与移动端/无障碍体验完善**：
+  - `packages/shared/styles/tone.css` 升级至 v1.3.0；统一三端暖纸画布基色 `#f7f7f5`、修复暗色阶梯反转与 `404` 排版，补齐 `prefers-contrast` / `forced-colors` / `@media print` 兜底与 CJK IME `isComposing` 守卫。
+  - 管理后台窄屏顶栏重构为汉堡按钮 + Base UI 侧滑抽屉导航，首页 8 指标卡改为移动端 2 列紧凑网格；官网演示预览卡改为单行分段 Tab 并去除多层套娃；扩展弹窗补齐 `useTip` / `YearHeatmapCard` / `ToastHost` 的 `Esc` 关闭与焦点回归，并裁剪未使用 `.tone-*` 规则降低 CSS 体积约 95 kB。
+- **性能与工程门禁**：
+  - 消除 633 KB `official.json` 双份落盘与二次 JSON 解析；热榜 `hotList()` 读操作不再触发写盘；`detector` 改为惰性计算与 3×20bit LSH 分桶；CI 拆为 3 并行 job 并补齐 `fmt:check`、`packs:check` 与 `account-list.schema.json` 严格校验。
+
+### 安全与修复
+
+- **社区后端与数据库加固**：
+  - 为 7 条公开 `POST` 补齐 `bodyLimit` 与 `Cache-Control: no-store`；`scheduled.ts` 首步清理补 `.catch()` 防中断整轮 cron；`maintainer-whitelist.ts` 统一剥离 `@` 并过 `stripNul`；邮箱验证码改为原子限频且 `dev_code` 默认 fail-closed；全链路错误日志脱敏；新增 `0017_indexes_installations_rescues.sql` 索引迁移。
+- **核心包与扩展稳定性修复**：
+  - 修复 `checkSafeRegex` 重叠交替/大小写折叠/多组通配 ReDoS 绕过；修复 `cli/server.ts` 未捕获 `URIError`；修复 `block-queue` `retryAt` 跳过与暂停竞态；解除 `x-adapter` 循环依赖并统一 CSRF 错误码；修复扩展 Service Worker 冷启动模块开关竞态、热榜基线缓存丢失及跨标签页静音预算并发穿透。
+
 ## [0.22.1] — 2026-12-16
 
 ### 优化
@@ -903,6 +930,7 @@
 - WXT + React 19 + MV3 最小权限架构；X DOM fixtures 锁定 reader→detector 契约；95 个单元测试；pre-push 本地质量门禁。
 
 [Unreleased]: https://github.com/realchendahuang/feedsieve/compare/v0.22.1...HEAD
+[0.23.0]: https://github.com/realchendahuang/feedsieve/compare/v0.22.1...v0.23.0
 [0.22.1]: https://github.com/realchendahuang/feedsieve/compare/v0.22.0...v0.22.1
 [0.22.0]: https://github.com/realchendahuang/feedsieve/compare/v0.21.1...v0.22.0
 [0.21.1]: https://github.com/realchendahuang/feedsieve/compare/v0.21.0...v0.21.1
