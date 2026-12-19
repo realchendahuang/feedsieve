@@ -7,6 +7,27 @@
 
 ## [Unreleased]
 
+## [0.24.0] — 2026-12-20
+
+### 新增
+
+- **一键原生媒体下载（`downloads` 权限）**：
+  - 推文底部支持一键下载原图、最高码率 MP4 视频与 GIF；后台调用原生 `browser.downloads.download` 直拉 `pbs.twimg.com` / `video.twimg.com` 保存至本机 `FeedSieve/` 子目录，无额外 `host_permissions`，并严格校验扩展来源、域名白名单与文件名（防路径穿越）。
+- **账号属地与透明度徽章（`accountOriginCacheV1`）**：
+  - 被动捕获 X 已返回的 `AboutAccountQuery` 字段（地区、位置准确度提示、改名次数等），仅存本机 `storage.local`（14 天 LRU 上限 3,000 条、零上传）；仅在用户点击徽章且未命中缓存时单发 1 次请求（遇 429 立即熔断 10 分钟）。
+- **本地自定义过滤规则（`customFilterRulesV1`）**：
+  - 弹窗新增自定义组合过滤规则（粉丝数、注册天数、关注比、简介/昵称关键词、蓝 V 等）；动作严格限定标黄（`mark`）或温和折叠（`fold`），豁免自己/已关注/白名单，绝不自动拉黑、绝不计票。
+- **串推纯净阅读与 Markdown 导出**：
+  - 任意整串推文支持一键展开纯净阅读弹窗并导出 Markdown，拼接与导出均在本机内存完成。
+- **浏览器端侧内联翻译**：
+  - 优先调用浏览器内置 `Translator` API 本地离线翻译（零上传、零云端费用）；不支持时（如 Firefox）不静默发起外部请求，仅提示并由用户点击后打开 `fixupx.com/.../zh` 预览链接。
+- **界面净化增强与搜索页折叠计数条**：
+  - 新增锁死「正在关注」标签、搜索默认「最新（Latest）」、宽屏专注模式与搜索页命中折叠计数条。
+
+### 文档与合规
+
+- 同步更新 `PRIVACY.md`（中英文两段完全对齐）、`README.md`、`ROADMAP.md`、`docs/FIREFOX.md` 与 `docs/AMO-LISTING.md`，明确 `downloads` 权限用途与 Firefox 无内置 `Translator` API 降级体验。
+
 ## [0.23.0] — 2026-12-20
 
 ### 新增

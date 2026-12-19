@@ -37,7 +37,7 @@ FeedSieve（福滤娃）是一款开源的 X（Twitter）信息流净化与创�
 【屏蔽：垃圾账号、AI 回复识别与静音词】
 · 垃圾账号识别与原生拉黑：对疑似垃圾及引流账号标注醒目提示与判定理由，正文原样保留；支持一键或批量调用 X 原生拉黑，跨设备同步生效，自动保护已关注账号，误标可随时撤销。社区黑名单、官方词库与白名单均公开公示并带数字签名。
 · AI 回复识别：点击回复旁的检测图标即可基于近期公开回复评估 AI 特征并查看社区投票共识，支持在评论区标记或折叠。
-· 静音词与界面净化：直接同步管理 X 账号静音词；提供高级搜索常驻频道、分享链接去追踪、推文精美卡片图及「静心模式（隐藏全站计数）」等减负工具。
+· 静音词与界面净化：直接同步管理 X 账号静音词；提供高级搜索常驻频道、分享链接去追踪、推文精美卡片图、一键原图/最高码率 MP4/GIF 下载、串推纯净阅读导出、账号属地与透明度徽章、本地自定义过滤规则、端侧内联翻译（Firefox 不支持内置 `Translator` API 时点击打开 `fixupx.com/.../zh` 预览）及「静心模式（隐藏全站计数）」等工具。
 
 【隐私与开源】
 · 仅处理浏览器页面已加载的公开数据，创作者后台数据与私密备注严格保存在本机，绝不上传。
@@ -84,17 +84,31 @@ Build output matches the submitted zip byte-for-byte.
 - It talks to the project's own API at https://api.feedsieve.win via CORS;
   no host permission is requested for it.
 - Zero remote code: all JavaScript ships inside the submitted package. Heavy
-  content-script UI modules are split into 5 self-contained local ES module
+  content-script UI modules are split into self-contained local ES module
   chunks loaded on demand via browser.runtime.getURL('/chunks/<file>') in
   apps/extension/src/lib/content/lazy-chunk.ts, enforced by a strict closed
-  5-file allowlist:
+  allowlist:
     1. chunks/lazy-ai-check.js
     2. chunks/lazy-article-editor.js
     3. chunks/lazy-note-editor.js
     4. chunks/lazy-search-assist.js
     5. chunks/lazy-tweet-card.js
+    6. chunks/lazy-media-download.js
+    7. chunks/lazy-thread-reader.js
   web_accessible_resources is narrowed strictly to ["chunks/lazy-*.js"] for
   https://x.com/* only; popup and unrelated chunks are not exposed.
+- The `downloads` permission is used solely when the user explicitly clicks the
+  download icon on a post, calling browser.downloads.download directly against
+  pbs.twimg.com / video.twimg.com into a local `FeedSieve/` subfolder. No extra
+  host_permissions are requested; the background enforces sender verification,
+  a strict domain allowlist, and filename sanitization (path-traversal guard).
+- Inline translation prefers the browser's built-in on-device Translator API.
+  On Firefox builds where the built-in Translator API is unavailable, it never
+  makes silent external requests — it simply prompts and opens
+  `fixupx.com/.../zh` in a new tab on explicit user click.
+- Account origin cache (`accountOriginCacheV1`, 14-day LRU) and custom local
+  filter rules (`customFilterRulesV1`, `mark`/`fold` only, never auto-block)
+  remain strictly local with zero uploads.
 - On 2026-12 x-web, initial page data is streamed inside inline SSR <script>
   tags. The read-only MAIN world bridge extracts already-loaded public metrics
   and author metadata via read-only DOM observation and JSON.parse only — it

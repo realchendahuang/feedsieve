@@ -13,7 +13,7 @@ pnpm check:extension:firefox
 
 产物在 `apps/extension/.output/firefox-mv3/`。校验脚本会检查 MV3、Gecko ID、权限、`sidebar_action`、`background.scripts`、MAIN world 网络桥和入口文件。
 
-> 懒加载模块说明：自 0.20.0 起，内容脚本将 5 个重模块（`chunks/lazy-ai-check.js`、`chunks/lazy-article-editor.js`、`chunks/lazy-note-editor.js`、`chunks/lazy-search-assist.js`、`chunks/lazy-tweet-card.js`）拆分为独立随包 ESM 块，由 `lazy-chunk.ts` 经固定 5 文件闭集白名单按需调用本地 `import(browser.runtime.getURL(...))` 加载，零远程代码；`web_accessible_resources` 同步收窄至 `['chunks/lazy-*.js']`（仅 `https://x.com/*`），不暴露弹窗或其他无关 chunk。
+> 懒加载模块说明：自 0.20.0 起，内容脚本将重模块拆分为独立随包 ESM 块，由 `lazy-chunk.ts` 经固定闭集白名单按需调用本地 `import(browser.runtime.getURL(...))` 加载（含 0.24.0 新增的 `chunks/lazy-media-download.js` 与 `chunks/lazy-thread-reader.js`），零远程代码；`web_accessible_resources` 同步收窄至 `['chunks/lazy-*.js']`（仅 `https://x.com/*`），不暴露弹窗或其他无关 chunk。
 
 发版打包（含 `web-ext lint`、zip 审计和 AMO 审核用完整源码包）：
 
@@ -46,12 +46,15 @@ npx web-ext run --source-dir apps/extension/.output/firefox-mv3
 | ------------ | -------------------------------------- | ------------------------------------------------------------------------------- |
 | 侧边栏       | `side_panel` + `sidePanel` 权限        | `sidebar_action` + 同一个 `popup.html`                                          |
 | 后台         | service worker                         | `background.scripts`（事件页，空闲会停）                                        |
-| 权限         | storage / unlimitedStorage / sidePanel | storage / unlimitedStorage                                                      |
+| 权限         | storage / unlimitedStorage / sidePanel / downloads | storage / unlimitedStorage / downloads                                          |
 | Gecko ID     | —                                      | `feedsieve-official@feedsieve.win`（官方 ID；`.local` / `.win` 都被第三方占用） |
 | 最低版本     | —                                      | Firefox 140；暂不声明 Android（侧边栏 / 弹窗未验收）                            |
 | 数据传输声明 | 商店隐私权表单                         | `browser_specific_settings.gecko.data_collection_permissions`                   |
 
 `getChromeSidePanel()` 在 Firefox 下用 `browser.sidebarAction` 模拟 `open` / `close`，调用方无需分支。两者都要求用户手势，从 content script 转发点击时可能失败，界面按「侧边栏打开失败」提示。
+
+- **`downloads` 权限（0.24.0 新增）**：仅在用户主动点击推文下载图标时，由后台调用原生 `browser.downloads.download` 直拉 `pbs.twimg.com` / `video.twimg.com` 保存至本机 `FeedSieve/` 子目录，不申请额外 `host_permissions`；后台严格校验扩展来源、域名白名单与文件名（防路径穿越）。
+- **内联翻译降级体验**：Chrome 等支持端侧 `Translator` API 的浏览器可直接本地离线翻译；Firefox 暂未提供内置 `Translator` API 时，不会静默发起任何外部请求，而是提示并由用户点击后在新标签打开 `fixupx.com/.../zh` 预览链接。
 
 ## AMO 上架
 
@@ -88,7 +91,7 @@ AMO 上的 <https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve/>（0.8.2�
 
 1. 在 [AMO 开发者中心](https://addons.mozilla.org/developers/) 新建条目（官方 ID `feedsieve-official@feedsieve.win`），上传 Firefox zip
 2. 附完整 monorepo 源码 zip（WXT 默认 sources.zip 只含扩展子目录，不含 `packages/*`）和构建说明
-3. 审核说明里写清：零远程代码（`chunks/lazy-*.js` 仅 5 个固定随包白名单文件按需本地动态导入，`web_accessible_resources` 收窄为 `['chunks/lazy-*.js']`）；2026-12 `x-web` 流式 SSR 内联 `<script>` 只做只读 DOM 观察与文本解析（不执行脚本、不改运行时、不发额外请求）；AI 味检测会把公开回复交给第三方语言模型判定一次；`browser.storage` 与 `https://x.com/*` 主机权限的用途（不申请 `api.x.com` 或 `api.feedsieve.win` 主机权限）；并说明官方发布（`feedsieve-official@feedsieve.win`）与转载条目的区别
+3. 审核说明里写清：零远程代码（`chunks/lazy-*.js` 仅固定随包白名单文件按需本地动态导入，`web_accessible_resources` 收窄为 `['chunks/lazy-*.js']`）；`downloads` 权限仅用于用户点击下载时直拉 `pbs.twimg.com` / `video.twimg.com` 保存至 `FeedSieve/`（严格域名白名单与文件名消毒，无额外主机权限）；Firefox 无内置端侧 `Translator` API 时仅提示点击打开 `fixupx.com/.../zh`；2026-12 `x-web` 流式 SSR 内联 `<script>` 只做只读 DOM 观察与文本解析（不执行脚本、不改运行时、不发额外请求）；AI 味检测会把公开回复交给第三方语言模型判定一次；`browser.storage` 与 `https://x.com/*` 主机权限的用途（不申请 `api.x.com` 或 `api.feedsieve.win` 主机权限）；并说明官方发布（`feedsieve-official@feedsieve.win`）与转载条目的区别
 4. listing：MIT 许可证、隐私政策 URL、主页 `https://feedsieve.win/`、截图、当前功能描述；数据收集选网站内容 / 用户活动 / 唯一标识 / 认证信息四类
 5. 只勾桌面 Firefox；Android 等真机验收后再开
 
