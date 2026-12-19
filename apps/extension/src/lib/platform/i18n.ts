@@ -463,7 +463,8 @@ export const UI_COPY = {
         | 'crmSettings'
         | 'aiDisplay'
         | 'shareSettings'
-        | 'shareCardPrefs',
+        | 'shareCardPrefs'
+        | 'customFilterRules',
       count: number,
     ) => {
       switch (section) {
@@ -485,6 +486,8 @@ export const UI_COPY = {
           return `分享链接偏好（${count} 项）`;
         case 'shareCardPrefs':
           return `推文卡片偏好（${count} 项）`;
+        case 'customFilterRules':
+          return `自定义过滤规则（${count} 条）`;
       }
     },
     personalConfigIgnored: (categories: number, rules: number) =>
@@ -1114,7 +1117,8 @@ export const UI_COPY = {
         | 'crmSettings'
         | 'aiDisplay'
         | 'shareSettings'
-        | 'shareCardPrefs',
+        | 'shareCardPrefs'
+        | 'customFilterRules',
       count: number,
     ) => {
       switch (section) {
@@ -1136,6 +1140,8 @@ export const UI_COPY = {
           return `Share link preferences (${count})`;
         case 'shareCardPrefs':
           return `Tweet card preferences (${count})`;
+        case 'customFilterRules':
+          return `Custom filter rules (${count})`;
       }
     },
     personalConfigIgnored: (categories: number, rules: number) =>
