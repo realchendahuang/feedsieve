@@ -258,18 +258,36 @@ function sanitizeMediaItemUrl(value: unknown): string | undefined {
   }
 }
 
+const ABOUT_PROFILES_MAX = 32;
+const PROTO_POLLUTION_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  for (const key of PROTO_POLLUTION_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(value, key)) return false;
+  }
+  return true;
+}
+
 function sanitizeMediaItems(raw: unknown): SanitizedMediaItem[] | undefined {
   if (!Array.isArray(raw) || raw.length === 0) return undefined;
   const out: SanitizedMediaItem[] = [];
+  const seenUrls = new Set<string>();
   for (const entry of raw) {
     if (out.length >= MEDIA_ITEMS_MAX) break;
-    if (!entry || typeof entry !== 'object') continue;
-    const item = entry as Record<string, unknown>;
+    if (!isPlainRecord(entry)) continue;
+    const item = entry;
     const kind = item.kind as PostMediaItemKind;
     const ext = item.ext as PostMediaExt;
     const url = sanitizeMediaItemUrl(item.url);
     if (!POST_MEDIA_ITEM_KINDS.has(kind) || !POST_MEDIA_EXTS.has(ext) || !url) continue;
-    const previewUrl = sanitizeImageUrl(item.previewUrl);
+    if (seenUrls.has(url)) continue;
+    seenUrls.add(url);
+    const previewUrl =
+      sanitizeImageUrl(item.previewUrl) ??
+      (typeof item.previewUrl === 'string' && item.previewUrl.startsWith('https://pbs.twimg.com/')
+        ? sanitizeMediaItemUrl(item.previewUrl)
+        : undefined);
     const bitrate = sanitizeCount(item.bitrate);
     const width = sanitizeCount(item.width);
     const height = sanitizeCount(item.height);
@@ -401,8 +419,8 @@ function sanitizeTweetStat(
  * 返回 null 表示整体形态非法（不是对象 / matchedEndpoints 不是字符串数组）。
  */
 export function sanitizeBridgePayload(raw: unknown): SanitizedBridgeData | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const data = raw as Record<string, unknown>;
+  if (!isPlainRecord(raw)) return null;
+  const data = raw;
   if (!Array.isArray(data.matchedEndpoints)) return null;
   const matchedEndpoints = data.matchedEndpoints.filter(
     (endpoint): endpoint is string => typeof endpoint === 'string',
@@ -506,8 +524,9 @@ export function sanitizeBridgePayload(raw: unknown): SanitizedBridgeData | null 
   const aboutProfiles: SanitizedAboutProfile[] = [];
   const rawAbout = Array.isArray(data.aboutProfiles) ? data.aboutProfiles : [];
   for (const item of rawAbout) {
-    if (!item || typeof item !== 'object') continue;
-    const obj = item as Record<string, unknown>;
+    if (aboutProfiles.length >= ABOUT_PROFILES_MAX) break;
+    if (!isPlainRecord(item)) continue;
+    const obj = item;
     const handle = normalizeStrictHandle(obj.handle);
     if (!handle) continue;
     const xUserId = sanitizeXUserId(obj.xUserId);
@@ -517,6 +536,15 @@ export function sanitizeBridgePayload(raw: unknown): SanitizedBridgeData | null 
     const usernameChangesCount = sanitizeCount(obj.usernameChangesCount);
     const isLocationAccurate =
       typeof obj.isLocationAccurate === 'boolean' ? obj.isLocationAccurate : undefined;
+    if (
+      accountBasedIn === undefined &&
+      isLocationAccurate === undefined &&
+      signupSource === undefined &&
+      createdAt === undefined &&
+      usernameChangesCount === undefined
+    ) {
+      continue;
+    }
     aboutProfiles.push({
       handle,
       ...(xUserId ? { xUserId } : {}),

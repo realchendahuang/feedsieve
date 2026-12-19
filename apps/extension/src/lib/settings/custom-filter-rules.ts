@@ -55,6 +55,15 @@ export interface CustomFilterMatch {
   reason: string;
 }
 
+/** 预编译后的规则对象：提前拆词、trim、转小写，避免滚动热点路径重复分配。 */
+export interface CompiledCustomFilterRule {
+  rule: CustomFilterRule;
+  bioTerms: string[];
+  nameTerms: string[];
+  countryTerms: string[];
+  hasCondition: boolean;
+}
+
 function cleanNum(v: unknown, min = 0, max = 1e12): number | undefined {
   if (typeof v !== 'number' || !Number.isFinite(v)) return undefined;
   if (v < min || v > max) return undefined;
@@ -127,81 +136,136 @@ export function normalizeCustomFilterRules(raw: unknown): CustomFilterRule[] {
   return out;
 }
 
-/** 评估单条规则（所有已填条件须同时满足；未配置任何条件时返回 null 防止误伤全站）。 */
-export function matchCustomFilterRule(
-  rule: CustomFilterRule,
+/** 判断规则是否至少配置了一个有效过滤条件（空规则不生效以防误伤全站）。 */
+export function ruleHasAnyCondition(rule: CustomFilterRule): boolean {
+  if (rule.minFollowers !== undefined) return true;
+  if (rule.maxFollowers !== undefined) return true;
+  if (rule.maxAccountAgeDays !== undefined) return true;
+  if (rule.minFollowingRatio !== undefined) return true;
+  if (rule.blueVerified === 'only' || rule.blueVerified === 'exclude') return true;
+  if (splitTerms(rule.bioContains).length > 0) return true;
+  if (splitTerms(rule.nameContains).length > 0) return true;
+  if (
+    Array.isArray(rule.countries) &&
+    rule.countries.some((c) => typeof c === 'string' && c.trim().length > 0)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function compileRule(rule: CustomFilterRule): CompiledCustomFilterRule {
+  const bioTerms = splitTerms(rule.bioContains);
+  const nameTerms = splitTerms(rule.nameContains);
+  const countryTerms = (rule.countries ?? [])
+    .map((c) => c.trim().toLowerCase())
+    .filter(Boolean)
+    .slice(0, 20);
+  const hasCondition =
+    rule.minFollowers !== undefined ||
+    rule.maxFollowers !== undefined ||
+    rule.maxAccountAgeDays !== undefined ||
+    rule.minFollowingRatio !== undefined ||
+    rule.blueVerified === 'only' ||
+    rule.blueVerified === 'exclude' ||
+    bioTerms.length > 0 ||
+    nameTerms.length > 0 ||
+    countryTerms.length > 0;
+  return { rule, bioTerms, nameTerms, countryTerms, hasCondition };
+}
+
+/** 预编译规则列表，供内容脚本滚动过滤热点路径复用。 */
+export function precompileCustomFilterRules(
+  rules: readonly CustomFilterRule[],
+): CompiledCustomFilterRule[] {
+  return rules.map(compileRule);
+}
+
+/** 评估单条预编译规则（所有已填条件须同时满足；未配置任何条件时返回 null）。 */
+export function matchCompiledCustomFilterRule(
+  compiled: CompiledCustomFilterRule,
   subject: CustomFilterSubject,
 ): CustomFilterMatch | null {
-  if (!rule.enabled || subject.isExempt) return null;
+  const { rule, bioTerms, nameTerms, countryTerms, hasCondition } = compiled;
+  if (!rule.enabled || !hasCondition || subject.isExempt) return null;
   if (rule.applyOn === 'replies' && !subject.isReply) return null;
   if (rule.applyOn === 'search' && !subject.isSearch) return null;
 
-  let checkedConditions = 0;
   const reasons: string[] = [];
 
   if (rule.minFollowers !== undefined) {
-    checkedConditions++;
     if (subject.followers === undefined || subject.followers < rule.minFollowers) return null;
     reasons.push(`粉丝≥${rule.minFollowers}`);
   }
   if (rule.maxFollowers !== undefined) {
-    checkedConditions++;
     if (subject.followers === undefined || subject.followers > rule.maxFollowers) return null;
     reasons.push(`粉丝≤${rule.maxFollowers}`);
   }
   if (rule.maxAccountAgeDays !== undefined) {
-    checkedConditions++;
     if (subject.accountAgeDays === undefined || subject.accountAgeDays > rule.maxAccountAgeDays) {
       return null;
     }
     reasons.push(`注册≤${rule.maxAccountAgeDays}天`);
   }
   if (rule.minFollowingRatio !== undefined) {
-    checkedConditions++;
     if (subject.followingCount === undefined || subject.followers === undefined) return null;
     const ratio = subject.followingCount / Math.max(1, subject.followers);
     if (ratio < rule.minFollowingRatio) return null;
     reasons.push(`关注比≥${rule.minFollowingRatio}`);
   }
   if (rule.blueVerified === 'only' || rule.blueVerified === 'exclude') {
-    checkedConditions++;
     if (subject.isBlueVerified === undefined) return null;
     if (rule.blueVerified === 'only' && !subject.isBlueVerified) return null;
     if (rule.blueVerified === 'exclude' && subject.isBlueVerified) return null;
     reasons.push(rule.blueVerified === 'only' ? '蓝V' : '非蓝V');
   }
-  const bioTerms = splitTerms(rule.bioContains);
   if (bioTerms.length > 0) {
-    checkedConditions++;
     const bio = (subject.bio ?? '').toLowerCase();
     const hit = bioTerms.find((t) => bio.includes(t));
     if (!hit) return null;
     reasons.push(`简介含:${hit}`);
   }
-  const nameTerms = splitTerms(rule.nameContains);
   if (nameTerms.length > 0) {
-    checkedConditions++;
     const text = `${subject.displayName ?? ''} ${subject.handle}`.toLowerCase();
     const hit = nameTerms.find((t) => text.includes(t));
     if (!hit) return null;
     reasons.push(`昵称含:${hit}`);
   }
-  if (rule.countries && rule.countries.length > 0) {
-    checkedConditions++;
+  if (countryTerms.length > 0) {
     const country = (subject.country ?? '').trim().toLowerCase();
     if (!country) return null;
-    const hit = rule.countries.find((c) => country.includes(c.trim().toLowerCase()));
+    const hit = countryTerms.find((c) => country.includes(c));
     if (!hit) return null;
     reasons.push(`地区:${subject.country}`);
   }
 
-  if (checkedConditions === 0) return null;
+  if (reasons.length === 0) return null;
   return {
     ruleId: rule.id,
     ruleName: rule.name,
     action: rule.action,
     reason: `自定义规则:${rule.name} (${reasons.join(' · ')})`,
   };
+}
+
+/** 评估预编译规则列表，返回首条命中结果。 */
+export function evaluateCompiledCustomFilterRules(
+  compiledRules: readonly CompiledCustomFilterRule[],
+  subject: CustomFilterSubject,
+): CustomFilterMatch | null {
+  for (const compiled of compiledRules) {
+    const match = matchCompiledCustomFilterRule(compiled, subject);
+    if (match) return match;
+  }
+  return null;
+}
+
+/** 评估单条规则（所有已填条件须同时满足；未配置任何条件时返回 null 防止误伤全站）。 */
+export function matchCustomFilterRule(
+  rule: CustomFilterRule,
+  subject: CustomFilterSubject,
+): CustomFilterMatch | null {
+  return matchCompiledCustomFilterRule(compileRule(rule), subject);
 }
 
 export function evaluateCustomFilterRules(

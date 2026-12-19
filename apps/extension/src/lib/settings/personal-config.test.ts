@@ -702,4 +702,101 @@ describe('个人配置备份与迁移', () => {
       ),
     ).toEqual({ ok: false, error: 'invalid_payload' });
   });
+
+  it('customFilterRules 支持导入导出、合并/替换、旧备份缺省保留本机规则及严格 schema 校验', () => {
+    const localRule = {
+      id: 'local-1',
+      name: '本地规则',
+      enabled: true,
+      action: 'mark' as const,
+      applyOn: 'all' as const,
+      bioContains: '空投',
+    };
+    const incomingRule = {
+      id: 'import-1',
+      name: '导入规则',
+      enabled: true,
+      action: 'fold' as const,
+      applyOn: 'replies' as const,
+      maxAccountAgeDays: 30,
+      countries: ['India'],
+    };
+
+    const exported = createPersonalConfigDocument(
+      context({ customFilterRules: [incomingRule] }),
+      '2026-12-20T00:00:00.000Z',
+    );
+    const parsed = parsePersonalConfigDocument(serializePersonalConfigDocument(exported));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.document.customFilterRules).toEqual([incomingRule]);
+
+    // merge 保留本机已有并追加新规则
+    const merged = preparePersonalConfigImport(
+      parsed.document,
+      context({ customFilterRules: [localRule] }),
+      'merge',
+    );
+    expect(merged.preview.sectionChanges).toEqual([
+      { section: 'customFilterRules', changedCount: 1 },
+    ]);
+    expect(merged.next?.customFilterRules).toEqual([localRule, incomingRule]);
+
+    // replace 覆盖本机规则
+    const replaced = preparePersonalConfigImport(
+      parsed.document,
+      context({ customFilterRules: [localRule] }),
+      'replace',
+    );
+    expect(replaced.next?.customFilterRules).toEqual([incomingRule]);
+
+    // 旧备份缺少 customFilterRules 字段时不得清空本机规则
+    const legacyRaw = JSON.parse(serializePersonalConfigDocument(exported));
+    delete legacyRaw.customFilterRules;
+    const legacyParsed = parsePersonalConfigDocument(JSON.stringify(legacyRaw));
+    expect(legacyParsed.ok).toBe(true);
+    if (legacyParsed.ok) {
+      expect(legacyParsed.document.customFilterRules).toBeUndefined();
+      const legacyPrep = preparePersonalConfigImport(
+        legacyParsed.document,
+        context({ customFilterRules: [localRule] }),
+        'replace',
+      );
+      expect(legacyPrep.next?.customFilterRules).toBeUndefined();
+    }
+
+    // 非法 action / 重复 ID / 非布尔 enabled / 原型污染键均拒绝
+    expect(
+      parsePersonalConfigDocument(
+        JSON.stringify({
+          ...exported,
+          customFilterRules: [{ id: 'bad', name: 'x', action: 'block' }],
+        }),
+      ),
+    ).toEqual({ ok: false, error: 'invalid_payload' });
+    expect(
+      parsePersonalConfigDocument(
+        JSON.stringify({
+          ...exported,
+          customFilterRules: [incomingRule, incomingRule],
+        }),
+      ),
+    ).toEqual({ ok: false, error: 'invalid_payload' });
+    expect(
+      parsePersonalConfigDocument(
+        JSON.stringify({
+          ...exported,
+          customFilterRules: [{ ...incomingRule, enabled: 'yes' }],
+        }),
+      ),
+    ).toEqual({ ok: false, error: 'invalid_payload' });
+    const poisonedJson = JSON.stringify({ ...exported, customFilterRules: [] }).replace(
+      '"customFilterRules":[]',
+      '"customFilterRules":[{"id":"p","name":"p","__proto__":{"polluted":true}}]',
+    );
+    expect(parsePersonalConfigDocument(poisonedJson)).toEqual({
+      ok: false,
+      error: 'invalid_payload',
+    });
+  });
 });

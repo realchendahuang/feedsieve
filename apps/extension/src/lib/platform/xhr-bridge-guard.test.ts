@@ -463,4 +463,113 @@ describe('sanitizeBridgePayload：推文指标与作者统计', () => {
     expect(result?.tweetStats).toEqual([]);
     expect(result?.authorStats).toEqual([]);
   });
+
+  it('mediaItems 严格校验域名、去重、上限与原型污染键', () => {
+    const poisoned = Object.create(null) as Record<string, unknown>;
+    Object.defineProperty(poisoned, '__proto__', { value: { polluted: true }, enumerable: true });
+    poisoned.kind = 'photo';
+    poisoned.ext = 'jpg';
+    poisoned.url = 'https://pbs.twimg.com/media/Poison?format=jpg&name=orig';
+
+    const items = [
+      poisoned,
+      {
+        kind: 'photo',
+        ext: 'jpg',
+        url: 'https://pbs.twimg.com/media/Photo1?format=jpg&name=orig',
+        previewUrl: 'https://pbs.twimg.com/media/Photo1?format=jpg&name=small',
+        width: 1920,
+        height: 1080,
+      },
+      // duplicate URL
+      {
+        kind: 'photo',
+        ext: 'jpg',
+        url: 'https://pbs.twimg.com/media/Photo1?format=jpg&name=orig',
+      },
+      // bad host & credentials
+      { kind: 'video', ext: 'mp4', url: 'https://evil.example/v.mp4' },
+      { kind: 'video', ext: 'mp4', url: 'https://u:p@video.twimg.com/v.mp4' },
+      // generate > 8 valid videos to test MEDIA_ITEMS_MAX = 8 cap
+      ...Array.from({ length: 10 }, (_, idx) => ({
+        kind: 'video',
+        ext: 'mp4',
+        url: `https://video.twimg.com/ext/${idx}.mp4`,
+        bitrate: idx * 100,
+      })),
+    ];
+
+    const result = sanitizeBridgePayload(
+      validPayload({
+        tweets: [
+          {
+            postId: '1850000000000000010',
+            author: { handle: 'alice' },
+            mediaItems: items,
+          },
+        ],
+      }),
+    );
+    const out = result?.tweetStats[0]?.mediaItems ?? [];
+    expect(out).toHaveLength(8);
+    expect(out[0]).toEqual({
+      kind: 'photo',
+      ext: 'jpg',
+      url: 'https://pbs.twimg.com/media/Photo1?format=jpg&name=orig',
+      previewUrl: 'https://pbs.twimg.com/media/Photo1?format=jpg&name=small',
+      width: 1920,
+      height: 1080,
+    });
+    expect(out.some((item) => item.url.includes('Poison'))).toBe(false);
+    expect(out.some((item) => item.url.includes('evil.example'))).toBe(false);
+  });
+
+  it('aboutProfiles 限制数量上限、字段长度、非法/负时间戳与空记录', () => {
+    const poisonedAbout = Object.create(null) as Record<string, unknown>;
+    Object.defineProperty(poisonedAbout, 'constructor', { value: {}, enumerable: true });
+    poisonedAbout.handle = 'mallory';
+    poisonedAbout.accountBasedIn = 'US';
+
+    const aboutProfiles = [
+      poisonedAbout,
+      // no useful fields -> skipped
+      { handle: 'empty_user', createdAt: -100, usernameChangesCount: -3 },
+      {
+        handle: 'valid_user',
+        xUserId: '123456',
+        accountBasedIn: 'J'.repeat(120),
+        signupSource: 'W'.repeat(100),
+        isLocationAccurate: true,
+        createdAt: 1700000000000,
+        usernameChangesCount: 2,
+      },
+      {
+        handle: 'nan_user',
+        accountBasedIn: 'UK',
+        createdAt: Number.NaN,
+      },
+      ...Array.from({ length: 40 }, (_, i) => ({
+        handle: `u${i}`,
+        accountBasedIn: 'JP',
+      })),
+    ];
+
+    const result = sanitizeBridgePayload(validPayload({ aboutProfiles }));
+    expect(result?.aboutProfiles).toHaveLength(32);
+    expect(result?.aboutProfiles?.[0]).toEqual({
+      handle: 'valid_user',
+      xUserId: '123456',
+      accountBasedIn: 'J'.repeat(80),
+      isLocationAccurate: true,
+      signupSource: 'W'.repeat(64),
+      createdAt: 1700000000000,
+      usernameChangesCount: 2,
+    });
+    expect(result?.aboutProfiles?.[1]).toEqual({
+      handle: 'nan_user',
+      accountBasedIn: 'UK',
+    });
+    expect(result?.aboutProfiles?.some((p) => p.handle === 'mallory')).toBe(false);
+    expect(result?.aboutProfiles?.some((p) => p.handle === 'empty_user')).toBe(false);
+  });
 });

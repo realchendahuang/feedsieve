@@ -35,6 +35,12 @@ import {
   type ShareCardPrefs,
 } from '../share/tweet-card-prefs';
 import {
+  MAX_CUSTOM_FILTER_RULES,
+  normalizeCustomFilterRule,
+  normalizeCustomFilterRules,
+  type CustomFilterRule,
+} from './custom-filter-rules';
+import {
   DEFAULT_MODULE_SETTINGS,
   normalizeModuleSettings,
   type ModuleSettings,
@@ -147,7 +153,8 @@ export type PersonalConfigExtraSection =
   | 'crmSettings'
   | 'aiDisplay'
   | 'shareSettings'
-  | 'shareCardPrefs';
+  | 'shareCardPrefs'
+  | 'customFilterRules';
 
 export interface PersonalConfigSectionChange {
   section: PersonalConfigExtraSection;
@@ -179,6 +186,7 @@ export interface PersonalConfigDocument {
   aiDisplay?: AiCheckSettings;
   shareSettings?: ShareSettings;
   shareCardPrefs?: ShareCardPrefs;
+  customFilterRules?: CustomFilterRule[];
 }
 
 export interface PersonalConfigContext {
@@ -195,6 +203,7 @@ export interface PersonalConfigContext {
   aiDisplay?: AiCheckSettings;
   shareSettings?: ShareSettings;
   shareCardPrefs?: ShareCardPrefs;
+  customFilterRules?: CustomFilterRule[];
 }
 
 export type PersonalConfigParseError =
@@ -253,6 +262,7 @@ export interface PersonalConfigImportResult {
     aiDisplay?: AiCheckSettings;
     shareSettings?: ShareSettings;
     shareCardPrefs?: ShareCardPrefs;
+    customFilterRules?: CustomFilterRule[];
   } | null;
 }
 
@@ -435,6 +445,70 @@ const SHARE_CARD_BOOL_KEYS: ReadonlyArray<
   'hideMetricsTouched',
 ];
 
+function parseCustomFilterRules(raw: unknown): CustomFilterRule[] | null {
+  if (!Array.isArray(raw) || raw.length > MAX_CUSTOM_FILTER_RULES) return null;
+  const seen = new Set<string>();
+  const out: CustomFilterRule[] = [];
+  for (const entry of raw) {
+    if (!isRecord(entry)) return null;
+    if (
+      Object.prototype.hasOwnProperty.call(entry, '__proto__') ||
+      Object.prototype.hasOwnProperty.call(entry, 'constructor') ||
+      Object.prototype.hasOwnProperty.call(entry, 'prototype')
+    ) {
+      return null;
+    }
+    if (entry.action !== undefined && entry.action !== 'mark' && entry.action !== 'fold') {
+      return null;
+    }
+    if (
+      entry.applyOn !== undefined &&
+      entry.applyOn !== 'all' &&
+      entry.applyOn !== 'replies' &&
+      entry.applyOn !== 'search'
+    ) {
+      return null;
+    }
+    if (entry.enabled !== undefined && typeof entry.enabled !== 'boolean') return null;
+    const rule = normalizeCustomFilterRule(entry);
+    if (!rule || seen.has(rule.id)) return null;
+    seen.add(rule.id);
+    out.push(rule);
+  }
+  return out;
+}
+
+function mergeCustomFilterRules(
+  current: readonly CustomFilterRule[],
+  incoming: readonly CustomFilterRule[],
+): CustomFilterRule[] {
+  const result = normalizeCustomFilterRules(current);
+  const existingIds = new Set(result.map((rule) => rule.id));
+  for (const rule of incoming) {
+    if (result.length >= MAX_CUSTOM_FILTER_RULES) break;
+    if (existingIds.has(rule.id)) continue;
+    existingIds.add(rule.id);
+    result.push({ ...rule, ...(rule.countries ? { countries: [...rule.countries] } : {}) });
+  }
+  return result;
+}
+
+function countCustomFilterRuleDiffs(
+  current: readonly CustomFilterRule[],
+  next: readonly CustomFilterRule[],
+): number {
+  const currentById = new Map(current.map((r) => [r.id, JSON.stringify(r)]));
+  const nextById = new Map(next.map((r) => [r.id, JSON.stringify(r)]));
+  let changed = 0;
+  for (const [id, serialized] of nextById) {
+    if (currentById.get(id) !== serialized) changed += 1;
+  }
+  for (const id of currentById.keys()) {
+    if (!nextById.has(id)) changed += 1;
+  }
+  return changed;
+}
+
 function parseShareCardPrefs(raw: unknown): ShareCardPrefs | null {
   if (!isRecord(raw)) return null;
   if (!isCardBackdropId(raw.backdrop)) return null;
@@ -600,6 +674,9 @@ export function createPersonalConfigDocument(
     ...(context.shareCardPrefs
       ? { shareCardPrefs: normalizeShareCardPrefs(context.shareCardPrefs) }
       : {}),
+    ...(context.customFilterRules !== undefined
+      ? { customFilterRules: normalizeCustomFilterRules(context.customFilterRules) }
+      : {}),
   };
 }
 
@@ -675,6 +752,8 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
     raw.shareSettings !== undefined ? parseShareSettings(raw.shareSettings) : undefined;
   const shareCardPrefs =
     raw.shareCardPrefs !== undefined ? parseShareCardPrefs(raw.shareCardPrefs) : undefined;
+  const customFilterRules =
+    raw.customFilterRules !== undefined ? parseCustomFilterRules(raw.customFilterRules) : undefined;
 
   if (
     uiSettings === null ||
@@ -685,7 +764,8 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
     crmSettings === null ||
     aiDisplay === null ||
     shareSettings === null ||
-    shareCardPrefs === null
+    shareCardPrefs === null ||
+    customFilterRules === null
   ) {
     return { ok: false, error: 'invalid_payload' };
   }
@@ -716,6 +796,7 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
       ...(aiDisplay ? { aiDisplay } : {}),
       ...(shareSettings ? { shareSettings } : {}),
       ...(shareCardPrefs ? { shareCardPrefs } : {}),
+      ...(customFilterRules !== undefined ? { customFilterRules } : {}),
     },
   };
 }
@@ -894,6 +975,16 @@ export function preparePersonalConfigImport(
     }
     if (changedCount > 0) sectionChanges.push({ section: 'shareCardPrefs', changedCount });
   }
+  let nextCustomFilterRules: CustomFilterRule[] | undefined;
+  if (document.customFilterRules !== undefined) {
+    const currentFilterRules = normalizeCustomFilterRules(context.customFilterRules ?? []);
+    nextCustomFilterRules =
+      mode === 'merge'
+        ? mergeCustomFilterRules(currentFilterRules, document.customFilterRules)
+        : normalizeCustomFilterRules(document.customFilterRules);
+    const changedCount = countCustomFilterRuleDiffs(currentFilterRules, nextCustomFilterRules);
+    if (changedCount > 0) sectionChanges.push({ section: 'customFilterRules', changedCount });
+  }
 
   const preview: PersonalConfigImportPreview = {
     mode,
@@ -963,6 +1054,7 @@ export function preparePersonalConfigImport(
       ...(document.aiDisplay ? { aiDisplay: { ...document.aiDisplay } } : {}),
       ...(document.shareSettings ? { shareSettings: { ...document.shareSettings } } : {}),
       ...(document.shareCardPrefs ? { shareCardPrefs: { ...document.shareCardPrefs } } : {}),
+      ...(nextCustomFilterRules !== undefined ? { customFilterRules: nextCustomFilterRules } : {}),
     },
   };
 }

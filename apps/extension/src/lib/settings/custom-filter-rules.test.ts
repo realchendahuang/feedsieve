@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  evaluateCompiledCustomFilterRules,
   evaluateCustomFilterRules,
+  matchCompiledCustomFilterRule,
   matchCustomFilterRule,
   normalizeCustomFilterRules,
+  precompileCustomFilterRules,
+  ruleHasAnyCondition,
   type CustomFilterRule,
 } from './custom-filter-rules';
 
@@ -98,5 +102,48 @@ describe('custom-filter-rules', () => {
         country: 'Japan',
       }),
     ).toBeNull();
+  });
+
+  it('precompileCustomFilterRules 与 ruleHasAnyCondition 正确复用编译结果', () => {
+    const emptyRule: CustomFilterRule = {
+      id: 'empty',
+      name: '空',
+      enabled: true,
+      action: 'mark',
+      applyOn: 'all',
+      bioContains: ' , , ',
+      countries: ['  '],
+    };
+    const activeRule: CustomFilterRule = {
+      id: 'active',
+      name: '关键词',
+      enabled: true,
+      action: 'fold',
+      applyOn: 'search',
+      bioContains: ' Crypto , AIRDROP ',
+      nameContains: ' Official ',
+      countries: [' Singapore '],
+    };
+    expect(ruleHasAnyCondition(emptyRule)).toBe(false);
+    expect(ruleHasAnyCondition(activeRule)).toBe(true);
+
+    const compiled = precompileCustomFilterRules([emptyRule, activeRule]);
+    expect(compiled[0]?.hasCondition).toBe(false);
+    expect(compiled[1]?.bioTerms).toEqual(['crypto', 'airdrop']);
+    expect(compiled[1]?.nameTerms).toEqual(['official']);
+    expect(compiled[1]?.countryTerms).toEqual(['singapore']);
+
+    const subject = {
+      handle: 'demo',
+      displayName: 'Demo Official',
+      bio: 'Daily airdrop news',
+      country: 'Singapore',
+      isSearch: true,
+    };
+    expect(matchCompiledCustomFilterRule(compiled[0]!, subject)).toBeNull();
+    const hit = evaluateCompiledCustomFilterRules(compiled, subject);
+    expect(hit).toEqual(matchCustomFilterRule(activeRule, subject));
+    expect(hit?.ruleId).toBe('active');
+    expect(hit?.action).toBe('fold');
   });
 });

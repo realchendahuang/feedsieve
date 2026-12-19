@@ -253,15 +253,31 @@ function firstMediaUrl(result: Json): string | undefined {
 }
 
 const IMAGE_EXT_SET = new Set(['jpg', 'jpeg', 'png', 'webp']);
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
 
 /** 将 pbs.twimg.com/media/ 地址规范为 orig 原图直链，并识别扩展名。 */
 export function toOriginalPhotoUrl(rawUrl: string): {
   url: string;
   ext: 'jpg' | 'png' | 'webp';
 } | null {
+  if (typeof rawUrl !== 'string' || !rawUrl || hasControlChar(rawUrl)) return null;
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:' || parsed.hostname !== 'pbs.twimg.com') return null;
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.hostname !== 'pbs.twimg.com' ||
+      parsed.username ||
+      parsed.password
+    ) {
+      return null;
+    }
+    if (!parsed.pathname || parsed.pathname === '/') return null;
     const formatParam = parsed.searchParams.get('format')?.toLowerCase() ?? '';
     const pathMatch = parsed.pathname.match(/\.([a-z0-9]+)$/i);
     const rawExt = IMAGE_EXT_SET.has(formatParam)
@@ -283,11 +299,31 @@ export function toOriginalPhotoUrl(rawUrl: string): {
   }
 }
 
-function isAllowedVideoCdnUrl(rawUrl: unknown): rawUrl is string {
-  if (typeof rawUrl !== 'string' || !rawUrl) return false;
+function isAllowedPreviewUrl(rawUrl: unknown): rawUrl is string {
+  if (typeof rawUrl !== 'string' || !rawUrl || hasControlChar(rawUrl)) return false;
   try {
     const parsed = new URL(rawUrl);
-    return parsed.protocol === 'https:' && parsed.hostname === 'video.twimg.com';
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'pbs.twimg.com' &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedVideoCdnUrl(rawUrl: unknown): rawUrl is string {
+  if (typeof rawUrl !== 'string' || !rawUrl || hasControlChar(rawUrl)) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'video.twimg.com' &&
+      !parsed.username &&
+      !parsed.password
+    );
   } catch {
     return false;
   }
@@ -302,21 +338,21 @@ function parseOriginalSize(item: Json): { width?: number; height?: number } {
   };
 }
 
-/** 提取全部可下载媒体项（照片 orig 原图 / 视频最高码率 mp4 / GIF mp4）。 */
+/** 提取全部可下载媒体项（照片 orig 原图 / 视频最高码率 mp4 / GIF mp4），按规范 URL 去重。 */
 export function parseMediaItems(result: Json): ParsedMediaItem[] {
   const media = mediaEntitiesOf(result);
   const out: ParsedMediaItem[] = [];
+  const seenUrls = new Set<string>();
   for (const item of media) {
     if (out.length >= 8) break;
-    const type = item?.type;
-    const rawPreview =
-      typeof item?.media_url_https === 'string' && item.media_url_https.startsWith('https://')
-        ? (item.media_url_https as string)
-        : undefined;
+    if (!item || typeof item !== 'object') continue;
+    const type = item.type;
+    const rawPreview = isAllowedPreviewUrl(item.media_url_https) ? item.media_url_https : undefined;
     const size = parseOriginalSize(item);
     if (type === 'photo' && rawPreview) {
       const normalized = toOriginalPhotoUrl(rawPreview);
-      if (normalized) {
+      if (normalized && !seenUrls.has(normalized.url)) {
+        seenUrls.add(normalized.url);
         out.push({
           kind: 'photo',
           url: normalized.url,
@@ -328,20 +364,24 @@ export function parseMediaItems(result: Json): ParsedMediaItem[] {
       continue;
     }
     if (type === 'video' || type === 'animated_gif') {
-      const variants = Array.isArray(item?.video_info?.variants) ? item.video_info.variants : [];
+      const variants = Array.isArray(item.video_info?.variants) ? item.video_info.variants : [];
       let best: { url: string; bitrate?: number } | null = null;
       for (const variant of variants) {
-        if (variant?.content_type !== 'video/mp4') continue;
-        if (!isAllowedVideoCdnUrl(variant?.url)) continue;
+        if (!variant || typeof variant !== 'object') continue;
+        if (variant.content_type !== 'video/mp4') continue;
+        if (!isAllowedVideoCdnUrl(variant.url)) continue;
         const bitrate =
-          typeof variant?.bitrate === 'number' && Number.isFinite(variant.bitrate)
+          typeof variant.bitrate === 'number' &&
+          Number.isFinite(variant.bitrate) &&
+          variant.bitrate >= 0
             ? Math.round(variant.bitrate)
             : undefined;
         if (!best || (bitrate ?? -1) > (best.bitrate ?? -1)) {
           best = { url: variant.url, ...(bitrate !== undefined ? { bitrate } : {}) };
         }
       }
-      if (best) {
+      if (best && !seenUrls.has(best.url)) {
+        seenUrls.add(best.url);
         out.push({
           kind: type === 'animated_gif' ? 'gif' : 'video',
           url: best.url,
@@ -828,9 +868,14 @@ function parseUserTimeline(body: Json): ParsedApiData {
 
 function parseUserByScreenName(body: Json): ParsedApiData {
   const data = emptyWith(['UserByScreenName']);
-  const profileUser = parseProfileUser(userResultFromBody(body));
+  const userResult = userResultFromBody(body);
+  const profileUser = parseProfileUser(userResult);
   if (profileUser) {
     data.users.push(profileUser);
+  }
+  const aboutProfile = parseAboutProfileFromUserResult(userResult);
+  if (aboutProfile) {
+    data.aboutProfiles = [aboutProfile];
   }
   return data;
 }
@@ -935,13 +980,18 @@ export function parseAboutProfileFromUserResult(result: Json): ParsedAboutProfil
         : undefined;
     const isLocationAccurate =
       typeof about.is_location_accurate === 'boolean' ? about.is_location_accurate : undefined;
+    const rawSignupSource = about.signup_source ?? about.source;
     const signupSource =
-      typeof about.signup_source === 'string' && about.signup_source.trim()
-        ? about.signup_source.trim().slice(0, 64)
+      typeof rawSignupSource === 'string' && rawSignupSource.trim()
+        ? rawSignupSource.trim().slice(0, 64)
         : undefined;
-    const createdAt = toTimestamp(
+    const rawCreatedAt = toTimestamp(
       result?.core?.created_at_ms ?? result?.core?.created_at ?? result?.legacy?.created_at,
     );
+    const createdAt =
+      typeof rawCreatedAt === 'number' && Number.isFinite(rawCreatedAt) && rawCreatedAt >= 0
+        ? rawCreatedAt
+        : undefined;
     const changesRaw = about.username_changes?.count ?? about.username_changes_count;
     const usernameChangesCount =
       typeof changesRaw === 'number' && Number.isFinite(changesRaw) && changesRaw >= 0
@@ -1177,6 +1227,9 @@ export function parseXApiResponse(
     }
     if (url.includes('/account/settings.json')) {
       return parseAccountSettings(body);
+    }
+    if (url.includes('/AboutAccountQuery')) {
+      return parseAboutAccountQuery(body);
     }
     if (isBareGraphqlUrl(url)) {
       if (typeof operationName === 'string' && operationName) {

@@ -116,4 +116,86 @@ describe('parseMediaItems & toOriginalPhotoUrl', () => {
     });
     expect(xwebItems[0]?.url).toBe('https://pbs.twimg.com/media/XwebPhoto?format=png&name=orig');
   });
+
+  it('去重重复 orig 照片与视频，兼容无扩展名/带 query 参数 URL，跳过非法域名与控制字符', () => {
+    expect(toOriginalPhotoUrl('https://pbs.twimg.com/media/NoExt?foo=bar')).toEqual({
+      url: 'https://pbs.twimg.com/media/NoExt?foo=bar&format=jpg&name=orig',
+      ext: 'jpg',
+    });
+    expect(toOriginalPhotoUrl('https://pbs.twimg.com/media/NoExt')).toEqual({
+      url: 'https://pbs.twimg.com/media/NoExt?format=jpg&name=orig',
+      ext: 'jpg',
+    });
+    expect(toOriginalPhotoUrl('https://user:pass@pbs.twimg.com/media/A.jpg')).toBeNull();
+    expect(toOriginalPhotoUrl('http://pbs.twimg.com/media/A.jpg')).toBeNull();
+    expect(toOriginalPhotoUrl('https://pbs.twimg.com/')).toBeNull();
+    expect(toOriginalPhotoUrl('https://pbs.twimg.com/media/A.jpg\n')).toBeNull();
+
+    const items = parseMediaItems({
+      media_entities2: [
+        null,
+        {
+          type: 'photo',
+          media_url_https: 'https://pbs.twimg.com/media/Dup.jpg?name=small',
+        },
+        {
+          type: 'photo',
+          media_url_https: 'https://pbs.twimg.com/media/Dup?format=jpg&name=large',
+        },
+        {
+          type: 'photo',
+          media_url_https: 'https://evil.example/media/Bad.jpg',
+        },
+        {
+          type: 'video',
+          media_url_https: 'https://pbs.twimg.com/thumb/bad\u0000.jpg',
+          video_info: {
+            variants: [
+              {
+                content_type: 'video/mp4',
+                bitrate: -10,
+                url: 'https://video.twimg.com/1/neg.mp4',
+              },
+              {
+                content_type: 'video/mp4',
+                bitrate: 500,
+                url: 'https://user:pass@video.twimg.com/1/cred.mp4',
+              },
+              {
+                content_type: 'video/mp4',
+                bitrate: 1000,
+                url: 'https://video.twimg.com/1/ok.mp4',
+              },
+            ],
+          },
+        },
+        {
+          type: 'video',
+          video_info: {
+            variants: [
+              {
+                content_type: 'video/mp4',
+                bitrate: 1000,
+                url: 'https://video.twimg.com/1/ok.mp4',
+              },
+            ],
+          },
+        },
+      ],
+    });
+    expect(items).toEqual([
+      {
+        kind: 'photo',
+        url: 'https://pbs.twimg.com/media/Dup?format=jpg&name=orig',
+        previewUrl: 'https://pbs.twimg.com/media/Dup.jpg?name=small',
+        ext: 'jpg',
+      },
+      {
+        kind: 'video',
+        url: 'https://video.twimg.com/1/ok.mp4',
+        ext: 'mp4',
+        bitrate: 1000,
+      },
+    ]);
+  });
 });

@@ -37,6 +37,19 @@ describe('media-download-bridge', () => {
     );
     expect(sanitizeDownloadFilename('bad.exe')).toBeNull();
     expect(sanitizeDownloadFilename('noext')).toBeNull();
+    expect(sanitizeDownloadFilename('CON.jpg')).toBe('FeedSieve/_CON.jpg');
+    expect(sanitizeDownloadFilename('prn.mp4')).toBe('FeedSieve/_prn.mp4');
+    expect(sanitizeDownloadFilename('AUX.png')).toBe('FeedSieve/_AUX.png');
+    expect(sanitizeDownloadFilename('NUL.webp')).toBe('FeedSieve/_NUL.webp');
+    expect(sanitizeDownloadFilename('COM1.jpg')).toBe('FeedSieve/_COM1.jpg');
+    expect(sanitizeDownloadFilename('LPT9.mp4')).toBe('FeedSieve/_LPT9.mp4');
+    expect(sanitizeDownloadFilename('foo..bar.jpg')).toBe('FeedSieve/foo_bar.jpg');
+    expect(sanitizeDownloadFilename('trailing.jpg   . ')).toBe('FeedSieve/trailing.jpg');
+    expect(sanitizeDownloadFilename('bad\u0000name.jpg')).toBeNull();
+    expect(sanitizeDownloadFilename('bad\nname.jpg')).toBeNull();
+    const longRes = sanitizeDownloadFilename(`${'a'.repeat(140)}.jpg`);
+    expect(longRes).toBe(`FeedSieve/${'a'.repeat(96)}.jpg`);
+    expect(sanitizeMediaDownloadUrl('https://pbs.twimg.com/media/a.jpg\u0007')).toBeNull();
     expect(
       buildMediaFilename({
         handle: '@Alice_Dev',

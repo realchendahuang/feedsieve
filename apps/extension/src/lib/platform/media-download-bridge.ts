@@ -13,7 +13,16 @@ export type MediaDownloadExt = 'jpg' | 'png' | 'webp' | 'mp4';
 const ALLOWED_MEDIA_HOSTS = new Set(['pbs.twimg.com', 'video.twimg.com']);
 const ALLOWED_EXTS = new Set<MediaDownloadExt>(['jpg', 'png', 'webp', 'mp4']);
 const MAX_URL_LEN = 1024;
+const MAX_STEM_LEN = 96;
 const SAFE_SEGMENT_RE = /[^a-zA-Z0-9_-]+/g;
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+const RESERVED_NAME_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
 
 export interface MediaDownloadRequest {
   type: typeof MEDIA_DOWNLOAD_MESSAGE;
@@ -28,6 +37,7 @@ export type MediaDownloadResponse =
 /** 严格校验媒体直链：仅允许无凭证 HTTPS pbs.twimg.com / video.twimg.com。 */
 export function sanitizeMediaDownloadUrl(raw: unknown): string | null {
   if (typeof raw !== 'string' || !raw || raw.length > MAX_URL_LEN) return null;
+  if (hasControlChar(raw)) return null;
   try {
     const parsed = new URL(raw);
     if (parsed.protocol !== 'https:') return null;
@@ -39,22 +49,28 @@ export function sanitizeMediaDownloadUrl(raw: unknown): string | null {
   }
 }
 
-/** 清理文件名并强制收纳在 `FeedSieve/` 子目录下，杜绝路径穿越与非法字符。 */
+/** 清理文件名并强制收纳在 `FeedSieve/` 子目录下，杜绝路径穿越、控制字符、保留名与非法字符。 */
 export function sanitizeDownloadFilename(raw: unknown): string | null {
   if (typeof raw !== 'string' || !raw.trim()) return null;
+  if (hasControlChar(raw)) return null;
   const trimmed = raw.trim().replaceAll('\\', '/');
-  const base = trimmed.split('/').pop() ?? '';
+  const base = (trimmed.split('/').pop() ?? '').replace(/[\s.]+$/g, '');
   if (!base || base === '.' || base === '..') return null;
   const dot = base.lastIndexOf('.');
   if (dot <= 0) return null;
+  const rawExt = base.slice(dot + 1).toLowerCase() as MediaDownloadExt;
+  if (!ALLOWED_EXTS.has(rawExt)) return null;
   const stem = base
     .slice(0, dot)
+    .replace(/\.{2,}/g, '_')
     .replace(SAFE_SEGMENT_RE, '_')
     .replace(/^_+|_+$/g, '')
-    .slice(0, 96);
-  const ext = base.slice(dot + 1).toLowerCase() as MediaDownloadExt;
-  if (!stem || !ALLOWED_EXTS.has(ext)) return null;
-  return `FeedSieve/${stem}.${ext}`;
+    .slice(0, MAX_STEM_LEN)
+    .replace(/_+$/g, '');
+  if (!stem) return null;
+  const safeStem = RESERVED_NAME_RE.test(stem) ? `_${stem}` : stem;
+  const result = `FeedSieve/${safeStem}.${rawExt}`;
+  return result.startsWith('FeedSieve/') && !hasControlChar(result) ? result : null;
 }
 
 export function buildMediaFilename(input: {
