@@ -6,9 +6,11 @@
 export const ALLOWED_LAZY_CHUNKS = [
   'lazy-ai-check.js',
   'lazy-article-editor.js',
+  'lazy-media-download.js',
   'lazy-note-editor.js',
   'lazy-post-insight.js',
   'lazy-search-assist.js',
+  'lazy-thread-reader.js',
   'lazy-tweet-card.js',
 ] as const;
 
@@ -17,9 +19,11 @@ export type LazyChunkFileName = (typeof ALLOWED_LAZY_CHUNKS)[number];
 const CHUNK_PATHS = new Map<LazyChunkFileName, `/chunks/${LazyChunkFileName}`>([
   ['lazy-ai-check.js', '/chunks/lazy-ai-check.js'],
   ['lazy-article-editor.js', '/chunks/lazy-article-editor.js'],
+  ['lazy-media-download.js', '/chunks/lazy-media-download.js'],
   ['lazy-note-editor.js', '/chunks/lazy-note-editor.js'],
   ['lazy-post-insight.js', '/chunks/lazy-post-insight.js'],
   ['lazy-search-assist.js', '/chunks/lazy-search-assist.js'],
+  ['lazy-thread-reader.js', '/chunks/lazy-thread-reader.js'],
   ['lazy-tweet-card.js', '/chunks/lazy-tweet-card.js'],
 ]);
 

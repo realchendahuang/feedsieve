@@ -223,8 +223,9 @@ export default defineConfig({
       // 官方主页；AMO 审核与用户识别官方发布时使用
       homepage_url: 'https://feedsieve.win/',
       // unlimitedStorage：主页洞察的本地帖子库（profile-catalog.ts）会超过 storage.local 默认的 10 MB。
+      // downloads：用户主动点击推文媒体下载按钮时保存原图 / 最高码率 MP4 / GIF（后台严格白名单校验 twimg CDN）。
       // Firefox 没有 sidePanel，用 sidebar_action 承载同一个 popup.html。
-      permissions: ['storage', 'unlimitedStorage', ...(firefox ? [] : ['sidePanel'])],
+      permissions: ['storage', 'unlimitedStorage', 'downloads', ...(firefox ? [] : ['sidePanel'])],
       ...(firefox
         ? {
             sidebar_action: {

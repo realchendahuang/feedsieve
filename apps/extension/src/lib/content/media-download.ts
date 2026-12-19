@@ -1,0 +1,318 @@
+/**
+ * 推文一键媒体下载控制器（原图 / 最高码率 MP4 / GIF）：
+ * - 零额外 X 请求：优先读取 XHR 桥捕获的 GraphQL `mediaItems`（最高码率 MP4 + orig 原图）；
+ *   首屏 SSR 未捕获时回退解析推文 DOM 内 `pbs.twimg.com/media/` 图片并改写 `name=orig`。
+ * - 原生下载体验：通过 background `browser.downloads.download` 直拉 twimg CDN，
+ *   无 CORS 限制、无大视频内存膨胀、支持进度与重名自动编号。
+ * - 单媒体一键直下，多媒体按需懒加载轻量选择浮层（lazy-media-download.js）。
+ */
+import {
+  extractTweetIdentity,
+  findTweetActionGroup,
+  toOriginalPhotoUrl,
+  tweetSelectors,
+} from '@feedsieve/x-adapter';
+import {
+  buildMediaFilename,
+  MEDIA_DOWNLOAD_MESSAGE,
+  type MediaDownloadResponse,
+} from '../platform/media-download-bridge';
+import type { SanitizedMediaItem, SanitizedTweetStat } from '../platform/xhr-bridge-guard';
+import { actionIcon, alignActionSlot, createActionSlot, type ActionSlot } from './action-slot';
+import { loadLazyModule } from './lazy-chunk';
+
+export const MEDIA_DOWNLOAD_SLOT_ID = 'media-download';
+const MAX_CACHE_SIZE = 1200;
+
+export interface TweetMediaEntry {
+  postId: string;
+  handle: string;
+  createdAt?: number;
+  items: SanitizedMediaItem[];
+}
+
+export interface MediaDownloadPopoverController {
+  open(params: {
+    anchor: HTMLElement;
+    entry: TweetMediaEntry;
+    downloadItem: (item: SanitizedMediaItem, index: number) => Promise<boolean>;
+    downloadAll: () => Promise<number>;
+  }): void;
+  close(): void;
+}
+
+export interface MediaDownloadController {
+  recordTweets(tweets: readonly SanitizedTweetStat[]): void;
+  decorateArticle(article: HTMLElement): void;
+  scanAll(root?: ParentNode): void;
+  closePopover(): void;
+  dispose(): void;
+  getEntry(postId: string): TweetMediaEntry | undefined;
+}
+
+function setSlotFeedback(slot: ActionSlot, iconOrText: 'download' | 'check' | string, ms = 1400): void {
+  const prev = slot.root.dataset.fsTimer;
+  if (prev) window.clearTimeout(Number(prev));
+  slot.setContent(
+    iconOrText === 'download' || iconOrText === 'check' ? actionIcon(iconOrText) : iconOrText,
+  );
+  if (iconOrText !== 'download' && ms > 0) {
+    const id = window.setTimeout(() => {
+      slot.setContent(actionIcon('download'));
+      delete slot.root.dataset.fsTimer;
+    }, ms);
+    slot.root.dataset.fsTimer = String(id);
+  }
+}
+
+function showInlineNotice(anchor: HTMLElement, text: string): void {
+  const existing = document.getElementById('feedsieve-media-toast');
+  existing?.remove();
+  const el = document.createElement('div');
+  el.id = 'feedsieve-media-toast';
+  el.setAttribute('role', 'status');
+  el.textContent = text;
+  const rect = anchor.getBoundingClientRect();
+  Object.assign(el.style, {
+    position: 'fixed',
+    zIndex: '2147483640',
+    left: `${Math.min(window.innerWidth - 220, Math.max(12, rect.left - 80))}px`,
+    top: `${Math.max(12, rect.top - 36)}px`,
+    padding: '6px 10px',
+    borderRadius: '999px',
+    background: 'var(--fs-tone-surface-solid, #18181b)',
+    color: 'var(--fs-tone-ink, #f4f4f5)',
+    border: '1px solid var(--fs-tone-border, rgba(255,255,255,0.14))',
+    fontSize: '12px',
+    fontFamily: 'var(--fs-tone-sans, system-ui, sans-serif)',
+    boxShadow: '0 6px 20px rgba(0,0,0,0.2)',
+    pointerEvents: 'none',
+    whiteSpace: 'nowrap',
+  });
+  document.body.appendChild(el);
+  window.setTimeout(() => el.remove(), 2200);
+}
+
+/** DOM 兜底：首屏 SSR 或未经过 GraphQL 的图片推文仍可一键下载 orig 原图。 */
+export function extractDomPhotoItems(article: HTMLElement): SanitizedMediaItem[] {
+  const seen = new Set<string>();
+  const items: SanitizedMediaItem[] = [];
+  const imgs = article.querySelectorAll<HTMLImageElement>('img[src*="pbs.twimg.com/media/"]');
+  for (const img of imgs) {
+    if (items.length >= 8) break;
+    // 跳过引用帖内部图片，避免下错推文
+    const closestArticle = img.closest('article');
+    if (closestArticle && closestArticle !== article) continue;
+    const rawSrc = img.getAttribute('src') ?? img.src;
+    const normalized = toOriginalPhotoUrl(rawSrc);
+    if (!normalized || seen.has(normalized.url)) continue;
+    seen.add(normalized.url);
+    items.push({
+      kind: 'photo',
+      url: normalized.url,
+      previewUrl: rawSrc,
+      ext: normalized.ext,
+    });
+  }
+  return items;
+}
+
+function articleHasMediaDom(article: HTMLElement): boolean {
+  if (
+    article.querySelector(
+      'img[src*="pbs.twimg.com/media/"], [data-testid="tweetPhoto"], [data-testid="videoPlayer"], video',
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function articleHasVideoDom(article: HTMLElement): boolean {
+  const video = article.querySelector('video, [data-testid="videoPlayer"]');
+  if (!video) return false;
+  const closestArticle = video.closest('article');
+  return !closestArticle || closestArticle === article;
+}
+
+async function sendMediaDownload(
+  entry: TweetMediaEntry,
+  item: SanitizedMediaItem,
+  index: number,
+): Promise<boolean> {
+  const filename = buildMediaFilename({
+    handle: entry.handle,
+    postId: entry.postId,
+    createdAt: entry.createdAt,
+    index,
+    total: entry.items.length,
+    ext: item.ext,
+  });
+  try {
+    const res = (await browser.runtime.sendMessage({
+      type: MEDIA_DOWNLOAD_MESSAGE,
+      url: item.url,
+      filename,
+    })) as MediaDownloadResponse | undefined;
+    return res?.ok === true;
+  } catch {
+    return false;
+  }
+}
+
+export function createMediaDownloadController(deps?: {
+  isEnabled?: () => boolean;
+  loadPopover?: () => Promise<MediaDownloadPopoverController>;
+  download?: (entry: TweetMediaEntry, item: SanitizedMediaItem, index: number) => Promise<boolean>;
+}): MediaDownloadController {
+  const isEnabled = deps?.isEnabled ?? (() => true);
+  const loadPopover =
+    deps?.loadPopover ??
+    (() => loadLazyModule<() => MediaDownloadPopoverController>('lazy-media-download.js').then((fn) => fn()));
+  const downloadFn = deps?.download ?? sendMediaDownload;
+
+  const cache = new Map<string, TweetMediaEntry>();
+  const slots = new WeakMap<HTMLElement, ActionSlot>();
+  let popoverInstance: MediaDownloadPopoverController | null = null;
+
+  const setCache = (entry: TweetMediaEntry): void => {
+    if (cache.has(entry.postId)) cache.delete(entry.postId);
+    cache.set(entry.postId, entry);
+    while (cache.size > MAX_CACHE_SIZE) {
+      const oldest = cache.keys().next().value;
+      if (!oldest) break;
+      cache.delete(oldest);
+    }
+  };
+
+  const resolveEntryForArticle = (article: HTMLElement): TweetMediaEntry | null => {
+    const identity = extractTweetIdentity(article);
+    const postId = identity?.tweetId ?? '';
+    const cached = postId ? cache.get(postId) : undefined;
+    if (cached && cached.items.length > 0) return cached;
+    const domPhotos = extractDomPhotoItems(article);
+    if (domPhotos.length > 0 && postId) {
+      return {
+        postId,
+        handle: identity?.handle ?? 'x',
+        items: domPhotos,
+      };
+    }
+    return null;
+  };
+
+  const onButtonClick = async (article: HTMLElement, slot: ActionSlot, event: MouseEvent): Promise<void> => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!isEnabled()) return;
+
+    const entry = resolveEntryForArticle(article);
+    if (!entry || entry.items.length === 0) {
+      if (articleHasVideoDom(article)) {
+        showInlineNotice(slot.button, '未捕获视频源，点进详情页刷新后可下');
+      } else {
+        showInlineNotice(slot.button, '暂无可下载媒体');
+      }
+      return;
+    }
+
+    if (entry.items.length === 1) {
+      slot.button.disabled = true;
+      const ok = await downloadFn(entry, entry.items[0]!, 0);
+      slot.button.disabled = false;
+      setSlotFeedback(slot, ok ? 'check' : '!');
+      if (!ok) showInlineNotice(slot.button, '下载失败，请重试');
+      return;
+    }
+
+    try {
+      popoverInstance ??= await loadPopover();
+      popoverInstance.open({
+        anchor: slot.button,
+        entry,
+        downloadItem: async (item, index) => {
+          const ok = await downloadFn(entry, item, index);
+          if (ok) setSlotFeedback(slot, 'check', 1000);
+          else showInlineNotice(slot.button, '下载失败');
+          return ok;
+        },
+        downloadAll: async () => {
+          let okCount = 0;
+          for (let i = 0; i < entry.items.length; i++) {
+            const ok = await downloadFn(entry, entry.items[i]!, i);
+            if (ok) okCount++;
+          }
+          setSlotFeedback(slot, okCount > 0 ? 'check' : '!');
+          showInlineNotice(
+            slot.button,
+            okCount === entry.items.length ? `已开始下载 ${okCount} 项` : `成功 ${okCount}/${entry.items.length}`,
+          );
+          return okCount;
+        },
+      });
+    } catch {
+      // 浮层块加载失败时仍直接批量下载，保证核心功能可用
+      let okCount = 0;
+      for (let i = 0; i < entry.items.length; i++) {
+        if (await downloadFn(entry, entry.items[i]!, i)) okCount++;
+      }
+      setSlotFeedback(slot, okCount > 0 ? 'check' : '!');
+    }
+  };
+
+  const decorateArticle = (article: HTMLElement): void => {
+    if (!isEnabled()) return;
+    if (article.getAttribute('data-testid') === 'twitterArticleReadView') return;
+    const identity = extractTweetIdentity(article);
+    const cached = identity?.tweetId ? cache.get(identity.tweetId) : undefined;
+    if (!cached && !articleHasMediaDom(article)) return;
+    if (slots.has(article)) return;
+    const group = findTweetActionGroup(article);
+    if (!group) return;
+    // 防止重挂载重复插入
+    if (group.querySelector(`[data-fs-action="${MEDIA_DOWNLOAD_SLOT_ID}"]`)) return;
+
+    const slot = createActionSlot(group, MEDIA_DOWNLOAD_SLOT_ID, '下载媒体');
+    slot.setContent(actionIcon('download'));
+    slot.button.addEventListener('click', (event) => {
+      void onButtonClick(article, slot, event);
+    });
+    group.appendChild(slot.root);
+    alignActionSlot(slot.root);
+    slots.set(article, slot);
+  };
+
+  return {
+    recordTweets(tweets) {
+      for (const tweet of tweets) {
+        if (!tweet.mediaItems || tweet.mediaItems.length === 0) continue;
+        setCache({
+          postId: tweet.postId,
+          handle: tweet.handle,
+          createdAt: tweet.createdAt,
+          items: tweet.mediaItems,
+        });
+      }
+    },
+    decorateArticle,
+    scanAll(root: ParentNode = document) {
+      if (!isEnabled()) return;
+      for (const article of root.querySelectorAll<HTMLElement>(tweetSelectors.article)) {
+        decorateArticle(article);
+      }
+    },
+    closePopover() {
+      popoverInstance?.close();
+    },
+    dispose() {
+      popoverInstance?.close();
+      for (const el of document.querySelectorAll(`[data-fs-action="${MEDIA_DOWNLOAD_SLOT_ID}"]`)) {
+        el.remove();
+      }
+      document.getElementById('feedsieve-media-toast')?.remove();
+    },
+    getEntry(postId) {
+      return cache.get(postId);
+    },
+  };
+}

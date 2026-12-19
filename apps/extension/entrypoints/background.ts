@@ -53,6 +53,7 @@ import {
 } from '../src/lib/insight/shared-insight';
 import { isHotSort } from '../src/lib/insight/tweet-stats';
 import { getMuteSettings } from '../src/lib/mute/mute-store';
+import { handleMediaDownloadMessage } from '../src/lib/platform/media-download-bridge';
 import { PANEL_VIEW_REQUEST_KEY } from '../src/lib/platform/panel-route';
 import { openProfilePanel, profileHandleFromUrl } from '../src/lib/platform/profile-panel';
 import { registerRuntimeDataWorker } from '../src/lib/platform/runtime-data';
@@ -265,6 +266,8 @@ export default defineBackground(() => {
     if (communityReply) return communityReply;
     const bookmarkReply = bookmarkWorker.handleMessage(message);
     if (bookmarkReply) return bookmarkReply;
+    const downloadReply = handleMediaDownloadMessage(message, sender);
+    if (downloadReply) return downloadReply;
     const msg = message as { type?: string; observations?: unknown; sort?: unknown } | null;
     if (msg?.type === MUTE_RESERVE_MESSAGE) {
       return muteCoordinator.reserve();

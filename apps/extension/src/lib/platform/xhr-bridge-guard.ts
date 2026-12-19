@@ -133,6 +133,19 @@ export interface SanitizedBridgeData {
   authorStats: SanitizedAuthorStat[];
 }
 
+export type PostMediaItemKind = 'photo' | 'video' | 'gif';
+export type PostMediaExt = 'jpg' | 'png' | 'webp' | 'mp4';
+
+export interface SanitizedMediaItem {
+  kind: PostMediaItemKind;
+  url: string;
+  previewUrl?: string;
+  ext: PostMediaExt;
+  bitrate?: number;
+  width?: number;
+  height?: number;
+}
+
 export interface SanitizedTweetStat {
   postId: string;
   handle: string;
@@ -168,6 +181,8 @@ export interface SanitizedTweetStat {
   /** X 标记的可能敏感内容（多为成人图片/视频）：不进热帖、不上报全站热榜。 */
   sensitive?: true;
   media?: PostMedia;
+  /** 全部可下载媒体项（经 twimg CDN 白名单消毒，最多 8 项）。 */
+  mediaItems?: SanitizedMediaItem[];
 }
 
 export type PostKind = 'original' | 'reply' | 'quote';
@@ -212,6 +227,52 @@ function sanitizeTimestamp(value: unknown): number | undefined {
 
 /** 图片地址只认 X 自己的图床，防止伪造事件让弹窗去加载任意站点。 */
 const TWIMG_URL = /^https:\/\/pbs\.twimg\.com\/[\w./-]{1,300}$/;
+const POST_MEDIA_ITEM_KINDS = new Set<PostMediaItemKind>(['photo', 'video', 'gif']);
+const POST_MEDIA_EXTS = new Set<PostMediaExt>(['jpg', 'png', 'webp', 'mp4']);
+const MEDIA_ITEMS_MAX = 8;
+
+function sanitizeMediaItemUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value || value.length > 1024) return undefined;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'https:') return undefined;
+    if (parsed.hostname !== 'pbs.twimg.com' && parsed.hostname !== 'video.twimg.com') {
+      return undefined;
+    }
+    if (parsed.username || parsed.password) return undefined;
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+function sanitizeMediaItems(raw: unknown): SanitizedMediaItem[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const out: SanitizedMediaItem[] = [];
+  for (const entry of raw) {
+    if (out.length >= MEDIA_ITEMS_MAX) break;
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as Record<string, unknown>;
+    const kind = item.kind as PostMediaItemKind;
+    const ext = item.ext as PostMediaExt;
+    const url = sanitizeMediaItemUrl(item.url);
+    if (!POST_MEDIA_ITEM_KINDS.has(kind) || !POST_MEDIA_EXTS.has(ext) || !url) continue;
+    const previewUrl = sanitizeImageUrl(item.previewUrl);
+    const bitrate = sanitizeCount(item.bitrate);
+    const width = sanitizeCount(item.width);
+    const height = sanitizeCount(item.height);
+    out.push({
+      kind,
+      url,
+      ext,
+      ...(previewUrl ? { previewUrl } : {}),
+      ...(bitrate !== undefined ? { bitrate } : {}),
+      ...(width !== undefined ? { width } : {}),
+      ...(height !== undefined ? { height } : {}),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
 
 function sanitizeLang(value: unknown): string | undefined {
   return typeof value === 'string' && /^[a-z]{2,3}(-[a-z]{2,4})?$/i.test(value)
@@ -318,6 +379,7 @@ function sanitizeTweetStat(
       inReplyToId: sanitizeXUserId(tweet.inReplyToId),
       inReplyToHandle: normalizeStrictHandle(tweet.inReplyToHandle) ?? undefined,
       media: POST_MEDIA.has(tweet.media as PostMedia) ? (tweet.media as PostMedia) : undefined,
+      mediaItems: sanitizeMediaItems(tweet.mediaItems),
     }),
   };
 }

@@ -51,6 +51,18 @@ export interface ParsedTweetMetrics {
 
 export type ParsedMediaKind = 'none' | 'photo' | 'video' | 'gif' | 'mixed';
 
+export interface ParsedMediaItem {
+  kind: 'photo' | 'video' | 'gif';
+  /** 高清直链：图片为 name=orig，视频/GIF 为最高码率 video/mp4。 */
+  url: string;
+  /** 缩略图 / 视频封面地址（pbs.twimg.com）。 */
+  previewUrl?: string;
+  ext: 'jpg' | 'png' | 'webp' | 'mp4';
+  bitrate?: number;
+  width?: number;
+  height?: number;
+}
+
 export interface ParsedTweet {
   postId?: string;
   author: ParsedTweetAuthor;
@@ -63,6 +75,8 @@ export interface ParsedTweet {
   media: ParsedMediaKind;
   /** 第一张图片或视频封面的地址；没有媒体时缺省。 */
   mediaUrl?: string;
+  /** 全部可下载媒体项（原图 / 最高码率 MP4 / GIF）。 */
+  mediaItems?: ParsedMediaItem[];
   isReply: boolean;
   /** 回复的那条帖子的 ID（legacy.in_reply_to_status_id_str）；AI 味检测用来配对原帖。 */
   inReplyToId?: string;
@@ -225,6 +239,110 @@ function firstMediaUrl(result: Json): string | undefined {
   return typeof url === 'string' && url ? url : undefined;
 }
 
+const IMAGE_EXT_SET = new Set(['jpg', 'jpeg', 'png', 'webp']);
+
+/** 将 pbs.twimg.com/media/ 地址规范为 orig 原图直链，并识别扩展名。 */
+export function toOriginalPhotoUrl(rawUrl: string): {
+  url: string;
+  ext: 'jpg' | 'png' | 'webp';
+} | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'pbs.twimg.com') return null;
+    const formatParam = parsed.searchParams.get('format')?.toLowerCase() ?? '';
+    const pathMatch = parsed.pathname.match(/\.([a-z0-9]+)$/i);
+    const rawExt = IMAGE_EXT_SET.has(formatParam)
+      ? formatParam
+      : pathMatch?.[1] && IMAGE_EXT_SET.has(pathMatch[1].toLowerCase())
+        ? pathMatch[1].toLowerCase()
+        : 'jpg';
+    const ext = rawExt === 'jpeg' ? 'jpg' : (rawExt as 'jpg' | 'png' | 'webp');
+    if (pathMatch) {
+      parsed.search = `format=${ext}&name=orig`;
+      parsed.pathname = parsed.pathname.replace(/\.[a-z0-9]+$/i, '');
+    } else {
+      parsed.searchParams.set('format', ext);
+      parsed.searchParams.set('name', 'orig');
+    }
+    return { url: parsed.toString(), ext };
+  } catch {
+    return null;
+  }
+}
+
+function isAllowedVideoCdnUrl(rawUrl: unknown): rawUrl is string {
+  if (typeof rawUrl !== 'string' || !rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'https:' && parsed.hostname === 'video.twimg.com';
+  } catch {
+    return false;
+  }
+}
+
+function parseOriginalSize(item: Json): { width?: number; height?: number } {
+  const w = item?.original_info?.width;
+  const h = item?.original_info?.height;
+  return {
+    ...(typeof w === 'number' && Number.isFinite(w) && w > 0 ? { width: Math.round(w) } : {}),
+    ...(typeof h === 'number' && Number.isFinite(h) && h > 0 ? { height: Math.round(h) } : {}),
+  };
+}
+
+/** 提取全部可下载媒体项（照片 orig 原图 / 视频最高码率 mp4 / GIF mp4）。 */
+export function parseMediaItems(result: Json): ParsedMediaItem[] {
+  const media = mediaEntitiesOf(result);
+  const out: ParsedMediaItem[] = [];
+  for (const item of media) {
+    if (out.length >= 8) break;
+    const type = item?.type;
+    const rawPreview =
+      typeof item?.media_url_https === 'string' && item.media_url_https.startsWith('https://')
+        ? (item.media_url_https as string)
+        : undefined;
+    const size = parseOriginalSize(item);
+    if (type === 'photo' && rawPreview) {
+      const normalized = toOriginalPhotoUrl(rawPreview);
+      if (normalized) {
+        out.push({
+          kind: 'photo',
+          url: normalized.url,
+          previewUrl: rawPreview,
+          ext: normalized.ext,
+          ...size,
+        });
+      }
+      continue;
+    }
+    if (type === 'video' || type === 'animated_gif') {
+      const variants = Array.isArray(item?.video_info?.variants) ? item.video_info.variants : [];
+      let best: { url: string; bitrate?: number } | null = null;
+      for (const variant of variants) {
+        if (variant?.content_type !== 'video/mp4') continue;
+        if (!isAllowedVideoCdnUrl(variant?.url)) continue;
+        const bitrate =
+          typeof variant?.bitrate === 'number' && Number.isFinite(variant.bitrate)
+            ? Math.round(variant.bitrate)
+            : undefined;
+        if (!best || (bitrate ?? -1) > (best.bitrate ?? -1)) {
+          best = { url: variant.url, ...(bitrate !== undefined ? { bitrate } : {}) };
+        }
+      }
+      if (best) {
+        out.push({
+          kind: type === 'animated_gif' ? 'gif' : 'video',
+          url: best.url,
+          ...(rawPreview ? { previewUrl: rawPreview } : {}),
+          ext: 'mp4',
+          ...(best.bitrate !== undefined ? { bitrate: best.bitrate } : {}),
+          ...size,
+        });
+      }
+    }
+  }
+  return out;
+}
+
 /** 长帖全文：`note_tweet.note_tweet_results.result.text`；不是长帖时返回 undefined。 */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function noteTweetText(result: any): string | undefined {
@@ -331,6 +449,7 @@ export function parseTweetResult(result: Json, isPromoted = false): ParsedTweet 
     const createdAt = toTimestamp(details?.created_at_ms ?? legacy?.created_at);
     const articleMeta = parseArticleMeta(result);
     const mediaUrl = firstMediaUrl(result) ?? articleMeta?.coverUrl;
+    const mediaItems = parseMediaItems(result);
     const inReplyToId =
       typeof legacy?.in_reply_to_status_id_str === 'string' && legacy.in_reply_to_status_id_str
         ? (legacy.in_reply_to_status_id_str as string)
@@ -389,6 +508,7 @@ export function parseTweetResult(result: Json, isPromoted = false): ParsedTweet 
       metrics: parseTweetMetrics(result),
       media: parseMediaKind(result),
       ...(mediaUrl ? { mediaUrl } : {}),
+      ...(mediaItems.length > 0 ? { mediaItems } : {}),
       isReply,
       ...(inReplyToId !== undefined ? { inReplyToId } : {}),
       ...(inReplyToHandle !== undefined ? { inReplyToHandle } : {}),

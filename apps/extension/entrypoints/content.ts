@@ -65,11 +65,8 @@ import {
   createKnownBaselines,
   PROFILE_BASELINES_MESSAGE,
 } from '../src/lib/insight/insight-sync';
-import {
-  createLazyPostInsight,
-  type PostInsightMultiple,
-  type PostInsightSnapshot,
-} from '../src/lib/insight/post-insight-loader';
+import { createLazyPostInsight, type PostInsightMultiple, type PostInsightSnapshot } from '../src/lib/insight/post-insight-loader';
+import { createMediaDownloadController } from '../src/lib/content/media-download';
 import { PROFILE_UPDATED_MESSAGE } from '../src/lib/insight/profile-catalog';
 import { createProfileInsight } from '../src/lib/insight/profile-insight';
 import {
@@ -506,6 +503,10 @@ export default defineContentScript({
     // 界面净化（过滤 › 过滤设置 › 界面净化）：默认关闭，只改 X 自己的外观
     const cleanUi = createCleanUi();
     cleanUi.start();
+    // 推文一键媒体下载（原图 / 最高码率 MP4 / GIF）：零额外 X 请求，走原生 browser.downloads
+    const mediaDownload = createMediaDownloadController({
+      isEnabled: () => true,
+    });
     // 主页补全：用户点工具条图标后才慢慢往下滚，模拟人滑动的节奏。
     // 状态广播给扩展页：面板关掉再打开也能看到进度和「停止」。
     const profileFill = createProfileFill({
@@ -521,6 +522,7 @@ export default defineContentScript({
     scanWiring.scanDone = () => {
       aiCheck.decorate();
       lazyPostInsight.refresh();
+      mediaDownload.scanAll();
     };
     scanWiring.rebuildForEnrichment = scan.rebuildForEnrichment;
     const sync = createStateSync({
@@ -561,6 +563,7 @@ export default defineContentScript({
         }
       },
       onTweets: (tweets) => {
+        mediaDownload.recordTweets(tweets);
         if (!modules.aiCheck) return;
         aiCheck.ingest(
           tweets.map((tweet) => ({
@@ -735,6 +738,7 @@ export default defineContentScript({
       composePreFlight.stop();
       articleHelper?.stop();
       cleanUi.stop();
+      mediaDownload.dispose();
       // 扩展被重载/停用后别再继续滚页面
       profileFill.stop();
       insight.dispose();
