@@ -235,7 +235,10 @@ function AccountEditorDialog({
               <Button type="submit" disabled={pending}>
                 {pending ? (
                   <>
-                    <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
+                    <Loader2
+                      className="size-3.5 animate-spin motion-reduce:animate-none"
+                      strokeWidth={1.75}
+                    />
                     保存中…
                   </>
                 ) : (

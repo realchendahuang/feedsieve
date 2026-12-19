@@ -180,7 +180,10 @@ export function SamplesPanel() {
           >
             {exportState.active ? (
               <>
-                <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
+                <Loader2
+                  className="size-3.5 animate-spin motion-reduce:animate-none"
+                  strokeWidth={1.75}
+                />
                 导出中（{exportState.fetched}）…
               </>
             ) : (
@@ -552,7 +555,10 @@ function SampleCard({ entry }: { entry: SampleEntry }) {
           <Button size="sm" disabled={mutation.isPending} onClick={handleSave}>
             {mutation.isPending ? (
               <>
-                <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
+                <Loader2
+                  className="size-3.5 animate-spin motion-reduce:animate-none"
+                  strokeWidth={1.75}
+                />
                 保存中…
               </>
             ) : (

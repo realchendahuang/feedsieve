@@ -28,7 +28,7 @@ const Toaster = ({ theme, ...props }: ToasterProps) => {
         error: <OctagonXIcon className="size-4 text-[var(--tone-danger-ink)]" strokeWidth={1.5} />,
         loading: (
           <Loader2Icon
-            className="size-4 animate-spin text-[var(--tone-ink-muted)]"
+            className="size-4 animate-spin text-[var(--tone-ink-muted)] motion-reduce:animate-none"
             strokeWidth={1.5}
           />
         ),

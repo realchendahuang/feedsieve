@@ -5,9 +5,9 @@
 @import './styles/tone-fonts.css';
 
 /* ============================================================
-   FeedSieve 官网与公示站设计系统 — Tone UI v1.2 (TN-BRAND-111)
+   FeedSieve 官网与公示站设计系统 — Tone UI v1.3 (TN-BRAND-111)
    基座真源：@feedsieve/shared/tone.css + tone-tailwind-v4.css
-   Light 对齐 tonenote.chendahuang.com/zh/ai（#fafaf9 / #ffffff / #f7f7f5 / #e8e8e3 / #1a1a170e）
+   Light 对齐暖纸画布（#f7f7f5 / #ffffff / #f7f7f5 / #e8e8e3 / #1a1a170e）
    Dark 对齐 Radix Sand 单调抬升（#111110 / #191918 / #141413 / #252522 / #f0f0ec0f + 1px 顶部高光）
    ============================================================ */
 
@@ -17,9 +17,9 @@
 
 @layer tone {
   :root {
-    /* Tone UI v1.2 Light Radix Sand 1:1 token alignment */
-    --tone-bg: #fafaf9;
-    --tone-canvas-base: #fafaf9;
+    /* Tone UI v1.3 Light Radix Sand 暖纸画布统一（与 admin / tone-brand 一致） */
+    --tone-bg: #f7f7f5;
+    --tone-canvas-base: #f7f7f5;
     --tone-bg-surface: #ffffff;
     --tone-bg-card: #ffffff;
     --tone-bg-subtle: #f7f7f5;
@@ -394,7 +394,11 @@ details[open] summary ~ * {
 [data-tone-motion='instant'] .tone-check-pop,
 [data-tone-motion='instant'] .tone-bar-grow,
 [data-tone-motion='instant'] .tone-skeleton-breathe,
+[data-tone-motion='instant'] .tone-card-interactive,
+[data-tone-motion='instant'] .tone-card-interactive:hover,
+[data-tone-motion='instant'] .tone-card-interactive:active,
 [data-tone-motion='instant'] details[open] summary ~ * {
   animation: none !important;
   transition-duration: 0ms !important;
+  transform: none !important;
 }

@@ -36,7 +36,7 @@ export function ToneCard({
         '[corner-shape:var(--tone-corner-shape)] text-[var(--tone-ink)]',
         variant === 'default' && 'tone-card',
         variant === 'subtle' &&
-          'tone-card tone-card-subtle border border-[var(--tone-border-subtle)] bg-[var(--tone-bg-subtle)] shadow-none',
+          'tone-card tone-card-subtle bg-[var(--tone-bg-subtle)] shadow-none',
         RADIUS_CLS[radius],
         interactive &&
           'tone-card-interactive hover:border-[var(--tone-border-strong)] hover:bg-[var(--tone-bg-hover)]',

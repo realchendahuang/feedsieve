@@ -5,7 +5,7 @@
 @import '@feedsieve/shared/tone-tailwind-v4.css';
 
 /* =====================================================================
-   FeedSieve 弹窗 / 侧边栏样式 — Tone UI v1.1 (TN-BRAND-111 · Radix Sand + Cobalt #1856ce)
+   FeedSieve 弹窗 / 侧边栏样式 — Tone UI v1.3 (TN-BRAND-111 · Radix Sand + Cobalt #1856ce)
    单源真值：@feedsieve/shared/tone.css + @feedsieve/shared/tone-brand.css + tone-tailwind-v4.css
    90% Radix Sand 画布（浅 #f7f7f5 / 深 #111110）、9% Pure Ink 主操作（#1a1a17 / #f0f0ec）、
    <=1% Cobalt 品牌功能锚点（#2159c5 / #6596f1）、Apple G² 超椭圆几何、三原语纯 CSS 浮层玻璃。
@@ -16,7 +16,7 @@
   :root {
     color-scheme: light dark;
 
-    /* ---------- FeedSieve 语义槽（全部汇入 Tone UI v12.0 官方单源 Token） ----------
+    /* ---------- FeedSieve 语义槽（全部汇入 Tone UI v1.3 官方单源 Token） ----------
        放在 @layer components（高于 @layer tone，低于 @layer utilities），且不覆盖 tone.css 的 shadcn --muted 背景槽 */
     --surface: var(--tone-bg);
     --surface-card: var(--tone-bg-card);
@@ -3660,10 +3660,14 @@
     animation: setup-in 160ms var(--tone-ease-out);
   }
 
-  .setup-dialog:focus,
-  .setup-dialog:focus-visible {
+  .setup-dialog:focus {
     outline: none;
     box-shadow: var(--shadow-float);
+  }
+
+  .setup-dialog:focus-visible {
+    outline: none;
+    box-shadow: var(--tone-shadow-focus), var(--shadow-float);
   }
 
   @keyframes setup-in {
@@ -5724,6 +5728,8 @@
   @media (prefers-reduced-motion: reduce) {
     .view,
     .theme-mode-icon,
+    .is-spinning svg,
+    .google-search,
     .tone-empty-state,
     .tone-empty-visual,
     .alert,
@@ -5769,6 +5775,54 @@
     }
   }
 
+  :root[data-tone-motion='instant'] .view,
+  :root[data-tone-motion='instant'] .theme-mode-icon,
+  :root[data-tone-motion='instant'] .is-spinning svg,
+  :root[data-tone-motion='instant'] .google-search,
+  :root[data-tone-motion='instant'] .tone-empty-state,
+  :root[data-tone-motion='instant'] .tone-empty-visual,
+  :root[data-tone-motion='instant'] .alert,
+  :root[data-tone-motion='instant'] .result,
+  :root[data-tone-motion='instant'] .chip-done,
+  :root[data-tone-motion='instant'] .rule-list,
+  :root[data-tone-motion='instant'] .import-preview,
+  :root[data-tone-motion='instant'] .mute-consent,
+  :root[data-tone-motion='instant'] .mute-bridge,
+  :root[data-tone-motion='instant'] .mute-chip[data-state='synced'] .app-icon,
+  :root[data-tone-motion='instant'] .setup-dialog,
+  :root[data-tone-motion='instant'] .loading-list span,
+  :root[data-tone-motion='instant'] .post.is-new,
+  :root[data-tone-motion='instant'] .new-posts-bar,
+  :root[data-tone-motion='instant'] .toast-notice,
+  :root[data-tone-motion='instant'] .queue-fill[data-status='running']::after {
+    animation: none;
+  }
+
+  :root[data-tone-motion='instant'] .primary-button,
+  :root[data-tone-motion='instant'] .secondary-button,
+  :root[data-tone-motion='instant'] .text-button,
+  :root[data-tone-motion='instant'] .icon-button,
+  :root[data-tone-motion='instant'] .official-link-icon,
+  :root[data-tone-motion='instant'] .back-button,
+  :root[data-tone-motion='instant'] .masthead-back,
+  :root[data-tone-motion='instant'] .mute-chip,
+  :root[data-tone-motion='instant'] .chevron,
+  :root[data-tone-motion='instant'] .settings-ios-cell-chevron,
+  :root[data-tone-motion='instant'] .block-head-toggle .chevron-toggle {
+    transition: none;
+  }
+
+  :root[data-tone-motion='instant'] .primary-button:active:not(:disabled),
+  :root[data-tone-motion='instant'] .secondary-button:active:not(:disabled),
+  :root[data-tone-motion='instant'] .icon-button:active:not(:disabled),
+  :root[data-tone-motion='instant'] .official-link-icon:active,
+  :root[data-tone-motion='instant'] .back-button:active,
+  :root[data-tone-motion='instant'] .mute-chip:active:not(:disabled),
+  :root[data-tone-motion='instant'] .masthead-tools button.icon-button:active:not(:disabled),
+  :root[data-tone-motion='instant'] .settings-ios-cell:hover .settings-ios-cell-chevron {
+    transform: none;
+  }
+
   @media (prefers-reduced-transparency: reduce) {
     .help-tooltip,
     .toast-notice,
@@ -5781,6 +5835,70 @@
     .toast-notice {
       background: var(--tone-bg-popover);
       color: var(--tone-ink);
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    .settings-ios-card,
+    .kpi-card,
+    .studio-card,
+    .help-tooltip,
+    .toast-notice,
+    .floating-dock {
+      border-color: var(--tone-border-strong);
+    }
+
+    .heatmap-cell,
+    .year-heatmap-cell {
+      outline: 1px solid var(--tone-border-strong);
+      outline-offset: -1px;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .settings-ios-card,
+    .kpi-card,
+    .studio-card,
+    .help-tooltip,
+    .toast-notice,
+    .floating-dock,
+    .heatmap-cell,
+    .year-heatmap-cell {
+      border: 1px solid CanvasText;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      background: Canvas;
+      color: CanvasText;
+    }
+
+    .heatmap-cell[data-level='3'],
+    .heatmap-cell[data-level='4'],
+    .heatmap-cell[data-level='5'] {
+      background: Highlight;
+      border-color: HighlightText;
+    }
+  }
+
+  @media print {
+    .floating-dock-wrap,
+    .toast-notice {
+      display: none !important;
+    }
+
+    .settings-ios-card,
+    .kpi-card,
+    .studio-card {
+      break-inside: avoid;
+      box-shadow: none;
+      border-color: var(--tone-border-strong);
+      background: var(--tone-bg);
+    }
+
+    .heatmap-cell,
+    .year-heatmap-cell {
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
     }
   }
 }

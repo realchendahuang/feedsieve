@@ -263,7 +263,10 @@ export function RuleFeedbackPanel() {
                       }
                     >
                       {isRowPending ? (
-                        <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
+                        <Loader2
+                          className="size-3.5 animate-spin motion-reduce:animate-none"
+                          strokeWidth={1.75}
+                        />
                       ) : rule.state === 'muted' ? (
                         '恢复'
                       ) : (

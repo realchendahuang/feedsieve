@@ -5,7 +5,7 @@
 @import './styles/tone-fonts.css';
 
 /* ============================================================
-   FeedSieve 维护后台设计系统 — Tone UI v12.0 (TN-BRAND-111)
+   FeedSieve 维护后台设计系统 — Tone UI v1.3 (TN-BRAND-111)
    单源真值：@feedsieve/shared/tone.css + tone-tailwind-v4.css
    Radix Sand 暖中性画布（浅 #f7f7f5 / 深 #111110，实色侧边栏，双模式 AA+ 对比度）、
    Pure Ink Monochrome（obsidian #1a1a17 / #f0f0ec）、
@@ -224,7 +224,11 @@
 [data-tone-motion='instant'] .admin-empty-enter,
 [data-tone-motion='instant'] .admin-check-pop,
 [data-tone-motion='instant'] .admin-skeleton-breathe,
-[data-tone-motion='instant'] .admin-tile-interactive {
+[data-tone-motion='instant'] .admin-tile-interactive,
+[data-tone-motion='instant'] .animate-spin {
   animation: none !important;
   transition-duration: 0ms !important;
+}
+[data-tone-motion='instant'] .admin-skeleton-breathe {
+  opacity: 0.72;
 }

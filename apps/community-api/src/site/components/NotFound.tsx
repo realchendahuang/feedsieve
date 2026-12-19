@@ -4,7 +4,7 @@ import { SITE_NAME } from '../site';
 import { ToneButton } from './ui/button';
 import { ToneEmptyGlyph } from './ui/empty-state';
 
-/** 全站 404 兜底视图（Tone UI v1.2 编辑宽 `max-w-[780px]` + 44px 1.5px 几何线稿 + 规范超椭圆按钮） */
+/** 全站 404 兜底视图（Tone UI v1.3 编辑宽 `max-w-[780px]` + 44px 1.5px 几何线稿 + 规范超椭圆按钮） */
 export function NotFound({ title, description }: { title: string; description?: string }) {
   useEffect(() => {
     document.title = `${title} · ${SITE_NAME}`;
@@ -18,7 +18,7 @@ export function NotFound({ title, description }: { title: string; description?: 
       <div className="mb-4 flex justify-center">
         <ToneEmptyGlyph variant="not-found" />
       </div>
-      <div className="tone-tabular font-mono text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
+      <div className="tone-tabular font-sans text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
         404
       </div>
       <h1 className="tone-display-heading mt-2 text-[28px] text-[var(--tone-ink)] sm:text-[34px]">

@@ -14,8 +14,8 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      // 初始给浅色值（Tone UI v1.2 Radix Sand）；深色用户的真实值由 THEME_BOOT_SCRIPT 首帧前改写
-      { name: 'theme-color', content: '#fafaf9' },
+      // 初始给浅色值（Tone UI v1.3 Radix Sand 暖纸画布）；深色用户的真实值由 THEME_BOOT_SCRIPT 首帧前改写
+      { name: 'theme-color', content: '#f7f7f5' },
       // 全站共享的站点级 meta（各页只写页面级 title/og，避免重复标签）
       { property: 'og:site_name', content: SITE_NAME },
     ],
@@ -41,7 +41,7 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   return (
-    <html lang="zh-CN">
+    <html lang="zh-CN" data-tone-density="default">
       <head>
         <HeadContent />
         {/* 主题启动脚本：阻塞在 head、首帧前按存储/系统偏好落 .dark，深色用户不闪白屏 */}

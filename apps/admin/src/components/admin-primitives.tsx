@@ -227,7 +227,7 @@ export function SearchInput({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Escape' && value) {
+          if (event.key === 'Escape' && value && !event.nativeEvent.isComposing) {
             event.preventDefault();
             onChange('');
           }
@@ -473,7 +473,7 @@ export function RefreshButton({
       title="刷新"
     >
       <RefreshCw
-        className={cn('size-3.5', fetching && 'animate-spin')}
+        className={cn('size-3.5', fetching && 'animate-spin motion-reduce:animate-none')}
         strokeWidth={1.5}
         absoluteStrokeWidth
       />

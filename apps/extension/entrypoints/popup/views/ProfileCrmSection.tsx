@@ -231,7 +231,12 @@ function InlineNoteEditor({
     if (event.key === 'Escape') {
       event.stopPropagation();
       onClose();
-    } else if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+    } else if (
+      (event.metaKey || event.ctrlKey) &&
+      event.key === 'Enter' &&
+      !event.nativeEvent.isComposing &&
+      event.nativeEvent.keyCode !== 229
+    ) {
       event.preventDefault();
       void save();
     }

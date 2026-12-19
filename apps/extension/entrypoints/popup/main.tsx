@@ -17,6 +17,11 @@ import './popup.css';
  * 2. 异步对齐 browser.storage.local 的 uiSettings.themeMode 并订阅变更（顶栏按钮与设置页共用真源）；
  * 3. 在 system 模式下实时跟随 prefers-color-scheme 变化。
  */
+function syncThemeColorMeta(isDark: boolean): void {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) meta.content = isDark ? '#111110' : '#f7f7f5';
+}
+
 function setupPopupTheme(): void {
   const root = document.documentElement;
   root.dataset.toneDensity = 'compact';
@@ -37,6 +42,7 @@ function setupPopupTheme(): void {
     root.classList.toggle('dark', isDark);
     root.dataset.toneMode = isDark ? 'dark' : 'light';
     root.dataset.toneThemePref = mode;
+    syncThemeColorMeta(isDark);
   };
 
   apply(currentMode, false);

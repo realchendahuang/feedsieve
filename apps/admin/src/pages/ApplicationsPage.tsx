@@ -481,7 +481,10 @@ export function ApplicationsPage() {
             >
               {pendingDecision === 'rejected' ? (
                 <>
-                  <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
+                  <Loader2
+                    className="size-3.5 animate-spin motion-reduce:animate-none"
+                    strokeWidth={1.75}
+                  />
                   拒绝中…
                 </>
               ) : (
@@ -494,7 +497,10 @@ export function ApplicationsPage() {
             >
               {pendingDecision === 'approved' ? (
                 <>
-                  <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
+                  <Loader2
+                    className="size-3.5 animate-spin motion-reduce:animate-none"
+                    strokeWidth={1.75}
+                  />
                   通过中…
                 </>
               ) : (

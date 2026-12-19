@@ -238,7 +238,10 @@ export function AiReviewsPage() {
                             onClick={() => decide.mutate({ handle: item.handle, decision: 'keep' })}
                           >
                             {rowPending && pendingVars?.decision === 'keep' ? (
-                              <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
+                              <Loader2
+                                className="size-3.5 animate-spin motion-reduce:animate-none"
+                                strokeWidth={1.75}
+                              />
                             ) : (
                               '维持'
                             )}
@@ -249,7 +252,10 @@ export function AiReviewsPage() {
                             onClick={() => setConfirmHuman(item)}
                           >
                             {rowPending && pendingVars?.decision === 'human' ? (
-                              <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
+                              <Loader2
+                                className="size-3.5 animate-spin motion-reduce:animate-none"
+                                strokeWidth={1.75}
+                              />
                             ) : (
                               '改判真人'
                             )}

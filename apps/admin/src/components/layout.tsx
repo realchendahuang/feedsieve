@@ -277,7 +277,7 @@ export function NotFoundView() {
   return (
     <section className="admin-empty-enter flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
       <AdminEmptyGlyph variant="not-found" />
-      <div className="tone-tabular font-mono text-sm text-[var(--tone-ink-muted)]">404</div>
+      <div className="tone-tabular font-sans text-sm text-[var(--tone-ink-muted)]">404</div>
       <div className="text-[length:var(--tone-text-base)] font-medium text-[var(--tone-ink)]">
         页面不存在
       </div>

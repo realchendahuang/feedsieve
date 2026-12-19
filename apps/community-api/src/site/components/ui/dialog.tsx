@@ -13,7 +13,7 @@ const MAX_WIDTH_CLS = {
   full: 'max-w-[calc(100%-2rem)]',
 } as const;
 
-/** Tone UI v1.2 弹窗基件：@base-ui/react Dialog + `.tone-glass-floating` 浮层 */
+/** Tone UI v1.3 弹窗基件：@base-ui/react Dialog + `.tone-glass-floating` 浮层 */
 function Dialog(props: React.ComponentProps<typeof BaseDialog.Root>) {
   return <BaseDialog.Root data-slot="dialog" {...props} />;
 }
