@@ -1,6 +1,6 @@
 # Firefox 支持
 
-Firefox 版与 Chrome 版共用同一套代码，构建目标为 MV3。当前状态：**Chrome / Firefox 双端均已上架**；官方 AMO 条目 [FeedSieve 福滤娃](https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve-fuluwa/) 的 0.15.0 已通过审核并公开（2026-11-05 前后），0.18.0 已于 2026-11-08 提交，**0.20.0**（适配 2026-12 新版 `x-web`、轻 CRM、推文卡片图、分享去追踪、常驻频道、静心模式及懒加载拆包加固）准备提交审核（含 AMO 审核用源码包）。
+Firefox 版与 Chrome 版共用同一套代码，构建目标为 MV3。当前状态：**Chrome / Firefox 双端均已上架**；官方 AMO 条目 [FeedSieve 福滤娃](https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve-fuluwa/) 的 0.15.0 已通过审核并公开（2026-11-05 前后），0.18.0 已于 2026-11-08 提交，0.20.0 已于 2026-12-09 提交，0.22.1 已于 2026-12-16 更新，**0.24.0**（新增一键原生媒体下载 `downloads`、账号属地徽章、本地自定义过滤规则、串推纯净阅读导出、端侧内联翻译降级提示及 2026-12-20 `x-web` 适配加固）准备提交审核（含 AMO 审核用源码包）。
 
 > **AMO 上的 `feedsieve` 条目不是本项目发布的。** 2026-09-07，AMO 账号「AI小鲸鱼」在注册 19 分钟后用 `feedsieve@feedsieve.local` 上架了 0.8.2；该 ID 和条目属于对方，不能复用。`feedsieve@feedsieve.win` 也被对方占成了非公开条目（上传时报重复 ID），官方改用 `feedsieve-official@feedsieve.win` 另建条目；不举报对方，靠官方条目、README 和审核说明区分。详见下方「AMO 上架」。
 
@@ -13,7 +13,7 @@ pnpm check:extension:firefox
 
 产物在 `apps/extension/.output/firefox-mv3/`。校验脚本会检查 MV3、Gecko ID、权限、`sidebar_action`、`background.scripts`、MAIN world 网络桥和入口文件。
 
-> 懒加载模块说明：自 0.20.0 起，内容脚本将重模块拆分为独立随包 ESM 块，由 `lazy-chunk.ts` 经固定闭集白名单按需调用本地 `import(browser.runtime.getURL(...))` 加载（含 0.24.0 新增的 `chunks/lazy-media-download.js` 与 `chunks/lazy-thread-reader.js`），零远程代码；`web_accessible_resources` 同步收窄至 `['chunks/lazy-*.js']`（仅 `https://x.com/*`），不暴露弹窗或其他无关 chunk。
+> 懒加载模块说明：自 0.20.0 起，内容脚本将重模块拆分为独立随包 ESM 块，由 `lazy-chunk.ts` 经固定闭集白名单按需调用本地 `import(browser.runtime.getURL(...))` 加载（共 8 个固定文件，含 `chunks/lazy-post-insight.js` 与 0.24.0 新增的 `chunks/lazy-media-download.js`、`chunks/lazy-thread-reader.js`），零远程代码；`web_accessible_resources` 同步收窄至 `['chunks/lazy-*.js']`（仅 `https://x.com/*`），不暴露弹窗或其他无关 chunk。
 
 发版打包（含 `web-ext lint`、zip 审计和 AMO 审核用完整源码包）：
 
@@ -54,7 +54,7 @@ npx web-ext run --source-dir apps/extension/.output/firefox-mv3
 `getChromeSidePanel()` 在 Firefox 下用 `browser.sidebarAction` 模拟 `open` / `close`，调用方无需分支。两者都要求用户手势，从 content script 转发点击时可能失败，界面按「侧边栏打开失败」提示。
 
 - **`downloads` 权限（0.24.0 新增）**：仅在用户主动点击推文下载图标时，由后台调用原生 `browser.downloads.download` 直拉 `pbs.twimg.com` / `video.twimg.com` 保存至本机 `FeedSieve/` 子目录，不申请额外 `host_permissions`；后台严格校验扩展来源、域名白名单与文件名（防路径穿越）。
-- **内联翻译降级体验**：Chrome 等支持端侧 `Translator` API 的浏览器可直接本地离线翻译；Firefox 暂未提供内置 `Translator` API 时，不会静默发起任何外部请求，而是提示并由用户点击后在新标签打开 `fixupx.com/.../zh` 预览链接。
+- **内联翻译降级体验**：Chrome 等支持端侧 `Translator` API 的浏览器可直接本地离线翻译；Firefox 暂未提供内置 `Translator` API 时，不会静默发起任何外部请求，而是提示并由用户点击后按目标语言在新标签打开 `fixupx.com/.../zh` 或 `/en` 预览链接。
 
 ## AMO 上架
 
@@ -78,7 +78,7 @@ AMO 上的 <https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve/>（0.8.2�
 
 上架文案、字段、数据收集勾选和审核员说明见 [`AMO-LISTING.md`](AMO-LISTING.md)。
 
-提交记录：2026-11-02 提交 0.13.2；0.15.0 通过审核上线；2026-11-08 提交 0.18.0；2026-12-09 准备提交 0.20.0（附源码包，同步 2026-12 `x-web` 适配、0.20.0 新功能、收窄后的 WAR 与 `chunks/lazy-*.js` 审核说明）。条目 <https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve-fuluwa/>，审核通过后 AMO 自动发布，已装 0.8.2 的第三方条目用户不会自动迁移到官方条目。
+提交记录：2026-11-02 提交 0.13.2；0.15.0 通过审核上线；2026-11-08 提交 0.18.0；2026-12-09 提交 0.20.0；2026-12-16 更新至 0.22.1；2026-12-20 准备提交 0.24.0（附源码包，同步 `downloads` 权限、2026-12-20 `x-web` `kind:0,value` SSR 流式载荷兼容、0.24.0 新功能与 8 个 `chunks/lazy-*.js` 审核说明）。条目 <https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve-fuluwa/>，审核通过后 AMO 自动发布，已装 0.8.2 的第三方条目用户不会自动迁移到官方条目。
 
 发版前：
 
@@ -91,7 +91,7 @@ AMO 上的 <https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve/>（0.8.2�
 
 1. 在 [AMO 开发者中心](https://addons.mozilla.org/developers/) 新建条目（官方 ID `feedsieve-official@feedsieve.win`），上传 Firefox zip
 2. 附完整 monorepo 源码 zip（WXT 默认 sources.zip 只含扩展子目录，不含 `packages/*`）和构建说明
-3. 审核说明里写清：零远程代码（`chunks/lazy-*.js` 仅固定随包白名单文件按需本地动态导入，`web_accessible_resources` 收窄为 `['chunks/lazy-*.js']`）；`downloads` 权限仅用于用户点击下载时直拉 `pbs.twimg.com` / `video.twimg.com` 保存至 `FeedSieve/`（严格域名白名单与文件名消毒，无额外主机权限）；Firefox 无内置端侧 `Translator` API 时仅提示点击打开 `fixupx.com/.../zh`；2026-12 `x-web` 流式 SSR 内联 `<script>` 只做只读 DOM 观察与文本解析（不执行脚本、不改运行时、不发额外请求）；AI 味检测会把公开回复交给第三方语言模型判定一次；`browser.storage` 与 `https://x.com/*` 主机权限的用途（不申请 `api.x.com` 或 `api.feedsieve.win` 主机权限）；并说明官方发布（`feedsieve-official@feedsieve.win`）与转载条目的区别
+3. 审核说明里写清：零远程代码（`chunks/lazy-*.js` 仅固定随包白名单文件按需本地动态导入，`web_accessible_resources` 收窄为 `['chunks/lazy-*.js']`）；`downloads` 权限仅用于用户点击下载时直拉 `pbs.twimg.com` / `video.twimg.com` 保存至 `FeedSieve/`（严格域名白名单与文件名消毒，无额外主机权限）；Firefox 无内置端侧 `Translator` API 时仅提示点击按目标语言打开 `fixupx.com/.../zh` 或 `/en`；2026-12 `x-web` 流式 SSR 内联 `<script>` 只做只读 DOM 观察与文本解析（含 2026-12-20 `kind:0,value` 流式 JSON 载荷，跳过非 JSON 普通值；不执行脚本、不改运行时、不发额外请求）；AI 味检测会把公开回复交给第三方语言模型判定一次；`browser.storage` 与 `https://x.com/*` 主机权限的用途（不申请 `api.x.com` 或 `api.feedsieve.win` 主机权限）；并说明官方发布（`feedsieve-official@feedsieve.win`）与转载条目的区别
 4. listing：MIT 许可证、隐私政策 URL、主页 `https://feedsieve.win/`、截图、当前功能描述；数据收集选网站内容 / 用户活动 / 唯一标识 / 认证信息四类
 5. 只勾桌面 Firefox；Android 等真机验收后再开
 
@@ -110,6 +110,6 @@ AMO 上的 <https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve/>（0.8.2�
 尚未验证（需要真实 X 登录态）：
 
 - x.com（含 2026-12 新版 `x-web` 流式 SSR 首屏）上的内容脚本标注、MAIN world 网络桥与 `link-clean-bridge`
-- Firefox 140+ 内容脚本按需动态加载 `chunks/lazy-*.js`（高级搜索 / 推文卡片图 / 备注编辑 / 文章编辑 / AI 味检测）
+- Firefox 140+ 内容脚本按需动态加载 `chunks/lazy-*.js`（`lazy-ai-check.js` / `lazy-article-editor.js` / `lazy-media-download.js` / `lazy-note-editor.js` / `lazy-post-insight.js` / `lazy-search-assist.js` / `lazy-thread-reader.js` / `lazy-tweet-card.js`）
 - 拉黑 / 撤销、关注保护、名单上传开关
 - Firefox for Android

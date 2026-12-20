@@ -92,7 +92,7 @@
 - **全站热榜**：汇总所有福滤娃用户刷到的火帖，至少 3 个人看到才上榜，同步在官网[实时热榜](https://feedsieve.win/hot)公开展示。只上报正在火的公开帖子指标，不带你的账号，可在设置里关闭。
 - **分享链接去追踪与预览代理**：点击 X 原生「复制链接」时单次武装无感剥离 `?s=`、`&t=` 等追踪参数（不常驻劫持剪贴板）；分享菜单内置一键复制预览链接（`fixupx` / `fxtwitter` / `vxtwitter` 可在「设置 › 通用」切换，按住 `Alt` 追加 `/zh` 或 `/en` 译文预览）。
 - **推文精美卡片图与一键媒体下载**：分享菜单一键生成 2× Retina PNG 卡片并写入剪贴板（本机 Canvas 2D 离线渲染，支持 6 套衬底与 `3:4` / `4:5` / `1:1` 比例）；推文底部支持**一键下载原图、最高码率 MP4 视频与 GIF**（`downloads` 权限直拉 `pbs.twimg.com` / `video.twimg.com` 保存至本机 `FeedSieve/` 子目录，无额外主机权限，严格白名单与防路径穿越）。
-- **串推纯净阅读导出、账号属地徽章与端侧内联翻译**：任意整串推文可一键展开纯净阅读弹窗并导出 Markdown（纯本机内存拼接）；博主主页被动展示公开的**账号属地与透明度徽章**（`accountOriginCacheV1`，14 天 LRU 纯本机零上传，点击未命中才单发 1 次请求并带 429 熔断）；**端侧内联翻译**优先调用浏览器内置 `Translator` API 零上传本地翻译，不支持时仅提示点击打开 `fixupx.com/.../zh` 预览链接。
+- **串推纯净阅读导出、账号属地徽章与端侧内联翻译**：任意整串推文可一键展开纯净阅读弹窗并导出 Markdown（纯本机内存拼接）；博主主页被动展示公开的**账号属地与透明度徽章**（`accountOriginCacheV1`，14 天 LRU 纯本机零上传，点击未命中才单发 1 次请求并带 429 熔断）；**端侧内联翻译**优先调用浏览器内置 `Translator` API 零上传本地翻译，不支持时仅提示点击按目标语言打开 `fixupx.com/.../zh` 或 `/en` 预览链接。
 
 ---
 
@@ -262,7 +262,7 @@ git config core.hooksPath .githooks     # 启用本地 pre-push 质量门禁
 pnpm verify                   # 执行全量质量门禁（Lint + Typecheck + 全量单测 + 扩展构建）
 pnpm build:extension          # 编译扩展，产物位于 apps/extension/.output/chrome-mv3
 pnpm keyword-packs:build      # 由公开 YAML 词库构建签名官方词库 JSON
-pnpm release 0.22.1         # 发版：校验 CHANGELOG → verify → tag → GitHub Release
+pnpm release 0.24.0         # 发版：校验 CHANGELOG → verify → tag → GitHub Release
 ```
 
 贡献准则见 [`CONTRIBUTING.md`](CONTRIBUTING.md)；设计文档在 [`docs/`](docs/README.md)。

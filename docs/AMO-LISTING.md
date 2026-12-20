@@ -1,6 +1,6 @@
-# AMO 上架材料（0.22.1）
+# AMO 上架材料（0.24.0）
 
-2026-11-02 已按本文件提交 **0.13.2**；**0.15.0 已通过审核上线**，2026-11-08 提交 **0.18.0**（附源码包），2026-12-09 提交 **0.20.0**（附源码包），2026-12-16 更新至 **0.22.1**（附源码包）：<https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve-fuluwa/>。slug 为 `feedsieve-fuluwa`，名称为「FeedSieve 福滤娃」。
+2026-11-02 已按本文件提交 **0.13.2**；**0.15.0 已通过审核上线**，2026-11-08 提交 **0.18.0**（附源码包），2026-12-09 提交 **0.20.0**（附源码包），2026-12-16 更新至 **0.22.1**（附源码包），2026-12-20 准备更新至 **0.24.0**（附源码包）：<https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve-fuluwa/>。slug 为 `feedsieve-fuluwa`，名称为「FeedSieve 福滤娃」。
 
 官方 Firefox 条目使用 Gecko ID `feedsieve-official@feedsieve.win`。AMO 上已有的
 `feedsieve@feedsieve.local` / 0.8.2 条目是第三方转载，`feedsieve@feedsieve.win`
@@ -37,7 +37,7 @@ FeedSieve（福滤娃）是一款开源的 X（Twitter）信息流净化与创�
 【屏蔽：垃圾账号、AI 回复识别与静音词】
 · 垃圾账号识别与原生拉黑：对疑似垃圾及引流账号标注醒目提示与判定理由，正文原样保留；支持一键或批量调用 X 原生拉黑，跨设备同步生效，自动保护已关注账号，误标可随时撤销。社区黑名单、官方词库与白名单均公开公示并带数字签名。
 · AI 回复识别：点击回复旁的检测图标即可基于近期公开回复评估 AI 特征并查看社区投票共识，支持在评论区标记或折叠。
-· 静音词与界面净化：直接同步管理 X 账号静音词；提供高级搜索常驻频道、分享链接去追踪、推文精美卡片图、一键原图/最高码率 MP4/GIF 下载、串推纯净阅读导出、账号属地与透明度徽章、本地自定义过滤规则、端侧内联翻译（Firefox 不支持内置 `Translator` API 时点击打开 `fixupx.com/.../zh` 预览）及「静心模式（隐藏全站计数）」等工具。
+· 静音词与界面净化：直接同步管理 X 账号静音词；提供高级搜索常驻频道、分享链接去追踪、推文精美卡片图、一键原图/最高码率 MP4/GIF 下载、串推纯净阅读导出、账号属地与透明度徽章、本地自定义过滤规则、端侧内联翻译（Firefox 不支持内置 `Translator` API 时按目标语言点击打开 `fixupx.com/.../zh` 或 `/en` 预览）及「静心模式（隐藏全站计数）」等工具。
 
 【隐私与开源】
 · 仅处理浏览器页面已加载的公开数据，创作者后台数据与私密备注严格保存在本机，绝不上传。
@@ -90,11 +90,12 @@ Build output matches the submitted zip byte-for-byte.
   allowlist:
     1. chunks/lazy-ai-check.js
     2. chunks/lazy-article-editor.js
-    3. chunks/lazy-note-editor.js
-    4. chunks/lazy-search-assist.js
-    5. chunks/lazy-tweet-card.js
-    6. chunks/lazy-media-download.js
+    3. chunks/lazy-media-download.js
+    4. chunks/lazy-note-editor.js
+    5. chunks/lazy-post-insight.js
+    6. chunks/lazy-search-assist.js
     7. chunks/lazy-thread-reader.js
+    8. chunks/lazy-tweet-card.js
   web_accessible_resources is narrowed strictly to ["chunks/lazy-*.js"] for
   https://x.com/* only; popup and unrelated chunks are not exposed.
 - The `downloads` permission is used solely when the user explicitly clicks the
@@ -105,14 +106,17 @@ Build output matches the submitted zip byte-for-byte.
 - Inline translation prefers the browser's built-in on-device Translator API.
   On Firefox builds where the built-in Translator API is unavailable, it never
   makes silent external requests — it simply prompts and opens
-  `fixupx.com/.../zh` in a new tab on explicit user click.
+  `fixupx.com/.../zh` or `/en` (by target language) in a new tab on explicit
+  user click.
 - Account origin cache (`accountOriginCacheV1`, 14-day LRU) and custom local
   filter rules (`customFilterRulesV1`, `mark`/`fold` only, never auto-block)
   remain strictly local with zero uploads.
-- On 2026-12 x-web, initial page data is streamed inside inline SSR <script>
-  tags. The read-only MAIN world bridge extracts already-loaded public metrics
-  and author metadata via read-only DOM observation and JSON.parse only — it
-  never executes scripts, mutates page runtime state, or sends extra requests.
+- On 2026-12 x-web (including the 2026-12-20 build using `kind:0,value`
+  streaming JSON payloads), initial page data is streamed inside inline SSR
+  <script> tags. The read-only MAIN world bridge extracts already-loaded public
+  metrics and author metadata via read-only DOM observation and JSON.parse only
+  (skipping non-JSON plain values) — it never executes scripts, mutates page
+  runtime state, or sends extra requests.
 - AI-flavor check runs only after an explicit click, sends up to 20 public
   replies of one account to the project API, which forwards the text once to a
   third-party language-model service for scoring. Details are in PRIVACY.md.

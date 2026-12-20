@@ -52,7 +52,7 @@ scripts/release.sh 0.12.2 --dry-run
 
 1. 若上一版还在审核，先撤销审核
 2. 上传 `apps/extension/.output/feedsieve-X.Y.Z-chrome.zip`
-3. 确认版本号与权限（`storage` / `unlimitedStorage` / `sidePanel` / `x.com`）
+3. 确认版本号与权限（`storage` / `unlimitedStorage` / `sidePanel` / `downloads` / `x.com`）
 4. 提交审核，保持「通过审核后自动发布」
 
 ## 3.1 同时发布 Firefox（AMO）

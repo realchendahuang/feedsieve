@@ -20,13 +20,38 @@
 - **串推纯净阅读与 Markdown 导出**：
   - 任意整串推文支持一键展开纯净阅读弹窗并导出 Markdown，拼接与导出均在本机内存完成。
 - **浏览器端侧内联翻译**：
-  - 优先调用浏览器内置 `Translator` API 本地离线翻译（零上传、零云端费用）；不支持时（如 Firefox）不静默发起外部请求，仅提示并由用户点击后打开 `fixupx.com/.../zh` 预览链接。
+  - 优先调用浏览器内置 `Translator` API 本地离线翻译（零上传、零云端费用）；不支持时（如 Firefox）不静默发起外部请求，仅提示并由用户点击后打开 `fixupx.com/.../zh` 或 `/en` 预览链接（按目标语言生成）。
 - **界面净化增强与搜索页折叠计数条**：
   - 新增锁死「正在关注」标签、搜索默认「最新（Latest）」、宽屏专注模式与搜索页命中折叠计数条。
 
+### 适配与修复
+
+- **2026-12-20 新版 `x-web`（`301708cdab19`）适配**：
+  - 主世界 SSR 桥兼容 `kind:0,value` 流式 JSON 载荷（跳过非 JSON 普通值防耗尽配额），恢复个人主页、详情页、搜索页与书签/历史页首屏数据提取。
+  - 分享菜单克隆新版 XDS 菜单项（`span` 图标 + `div` 文案）时仅替换文本叶子并保留 SVG 图标，消除「通过聊天发送」残留拼接与图标丢失。
+  - 宽屏专注模式兼容 `div:has(> main):has(> aside)` 双列网格（主列放宽至 780px），停用时清理 `data-fs-clean-wide`。
+  - 广告隐藏支持新版 `<a id="...-promoted">广告</a>` / `Ad` 角标（避免误伤正文链接）并同步中英文提示；隐藏 Grok 同步覆盖右下角 `xds-dock-window`「展开 Grok / Expand Grok」入口（不影响聊天窗口）。
+- **核心加固与性能**：
+  - 加固媒体下载桥、URL/文件名消毒与 `about_profile`（兼容 `UserByScreenName` 内联与 `AboutAccountQuery` 路由）解析；自定义过滤规则改为加载/变更时预编译，并纳入个人配置导入导出与严格 Schema 校验（补齐 `customFilterRules` 中英文文案）。
+  - 优化内容脚本扫描性能、Tone UI 自定义规则区与弹窗空态（`MuteView` 无可导入规则时隐藏多余按钮），并对齐 Firefox `downloads` 权限校验。
+- **体验打磨与缺陷修复**：
+  - 修复新建 4 个内容脚本浮层（媒体下载、串推阅读器、账号属地等）浅色主题底色与主按钮文字对比度异常，清理冗余样式并统一层级（`z-index`）。
+  - 适配新版 X 搜索页折叠计数条与个人主页属地徽章挂载锚点，保护限流/查询中临时状态不被扫描覆盖，并修复单规则折叠展开与停用残留。
+  - 完善端侧翻译与串推阅读器：兼容 `unavailable` 降级链接、跟随扩展界面语言、支持还原原文、关闭弹窗中止批量翻译，并修复复制/下载反馈与焦点循环。
+  - 为 0.24.0 新增 8 个内容脚本模块补齐中英文国际化切换。
+  - 修复个人配置备份遗漏「自定义过滤规则」及导入静默丢弃的问题，加固规则表单校验、回车提交、编辑中删除重置与无障碍标签。
+  - 打磨弹窗与分享交互：修复静音词页反馈定时器竞争与报错态导入提示，去除 AI 味与关键词页重复按钮并调整 `!` 提示位置，重排收益校准卡与柱状图比例/过期发放文案，统一发现页 Tab 顺序，修复分享菜单克隆项原生 `aria-label` 剥离与空读取提示。
+  - 修复管理后台深色画布底色回归 `#111110`、社区站空态链接层级样式与移动端 390px 右侧滚动槽留白。
+- **Chrome 146 及以下运行时兼容**：
+  - 统一封装扩展 API 与消息监听（兼容缺失 `globalThis.browser` 与不支持 Promise 返回值的 `runtime.onMessage`），修复随包词库、变体表、原生媒体下载、AI 判定及弹窗消息在旧版/当前 Chrome 上的静默失效。
+
+### 安全与依赖
+
+- 修复 `vite`、`semver`、`minimatch` 全部 4 项 Dependabot 漏洞告警（`GHSA-p4f5-76q4-ffq7`、`GHSA-rfgr-cjwv-66j6`、`GHSA-3924-r96c-gp9w`）。
+
 ### 文档与合规
 
-- 同步更新 `PRIVACY.md`（中英文两段完全对齐）、`README.md`、`ROADMAP.md`、`docs/FIREFOX.md` 与 `docs/AMO-LISTING.md`，明确 `downloads` 权限用途与 Firefox 无内置 `Translator` API 降级体验。
+- 同步更新 `PRIVACY.md`（中英文两段完全对齐）、`README.md`、`ROADMAP.md`、`docs/RELEASING.md`、`docs/FIREFOX.md` 与 `docs/AMO-LISTING.md`，明确 `downloads` 权限用途与 Firefox 无内置 `Translator` API 降级体验。
 
 ## [0.23.0] — 2026-12-20
 
@@ -950,7 +975,8 @@
 - 首个可用版本：黄框标注（内置名单 + 启发式，带理由）、顺手拉黑、待拉黑列表、一键批量拉黑（持久队列）、一键撤销、本地统计。
 - WXT + React 19 + MV3 最小权限架构；X DOM fixtures 锁定 reader→detector 契约；95 个单元测试；pre-push 本地质量门禁。
 
-[Unreleased]: https://github.com/realchendahuang/feedsieve/compare/v0.22.1...HEAD
+[Unreleased]: https://github.com/realchendahuang/feedsieve/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/realchendahuang/feedsieve/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/realchendahuang/feedsieve/compare/v0.22.1...v0.23.0
 [0.22.1]: https://github.com/realchendahuang/feedsieve/compare/v0.22.0...v0.22.1
 [0.22.0]: https://github.com/realchendahuang/feedsieve/compare/v0.21.1...v0.22.0
