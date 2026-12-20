@@ -4,7 +4,12 @@
  * - 一键复制 Markdown / 下载 `.md` / 整串端侧翻译（Chrome Translator API）。
  */
 import { isZhLang, resolveContentLang } from './content-i18n';
-import { resolveDefaultTargetLang, translateTextOnDevice } from './inline-translate';
+import {
+  detectTextLangHeuristic,
+  resolveDefaultTargetLang,
+  shouldOfferInlineTranslate,
+  translateTextOnDevice,
+} from './inline-translate';
 import { renderThreadMarkdown, type ThreadReaderModalController } from './thread-unroll';
 import { CONTENT_Z_INDEX } from './tone-tokens';
 
@@ -110,7 +115,7 @@ export function createThreadReaderModal(): ThreadReaderModalController {
             translateFailed: '翻译失败',
             noTranslation: '无需翻译',
             copyText: '复制文本',
-            copyMd: '复制 MD',
+            copyMd: '复制 Markdown',
             copied: '已复制',
             copyFailed: '复制失败',
             downloadMd: '下载 .md',
@@ -131,7 +136,7 @@ export function createThreadReaderModal(): ThreadReaderModalController {
             translateFailed: 'Failed',
             noTranslation: 'Same language',
             copyText: 'Copy text',
-            copyMd: 'Copy MD',
+            copyMd: 'Copy Markdown',
             copied: 'Copied',
             copyFailed: 'Copy failed',
             downloadMd: 'Download .md',
@@ -207,6 +212,14 @@ export function createThreadReaderModal(): ThreadReaderModalController {
         gap: '6px',
       });
 
+      const targetLang = resolveDefaultTargetLang(uiLang);
+      const canTranslateAny = items.some((item) => {
+        const text = item.text.trim();
+        if (!text) return false;
+        const langGuess = item.lang ?? detectTextLangHeuristic(text) ?? undefined;
+        return shouldOfferInlineTranslate(langGuess, targetLang);
+      });
+
       const translateBtn = makeActionButton(copy.translate);
       const copyTextBtn = makeActionButton(copy.copyText);
       const copyBtn = makeActionButton(copy.copyMd, true);
@@ -214,7 +227,11 @@ export function createThreadReaderModal(): ThreadReaderModalController {
       const closeBtn = makeActionButton('×');
       closeBtn.setAttribute('aria-label', copy.close);
 
-      actions.append(translateBtn, copyTextBtn, copyBtn, downloadBtn, closeBtn);
+      if (canTranslateAny) {
+        actions.append(translateBtn, copyTextBtn, copyBtn, downloadBtn, closeBtn);
+      } else {
+        actions.append(copyTextBtn, copyBtn, downloadBtn, closeBtn);
+      }
       header.append(title, actions);
 
       const statusBar = document.createElement('div');
@@ -324,7 +341,6 @@ export function createThreadReaderModal(): ThreadReaderModalController {
       });
 
       let translatedShown = false;
-      const targetLang = resolveDefaultTargetLang(uiLang);
 
       translateBtn.addEventListener('click', () => {
         if (translatedShown) {

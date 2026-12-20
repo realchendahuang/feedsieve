@@ -210,7 +210,7 @@ describe('content UI fixes', () => {
 
     const buttons = [...overlay.querySelectorAll('button')];
     const translateBtn = buttons.find((b) => b.textContent === '端侧翻译')!;
-    const copyBtn = buttons.find((b) => b.textContent === '复制 MD')!;
+    const copyBtn = buttons.find((b) => b.textContent === '复制 Markdown')!;
     const downloadBtn = buttons.find((b) => b.textContent === '下载 .md')!;
 
     translateBtn.click();
@@ -326,7 +326,7 @@ describe('content UI fixes', () => {
     modal.dispose?.();
   });
 
-  it('thread-unroll fallback copy failure shows ! rather than check', async () => {
+  it('thread-unroll hides on single posts and shows ! when fallback copy fails on a real thread', async () => {
     history.replaceState(null, '', '/alice/status/99');
     document.body.innerHTML = `
       <article data-testid="tweet">
@@ -343,14 +343,42 @@ describe('content UI fixes', () => {
       getLanguage: () => 'en',
       loadModal: () => Promise.reject(new Error('chunk failed')),
     });
+    // Single tweet must NOT inject a thread-unroll button
+    ctrl.scanAll();
+    expect(document.querySelector(`[data-fs-action="${UNROLL_SLOT_ID}"]`)).toBeNull();
+
+    // Once >=2 same-author linked tweets exist, the button appears
+    ctrl.recordTweets([
+      { postId: '98', handle: 'alice', snippet: 'First part', createdAt: 1000 },
+      { postId: '99', handle: 'alice', snippet: 'Second part', inReplyToId: '98', createdAt: 2000 },
+    ]);
     ctrl.scanAll();
     const btn = document.querySelector<HTMLButtonElement>(
       `[data-fs-action="${UNROLL_SLOT_ID}"] button`,
     )!;
-    expect(btn.getAttribute('aria-label')).toBe('Read / export thread');
+    expect(btn.getAttribute('aria-label')).toBe('Read thread (2 posts)');
     btn.click();
     await new Promise((r) => setTimeout(r, 0));
     expect(btn.textContent).toBe('!');
+    ctrl.dispose();
+  });
+
+  it('media-download skips quote-only media inside embedded tweets', () => {
+    document.body.innerHTML = `
+      <article data-testid="tweet">
+        <div data-testid="User-Name"><a href="/alice">Alice</a></div>
+        <a href="/alice/status/500"><time datetime="2026-12-20T00:00:00Z">1h</time></a>
+        <div data-testid="tweetText">Text only main post</div>
+        <div data-slot="embedded-tweet-frame">
+          <div data-testid="tweetPhoto">
+            <img src="https://pbs.twimg.com/media/quoted.jpg?name=small" />
+          </div>
+        </div>
+        <div role="group"><button data-testid="like"></button></div>
+      </article>`;
+    const ctrl = createMediaDownloadController({ getLanguage: () => 'zh' });
+    ctrl.scanAll();
+    expect(document.querySelector(`[data-fs-action="${MEDIA_DOWNLOAD_SLOT_ID}"]`)).toBeNull();
     ctrl.dispose();
   });
 

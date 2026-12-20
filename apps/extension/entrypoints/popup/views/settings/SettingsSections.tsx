@@ -881,6 +881,33 @@ export function FilterDetail({
           />
         </Row>
       </SettingsGroupCard>
+
+      <SettingsGroupCard title={t.postActionsTitle}>
+        <Row label={t.actionMediaDownload} hint={t.actionMediaDownloadHint}>
+          <ToneSwitch
+            checked={ui?.actionMediaDownload ?? false}
+            disabled={ui === null}
+            label={t.actionMediaDownload}
+            onCheckedChange={(enabled) => void updateUi('actionMediaDownload', enabled)}
+          />
+        </Row>
+        <Row label={t.actionThreadUnroll} hint={t.actionThreadUnrollHint}>
+          <ToneSwitch
+            checked={ui?.actionThreadUnroll ?? false}
+            disabled={ui === null}
+            label={t.actionThreadUnroll}
+            onCheckedChange={(enabled) => void updateUi('actionThreadUnroll', enabled)}
+          />
+        </Row>
+        <Row label={t.actionInlineTranslate} hint={t.actionInlineTranslateHint}>
+          <ToneSwitch
+            checked={ui?.actionInlineTranslate ?? false}
+            disabled={ui === null}
+            label={t.actionInlineTranslate}
+            onCheckedChange={(enabled) => void updateUi('actionInlineTranslate', enabled)}
+          />
+        </Row>
+      </SettingsGroupCard>
     </div>
   );
 }

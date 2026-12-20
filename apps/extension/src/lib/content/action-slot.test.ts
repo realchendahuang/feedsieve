@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it } from 'vitest';
 import { REDESIGN_TWEET_HTML } from '../../../../../fixtures/x/timeline/redesign';
-import { createActionSlot } from './action-slot';
+import {
+  ACTION_GROUP_CLASS,
+  ACTION_SLOT_CSS,
+  createActionSlot,
+  mountActionSlot,
+  removeActionSlotElement,
+} from './action-slot';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -39,4 +45,35 @@ it('ignores injected .fs-views slots when cloning a native action button templat
   expect(slot.root.classList.contains('fs-views')).toBe(false);
   expect(slot.root.hasAttribute('data-fs-views')).toBe(false);
   expect(slot.button.classList.contains('fs-views-btn')).toBe(false);
+});
+
+it('mounts injected actions into a compact group inside the trailing bookmark+share cluster and cleans empty wrapper', () => {
+  document.body.innerHTML = REDESIGN_TWEET_HTML;
+  const group = document.querySelector('[role="group"]')!;
+  const cluster = group.lastElementChild!;
+  cluster
+    .querySelector('[data-engagement-action="bookmark"] button')!
+    .insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24"><path d="M0 0h1"/></svg>');
+  cluster
+    .querySelector('[data-engagement-action="share"]')!
+    .insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24"><path d="M1 1h2"/></svg>');
+
+  const dl = createActionSlot(group, 'media-download', 'Download media');
+  const tr = createActionSlot(group, 'inline-translate', 'Translate');
+  mountActionSlot(group, dl.root);
+  mountActionSlot(group, tr.root);
+
+  const ownGroup = cluster.querySelector(`:scope > .${ACTION_GROUP_CLASS}`);
+  expect(ownGroup).not.toBeNull();
+  expect(ownGroup!.children).toHaveLength(2);
+  expect(group.querySelectorAll(`:scope > .${ACTION_GROUP_CLASS}`)).toHaveLength(0);
+
+  removeActionSlotElement(dl.root);
+  expect(cluster.querySelector(`:scope > .${ACTION_GROUP_CLASS}`)).not.toBeNull();
+  removeActionSlotElement(tr.root);
+  expect(cluster.querySelector(`:scope > .${ACTION_GROUP_CLASS}`)).toBeNull();
+
+  expect(ACTION_SLOT_CSS).toContain('[data-fs-action="media-download"]');
+  expect(ACTION_SLOT_CSS).toContain('[data-fs-action="thread-unroll"]');
+  expect(ACTION_SLOT_CSS).toContain('[data-fs-action="inline-translate"]');
 });

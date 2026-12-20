@@ -11,7 +11,14 @@ import {
   tweetSelectors,
 } from '@feedsieve/x-adapter';
 import type { UiLanguage } from '../platform/i18n';
-import { actionIcon, alignActionSlot, createActionSlot, type ActionSlot } from './action-slot';
+import {
+  actionIcon,
+  alignActionSlot,
+  createActionSlot,
+  mountActionSlot,
+  removeActionSlotElement,
+  type ActionSlot,
+} from './action-slot';
 import { isZhLang, resolveContentLang } from './content-i18n';
 
 export const TRANSLATE_SLOT_ID = 'inline-translate';
@@ -121,6 +128,41 @@ function setCache(key: string, value: string): void {
   }
 }
 
+/** 轻量启发式语种判断（用于 DOM 无 lang 字段时的预判与兜底）。 */
+export function detectTextLangHeuristic(text: string): string | null {
+  const sample = text
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/@[a-zA-Z0-9_]+/g, ' ')
+    .replace(/#[a-zA-Z0-9_\u4e00-\u9fff]+/g, ' ')
+    .trim();
+  if (!sample) return null;
+  if (/[\u3040-\u30ff]/.test(sample)) return 'ja';
+  if (/[\uac00-\ud7af]/.test(sample)) return 'ko';
+  const cjk = (sample.match(/[\u4e00-\u9fff]/g) ?? []).length;
+  const latin = (sample.match(/[a-zA-Z]/g) ?? []).length;
+  if (cjk > 0 && latin <= cjk * 2) return 'zh';
+  if (latin >= 6 && latin > cjk * 2) return 'en';
+  if (cjk > 0) return 'zh';
+  return null;
+}
+
+function readOwnTweetText(article: HTMLElement): {
+  text: string;
+  anchorEl: HTMLElement | null;
+} {
+  const nodes = findTweetOwnTextElements(article) as HTMLElement[];
+  if (nodes.length === 0) return { text: '', anchorEl: null };
+  const parts: string[] = [];
+  for (const node of nodes) {
+    const t = node.innerText?.trim() ?? node.textContent?.trim() ?? '';
+    if (t) parts.push(t);
+  }
+  return {
+    text: parts.join('\n\n'),
+    anchorEl: nodes.at(-1) ?? null,
+  };
+}
+
 async function detectSourceLang(text: string, hint?: string): Promise<string | null> {
   if (hint && !SKIP_LANGS.has(hint.toLowerCase())) {
     return hint.toLowerCase().split('-')[0] ?? null;
@@ -142,14 +184,7 @@ async function detectSourceLang(text: string, hint?: string): Promise<string | n
       // 忽略探测异常，走启发式
     }
   }
-  // 轻量启发式兜底：含假名→ja，含韩文→ko，含大量拉丁字母且少汉字→en，否则 zh
-  if (/[\u3040-\u30ff]/.test(text)) return 'ja';
-  if (/[\uac00-\ud7af]/.test(text)) return 'ko';
-  const cjk = (text.match(/[\u4e00-\u9fff]/g) ?? []).length;
-  const latin = (text.match(/[a-zA-Z]/g) ?? []).length;
-  if (latin > cjk * 2) return 'en';
-  if (cjk > 0) return 'zh';
-  return null;
+  return detectTextLangHeuristic(text);
 }
 
 /** 执行一次端侧翻译（纯函数可复用在时间线与串推纯净阅读器）。 */
@@ -315,15 +350,41 @@ function showFallbackTranslateHint(
   textEl.insertAdjacentElement('afterend', block);
 }
 
+function showTransientTranslateNotice(
+  article: HTMLElement,
+  anchorEl: HTMLElement,
+  message: string,
+): void {
+  article.querySelector<HTMLElement>(`[${TRANSLATION_BLOCK_ATTR}]`)?.remove();
+  const block = document.createElement('div');
+  block.setAttribute(TRANSLATION_BLOCK_ATTR, '1');
+  block.textContent = message;
+  Object.assign(block.style, {
+    marginTop: '6px',
+    paddingLeft: '10px',
+    borderLeft: '2px solid var(--fs-tone-border, rgba(128,128,128,0.4))',
+    color: 'var(--fs-tone-ink-muted, inherit)',
+    fontSize: '12px',
+    lineHeight: '1.5',
+    fontFamily: 'var(--fs-tone-sans, system-ui, sans-serif)',
+  });
+  anchorEl.insertAdjacentElement('afterend', block);
+  window.setTimeout(() => {
+    if (block.isConnected) block.remove();
+  }, 2400);
+}
+
 export function createInlineTranslateController(deps?: {
   getLanguage?: () => UiLanguage;
   getTargetLang?: () => string;
   isEnabled?: () => boolean;
 }) {
-  const isEnabled = deps?.isEnabled ?? (() => true);
+  const isEnabledDep = deps?.isEnabled ?? (() => true);
+  let enabledOverride: boolean | null = null;
+  const isEnabled = () => enabledOverride ?? isEnabledDep();
   const getLang = () => resolveContentLang(deps?.getLanguage?.());
   const getTargetLang = deps?.getTargetLang ?? (() => resolveDefaultTargetLang(getLang()));
-  const slots = new WeakMap<HTMLElement, ActionSlot>();
+  let slots = new WeakMap<HTMLElement, ActionSlot>();
   const langMap = new Map<string, string>();
 
   const onTranslateClick = async (
@@ -339,12 +400,12 @@ export function createInlineTranslateController(deps?: {
       slot.setContent(actionIcon('translate'));
       return;
     }
-    const textEl = findTweetOwnTextElements(article)[0] as HTMLElement | undefined;
-    const rawText = textEl?.innerText?.trim() ?? textEl?.textContent?.trim() ?? '';
-    if (!textEl || !rawText) return;
+    const { text: rawText, anchorEl } = readOwnTweetText(article);
+    if (!anchorEl || !rawText) return;
     const identity = extractTweetIdentity(article);
     const postId = identity?.postId;
     const uiLang = getLang();
+    const zh = isZhLang(uiLang);
     const targetLang = getTargetLang();
 
     slot.button.disabled = true;
@@ -361,7 +422,7 @@ export function createInlineTranslateController(deps?: {
     slot.button.disabled = false;
 
     if (result.ok) {
-      toggleTranslationBlock(article, textEl, result.text);
+      toggleTranslationBlock(article, anchorEl, result.text);
       slot.setContent(actionIcon('translate'));
       return;
     }
@@ -369,12 +430,59 @@ export function createInlineTranslateController(deps?: {
       (result.reason === 'unsupported' || result.reason === 'unavailable') &&
       result.fallbackUrl
     ) {
-      showFallbackTranslateHint(article, textEl, result.fallbackUrl, result.reason, uiLang);
+      showFallbackTranslateHint(article, anchorEl, result.fallbackUrl, result.reason, uiLang);
       slot.setContent(actionIcon('translate'));
       return;
     }
-    slot.setContent(result.reason === 'same-lang' ? '=' : '!');
-    window.setTimeout(() => slot.setContent(actionIcon('translate')), 1400);
+    slot.setContent(actionIcon('translate'));
+    showTransientTranslateNotice(
+      article,
+      anchorEl,
+      result.reason === 'same-lang'
+        ? zh
+          ? '与当前界面语种相同，无需翻译'
+          : 'Already in target language'
+        : zh
+          ? '端侧翻译失败，请稍后重试'
+          : 'Translation failed, please retry',
+    );
+  };
+
+  const clearDom = (): void => {
+    for (const el of document.querySelectorAll(`[data-fs-action="${TRANSLATE_SLOT_ID}"]`)) {
+      removeActionSlotElement(el);
+    }
+    for (const el of document.querySelectorAll(`[${TRANSLATION_BLOCK_ATTR}]`)) {
+      el.remove();
+    }
+    slots = new WeakMap<HTMLElement, ActionSlot>();
+  };
+
+  const scanAll = (root: ParentNode = document, articles?: readonly HTMLElement[]): void => {
+    if (!isEnabled()) return;
+    const targetLang = getTargetLang();
+    const list = articles ?? root.querySelectorAll<HTMLElement>(tweetSelectors.article);
+    for (const article of list) {
+      if (slots.has(article)) continue;
+      const { text: ownText, anchorEl } = readOwnTweetText(article);
+      if (!anchorEl || !ownText) continue;
+      const identity = extractTweetIdentity(article);
+      const mappedLang = identity?.postId ? langMap.get(identity.postId) : undefined;
+      const resolvedLang = mappedLang ?? detectTextLangHeuristic(ownText) ?? undefined;
+      // 克制注入：时间线与详情页统一按语种过滤，同语种（如中文看中文）绝不挂翻译按钮
+      if (!shouldOfferInlineTranslate(resolvedLang, targetLang)) continue;
+      const group = findTweetActionGroup(article);
+      if (!group || group.querySelector(`[data-fs-action="${TRANSLATE_SLOT_ID}"]`)) continue;
+      const label = isZhLang(getLang()) ? '端侧翻译' : 'Translate';
+      const slot = createActionSlot(group, TRANSLATE_SLOT_ID, label);
+      slot.setContent(actionIcon('translate'));
+      slot.button.addEventListener('click', (event) => {
+        void onTranslateClick(article, slot, event);
+      });
+      mountActionSlot(group, slot.root);
+      alignActionSlot(slot.root);
+      slots.set(article, slot);
+    }
   };
 
   return {
@@ -388,46 +496,17 @@ export function createInlineTranslateController(deps?: {
         }
       }
     },
-    scanAll(root: ParentNode = document, articles?: readonly HTMLElement[]): void {
-      if (!isEnabled()) return;
-      const targetLang = getTargetLang();
-      const isDetail = /\/status\/\d+/.test(location.pathname);
-      const list = articles ?? root.querySelectorAll<HTMLElement>(tweetSelectors.article);
-      for (const article of list) {
-        if (slots.has(article)) continue;
-        const identity = extractTweetIdentity(article);
-        const lang = identity?.postId ? langMap.get(identity.postId) : undefined;
-        // 克制注入：时间线只给确定非目标语言的帖子挂「译」，详情页全部可点
-        if (!isDetail && !shouldOfferInlineTranslate(lang, targetLang)) continue;
-        if (!findTweetOwnTextElements(article)[0]) continue;
-        const group = findTweetActionGroup(article);
-        if (!group || group.querySelector(`[data-fs-action="${TRANSLATE_SLOT_ID}"]`)) continue;
-        const label = isZhLang(getLang()) ? '端侧翻译' : 'Translate';
-        const slot = createActionSlot(group, TRANSLATE_SLOT_ID, label);
-        slot.setContent(actionIcon('translate'));
-        slot.button.addEventListener('click', (event) => {
-          void onTranslateClick(article, slot, event);
-        });
-        group.appendChild(slot.root);
-        alignActionSlot(slot.root);
-        slots.set(article, slot);
-      }
+    scanAll,
+    setEnabled(next: boolean): void {
+      enabledOverride = next;
+      if (!next) clearDom();
     },
     refreshLanguage(): void {
-      const label = isZhLang(getLang()) ? '端侧翻译' : 'Translate';
-      for (const btn of document.querySelectorAll<HTMLButtonElement>(
-        `[data-fs-action="${TRANSLATE_SLOT_ID}"] button`,
-      )) {
-        btn.setAttribute('aria-label', label);
-        btn.title = label;
-      }
+      clearDom();
+      scanAll();
     },
     dispose(): void {
-      for (const el of document.querySelectorAll(
-        `[data-fs-action="${TRANSLATE_SLOT_ID}"], [${TRANSLATION_BLOCK_ATTR}]`,
-      )) {
-        el.remove();
-      }
+      clearDom();
     },
   };
 }

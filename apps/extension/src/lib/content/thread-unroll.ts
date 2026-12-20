@@ -12,7 +12,14 @@ import {
 } from '@feedsieve/x-adapter';
 import type { UiLanguage } from '../platform/i18n';
 import type { SanitizedTweetStat } from '../platform/xhr-bridge-guard';
-import { actionIcon, alignActionSlot, createActionSlot, type ActionSlot } from './action-slot';
+import {
+  actionIcon,
+  alignActionSlot,
+  createActionSlot,
+  mountActionSlot,
+  removeActionSlotElement,
+  type ActionSlot,
+} from './action-slot';
 import { isZhLang, resolveContentLang } from './content-i18n';
 import { loadLazyModule } from './lazy-chunk';
 
@@ -141,6 +148,10 @@ function domArticlesAsThreadItems(): ThreadTweetItem[] {
     )) {
       const closest = img.closest('article');
       if (closest && closest !== article) continue;
+      const quoteFrame = img.closest(
+        '[data-slot="embedded-tweet-frame"], [data-testid="quoteTweet"]',
+      );
+      if (quoteFrame && article.contains(quoteFrame)) continue;
       const orig = toOriginalPhotoUrl(img.getAttribute('src') ?? img.src);
       if (orig && !mediaUrls.includes(orig.url)) mediaUrls.push(orig.url);
     }
@@ -159,7 +170,9 @@ export function createThreadUnrollController(deps?: {
   isEnabled?: () => boolean;
   getLanguage?: () => UiLanguage;
 }) {
-  const isEnabled = deps?.isEnabled ?? (() => true);
+  const isEnabledDep = deps?.isEnabled ?? (() => true);
+  let enabledOverride: boolean | null = null;
+  const isEnabled = () => enabledOverride ?? isEnabledDep();
   const getLang = () => resolveContentLang(deps?.getLanguage?.());
   const loadModal =
     deps?.loadModal ??
@@ -169,8 +182,17 @@ export function createThreadUnrollController(deps?: {
       ));
 
   const tweetCache = new Map<string, ThreadTweetItem>();
-  const slots = new WeakMap<HTMLElement, ActionSlot>();
+  let slots = new WeakMap<HTMLElement, ActionSlot>();
   let modalInstance: ThreadReaderModalController | null = null;
+
+  const resolveItems = (
+    postId: string,
+    handle: string | undefined,
+    domItems: readonly ThreadTweetItem[],
+  ): ThreadTweetItem[] => {
+    const mergedPool: ThreadTweetItem[] = [...tweetCache.values(), ...domItems];
+    return assembleAuthorThread(mergedPool, postId, handle);
+  };
 
   const openForArticle = async (
     article: HTMLElement,
@@ -182,10 +204,10 @@ export function createThreadUnrollController(deps?: {
     const id = extractTweetIdentity(article);
     if (!id?.postId) return;
 
-    const mergedPool: ThreadTweetItem[] = [...tweetCache.values(), ...domArticlesAsThreadItems()];
-    let items = assembleAuthorThread(mergedPool, id.postId, id.author.handle);
+    const domItems = domArticlesAsThreadItems();
+    let items = resolveItems(id.postId, id.author.handle, domItems);
     if (items.length === 0) {
-      const fallback = domArticlesAsThreadItems().find((t) => t.postId === id.postId);
+      const fallback = domItems.find((t) => t.postId === id.postId);
       if (fallback) items = [fallback];
     }
     if (items.length === 0) return;
@@ -215,6 +237,17 @@ export function createThreadUnrollController(deps?: {
     }
   };
 
+  const clearDom = (): void => {
+    modalInstance?.close();
+    modalInstance?.dispose?.();
+    modalInstance = null;
+    document.getElementById(READER_STYLE_ID)?.remove();
+    for (const el of document.querySelectorAll(`[data-fs-action="${UNROLL_SLOT_ID}"]`)) {
+      removeActionSlotElement(el);
+    }
+    slots = new WeakMap<HTMLElement, ActionSlot>();
+  };
+
   return {
     recordTweets(tweets: readonly SanitizedTweetStat[]): void {
       for (const t of tweets) {
@@ -239,26 +272,37 @@ export function createThreadUnrollController(deps?: {
     },
     scanAll(root: ParentNode = document, articles?: readonly HTMLElement[]): void {
       if (!isEnabled()) return;
-      // 克制入口：只在推文详情页提供「展开串推」按钮，保持时间线干净
+      // 克制入口：只在推文详情页、且确实构成同作者 ≥2 条串推时才挂按钮（单帖不凑热闹）
       if (!/\/status\/\d+/.test(location.pathname)) return;
       const list = articles ?? root.querySelectorAll<HTMLElement>(tweetSelectors.article);
+      const domItems = domArticlesAsThreadItems();
       for (const article of list) {
         if (slots.has(article)) continue;
+        const id = extractTweetIdentity(article);
+        if (!id?.postId) continue;
+        const threadItems = resolveItems(id.postId, id.author.handle, domItems);
+        if (threadItems.length < 2) continue;
         const group = findTweetActionGroup(article);
         if (!group || group.querySelector(`[data-fs-action="${UNROLL_SLOT_ID}"]`)) continue;
-        const label = isZhLang(getLang()) ? '纯净阅读 / 导出串推' : 'Read / export thread';
+        const label = isZhLang(getLang())
+          ? `展开串推（${threadItems.length} 条）`
+          : `Read thread (${threadItems.length} posts)`;
         const slot = createActionSlot(group, UNROLL_SLOT_ID, label);
         slot.setContent(actionIcon('unroll'));
         slot.button.addEventListener('click', (event) => {
           void openForArticle(article, slot, event);
         });
-        group.appendChild(slot.root);
+        mountActionSlot(group, slot.root);
         alignActionSlot(slot.root);
         slots.set(article, slot);
       }
     },
+    setEnabled(next: boolean): void {
+      enabledOverride = next;
+      if (!next) clearDom();
+    },
     refreshLanguage(): void {
-      const label = isZhLang(getLang()) ? '纯净阅读 / 导出串推' : 'Read / export thread';
+      const label = isZhLang(getLang()) ? '展开串推阅读 / 导出 Markdown' : 'Read / export thread';
       for (const btn of document.querySelectorAll<HTMLButtonElement>(
         `[data-fs-action="${UNROLL_SLOT_ID}"] button`,
       )) {
@@ -270,12 +314,7 @@ export function createThreadUnrollController(deps?: {
       modalInstance?.close();
     },
     dispose(): void {
-      modalInstance?.close();
-      modalInstance?.dispose?.();
-      document.getElementById(READER_STYLE_ID)?.remove();
-      for (const el of document.querySelectorAll(`[data-fs-action="${UNROLL_SLOT_ID}"]`)) {
-        el.remove();
-      }
+      clearDom();
     },
   };
 }

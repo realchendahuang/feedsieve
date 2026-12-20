@@ -123,6 +123,12 @@ import {
   subscribeSearchAssistEnabled,
   subscribeSearchSidebarChannelsEnabled,
 } from '../src/lib/settings/search-assist';
+import {
+  DEFAULT_UI_SETTINGS,
+  getUiSettings,
+  subscribeUiSettings,
+  type UiSettings,
+} from '../src/lib/settings/ui-settings';
 import { createStudioGuideUi } from '../src/lib/studio/studio-guide-ui';
 import { createStudioIngest } from '../src/lib/studio/studio-ingest';
 import { createStudioPageEnhance } from '../src/lib/studio/studio-page-enhance';
@@ -523,9 +529,10 @@ export default defineContentScript({
     // 界面净化（过滤 › 过滤设置 › 界面净化）：默认关闭，只改 X 自己的外观
     const cleanUi = createCleanUi();
     cleanUi.start();
-    // 推文一键媒体下载（原图 / 最高码率 MP4 / GIF）：零额外 X 请求，走原生 browser.downloads
+    let uiSettings: UiSettings = DEFAULT_UI_SETTINGS;
+    // 推文一键媒体下载（原图 / 最高码率 MP4 / GIF）：默认隐藏关闭，按用户在「设置 → 推文操作栏」中开启
     const mediaDownload = createMediaDownloadController({
-      isEnabled: () => true,
+      isEnabled: () => uiSettings.actionMediaDownload,
       getLanguage: () => state.uiLanguage,
     });
     // 账号属地本地缓存 + 自定义过滤规则（仅标黄/温和折叠，绝不自动拉黑）
@@ -539,15 +546,39 @@ export default defineContentScript({
       isEnabled: () => modules.filter,
     });
     customFilterRunner.start();
-    // 任意串推纯净阅读 + Markdown 导出 & Chrome 端侧内联翻译（零上传、Firefox 自动降级预览代理）
+    // 任意串推纯净阅读 + Markdown 导出 & Chrome 端侧内联翻译：默认隐藏关闭，开启后也严控触发条件
     const threadUnroll = createThreadUnrollController({
-      isEnabled: () => true,
+      isEnabled: () => uiSettings.actionThreadUnroll,
       getLanguage: () => state.uiLanguage,
     });
     const inlineTranslate = createInlineTranslateController({
-      isEnabled: () => true,
+      isEnabled: () => uiSettings.actionInlineTranslate,
       getLanguage: () => state.uiLanguage,
     });
+    const applyPostActionSettings = (next: UiSettings): void => {
+      uiSettings = next;
+      mediaDownload.setEnabled(next.actionMediaDownload);
+      threadUnroll.setEnabled(next.actionThreadUnroll);
+      inlineTranslate.setEnabled(next.actionInlineTranslate);
+      if (next.actionMediaDownload || next.actionThreadUnroll || next.actionInlineTranslate) {
+        const articles = [...document.querySelectorAll<HTMLElement>(tweetSelectors.article)];
+        if (next.actionMediaDownload) runSafe(() => mediaDownload.scanAll(document, articles));
+        if (next.actionThreadUnroll) runSafe(() => threadUnroll.scanAll(document, articles));
+        if (next.actionInlineTranslate) runSafe(() => inlineTranslate.scanAll(document, articles));
+      }
+    };
+    void getUiSettings()
+      .then((next) => {
+        if (!contentInvalidated) applyPostActionSettings(next);
+      })
+      .catch(() => {
+        if (!contentInvalidated) applyPostActionSettings(DEFAULT_UI_SETTINGS);
+      });
+    track(
+      subscribeUiSettings((next) => {
+        if (!contentInvalidated) applyPostActionSettings(next);
+      }),
+    );
     // 主页补全：用户点工具条图标后才慢慢往下滚，模拟人滑动的节奏。
     // 状态广播给扩展页：面板关掉再打开也能看到进度和「停止」。
     const profileFill = createProfileFill({

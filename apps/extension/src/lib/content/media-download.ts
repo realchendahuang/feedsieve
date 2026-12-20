@@ -19,7 +19,14 @@ import {
   type MediaDownloadResponse,
 } from '../platform/media-download-bridge';
 import type { SanitizedMediaItem, SanitizedTweetStat } from '../platform/xhr-bridge-guard';
-import { actionIcon, alignActionSlot, createActionSlot, type ActionSlot } from './action-slot';
+import {
+  actionIcon,
+  alignActionSlot,
+  createActionSlot,
+  mountActionSlot,
+  removeActionSlotElement,
+  type ActionSlot,
+} from './action-slot';
 import { isZhLang, resolveContentLang } from './content-i18n';
 import { loadLazyModule } from './lazy-chunk';
 import { CONTENT_Z_INDEX } from './tone-tokens';
@@ -52,6 +59,7 @@ export interface MediaDownloadController {
   recordTweets(tweets: readonly SanitizedTweetStat[]): void;
   decorateArticle(article: HTMLElement): void;
   scanAll(root?: ParentNode, articles?: readonly HTMLElement[]): void;
+  setEnabled(enabled: boolean): void;
   refreshLanguage(): void;
   closePopover(): void;
   dispose(): void;
@@ -107,6 +115,13 @@ function showInlineNotice(anchor: HTMLElement, text: string): void {
   window.setTimeout(() => el.remove(), 2200);
 }
 
+function isInsideQuotedMedia(el: Element, article: HTMLElement): boolean {
+  const closestArticle = el.closest('article');
+  if (closestArticle && closestArticle !== article) return true;
+  const quoteFrame = el.closest('[data-slot="embedded-tweet-frame"], [data-testid="quoteTweet"]');
+  return !!quoteFrame && article.contains(quoteFrame);
+}
+
 /** DOM 兜底：首屏 SSR 或未经过 GraphQL 的图片推文仍可一键下载 orig 原图。 */
 export function extractDomPhotoItems(article: HTMLElement): SanitizedMediaItem[] {
   const seen = new Set<string>();
@@ -115,8 +130,7 @@ export function extractDomPhotoItems(article: HTMLElement): SanitizedMediaItem[]
   for (const img of imgs) {
     if (items.length >= 8) break;
     // 跳过引用帖内部图片，避免下错推文
-    const closestArticle = img.closest('article');
-    if (closestArticle && closestArticle !== article) continue;
+    if (isInsideQuotedMedia(img, article)) continue;
     const rawSrc = img.getAttribute('src') ?? img.src;
     const normalized = toOriginalPhotoUrl(rawSrc);
     if (!normalized || seen.has(normalized.url)) continue;
@@ -132,21 +146,19 @@ export function extractDomPhotoItems(article: HTMLElement): SanitizedMediaItem[]
 }
 
 function articleHasMediaDom(article: HTMLElement): boolean {
-  if (
-    article.querySelector(
-      'img[src*="pbs.twimg.com/media/"], [data-testid="tweetPhoto"], [data-testid="videoPlayer"], video',
-    )
-  ) {
-    return true;
+  for (const node of article.querySelectorAll(
+    'img[src*="pbs.twimg.com/media/"], [data-testid="tweetPhoto"], [data-testid="videoPlayer"], video',
+  )) {
+    if (!isInsideQuotedMedia(node, article)) return true;
   }
   return false;
 }
 
 function articleHasVideoDom(article: HTMLElement): boolean {
-  const video = article.querySelector('video, [data-testid="videoPlayer"]');
-  if (!video) return false;
-  const closestArticle = video.closest('article');
-  return !closestArticle || closestArticle === article;
+  for (const video of article.querySelectorAll('video, [data-testid="videoPlayer"]')) {
+    if (!isInsideQuotedMedia(video, article)) return true;
+  }
+  return false;
 }
 
 async function sendMediaDownload(
@@ -180,7 +192,9 @@ export function createMediaDownloadController(deps?: {
   loadPopover?: () => Promise<MediaDownloadPopoverController>;
   download?: (entry: TweetMediaEntry, item: SanitizedMediaItem, index: number) => Promise<boolean>;
 }): MediaDownloadController {
-  const isEnabled = deps?.isEnabled ?? (() => true);
+  const isEnabledDep = deps?.isEnabled ?? (() => true);
+  let enabledOverride: boolean | null = null;
+  const isEnabled = () => enabledOverride ?? isEnabledDep();
   const getLang = () => resolveContentLang(deps?.getLanguage?.());
   const loadPopover =
     deps?.loadPopover ??
@@ -191,7 +205,7 @@ export function createMediaDownloadController(deps?: {
   const downloadFn = deps?.download ?? sendMediaDownload;
 
   const cache = new Map<string, TweetMediaEntry>();
-  const slots = new WeakMap<HTMLElement, ActionSlot>();
+  let slots = new WeakMap<HTMLElement, ActionSlot>();
   let popoverInstance: MediaDownloadPopoverController | null = null;
 
   const setCache = (entry: TweetMediaEntry): void => {
@@ -316,9 +330,21 @@ export function createMediaDownloadController(deps?: {
     slot.button.addEventListener('click', (event) => {
       void onButtonClick(article, slot, event);
     });
-    group.appendChild(slot.root);
+    mountActionSlot(group, slot.root);
     alignActionSlot(slot.root);
     slots.set(article, slot);
+  };
+
+  const clearDom = (): void => {
+    popoverInstance?.close(false);
+    popoverInstance?.dispose?.();
+    popoverInstance = null;
+    document.getElementById(POPOVER_STYLE_ID)?.remove();
+    for (const el of document.querySelectorAll(`[data-fs-action="${MEDIA_DOWNLOAD_SLOT_ID}"]`)) {
+      removeActionSlotElement(el);
+    }
+    document.getElementById(TOAST_ID)?.remove();
+    slots = new WeakMap<HTMLElement, ActionSlot>();
   };
 
   return {
@@ -341,6 +367,12 @@ export function createMediaDownloadController(deps?: {
         decorateArticle(article);
       }
     },
+    setEnabled(next: boolean) {
+      enabledOverride = next;
+      if (!next) {
+        clearDom();
+      }
+    },
     refreshLanguage() {
       const label = isZhLang(getLang()) ? '下载媒体' : 'Download media';
       for (const btn of document.querySelectorAll<HTMLButtonElement>(
@@ -354,13 +386,7 @@ export function createMediaDownloadController(deps?: {
       popoverInstance?.close(false);
     },
     dispose() {
-      popoverInstance?.close(false);
-      popoverInstance?.dispose?.();
-      document.getElementById(POPOVER_STYLE_ID)?.remove();
-      for (const el of document.querySelectorAll(`[data-fs-action="${MEDIA_DOWNLOAD_SLOT_ID}"]`)) {
-        el.remove();
-      }
-      document.getElementById(TOAST_ID)?.remove();
+      clearDom();
     },
     getEntry(postId) {
       return cache.get(postId);

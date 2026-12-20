@@ -1,11 +1,17 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildTranslateFallbackUrl,
+  createInlineTranslateController,
+  detectTextLangHeuristic,
   shouldOfferInlineTranslate,
+  TRANSLATE_SLOT_ID,
   translateTextOnDevice,
 } from './inline-translate';
 
 afterEach(() => {
+  document.body.replaceChildren();
+  history.replaceState(null, '', '/');
   vi.unstubAllGlobals();
 });
 
@@ -103,5 +109,36 @@ describe('inline-translate', () => {
       reason: 'unavailable',
       fallbackUrl: 'https://fixupx.com/alice/status/200/zh',
     });
+  });
+
+  it('详情页也按语种过滤：中文推文在中文界面不挂翻译按钮，外语推文正常挂载并支持开关清理', () => {
+    expect(detectTextLangHeuristic('Gemini Agent 竟然有两套东西，默认断网隔离')).toBe('zh');
+    expect(detectTextLangHeuristic('Hello world from X redesign timeline')).toBe('en');
+
+    history.replaceState(null, '', '/alice/status/301');
+    document.body.innerHTML = `
+      <article data-testid="tweet">
+        <div data-testid="User-Name"><a href="/alice">Alice</a></div>
+        <a href="/alice/status/301"><time datetime="2026-12-20T00:00:00Z">1h</time></a>
+        <div data-testid="tweetText">Gemini Agent 竟然有两套东西，默认是断网隔离的。</div>
+        <div role="group"><button data-testid="like"></button></div>
+      </article>`;
+    const ctrl = createInlineTranslateController({ getLanguage: () => 'zh' });
+    ctrl.scanAll();
+    expect(document.querySelector(`[data-fs-action="${TRANSLATE_SLOT_ID}"]`)).toBeNull();
+
+    document.body.innerHTML = `
+      <article data-testid="tweet">
+        <div data-testid="User-Name"><a href="/bob">Bob</a></div>
+        <a href="/bob/status/302"><time datetime="2026-12-20T00:00:00Z">1h</time></a>
+        <div data-testid="tweetText">This is an English post about browser extensions.</div>
+        <div role="group"><button data-testid="like"></button></div>
+      </article>`;
+    ctrl.scanAll();
+    expect(document.querySelector(`[data-fs-action="${TRANSLATE_SLOT_ID}"]`)).not.toBeNull();
+
+    ctrl.setEnabled(false);
+    expect(document.querySelector(`[data-fs-action="${TRANSLATE_SLOT_ID}"]`)).toBeNull();
+    ctrl.dispose();
   });
 });
