@@ -212,6 +212,10 @@ export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
       assertReadableContrast(bdColors.fg, bdColors.bg, 4.5, `block-dialog:${themeKey}`, theme.bg);
       await page.keyboard.press('Escape');
       await page.waitForSelector('.fs-block-dialog', { state: 'detached', timeout: 5_000 });
+      await page.waitForSelector('.fs-block-dialog-exiting, .fs-block-backdrop-exiting', {
+        state: 'detached',
+        timeout: 5_000,
+      });
 
       // 1d. Search Assist dialog + Escape close
       await page.locator('#search-capsule .fs-search-trigger').click();
@@ -225,6 +229,7 @@ export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
         theme.bg,
       );
       if (themeKey === 'dark' || themeKey === 'dim') {
+        await page.waitForTimeout(240); // allow fs-overlay-enter animation to settle
         const s = await captureScreenshot(
           page,
           screenshotsDir,

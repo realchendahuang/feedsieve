@@ -280,7 +280,7 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
       // === 2. Settings directory + ALL Level 2 subpages × Light & Dark ===
       const dirLabel = `settings:directory:${theme}`;
       await popup.goto(`chrome-extension://${extensionId}/popup.html?view=settings`);
-      await popup.waitForSelector('.popup-content button', { timeout: 10_000 });
+      await popup.waitForSelector('.popup-content button.settings-ios-cell', { timeout: 10_000 });
       await popup.waitForTimeout(220);
 
       if (!skipBrandCheck) {
@@ -302,14 +302,14 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
       );
       if (dirShot) screenshots.push(dirShot);
 
-      const sectionCount = await popup.locator('.popup-content button').count();
+      const sectionCount = await popup.locator('.popup-content button.settings-ios-cell').count();
       assert(
         sectionCount >= 10,
         `[${dirLabel}] Expected >=10 settings sections, got ${sectionCount}`,
       );
 
       for (let i = 0; i < sectionCount; i += 1) {
-        const btn = popup.locator('.popup-content button').nth(i);
+        const btn = popup.locator('.popup-content button.settings-ios-cell').nth(i);
         const btnText = (await btn.innerText()).trim().replace(/\s+/g, ' ').slice(0, 28);
         await btn.click();
         await popup.waitForTimeout(220);
