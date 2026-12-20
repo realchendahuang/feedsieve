@@ -1,3 +1,5 @@
+import { wrapMessageListener } from './extension-browser';
+
 /** Packaged data is read only by the extension worker, never fetched from X. */
 export const RUNTIME_DATA_PATHS = [
   '/community/lists/official.json',
@@ -75,21 +77,23 @@ export function registerRuntimeDataWorker(): void {
     inflight.set(path, pending);
     return pending;
   };
-  browser.runtime.onMessage.addListener((message: unknown, sender) => {
-    const msg = message as { type?: unknown; path?: unknown; asText?: unknown } | null;
-    if (msg?.type !== RUNTIME_DATA_MESSAGE) return undefined;
-    if (sender.id !== browser.runtime.id || !RUNTIME_DATA_PATHS.includes(msg.path as DataPath)) {
-      return Promise.resolve({ ok: false, error: 'Invalid packaged resource request' });
-    }
-    const task =
-      msg.asText === true
-        ? workerTextReader!(msg.path as DataPath)
-        : workerReader!(msg.path as DataPath);
-    return task.then(
-      (data) => ({ ok: true, data }),
-      (error: unknown) => ({ ok: false, error: String(error) }),
-    );
-  });
+  browser.runtime.onMessage.addListener(
+    wrapMessageListener((message: unknown, sender) => {
+      const msg = message as { type?: unknown; path?: unknown; asText?: unknown } | null;
+      if (msg?.type !== RUNTIME_DATA_MESSAGE) return undefined;
+      if (sender.id !== browser.runtime.id || !RUNTIME_DATA_PATHS.includes(msg.path as DataPath)) {
+        return Promise.resolve({ ok: false, error: 'Invalid packaged resource request' });
+      }
+      const task =
+        msg.asText === true
+          ? workerTextReader!(msg.path as DataPath)
+          : workerReader!(msg.path as DataPath);
+      return task.then(
+        (data) => ({ ok: true, data }),
+        (error: unknown) => ({ ok: false, error: String(error) }),
+      );
+    }),
+  );
 }
 
 export async function loadRuntimeDataText(path: DataPath): Promise<string> {

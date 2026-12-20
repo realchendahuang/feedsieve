@@ -16,6 +16,7 @@ import {
   fillMainComposerImage,
 } from '../compose/compose-image';
 import { scrollToPost } from '../insight/locate';
+import { wrapMessageListener } from '../platform/extension-browser';
 import { sanitizeQueueItem } from '../queue/block-queue-store';
 import type { QueueSupervisor } from '../queue/queue-supervisor';
 import { runUnblockBatch } from '../queue/run-unblock-batch';
@@ -219,11 +220,13 @@ export function registerContentMessageHandlers(deps: {
     return undefined;
   };
 
-  browser.runtime.onMessage.addListener(onActionMessage);
-  browser.runtime.onMessage.addListener(onQueryMessage);
+  const actionListener = wrapMessageListener(onActionMessage);
+  const queryListener = wrapMessageListener(onQueryMessage);
+  browser.runtime.onMessage.addListener(actionListener);
+  browser.runtime.onMessage.addListener(queryListener);
 
   return () => {
-    browser.runtime.onMessage.removeListener?.(onActionMessage);
-    browser.runtime.onMessage.removeListener?.(onQueryMessage);
+    browser.runtime.onMessage.removeListener?.(actionListener);
+    browser.runtime.onMessage.removeListener?.(queryListener);
   };
 }

@@ -14,6 +14,7 @@ import {
 } from '@feedsieve/x-adapter';
 import { actionIcon } from '../content/action-slot';
 import { findAuthorMetaRow } from '../content/author-header';
+import { resolveExtensionBrowser, wrapMessageListener } from '../platform/extension-browser';
 import {
   AUTOSTART_KEY,
   BUTTON_ATTR,
@@ -739,17 +740,18 @@ export function createAiCheckCore(deps: AiCheckCoreDeps) {
     }
   }
 
-  const onPanelMessage = (message: unknown): Promise<unknown> | undefined => {
+  const onPanelMessage = wrapMessageListener((message: unknown): Promise<unknown> | undefined => {
     const msg = message as { type?: string; handle?: unknown; force?: unknown } | null;
     if (msg?.type !== 'feedsieve:ai-start' || typeof msg.handle !== 'string') return undefined;
     const handle = msg.handle.trim().replace(/^@/, '').toLowerCase();
     if (!/^[a-z0-9_]{1,15}$/.test(handle)) return Promise.resolve({ ok: false });
     withRunner((instance) => instance.startFromPanel(handle, msg.force === true));
     return Promise.resolve({ ok: true });
-  };
+  });
 
-  const runtime = (globalThis as { browser?: typeof browser }).browser?.runtime;
-  const storage = (globalThis as { browser?: typeof browser }).browser?.storage;
+  const extBrowser = resolveExtensionBrowser();
+  const runtime = extBrowser?.runtime;
+  const storage = extBrowser?.storage;
 
   function applyList(state: AiListState | undefined): void {
     list = new Map(

@@ -13,6 +13,7 @@
  * 只改 X 自己的下拉框（写值 + 派发 change），不替你点「确认」「预排期」，也不调 X 的接口。
  */
 import { CONTENT_TONE_TOKENS_CSS } from '../content/tone-tokens';
+import { wrapMessageListener } from '../platform/extension-browser';
 import type { UiLanguage } from '../platform/i18n';
 import {
   DEFAULT_SCHEDULE_SETTINGS,
@@ -1229,12 +1230,13 @@ export function createComposeSchedule(deps: ComposeScheduleDeps) {
     document.addEventListener(SCHEDULED_BRIDGE_EVENT, onBridge);
     document.addEventListener('click', onClick, true);
     document.addEventListener('keydown', onKeydown, true);
-    browser.runtime.onMessage.addListener(onScheduleMessage);
+    const wrappedScheduleMessage = wrapMessageListener(onScheduleMessage);
+    browser.runtime.onMessage.addListener(wrappedScheduleMessage);
     cleanups.push(() => {
       document.removeEventListener(SCHEDULED_BRIDGE_EVENT, onBridge);
       document.removeEventListener('click', onClick, true);
       document.removeEventListener('keydown', onKeydown, true);
-      browser.runtime.onMessage.removeListener(onScheduleMessage);
+      browser.runtime.onMessage.removeListener(wrappedScheduleMessage);
     });
     observer = new MutationObserver(scheduleScan);
     observer.observe(document.body, { childList: true, subtree: true });

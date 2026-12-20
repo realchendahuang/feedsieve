@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { HeuristicRule } from '@feedsieve/detector';
+import { resolveExtensionBrowser } from '../platform/extension-browser';
 import { loadRuntimeData } from '../platform/runtime-data';
 import {
   BUNDLED_KEYWORD_PACK_CATALOG,
@@ -94,8 +95,8 @@ function buildVariantIndex(): void {
 export function ensureVariantTables(): Promise<void> {
   if (!variantLoad) {
     variantLoad =
-      typeof (globalThis as { browser?: { runtime?: { getURL?: unknown } } }).browser?.runtime
-        ?.getURL === 'function'
+      typeof resolveExtensionBrowser<{ runtime?: { getURL?: unknown } }>()?.runtime?.getURL ===
+      'function'
         ? (async () => {
             const raw = (await loadRuntimeData(VARIANT_TABLES_URL)) as VariantTableShape | null;
             if (!raw?.trad_simp || !raw?.radicals || !raw?.confusables) {
@@ -118,8 +119,8 @@ const VARIANT_BY_CODEPOINT = new Map<number, string>();
 // normalizeKeywordPhrase 在测试里用的就是全量变体表；扩展运行时改走
 // ensureVariantTables()（随包 runtime 资源）。
 if (
-  typeof (globalThis as { browser?: { runtime?: { getURL?: unknown } } }).browser?.runtime
-    ?.getURL !== 'function' &&
+  typeof resolveExtensionBrowser<{ runtime?: { getURL?: unknown } }>()?.runtime?.getURL !==
+    'function' &&
   typeof process !== 'undefined' &&
   typeof process.cwd === 'function' &&
   typeof fs?.existsSync === 'function' &&

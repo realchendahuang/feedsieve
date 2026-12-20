@@ -12,6 +12,7 @@ import {
   type GraphqlQueryRegistry,
   type GraphqlQueryRegistrySnapshot,
 } from '@feedsieve/x-adapter';
+import { resolveExtensionBrowser } from '../platform/extension-browser';
 
 export const GRAPHQL_QUERY_REGISTRY_KEY = 'graphqlQueryRegistryV1';
 export const GRAPHQL_QUERY_PERSIST_DEBOUNCE_MS = 1_500;
@@ -54,8 +55,8 @@ export interface GraphqlQueryBridge {
 
 function defaultStorage(): GraphqlQueryStorageLike | null {
   try {
-    const local = (globalThis as { browser?: { storage?: { local?: GraphqlQueryStorageLike } } })
-      .browser?.storage?.local;
+    const local = resolveExtensionBrowser<{ storage?: { local?: GraphqlQueryStorageLike } }>()
+      ?.storage?.local;
     return local && typeof local.get === 'function' && typeof local.set === 'function'
       ? local
       : null;
@@ -66,9 +67,9 @@ function defaultStorage(): GraphqlQueryStorageLike | null {
 
 function defaultOnChanged(): GraphqlQueryStorageChangeEventLike | null {
   try {
-    const onChanged = (
-      globalThis as { browser?: { storage?: { onChanged?: GraphqlQueryStorageChangeEventLike } } }
-    ).browser?.storage?.onChanged;
+    const onChanged = resolveExtensionBrowser<{
+      storage?: { onChanged?: GraphqlQueryStorageChangeEventLike };
+    }>()?.storage?.onChanged;
     return onChanged &&
       typeof onChanged.addListener === 'function' &&
       typeof onChanged.removeListener === 'function'

@@ -28,6 +28,7 @@ import {
   listNativeMutes,
   type NativeMuteResult,
 } from '../mute/native-mutes';
+import { wrapMessageListener } from '../platform/extension-browser';
 import { enqueueStorageWrite } from '../platform/storage-mutex';
 
 const LIST_CACHE_MS = 60_000;
@@ -164,8 +165,9 @@ function onMuteMessage(message: unknown, sender?: { id?: string }) {
 }
 
 export function registerMuteMessageHandlers(): () => void {
-  browser.runtime.onMessage.addListener(onMuteMessage);
+  const wrapped = wrapMessageListener(onMuteMessage);
+  browser.runtime.onMessage.addListener(wrapped);
   return () => {
-    browser.runtime.onMessage.removeListener?.(onMuteMessage);
+    browser.runtime.onMessage.removeListener?.(wrapped);
   };
 }

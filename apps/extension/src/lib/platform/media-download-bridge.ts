@@ -5,6 +5,8 @@
  * - 严格白名单校验域名与文件名，防止内容脚本伪造消息下载任意站点或路径穿越。
  */
 
+import { resolveExtensionBrowser } from './extension-browser';
+
 export const MEDIA_DOWNLOAD_MESSAGE = 'feedsieve:media-download';
 
 export type MediaDownloadKind = 'photo' | 'video' | 'gif';
@@ -115,9 +117,10 @@ export function handleMediaDownloadMessage(
   if (!message || typeof message !== 'object') return undefined;
   const msg = message as Partial<MediaDownloadRequest>;
   if (msg.type !== MEDIA_DOWNLOAD_MESSAGE) return undefined;
-  const runtimeBrowser = (
-    globalThis as { browser?: { runtime?: { id?: string }; downloads?: DownloadsApiLike } }
-  ).browser;
+  const runtimeBrowser = resolveExtensionBrowser<{
+    runtime?: { id?: string };
+    downloads?: DownloadsApiLike;
+  }>();
   const runtimeId = runtimeBrowser?.runtime?.id;
   if (sender?.id && runtimeId && sender.id !== runtimeId) return undefined;
 

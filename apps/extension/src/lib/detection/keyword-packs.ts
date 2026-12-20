@@ -10,6 +10,7 @@ import {
 } from '@feedsieve/community-lists';
 import { applyDetectorConfigOverride, validateDetectorConfigOverride } from '@feedsieve/detector';
 import { API_BASE } from '../platform/api-base';
+import { resolveExtensionBrowser } from '../platform/extension-browser';
 import { loadRuntimeData } from '../platform/runtime-data';
 
 export interface KeywordPackRule {
@@ -234,8 +235,8 @@ function readBundledCatalogFromSource(): KeywordPackCatalog {
 export function loadBundledKeywordPackCatalog(): Promise<KeywordPackCatalog> {
   if (!bundledLoad) {
     bundledLoad =
-      typeof (globalThis as { browser?: { runtime?: { getURL?: unknown } } }).browser?.runtime
-        ?.getURL === 'function'
+      typeof resolveExtensionBrowser<{ runtime?: { getURL?: unknown } }>()?.runtime?.getURL ===
+      'function'
         ? (async () => {
             const parsed = parseKeywordPackCatalog(await loadRuntimeData(BUNDLED_PACK_URL));
             if (!parsed) throw new Error('invalid bundled keyword packs');
@@ -251,8 +252,8 @@ export function loadBundledKeywordPackCatalog(): Promise<KeywordPackCatalog> {
 // Node 工具链态（vitest / lint）：同步预装，保证 BUNDLED_KEYWORD_PACK_CATALOG
 // 在测试里拿到的就是真实目录，无须 async 装配。
 if (
-  typeof (globalThis as { browser?: { runtime?: { getURL?: unknown } } }).browser?.runtime
-    ?.getURL !== 'function' &&
+  typeof resolveExtensionBrowser<{ runtime?: { getURL?: unknown } }>()?.runtime?.getURL !==
+    'function' &&
   canReadNodeSource()
 ) {
   readBundledCatalogFromSource();

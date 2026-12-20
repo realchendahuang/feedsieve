@@ -6,6 +6,7 @@
  * - 完全向后兼容：不删除也不破坏任何既有散落键；默认写入时双向同步至对应散落键，读取时尊重既有模块的直写更新；
  * - 所有写入经 `enqueueStorageWrite` 串行化，避免并发读改写互相覆盖。
  */
+import { resolveExtensionBrowser } from '../platform/extension-browser';
 import { enqueueStorageWrite } from '../platform/storage-mutex';
 
 export const SETTINGS_BUNDLE_KEY = 'settingsV1';
@@ -93,9 +94,7 @@ function cloneValue<T>(value: T): T {
 
 function resolveStorageArea(custom?: StorageAreaLike): StorageAreaLike {
   if (custom) return custom;
-  const globalBrowser = (
-    globalThis as unknown as { browser?: { storage?: { local?: StorageAreaLike } } }
-  ).browser;
+  const globalBrowser = resolveExtensionBrowser<{ storage?: { local?: StorageAreaLike } }>();
   if (globalBrowser?.storage?.local) {
     return globalBrowser.storage.local;
   }
