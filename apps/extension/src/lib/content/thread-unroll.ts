@@ -10,11 +10,14 @@ import {
   toOriginalPhotoUrl,
   tweetSelectors,
 } from '@feedsieve/x-adapter';
+import type { UiLanguage } from '../platform/i18n';
 import type { SanitizedTweetStat } from '../platform/xhr-bridge-guard';
 import { actionIcon, alignActionSlot, createActionSlot, type ActionSlot } from './action-slot';
+import { isZhLang, resolveContentLang } from './content-i18n';
 import { loadLazyModule } from './lazy-chunk';
 
 export const UNROLL_SLOT_ID = 'thread-unroll';
+const READER_STYLE_ID = 'feedsieve-thread-reader-style';
 const MAX_TWEET_CACHE = 2000;
 
 export interface ThreadTweetItem {
@@ -29,8 +32,14 @@ export interface ThreadTweetItem {
 }
 
 export interface ThreadReaderModalController {
-  open(params: { anchor: HTMLElement; handle: string; items: ThreadTweetItem[] }): void;
+  open(params: {
+    anchor: HTMLElement;
+    handle: string;
+    items: ThreadTweetItem[];
+    lang?: UiLanguage;
+  }): void;
   close(): void;
+  dispose?(): void;
 }
 
 /** 按同作者 `inReplyToId` 双向拼接完整串推（保留时间正序、自动去重）。 */
@@ -148,8 +157,10 @@ function domArticlesAsThreadItems(): ThreadTweetItem[] {
 export function createThreadUnrollController(deps?: {
   loadModal?: () => Promise<ThreadReaderModalController>;
   isEnabled?: () => boolean;
+  getLanguage?: () => UiLanguage;
 }) {
   const isEnabled = deps?.isEnabled ?? (() => true);
+  const getLang = () => resolveContentLang(deps?.getLanguage?.());
   const loadModal =
     deps?.loadModal ??
     (() =>
@@ -185,12 +196,21 @@ export function createThreadUnrollController(deps?: {
         anchor: slot.button,
         handle: items[0]!.handle,
         items,
+        lang: getLang(),
       });
     } catch {
       // 懒加载失败时退回直接复制 Markdown
       const md = renderThreadMarkdown(items[0]!.handle, items);
-      await navigator.clipboard?.writeText(md).catch(() => undefined);
-      slot.setContent(actionIcon('check'));
+      let copied = false;
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(md);
+          copied = true;
+        } catch {
+          copied = false;
+        }
+      }
+      slot.setContent(copied ? actionIcon('check') : '!');
       window.setTimeout(() => slot.setContent(actionIcon('unroll')), 1400);
     }
   };
@@ -226,7 +246,8 @@ export function createThreadUnrollController(deps?: {
         if (slots.has(article)) continue;
         const group = findTweetActionGroup(article);
         if (!group || group.querySelector(`[data-fs-action="${UNROLL_SLOT_ID}"]`)) continue;
-        const slot = createActionSlot(group, UNROLL_SLOT_ID, '纯净阅读 / 导出串推');
+        const label = isZhLang(getLang()) ? '纯净阅读 / 导出串推' : 'Read / export thread';
+        const slot = createActionSlot(group, UNROLL_SLOT_ID, label);
         slot.setContent(actionIcon('unroll'));
         slot.button.addEventListener('click', (event) => {
           void openForArticle(article, slot, event);
@@ -236,11 +257,22 @@ export function createThreadUnrollController(deps?: {
         slots.set(article, slot);
       }
     },
+    refreshLanguage(): void {
+      const label = isZhLang(getLang()) ? '纯净阅读 / 导出串推' : 'Read / export thread';
+      for (const btn of document.querySelectorAll<HTMLButtonElement>(
+        `[data-fs-action="${UNROLL_SLOT_ID}"] button`,
+      )) {
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
+      }
+    },
     close(): void {
       modalInstance?.close();
     },
     dispose(): void {
       modalInstance?.close();
+      modalInstance?.dispose?.();
+      document.getElementById(READER_STYLE_ID)?.remove();
       for (const el of document.querySelectorAll(`[data-fs-action="${UNROLL_SLOT_ID}"]`)) {
         el.remove();
       }

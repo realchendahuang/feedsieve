@@ -1195,6 +1195,13 @@ export function ensureStyles(): void {
       background: var(--fs-tone-surface);
       color: var(--fs-tone-ink);
     }
+    .fs-adv-foot .fs-adv-save-btn:disabled {
+      border: 1px solid var(--fs-tone-border);
+      background: var(--fs-tone-subtle);
+      color: var(--fs-tone-ink-muted);
+      opacity: 1;
+      cursor: not-allowed;
+    }
     .fs-adv-foot .fs-adv-danger {
       padding: 0 10px;
       border: 1px solid var(--fs-tone-danger-border);

@@ -201,8 +201,7 @@ export function ensureAiCheckStyles(): void {
     .fs-ai-toast[data-tone="error"] { background: var(--fs-tone-danger-soft); border-color: var(--fs-tone-danger-border); color: var(--fs-tone-danger-ink); }
     .fs-ai-voted { border-color: var(--fs-tone-accent-border) !important; background: var(--fs-tone-accent-soft) !important; color: var(--fs-tone-accent-ink) !important; }
     .fs-ai-error { color: var(--fs-tone-warning-ink); font-weight: 600; margin-bottom: 12px; }
-    .fs-ai-note { margin-top: 10px; padding: 8px 10px; border-radius: var(--fs-tone-radius-md, 10px); corner-shape: var(--fs-tone-corner, superellipse(1.75)); background: var(--fs-tone-recessed);
-      color: var(--fs-tone-ink-secondary); font-size: 12px; text-align: center; }
+    .fs-ai-note { margin-top: 10px; padding: 2px 0; color: var(--fs-tone-ink-muted); font-size: 12px; line-height: 1.45; text-align: center; }
     .fs-ai-stop { margin-top: 12px; }
     .fs-ai-mark { display: inline-flex; align-items: center; gap: 3px; height: 20px; margin-left: 6px;
       padding: 0 7px 0 6px; border-radius: var(--fs-tone-radius-pill, 9999px); corner-shape: round; font: 600 12px/1 var(--fs-tone-sans);

@@ -62,6 +62,7 @@ export function createCustomFilterRunner(deps: {
   let compiledRules: CompiledCustomFilterRule[] = [];
   let rulesVersion = 0;
   let unsub: (() => void) | null = null;
+  let activeSeq = 0;
   const authorMeta = new Map<string, { displayName?: string; verified?: boolean }>();
   const lastEvalKey = new WeakMap<HTMLElement, string>();
 
@@ -72,13 +73,14 @@ export function createCustomFilterRunner(deps: {
       )) {
         clearCell(el);
       }
-      updateSearchFoldBar();
+      updateSearchFoldBar(state.uiLanguage);
       return;
     }
     ensureStyles();
     const isSearch = location.pathname === '/search';
     const isDetail = /\/status\/\d+/.test(location.pathname);
     const now = Date.now();
+    const lang = state.uiLanguage;
     const list = articles ?? document.querySelectorAll<HTMLElement>(tweetSelectors.article);
 
     for (const article of list) {
@@ -94,7 +96,7 @@ export function createCustomFilterRunner(deps: {
       const meta = isExempt ? undefined : authorMeta.get(handle);
       const origin = isExempt ? undefined : getCachedAccountOrigin(handle);
       const bio = isExempt ? undefined : state.bioCache.get(handle);
-      const evalKey = `${rulesVersion}|${isSearch ? 1 : 0}|${isDetail ? 1 : 0}|${handle}|${isExempt ? 1 : 0}|${author?.followers ?? ''}|${author?.followingCount ?? ''}|${meta?.displayName ?? ''}|${meta?.verified ?? ''}|${origin?.accountBasedIn ?? ''}|${bio ?? ''}`;
+      const evalKey = `${rulesVersion}|${lang}|${isSearch ? 1 : 0}|${isDetail ? 1 : 0}|${handle}|${isExempt ? 1 : 0}|${author?.followers ?? ''}|${author?.followingCount ?? ''}|${author?.createdAt ?? ''}|${meta?.displayName ?? ''}|${meta?.verified ?? ''}|${origin?.accountBasedIn ?? ''}|${origin?.createdAt ?? ''}|${bio ?? ''}`;
       if (lastEvalKey.get(article) === evalKey) continue;
       lastEvalKey.set(article, evalKey);
 
@@ -107,19 +109,23 @@ export function createCustomFilterRunner(deps: {
         createdAt && Number.isFinite(createdAt)
           ? Math.max(0, (now - createdAt) / DAY_MS)
           : undefined;
-      const match = evaluateCompiledCustomFilterRules(compiledRules, {
-        handle,
-        displayName: meta?.displayName,
-        bio,
-        followers: author?.followers,
-        followingCount: author?.followingCount,
-        accountAgeDays,
-        isBlueVerified: meta?.verified,
-        country: origin?.accountBasedIn,
-        isReply: isDetail,
-        isSearch,
-        isExempt: false,
-      });
+      const match = evaluateCompiledCustomFilterRules(
+        compiledRules,
+        {
+          handle,
+          displayName: meta?.displayName,
+          bio,
+          followers: author?.followers,
+          followingCount: author?.followingCount,
+          accountAgeDays,
+          isBlueVerified: meta?.verified,
+          country: origin?.accountBasedIn,
+          isReply: isDetail,
+          isSearch,
+          isExempt: false,
+        },
+        lang,
+      );
 
       if (!match) {
         clearCell(cell);
@@ -132,7 +138,10 @@ export function createCustomFilterRunner(deps: {
       } else {
         cell.removeAttribute(CUSTOM_FOLD_ATTR);
         cell.setAttribute(CUSTOM_MARK_ATTR, match.ruleId);
-        if (!cell.querySelector(`.${CUSTOM_TAG_CLASS}`)) {
+        const existingTag = cell.querySelector(`.${CUSTOM_TAG_CLASS}`);
+        if (existingTag) {
+          if (existingTag.textContent !== match.reason) existingTag.textContent = match.reason;
+        } else {
           const tag = document.createElement('div');
           tag.className = CUSTOM_TAG_CLASS;
           tag.textContent = match.reason;
@@ -140,7 +149,7 @@ export function createCustomFilterRunner(deps: {
         }
       }
     }
-    updateSearchFoldBar();
+    updateSearchFoldBar(lang);
   };
 
   return {
@@ -160,7 +169,10 @@ export function createCustomFilterRunner(deps: {
       }
     },
     start(): void {
+      if (unsub) return;
+      const seq = ++activeSeq;
       void getCustomFilterRules().then((loaded) => {
+        if (seq !== activeSeq) return;
         compiledRules = precompileCustomFilterRules(loaded);
         rulesVersion++;
         scanAll();
@@ -173,6 +185,7 @@ export function createCustomFilterRunner(deps: {
     },
     scanAll,
     stop(): void {
+      activeSeq++;
       unsub?.();
       unsub = null;
       for (const el of document.querySelectorAll<HTMLElement>(
@@ -181,6 +194,7 @@ export function createCustomFilterRunner(deps: {
         clearCell(el);
       }
       document.getElementById(STYLE_ID)?.remove();
+      updateSearchFoldBar(state.uiLanguage);
     },
   };
 }

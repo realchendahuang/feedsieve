@@ -166,4 +166,40 @@ describe('parseAboutProfileFromUserResult & AboutAccountQuery', () => {
       },
     ]);
   });
+
+  it('keeps both users and aboutProfiles on bare /graphql payloads containing both', () => {
+    const parsed = parseXApiResponse('https://x.com/graphql', {
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            rest_id: '424242',
+            core: { screen_name: 'frank', created_at_ms: 1700000000000 },
+            legacy: {
+              screen_name: 'frank',
+              name: 'Frank',
+              followers_count: 250,
+              friends_count: 30,
+            },
+            about_profile: {
+              account_based_in: 'Japan',
+              is_location_accurate: true,
+              username_changes: { count: 1 },
+            },
+          },
+        },
+      },
+    });
+    expect(parsed.users).toHaveLength(1);
+    expect(parsed.users[0]?.handle).toBe('frank');
+    expect(parsed.aboutProfiles).toEqual([
+      {
+        handle: 'frank',
+        xUserId: '424242',
+        accountBasedIn: 'Japan',
+        isLocationAccurate: true,
+        createdAt: 1700000000000,
+        usernameChangesCount: 1,
+      },
+    ]);
+  });
 });

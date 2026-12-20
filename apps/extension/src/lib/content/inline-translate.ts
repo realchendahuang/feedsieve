@@ -10,7 +10,9 @@ import {
   findTweetOwnTextElements,
   tweetSelectors,
 } from '@feedsieve/x-adapter';
+import type { UiLanguage } from '../platform/i18n';
 import { actionIcon, alignActionSlot, createActionSlot, type ActionSlot } from './action-slot';
+import { isZhLang, resolveContentLang } from './content-i18n';
 
 export const TRANSLATE_SLOT_ID = 'inline-translate';
 const TRANSLATION_BLOCK_ATTR = 'data-fs-translation';
@@ -32,10 +34,12 @@ interface TranslatorGlobalLike {
   }): Promise<TranslatorSessionLike>;
 }
 
+interface LanguageDetectorInstanceLike {
+  detect(text: string): Promise<Array<{ detectedLanguage?: string; confidence?: number }>>;
+}
+
 interface LanguageDetectorGlobalLike {
-  create(): Promise<{
-    detect(text: string): Promise<Array<{ detectedLanguage?: string; confidence?: number }>>;
-  }>;
+  create(): Promise<LanguageDetectorInstanceLike>;
 }
 
 const SKIP_LANGS = new Set(['zxx', 'qme', 'qam', 'qht', 'und', 'art', '']);
@@ -87,6 +91,25 @@ export type TranslateResult =
 
 const resultCache = new Map<string, string>();
 const sessionCache = new Map<string, TranslatorSessionLike>();
+let cachedDetectorGlobal: LanguageDetectorGlobalLike | undefined;
+let cachedDetectorPromise: Promise<LanguageDetectorInstanceLike | null> | null = null;
+
+function getLanguageDetector(
+  Detector: LanguageDetectorGlobalLike,
+): Promise<LanguageDetectorInstanceLike | null> {
+  if (cachedDetectorGlobal === Detector && cachedDetectorPromise) {
+    return cachedDetectorPromise;
+  }
+  cachedDetectorGlobal = Detector;
+  const pending = Detector.create().catch(() => {
+    if (cachedDetectorPromise === pending) {
+      cachedDetectorPromise = null;
+    }
+    return null;
+  });
+  cachedDetectorPromise = pending;
+  return pending;
+}
 
 function setCache(key: string, value: string): void {
   if (resultCache.has(key)) resultCache.delete(key);
@@ -106,11 +129,16 @@ async function detectSourceLang(text: string, hint?: string): Promise<string | n
     .LanguageDetector;
   if (Detector && typeof Detector.create === 'function') {
     try {
-      const detector = await Detector.create();
-      const detected = await detector.detect(text.slice(0, 400));
-      const top = detected[0]?.detectedLanguage;
-      if (top && !SKIP_LANGS.has(top.toLowerCase())) return top.toLowerCase().split('-')[0] ?? null;
+      const detector = await getLanguageDetector(Detector);
+      if (detector) {
+        const detected = await detector.detect(text.slice(0, 400));
+        const top = detected[0]?.detectedLanguage;
+        if (top && !SKIP_LANGS.has(top.toLowerCase())) {
+          return top.toLowerCase().split('-')[0] ?? null;
+        }
+      }
     } catch {
+      cachedDetectorPromise = null;
       // 忽略探测异常，走启发式
     }
   }
@@ -207,6 +235,7 @@ export async function translateTextOnDevice(input: {
     if (cacheKey) setCache(cacheKey, translated);
     return { ok: true, text: translated, sourceLang };
   } catch {
+    sessionCache.delete(pairKey);
     return { ok: false, reason: 'failed' };
   }
 }
@@ -242,7 +271,10 @@ function showFallbackTranslateHint(
   article: HTMLElement,
   textEl: HTMLElement,
   fallbackUrl: string,
+  reason: 'unsupported' | 'unavailable',
+  lang?: UiLanguage,
 ): void {
+  const zh = isZhLang(lang);
   article.querySelector<HTMLElement>(`[${TRANSLATION_BLOCK_ATTR}]`)?.remove();
   const block = document.createElement('div');
   block.setAttribute(TRANSLATION_BLOCK_ATTR, '1');
@@ -260,14 +292,21 @@ function showFallbackTranslateHint(
     flexWrap: 'wrap',
   });
   const tip = document.createElement('span');
-  tip.textContent = '浏览器不支持端侧翻译';
+  tip.textContent =
+    reason === 'unsupported'
+      ? zh
+        ? '浏览器不支持端侧翻译'
+        : 'On-device translation is unsupported'
+      : zh
+        ? '该语言暂不支持端侧翻译'
+        : 'On-device translation is unavailable for this language';
   const link = document.createElement('a');
   link.href = fallbackUrl;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
-  link.textContent = '打开 fixupx 译文 →';
+  link.textContent = zh ? '打开 fixupx 译文 →' : 'Open fixupx translation →';
   Object.assign(link.style, {
-    color: 'var(--fs-tone-accent, #0ea5e9)',
+    color: 'var(--fs-tone-accent-ink, var(--fs-tone-accent))',
     textDecoration: 'none',
     fontWeight: '600',
   });
@@ -277,11 +316,13 @@ function showFallbackTranslateHint(
 }
 
 export function createInlineTranslateController(deps?: {
+  getLanguage?: () => UiLanguage;
   getTargetLang?: () => string;
   isEnabled?: () => boolean;
 }) {
   const isEnabled = deps?.isEnabled ?? (() => true);
-  const getTargetLang = deps?.getTargetLang ?? (() => resolveDefaultTargetLang());
+  const getLang = () => resolveContentLang(deps?.getLanguage?.());
+  const getTargetLang = deps?.getTargetLang ?? (() => resolveDefaultTargetLang(getLang()));
   const slots = new WeakMap<HTMLElement, ActionSlot>();
   const langMap = new Map<string, string>();
 
@@ -303,6 +344,7 @@ export function createInlineTranslateController(deps?: {
     if (!textEl || !rawText) return;
     const identity = extractTweetIdentity(article);
     const postId = identity?.postId;
+    const uiLang = getLang();
     const targetLang = getTargetLang();
 
     slot.button.disabled = true;
@@ -323,8 +365,11 @@ export function createInlineTranslateController(deps?: {
       slot.setContent(actionIcon('translate'));
       return;
     }
-    if (result.reason === 'unsupported' && result.fallbackUrl) {
-      showFallbackTranslateHint(article, textEl, result.fallbackUrl);
+    if (
+      (result.reason === 'unsupported' || result.reason === 'unavailable') &&
+      result.fallbackUrl
+    ) {
+      showFallbackTranslateHint(article, textEl, result.fallbackUrl, result.reason, uiLang);
       slot.setContent(actionIcon('translate'));
       return;
     }
@@ -357,7 +402,8 @@ export function createInlineTranslateController(deps?: {
         if (!findTweetOwnTextElements(article)[0]) continue;
         const group = findTweetActionGroup(article);
         if (!group || group.querySelector(`[data-fs-action="${TRANSLATE_SLOT_ID}"]`)) continue;
-        const slot = createActionSlot(group, TRANSLATE_SLOT_ID, '端侧翻译');
+        const label = isZhLang(getLang()) ? '端侧翻译' : 'Translate';
+        const slot = createActionSlot(group, TRANSLATE_SLOT_ID, label);
         slot.setContent(actionIcon('translate'));
         slot.button.addEventListener('click', (event) => {
           void onTranslateClick(article, slot, event);
@@ -365,6 +411,15 @@ export function createInlineTranslateController(deps?: {
         group.appendChild(slot.root);
         alignActionSlot(slot.root);
         slots.set(article, slot);
+      }
+    },
+    refreshLanguage(): void {
+      const label = isZhLang(getLang()) ? '端侧翻译' : 'Translate';
+      for (const btn of document.querySelectorAll<HTMLButtonElement>(
+        `[data-fs-action="${TRANSLATE_SLOT_ID}"] button`,
+      )) {
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
       }
     },
     dispose(): void {

@@ -518,6 +518,42 @@ describe('createShareMenu', () => {
     }
     menu.dispose();
   });
+
+  it('剥离克隆菜单项的原生 aria-label/data-testid，清除 SVG 旁裸文本残余，并在推文不可读时弹 toast', async () => {
+    const article = renderTweet('alice', '111');
+    const xdsMenu = document.createElement('div');
+    xdsMenu.setAttribute('data-slot', 'xds-menu-content');
+    xdsMenu.innerHTML = `
+      <div role="menuitem" aria-label="通过聊天发送" data-testid="native-share" data-slot="xds-menu-item">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-label="icon"><use href="#icon-chat"></use></svg>
+        通过聊天发送
+        <span data-testid="native-sub" aria-label="sub"></span>
+      </div>`;
+    document.body.appendChild(xdsMenu);
+
+    const menu = createShareMenu({ getLanguage: () => 'zh' });
+    menu.inject(xdsMenu, article);
+    const injected = [...xdsMenu.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)];
+    expect(injected).toHaveLength(2);
+    for (const item of injected) {
+      expect(item.hasAttribute('aria-label')).toBe(false);
+      expect(item.hasAttribute('data-testid')).toBe(false);
+      expect(item.querySelector('[aria-label]')).toBeNull();
+      expect(item.querySelector('[data-testid]')).toBeNull();
+      expect(item.textContent).not.toContain('通过聊天发送');
+    }
+
+    // 推文内容不可读时弹出 toast 而不是静默无响应
+    const brokenArticle = document.createElement('article');
+    document.body.appendChild(brokenArticle);
+    const brokenMenu = renderMenu();
+    menu.inject(brokenMenu, brokenArticle);
+    const mdItem = brokenMenu.querySelector<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`);
+    expect(mdItem?.textContent?.trim()).toBe('复制为 Markdown');
+    mdItem!.click();
+    expect(document.querySelector(`.${TOAST_CLASS}`)?.textContent).toBe('未识别到推文内容');
+    menu.dispose();
+  });
 });
 
 describe('scrollToPost', () => {

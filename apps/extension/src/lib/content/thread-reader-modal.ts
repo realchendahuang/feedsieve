@@ -3,8 +3,10 @@
  * - Tone UI 极简排版，支持 Esc 关闭与焦点归还；
  * - 一键复制 Markdown / 下载 `.md` / 整串端侧翻译（Chrome Translator API）。
  */
-import { translateTextOnDevice } from './inline-translate';
+import { isZhLang, resolveContentLang } from './content-i18n';
+import { resolveDefaultTargetLang, translateTextOnDevice } from './inline-translate';
 import { renderThreadMarkdown, type ThreadReaderModalController } from './thread-unroll';
+import { CONTENT_Z_INDEX } from './tone-tokens';
 
 const OVERLAY_ID = 'feedsieve-thread-reader';
 const STYLE_ID = 'feedsieve-thread-reader-style';
@@ -15,32 +17,43 @@ function ensureReaderStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     #${OVERLAY_ID} .fs-tr-dialog {
-      background: var(--fs-tone-surface-solid, #18181b);
-      color: var(--fs-tone-ink, #f4f4f5);
-      border: 1px solid var(--fs-tone-border, rgba(128,128,128,0.28));
-      box-shadow: var(--fs-tone-shadow-pop, 0 24px 64px rgba(0,0,0,0.35));
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink);
+      border: 1px solid var(--fs-tone-border);
+      box-shadow: var(--fs-tone-glass-shadow);
       font-family: var(--fs-tone-sans, system-ui, sans-serif);
     }
     #${OVERLAY_ID} .fs-tr-btn {
-      border: 1px solid var(--fs-tone-border, rgba(128,128,128,0.28));
+      border: 1px solid var(--fs-tone-border);
       background: transparent;
-      color: var(--fs-tone-ink, inherit);
+      color: var(--fs-tone-ink);
     }
     #${OVERLAY_ID} .fs-tr-btn:hover:not(:disabled) {
-      background: var(--fs-tone-hover, rgba(128,128,128,0.12));
+      background: var(--fs-tone-hover);
     }
     #${OVERLAY_ID} .fs-tr-btn[data-primary="true"] {
       border: 0;
-      background: var(--fs-tone-accent, #0ea5e9);
-      color: var(--fs-tone-accent-ink, #ffffff);
+      background: var(--fs-tone-accent);
+      color: var(--fs-tone-on-accent);
     }
     #${OVERLAY_ID} button:focus-visible,
     #${OVERLAY_ID} a:focus-visible {
-      outline: 2px solid var(--fs-tone-accent, #0ea5e9);
+      outline: 2px solid var(--fs-tone-accent);
       outline-offset: 2px;
     }
   `;
   (document.head ?? document.documentElement).appendChild(style);
+}
+
+function flashButton(btn: HTMLButtonElement, tempLabel: string, baseLabel: string): void {
+  const prev = btn.dataset.fsTimer;
+  if (prev) window.clearTimeout(Number(prev));
+  btn.textContent = tempLabel;
+  const id = window.setTimeout(() => {
+    btn.textContent = baseLabel;
+    delete btn.dataset.fsTimer;
+  }, 1500);
+  btn.dataset.fsTimer = String(id);
 }
 
 function makeActionButton(label: string, primary = false): HTMLButtonElement {
@@ -66,8 +79,10 @@ export function createThreadReaderModal(): ThreadReaderModalController {
   let backdrop: HTMLDivElement | null = null;
   let lastAnchor: HTMLElement | null = null;
   let onKeyDown: ((e: KeyboardEvent) => void) | null = null;
+  let sessionSeq = 0;
 
   const close = (): void => {
+    sessionSeq += 1;
     if (onKeyDown) document.removeEventListener('keydown', onKeyDown, true);
     onKeyDown = null;
     backdrop?.remove();
@@ -77,8 +92,55 @@ export function createThreadReaderModal(): ThreadReaderModalController {
   };
 
   return {
-    open({ anchor, handle, items }) {
+    open({ anchor, handle, items, lang }) {
+      const uiLang = resolveContentLang(lang);
+      const zh = isZhLang(uiLang);
+      const copy = zh
+        ? {
+            dialogLabel: `@${handle} 串推阅读`,
+            headerTitle: `@${handle} · ${items.length} 条`,
+            translate: '端侧翻译',
+            translating: '翻译中…',
+            showOriginal: '还原原文',
+            unsupportedBtn: '浏览器不支持',
+            unsupportedTip: '当前浏览器不支持端侧翻译：',
+            unavailableBtn: '暂不可用',
+            unavailableTip: '该语言暂不支持端侧翻译：',
+            fallbackLink: '在 fixupx.com 打开译文 →',
+            translateFailed: '翻译失败',
+            noTranslation: '无需翻译',
+            copyText: '复制文本',
+            copyMd: '复制 MD',
+            copied: '已复制',
+            copyFailed: '复制失败',
+            downloadMd: '下载 .md',
+            downloaded: '已下载',
+            close: '关闭',
+          }
+        : {
+            dialogLabel: `@${handle} thread reader`,
+            headerTitle: `@${handle} · ${items.length} posts`,
+            translate: 'Translate',
+            translating: 'Translating…',
+            showOriginal: 'Show original',
+            unsupportedBtn: 'Unsupported',
+            unsupportedTip: 'On-device translation is unsupported in this browser: ',
+            unavailableBtn: 'Unavailable',
+            unavailableTip: 'On-device translation is unavailable for this language: ',
+            fallbackLink: 'Open on fixupx.com →',
+            translateFailed: 'Failed',
+            noTranslation: 'Same language',
+            copyText: 'Copy text',
+            copyMd: 'Copy MD',
+            copied: 'Copied',
+            copyFailed: 'Copy failed',
+            downloadMd: 'Download .md',
+            downloaded: 'Downloaded',
+            close: 'Close',
+          };
+
       close();
+      const currentSeq = sessionSeq;
       ensureReaderStyles();
       lastAnchor = anchor;
       const markdown = renderThreadMarkdown(handle, items);
@@ -92,7 +154,7 @@ export function createThreadReaderModal(): ThreadReaderModalController {
       Object.assign(overlay.style, {
         position: 'fixed',
         inset: '0',
-        zIndex: '2147483645',
+        zIndex: String(CONTENT_Z_INDEX.modal),
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -105,7 +167,7 @@ export function createThreadReaderModal(): ThreadReaderModalController {
       dialog.className = 'fs-tr-dialog';
       dialog.setAttribute('role', 'dialog');
       dialog.setAttribute('aria-modal', 'true');
-      dialog.setAttribute('aria-label', `@${handle} 串推阅读`);
+      dialog.setAttribute('aria-label', copy.dialogLabel);
       Object.assign(dialog.style, {
         display: 'flex',
         flexDirection: 'column',
@@ -118,15 +180,16 @@ export function createThreadReaderModal(): ThreadReaderModalController {
       const header = document.createElement('div');
       Object.assign(header.style, {
         display: 'flex',
+        flexWrap: 'wrap',
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: '10px',
         padding: '12px 16px',
-        borderBottom: '1px solid var(--fs-tone-border, rgba(128,128,128,0.2))',
+        borderBottom: '1px solid var(--fs-tone-border)',
       });
 
       const title = document.createElement('div');
-      title.textContent = `@${handle} · ${items.length} 条`;
+      title.textContent = copy.headerTitle;
       Object.assign(title.style, {
         fontSize: '14px',
         fontWeight: '700',
@@ -136,14 +199,20 @@ export function createThreadReaderModal(): ThreadReaderModalController {
       });
 
       const actions = document.createElement('div');
-      Object.assign(actions.style, { display: 'flex', alignItems: 'center', gap: '6px' });
+      Object.assign(actions.style, {
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        gap: '6px',
+      });
 
-      const translateBtn = makeActionButton('端侧翻译');
-      const copyTextBtn = makeActionButton('复制文本');
-      const copyBtn = makeActionButton('复制 MD', true);
-      const downloadBtn = makeActionButton('下载 .md');
+      const translateBtn = makeActionButton(copy.translate);
+      const copyTextBtn = makeActionButton(copy.copyText);
+      const copyBtn = makeActionButton(copy.copyMd, true);
+      const downloadBtn = makeActionButton(copy.downloadMd);
       const closeBtn = makeActionButton('×');
-      closeBtn.setAttribute('aria-label', '关闭');
+      closeBtn.setAttribute('aria-label', copy.close);
 
       actions.append(translateBtn, copyTextBtn, copyBtn, downloadBtn, closeBtn);
       header.append(title, actions);
@@ -222,18 +291,23 @@ export function createThreadReaderModal(): ThreadReaderModalController {
         body.appendChild(card);
       });
 
+      const copyWithFeedback = (btn: HTMLButtonElement, value: string, baseLabel: string) => {
+        if (!navigator.clipboard?.writeText) {
+          flashButton(btn, copy.copyFailed, baseLabel);
+          return;
+        }
+        void navigator.clipboard.writeText(value).then(
+          () => flashButton(btn, copy.copied, baseLabel),
+          () => flashButton(btn, copy.copyFailed, baseLabel),
+        );
+      };
+
       copyTextBtn.addEventListener('click', () => {
-        void navigator.clipboard?.writeText(plainText).then(() => {
-          copyTextBtn.textContent = '已复制';
-          window.setTimeout(() => (copyTextBtn.textContent = '复制文本'), 1500);
-        });
+        copyWithFeedback(copyTextBtn, plainText, copy.copyText);
       });
 
       copyBtn.addEventListener('click', () => {
-        void navigator.clipboard?.writeText(markdown).then(() => {
-          copyBtn.textContent = '已复制';
-          window.setTimeout(() => (copyBtn.textContent = '复制 MD'), 1500);
-        });
+        copyWithFeedback(copyBtn, markdown, copy.copyMd);
       });
 
       downloadBtn.addEventListener('click', () => {
@@ -242,61 +316,106 @@ export function createThreadReaderModal(): ThreadReaderModalController {
         const a = document.createElement('a');
         a.href = url;
         a.download = `${handle}_${items[0]!.postId}.md`;
+        document.body.appendChild(a);
         a.click();
+        a.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        flashButton(downloadBtn, copy.downloaded, copy.downloadMd);
       });
 
+      let translatedShown = false;
+      const targetLang = resolveDefaultTargetLang(uiLang);
+
       translateBtn.addEventListener('click', () => {
+        if (translatedShown) {
+          for (const { slot } of translationHosts) {
+            slot.textContent = '';
+            slot.style.cssText = '';
+          }
+          statusBar.replaceChildren();
+          statusBar.style.display = 'none';
+          translatedShown = false;
+          translateBtn.textContent = copy.translate;
+          return;
+        }
         translateBtn.disabled = true;
-        translateBtn.textContent = '翻译中…';
+        translateBtn.textContent = copy.translating;
+        statusBar.replaceChildren();
+        statusBar.style.display = 'none';
         void (async () => {
-          let anyOk = false;
+          let okCount = 0;
+          let sameLangCount = 0;
+          let failCount = 0;
           for (const { item, slot } of translationHosts) {
+            if (currentSeq !== sessionSeq) return;
             if (!item.text.trim()) continue;
             const res = await translateTextOnDevice({
               text: item.text,
               cacheKey: item.postId,
               sourceLangHint: item.lang,
+              targetLang,
               handle: item.handle,
               postId: item.postId,
               onProgress: (pct) => {
-                translateBtn.textContent = `${pct}%`;
+                if (currentSeq === sessionSeq) translateBtn.textContent = `${pct}%`;
               },
             });
+            if (currentSeq !== sessionSeq) return;
             if (res.ok) {
-              anyOk = true;
+              okCount++;
               slot.textContent = res.text;
               Object.assign(slot.style, {
                 marginTop: '8px',
                 paddingLeft: '10px',
-                borderLeft: '2px solid var(--fs-tone-accent, #0ea5e9)',
+                borderLeft: '2px solid var(--fs-tone-accent)',
                 opacity: '0.9',
                 whiteSpace: 'pre-wrap',
                 fontSize: '14px',
               });
-            } else if (res.reason === 'unsupported' && res.fallbackUrl) {
-              translateBtn.textContent = '浏览器不支持';
-              statusBar.innerHTML = '';
+            } else if (
+              (res.reason === 'unsupported' || res.reason === 'unavailable') &&
+              res.fallbackUrl
+            ) {
+              translateBtn.textContent =
+                res.reason === 'unsupported' ? copy.unsupportedBtn : copy.unavailableBtn;
+              statusBar.replaceChildren();
               statusBar.style.display = 'flex';
               const msg = document.createElement('span');
-              msg.textContent = '当前浏览器不支持端侧翻译：';
+              msg.textContent =
+                res.reason === 'unsupported' ? copy.unsupportedTip : copy.unavailableTip;
               const link = document.createElement('a');
               link.href = res.fallbackUrl;
               link.target = '_blank';
               link.rel = 'noopener noreferrer';
-              link.textContent = '在 fixupx.com 打开译文 →';
+              link.textContent = copy.fallbackLink;
               Object.assign(link.style, {
-                color: 'var(--fs-tone-accent, #0ea5e9)',
+                color: 'var(--fs-tone-accent-ink, var(--fs-tone-accent))',
                 fontWeight: '600',
                 textDecoration: 'none',
               });
               statusBar.append(msg, link);
               return;
+            } else if (res.reason === 'same-lang') {
+              sameLangCount++;
+            } else {
+              failCount++;
             }
           }
-          translateBtn.textContent = anyOk ? '已翻译' : '无需翻译';
+          if (currentSeq !== sessionSeq) return;
+          if (okCount > 0) {
+            translatedShown = true;
+            translateBtn.textContent = copy.showOriginal;
+          } else if (failCount > 0) {
+            translateBtn.textContent = copy.translateFailed;
+          } else if (sameLangCount > 0) {
+            translateBtn.textContent = copy.noTranslation;
+          } else {
+            translateBtn.textContent = copy.translate;
+          }
         })().finally(() => {
-          translateBtn.disabled = false;
+          if (currentSeq === sessionSeq) {
+            translateBtn.disabled = false;
+          }
         });
       });
 
@@ -308,6 +427,36 @@ export function createThreadReaderModal(): ThreadReaderModalController {
         if (event.key === 'Escape') {
           event.stopPropagation();
           close();
+          return;
+        }
+        if (event.key === 'Tab') {
+          const hasLayout = document.body.getBoundingClientRect().width > 0;
+          const focusables = [
+            ...dialog.querySelectorAll<HTMLElement>(
+              'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+            ),
+          ].filter((el) => {
+            if (
+              el === statusBar ||
+              (statusBar.contains(el) && statusBar.style.display === 'none')
+            ) {
+              return false;
+            }
+            return !hasLayout || el.getClientRects().length > 0;
+          });
+          if (focusables.length === 0) return;
+          const first = focusables[0]!;
+          const last = focusables[focusables.length - 1]!;
+          const active = document.activeElement as HTMLElement | null;
+          if (event.shiftKey) {
+            if (!active || !dialog.contains(active) || active === first) {
+              event.preventDefault();
+              last.focus({ preventScroll: true });
+            }
+          } else if (!active || !dialog.contains(active) || active === last) {
+            event.preventDefault();
+            first.focus({ preventScroll: true });
+          }
         }
       };
       document.addEventListener('keydown', onKeyDown, true);
@@ -319,5 +468,9 @@ export function createThreadReaderModal(): ThreadReaderModalController {
       copyBtn.focus({ preventScroll: true });
     },
     close,
+    dispose() {
+      close();
+      document.getElementById(STYLE_ID)?.remove();
+    },
   };
 }

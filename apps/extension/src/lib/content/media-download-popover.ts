@@ -2,8 +2,11 @@
  * 多媒体下载选择浮层（按需懒加载：lazy-media-download.js）。
  * 遵循 Tone UI 极简规范：无副标题/废话，仅保留单项缩略图、规格标签与一键全部下载。
  */
+import type { UiLanguage } from '../platform/i18n';
 import type { SanitizedMediaItem } from '../platform/xhr-bridge-guard';
+import { isZhLang } from './content-i18n';
 import type { MediaDownloadPopoverController } from './media-download';
+import { CONTENT_Z_INDEX } from './tone-tokens';
 
 const POPOVER_ID = 'feedsieve-media-popover';
 const STYLE_ID = 'feedsieve-media-popover-style';
@@ -14,15 +17,15 @@ function ensurePopoverStyles(): void {
   style.id = STYLE_ID;
   style.textContent = `
     #${POPOVER_ID} {
-      background: var(--fs-tone-surface-solid, #18181b);
-      color: var(--fs-tone-ink, #f4f4f5);
-      border: 1px solid var(--fs-tone-border, rgba(128,128,128,0.28));
-      box-shadow: var(--fs-tone-shadow-pop, 0 14px 36px rgba(0,0,0,0.28));
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink);
+      border: 1px solid var(--fs-tone-border);
+      box-shadow: var(--fs-tone-glass-shadow);
       font-family: var(--fs-tone-sans, system-ui, sans-serif);
     }
     #${POPOVER_ID} .fs-mp-all {
-      background: var(--fs-tone-accent, #0ea5e9);
-      color: var(--fs-tone-accent-ink, #ffffff);
+      background: var(--fs-tone-accent);
+      color: var(--fs-tone-on-accent);
       border: 0;
     }
     #${POPOVER_ID} .fs-mp-row {
@@ -51,8 +54,18 @@ function formatBitrate(bps?: number): string {
   return `${Math.round(bps / 1000)} kbps`;
 }
 
-function itemLabel(item: SanitizedMediaItem, index: number): string {
-  const kindText = item.kind === 'video' ? '视频' : item.kind === 'gif' ? 'GIF' : '原图';
+function itemLabel(item: SanitizedMediaItem, index: number, lang?: UiLanguage): string {
+  const zh = isZhLang(lang);
+  const kindText =
+    item.kind === 'video'
+      ? zh
+        ? '视频'
+        : 'Video'
+      : item.kind === 'gif'
+        ? 'GIF'
+        : zh
+          ? '原图'
+          : 'Photo';
   const parts = [`${kindText} ${index + 1}`];
   if (item.width && item.height) parts.push(`${item.width}×${item.height}`);
   else if (item.kind === 'photo') parts.push('orig');
@@ -66,18 +79,21 @@ export function createMediaDownloadPopover(): MediaDownloadPopoverController {
   let lastAnchor: HTMLElement | null = null;
   let cleanupListeners: (() => void) | null = null;
 
-  const close = (): void => {
+  const close = (restoreFocus = true): void => {
     cleanupListeners?.();
     cleanupListeners = null;
     root?.remove();
     root = null;
-    lastAnchor?.focus({ preventScroll: true });
+    if (restoreFocus) {
+      lastAnchor?.focus({ preventScroll: true });
+    }
     lastAnchor = null;
   };
 
   return {
-    open({ anchor, entry, downloadItem, downloadAll }) {
-      close();
+    open({ anchor, entry, lang, downloadItem, downloadAll }) {
+      const zh = isZhLang(lang);
+      close(false);
       ensurePopoverStyles();
       lastAnchor = anchor;
       const startedIndexes = new Set<number>();
@@ -85,10 +101,10 @@ export function createMediaDownloadPopover(): MediaDownloadPopoverController {
       const panel = document.createElement('div');
       panel.id = POPOVER_ID;
       panel.setAttribute('role', 'dialog');
-      panel.setAttribute('aria-label', '下载媒体');
+      panel.setAttribute('aria-label', zh ? '下载媒体' : 'Download media');
       Object.assign(panel.style, {
         position: 'fixed',
-        zIndex: '2147483642',
+        zIndex: String(CONTENT_Z_INDEX.popover),
         width: '272px',
         padding: '10px',
         borderRadius: '14px',
@@ -105,13 +121,13 @@ export function createMediaDownloadPopover(): MediaDownloadPopoverController {
       });
 
       const title = document.createElement('span');
-      title.textContent = `${entry.items.length} 项媒体`;
+      title.textContent = zh ? `${entry.items.length} 项媒体` : `${entry.items.length} media items`;
       title.style.fontWeight = '600';
 
       const allBtn = document.createElement('button');
       allBtn.type = 'button';
       allBtn.className = 'fs-mp-all';
-      allBtn.textContent = '全部下载';
+      allBtn.textContent = zh ? '全部下载' : 'Download all';
       Object.assign(allBtn.style, {
         height: '26px',
         padding: '0 10px',
@@ -124,7 +140,7 @@ export function createMediaDownloadPopover(): MediaDownloadPopoverController {
       allBtn.addEventListener('click', () => {
         allBtn.disabled = true;
         void downloadAll().finally(() => {
-          close();
+          close(true);
         });
       });
 
@@ -174,7 +190,7 @@ export function createMediaDownloadPopover(): MediaDownloadPopoverController {
         }
 
         const label = document.createElement('span');
-        label.textContent = itemLabel(item, index);
+        label.textContent = itemLabel(item, index, lang);
         label.style.flex = '1';
         label.style.minWidth = '0';
         label.style.overflow = 'hidden';
@@ -189,9 +205,11 @@ export function createMediaDownloadPopover(): MediaDownloadPopoverController {
             if (ok) {
               startedIndexes.add(index);
               row.dataset.started = 'true';
-              label.textContent = `已开始 ✓ · ${itemLabel(item, index)}`;
+              label.textContent = zh
+                ? `已开始 ✓ · ${itemLabel(item, index, lang)}`
+                : `Started ✓ · ${itemLabel(item, index, lang)}`;
             } else if (!startedIndexes.has(index)) {
-              label.textContent = itemLabel(item, index);
+              label.textContent = itemLabel(item, index, lang);
             }
           });
         });
@@ -219,12 +237,12 @@ export function createMediaDownloadPopover(): MediaDownloadPopoverController {
       const onKeyDown = (event: KeyboardEvent): void => {
         if (event.key === 'Escape') {
           event.stopPropagation();
-          close();
+          close(true);
         }
       };
       const onPointerDown = (event: PointerEvent): void => {
         if (!panel.contains(event.target as Node) && !anchor.contains(event.target as Node)) {
-          close();
+          close(false);
         }
       };
       document.addEventListener('keydown', onKeyDown, true);
@@ -236,5 +254,9 @@ export function createMediaDownloadPopover(): MediaDownloadPopoverController {
       allBtn.focus({ preventScroll: true });
     },
     close,
+    dispose() {
+      close(false);
+      document.getElementById(STYLE_ID)?.remove();
+    },
   };
 }

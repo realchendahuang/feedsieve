@@ -1105,6 +1105,9 @@ function parseGraphqlByShape(body: Json, operationName?: string | null): ParsedA
   }
   const aboutResult = data.user_result_by_screen_name?.result ?? data.user?.result;
   if (aboutResult?.about_profile) {
+    if (parseProfileUser(aboutResult)) {
+      return parseUserByScreenName(body);
+    }
     return parseAboutAccountQuery(body);
   }
   if (

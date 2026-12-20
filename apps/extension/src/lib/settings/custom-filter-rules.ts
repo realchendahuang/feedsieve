@@ -185,58 +185,62 @@ export function precompileCustomFilterRules(
 export function matchCompiledCustomFilterRule(
   compiled: CompiledCustomFilterRule,
   subject: CustomFilterSubject,
+  lang: 'zh' | 'en' = 'zh',
 ): CustomFilterMatch | null {
   const { rule, bioTerms, nameTerms, countryTerms, hasCondition } = compiled;
   if (!rule.enabled || !hasCondition || subject.isExempt) return null;
   if (rule.applyOn === 'replies' && !subject.isReply) return null;
   if (rule.applyOn === 'search' && !subject.isSearch) return null;
 
+  const zh = lang !== 'en';
   const reasons: string[] = [];
 
   if (rule.minFollowers !== undefined) {
     if (subject.followers === undefined || subject.followers < rule.minFollowers) return null;
-    reasons.push(`粉丝≥${rule.minFollowers}`);
+    reasons.push(zh ? `粉丝≥${rule.minFollowers}` : `followers≥${rule.minFollowers}`);
   }
   if (rule.maxFollowers !== undefined) {
     if (subject.followers === undefined || subject.followers > rule.maxFollowers) return null;
-    reasons.push(`粉丝≤${rule.maxFollowers}`);
+    reasons.push(zh ? `粉丝≤${rule.maxFollowers}` : `followers≤${rule.maxFollowers}`);
   }
   if (rule.maxAccountAgeDays !== undefined) {
     if (subject.accountAgeDays === undefined || subject.accountAgeDays > rule.maxAccountAgeDays) {
       return null;
     }
-    reasons.push(`注册≤${rule.maxAccountAgeDays}天`);
+    reasons.push(zh ? `注册≤${rule.maxAccountAgeDays}天` : `age≤${rule.maxAccountAgeDays}d`);
   }
   if (rule.minFollowingRatio !== undefined) {
     if (subject.followingCount === undefined || subject.followers === undefined) return null;
     const ratio = subject.followingCount / Math.max(1, subject.followers);
     if (ratio < rule.minFollowingRatio) return null;
-    reasons.push(`关注比≥${rule.minFollowingRatio}`);
+    reasons.push(zh ? `关注比≥${rule.minFollowingRatio}` : `ratio≥${rule.minFollowingRatio}`);
   }
   if (rule.blueVerified === 'only' || rule.blueVerified === 'exclude') {
     if (subject.isBlueVerified === undefined) return null;
     if (rule.blueVerified === 'only' && !subject.isBlueVerified) return null;
     if (rule.blueVerified === 'exclude' && subject.isBlueVerified) return null;
-    reasons.push(rule.blueVerified === 'only' ? '蓝V' : '非蓝V');
+    reasons.push(
+      rule.blueVerified === 'only' ? (zh ? '蓝V' : 'verified') : zh ? '非蓝V' : 'unverified',
+    );
   }
   if (bioTerms.length > 0) {
     const bio = (subject.bio ?? '').toLowerCase();
     const hit = bioTerms.find((t) => bio.includes(t));
     if (!hit) return null;
-    reasons.push(`简介含:${hit}`);
+    reasons.push(zh ? `简介含:${hit}` : `bio:${hit}`);
   }
   if (nameTerms.length > 0) {
     const text = `${subject.displayName ?? ''} ${subject.handle}`.toLowerCase();
     const hit = nameTerms.find((t) => text.includes(t));
     if (!hit) return null;
-    reasons.push(`昵称含:${hit}`);
+    reasons.push(zh ? `昵称含:${hit}` : `name:${hit}`);
   }
   if (countryTerms.length > 0) {
     const country = (subject.country ?? '').trim().toLowerCase();
     if (!country) return null;
     const hit = countryTerms.find((c) => country.includes(c));
     if (!hit) return null;
-    reasons.push(`地区:${subject.country}`);
+    reasons.push(zh ? `地区:${subject.country}` : `origin:${subject.country}`);
   }
 
   if (reasons.length === 0) return null;
@@ -244,7 +248,9 @@ export function matchCompiledCustomFilterRule(
     ruleId: rule.id,
     ruleName: rule.name,
     action: rule.action,
-    reason: `自定义规则:${rule.name} (${reasons.join(' · ')})`,
+    reason: zh
+      ? `自定义规则:${rule.name} (${reasons.join(' · ')})`
+      : `Rule:${rule.name} (${reasons.join(' · ')})`,
   };
 }
 
@@ -252,9 +258,10 @@ export function matchCompiledCustomFilterRule(
 export function evaluateCompiledCustomFilterRules(
   compiledRules: readonly CompiledCustomFilterRule[],
   subject: CustomFilterSubject,
+  lang: 'zh' | 'en' = 'zh',
 ): CustomFilterMatch | null {
   for (const compiled of compiledRules) {
-    const match = matchCompiledCustomFilterRule(compiled, subject);
+    const match = matchCompiledCustomFilterRule(compiled, subject, lang);
     if (match) return match;
   }
   return null;
@@ -264,16 +271,18 @@ export function evaluateCompiledCustomFilterRules(
 export function matchCustomFilterRule(
   rule: CustomFilterRule,
   subject: CustomFilterSubject,
+  lang: 'zh' | 'en' = 'zh',
 ): CustomFilterMatch | null {
-  return matchCompiledCustomFilterRule(compileRule(rule), subject);
+  return matchCompiledCustomFilterRule(compileRule(rule), subject, lang);
 }
 
 export function evaluateCustomFilterRules(
   rules: readonly CustomFilterRule[],
   subject: CustomFilterSubject,
+  lang: 'zh' | 'en' = 'zh',
 ): CustomFilterMatch | null {
   for (const rule of rules) {
-    const match = matchCustomFilterRule(rule, subject);
+    const match = matchCustomFilterRule(rule, subject, lang);
     if (match) return match;
   }
   return null;

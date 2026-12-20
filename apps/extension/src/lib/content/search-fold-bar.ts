@@ -4,17 +4,27 @@
  * - 点击原地切换「展开 / 收起」，不刷新页面、不删除 DOM。
  */
 
+import type { UiLanguage } from '../platform/i18n';
+import { isZhLang, resolveContentLang } from './content-i18n';
+
 export const SEARCH_FOLD_BAR_ID = 'feedsieve-search-fold-bar';
 export const SEARCH_UNFOLD_ATTR = 'data-fs-search-unfolded';
 const SEARCH_FOLD_STYLE_ID = 'feedsieve-search-fold-style';
+let lastLang: UiLanguage | undefined;
 
 function ensureFoldBarStyles(): void {
   if (document.getElementById(SEARCH_FOLD_STYLE_ID)) return;
   const style = document.createElement('style');
   style.id = SEARCH_FOLD_STYLE_ID;
   style.textContent = `
+    html[${SEARCH_UNFOLD_ATTR}="true"] [data-fs-hidden-tweet],
+    html[${SEARCH_UNFOLD_ATTR}="true"] [data-fs-custom-fold="1"],
+    html[${SEARCH_UNFOLD_ATTR}="true"] article[data-fs-clean="promoted"] {
+      display: block !important;
+      opacity: 0.72 !important;
+    }
     #${SEARCH_FOLD_BAR_ID} button:focus-visible {
-      outline: 2px solid var(--fs-tone-accent, #0ea5e9);
+      outline: 2px solid var(--fs-tone-accent);
       outline-offset: 2px;
     }
     #${SEARCH_FOLD_BAR_ID} button:hover {
@@ -22,6 +32,14 @@ function ensureFoldBarStyles(): void {
     }
   `;
   (document.head ?? document.documentElement).appendChild(style);
+}
+
+function foldBarLabel(count: number, unfolded: boolean, lang?: UiLanguage): string {
+  const zh = isZhLang(lang);
+  if (unfolded) {
+    return zh ? `已显示 ${count} 条 · 收起` : `Showing ${count} · Hide`;
+  }
+  return zh ? `已折叠 ${count} 条 · 展开` : `Hidden ${count} · Show`;
 }
 
 function countFoldedOnSearch(): number {
@@ -32,7 +50,9 @@ function countFoldedOnSearch(): number {
   return cells.length;
 }
 
-export function updateSearchFoldBar(): void {
+export function updateSearchFoldBar(lang?: UiLanguage): void {
+  if (lang) lastLang = lang;
+  const uiLang = resolveContentLang(lang ?? lastLang);
   const existing = document.getElementById(SEARCH_FOLD_BAR_ID);
   if (location.pathname !== '/search') {
     existing?.remove();
@@ -45,7 +65,7 @@ export function updateSearchFoldBar(): void {
     return;
   }
   const unfolded = document.documentElement.getAttribute(SEARCH_UNFOLD_ATTR) === 'true';
-  const label = unfolded ? `已显示 ${count} 条 · 收起` : `已折叠 ${count} 条 · 展开`;
+  const label = foldBarLabel(count, unfolded, uiLang);
 
   if (existing) {
     const btn = existing.querySelector('button');
@@ -55,7 +75,9 @@ export function updateSearchFoldBar(): void {
 
   const host =
     document.querySelector('[data-testid="primaryColumn"] section[role="region"]') ??
-    document.querySelector('[data-testid="primaryColumn"]');
+    document.querySelector('[data-testid="primaryColumn"]') ??
+    document.querySelector('main section[role="region"]') ??
+    document.querySelector('main');
   if (!host) return;
   ensureFoldBarStyles();
 
@@ -94,9 +116,7 @@ export function updateSearchFoldBar(): void {
       document.documentElement.removeAttribute(SEARCH_UNFOLD_ATTR);
     }
     const currentCount = countFoldedOnSearch();
-    btn.textContent = nextUnfolded
-      ? `已显示 ${currentCount} 条 · 收起`
-      : `已折叠 ${currentCount} 条 · 展开`;
+    btn.textContent = foldBarLabel(currentCount, nextUnfolded, resolveContentLang(lastLang));
   });
 
   bar.appendChild(btn);
@@ -105,5 +125,6 @@ export function updateSearchFoldBar(): void {
 
 export function clearSearchFoldBar(): void {
   document.getElementById(SEARCH_FOLD_BAR_ID)?.remove();
+  document.getElementById(SEARCH_FOLD_STYLE_ID)?.remove();
   document.documentElement.removeAttribute(SEARCH_UNFOLD_ATTR);
 }

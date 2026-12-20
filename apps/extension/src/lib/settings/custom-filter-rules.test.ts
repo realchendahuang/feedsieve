@@ -145,5 +145,9 @@ describe('custom-filter-rules', () => {
     expect(hit).toEqual(matchCustomFilterRule(activeRule, subject));
     expect(hit?.ruleId).toBe('active');
     expect(hit?.action).toBe('fold');
+    const enHit = evaluateCompiledCustomFilterRules(compiled, subject, 'en');
+    expect(enHit?.reason).toContain('Rule:关键词');
+    expect(enHit?.reason).toContain('bio:airdrop');
+    expect(enHit?.reason).toContain('origin:Singapore');
   });
 });

@@ -12,6 +12,7 @@ import {
   toOriginalPhotoUrl,
   tweetSelectors,
 } from '@feedsieve/x-adapter';
+import type { UiLanguage } from '../platform/i18n';
 import {
   buildMediaFilename,
   MEDIA_DOWNLOAD_MESSAGE,
@@ -19,9 +20,13 @@ import {
 } from '../platform/media-download-bridge';
 import type { SanitizedMediaItem, SanitizedTweetStat } from '../platform/xhr-bridge-guard';
 import { actionIcon, alignActionSlot, createActionSlot, type ActionSlot } from './action-slot';
+import { isZhLang, resolveContentLang } from './content-i18n';
 import { loadLazyModule } from './lazy-chunk';
+import { CONTENT_Z_INDEX } from './tone-tokens';
 
 export const MEDIA_DOWNLOAD_SLOT_ID = 'media-download';
+const TOAST_ID = 'feedsieve-media-toast';
+const POPOVER_STYLE_ID = 'feedsieve-media-popover-style';
 const MAX_CACHE_SIZE = 1200;
 
 export interface TweetMediaEntry {
@@ -35,16 +40,19 @@ export interface MediaDownloadPopoverController {
   open(params: {
     anchor: HTMLElement;
     entry: TweetMediaEntry;
+    lang?: UiLanguage;
     downloadItem: (item: SanitizedMediaItem, index: number) => Promise<boolean>;
     downloadAll: () => Promise<number>;
   }): void;
-  close(): void;
+  close(restoreFocus?: boolean): void;
+  dispose?(): void;
 }
 
 export interface MediaDownloadController {
   recordTweets(tweets: readonly SanitizedTweetStat[]): void;
   decorateArticle(article: HTMLElement): void;
   scanAll(root?: ParentNode, articles?: readonly HTMLElement[]): void;
+  refreshLanguage(): void;
   closePopover(): void;
   dispose(): void;
   getEntry(postId: string): TweetMediaEntry | undefined;
@@ -66,30 +74,36 @@ function setSlotFeedback(slot: ActionSlot, iconOrText: string, ms = 1400): void 
 }
 
 function showInlineNotice(anchor: HTMLElement, text: string): void {
-  const existing = document.getElementById('feedsieve-media-toast');
+  const existing = document.getElementById(TOAST_ID);
   existing?.remove();
   const el = document.createElement('div');
-  el.id = 'feedsieve-media-toast';
+  el.id = TOAST_ID;
   el.setAttribute('role', 'status');
   el.textContent = text;
   const rect = anchor.getBoundingClientRect();
   Object.assign(el.style, {
     position: 'fixed',
-    zIndex: '2147483640',
-    left: `${Math.min(window.innerWidth - 220, Math.max(12, rect.left - 80))}px`,
+    zIndex: String(CONTENT_Z_INDEX.toast),
+    left: '12px',
     top: `${Math.max(12, rect.top - 36)}px`,
+    maxWidth: 'min(320px, calc(100vw - 24px))',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
     padding: '6px 10px',
     borderRadius: '999px',
-    background: 'var(--fs-tone-surface-solid, #18181b)',
-    color: 'var(--fs-tone-ink, #f4f4f5)',
-    border: '1px solid var(--fs-tone-border, rgba(255,255,255,0.14))',
+    background: 'var(--fs-tone-surface)',
+    color: 'var(--fs-tone-ink)',
+    border: '1px solid var(--fs-tone-border)',
     fontSize: '12px',
     fontFamily: 'var(--fs-tone-sans, system-ui, sans-serif)',
-    boxShadow: '0 6px 20px rgba(0,0,0,0.2)',
+    boxShadow: 'var(--fs-tone-glass-shadow)',
     pointerEvents: 'none',
     whiteSpace: 'nowrap',
   });
   document.body.appendChild(el);
+  const toastWidth = el.getBoundingClientRect().width || Math.min(320, window.innerWidth - 24);
+  const maxLeft = Math.max(12, window.innerWidth - toastWidth - 12);
+  el.style.left = `${Math.min(maxLeft, Math.max(12, rect.left - 80))}px`;
   window.setTimeout(() => el.remove(), 2200);
 }
 
@@ -162,10 +176,12 @@ async function sendMediaDownload(
 
 export function createMediaDownloadController(deps?: {
   isEnabled?: () => boolean;
+  getLanguage?: () => UiLanguage;
   loadPopover?: () => Promise<MediaDownloadPopoverController>;
   download?: (entry: TweetMediaEntry, item: SanitizedMediaItem, index: number) => Promise<boolean>;
 }): MediaDownloadController {
   const isEnabled = deps?.isEnabled ?? (() => true);
+  const getLang = () => resolveContentLang(deps?.getLanguage?.());
   const loadPopover =
     deps?.loadPopover ??
     (() =>
@@ -213,22 +229,30 @@ export function createMediaDownloadController(deps?: {
     event.stopPropagation();
     if (!isEnabled()) return;
 
+    const lang = getLang();
+    const zh = isZhLang(lang);
     const entry = resolveEntryForArticle(article);
     if (!entry || entry.items.length === 0) {
       if (articleHasVideoDom(article)) {
-        showInlineNotice(slot.button, '未捕获视频源，点进详情页刷新后可下');
+        showInlineNotice(
+          slot.button,
+          zh
+            ? '未捕获视频源，点进详情页刷新后可下'
+            : 'Video source not captured. Open post details and refresh.',
+        );
       } else {
-        showInlineNotice(slot.button, '暂无可下载媒体');
+        showInlineNotice(slot.button, zh ? '暂无可下载媒体' : 'No downloadable media');
       }
       return;
     }
 
     if (entry.items.length === 1) {
       slot.button.disabled = true;
+      slot.setContent('…');
       const ok = await downloadFn(entry, entry.items[0]!, 0);
       slot.button.disabled = false;
       setSlotFeedback(slot, ok ? 'check' : '!');
-      if (!ok) showInlineNotice(slot.button, '下载失败，请重试');
+      if (!ok) showInlineNotice(slot.button, zh ? '下载失败，请重试' : 'Download failed, retry');
       return;
     }
 
@@ -237,10 +261,11 @@ export function createMediaDownloadController(deps?: {
       popoverInstance.open({
         anchor: slot.button,
         entry,
+        lang,
         downloadItem: async (item, index) => {
           const ok = await downloadFn(entry, item, index);
           if (ok) setSlotFeedback(slot, 'check', 1000);
-          else showInlineNotice(slot.button, '下载失败');
+          else showInlineNotice(slot.button, zh ? '下载失败' : 'Download failed');
           return ok;
         },
         downloadAll: async () => {
@@ -253,8 +278,12 @@ export function createMediaDownloadController(deps?: {
           showInlineNotice(
             slot.button,
             okCount === entry.items.length
-              ? `已开始下载 ${okCount} 项`
-              : `成功 ${okCount}/${entry.items.length}`,
+              ? zh
+                ? `已开始下载 ${okCount} 项`
+                : `Started ${okCount} downloads`
+              : zh
+                ? `成功 ${okCount}/${entry.items.length}`
+                : `Started ${okCount}/${entry.items.length}`,
           );
           return okCount;
         },
@@ -281,7 +310,8 @@ export function createMediaDownloadController(deps?: {
     // 防止重挂载重复插入
     if (group.querySelector(`[data-fs-action="${MEDIA_DOWNLOAD_SLOT_ID}"]`)) return;
 
-    const slot = createActionSlot(group, MEDIA_DOWNLOAD_SLOT_ID, '下载媒体');
+    const label = isZhLang(getLang()) ? '下载媒体' : 'Download media';
+    const slot = createActionSlot(group, MEDIA_DOWNLOAD_SLOT_ID, label);
     slot.setContent(actionIcon('download'));
     slot.button.addEventListener('click', (event) => {
       void onButtonClick(article, slot, event);
@@ -311,15 +341,26 @@ export function createMediaDownloadController(deps?: {
         decorateArticle(article);
       }
     },
+    refreshLanguage() {
+      const label = isZhLang(getLang()) ? '下载媒体' : 'Download media';
+      for (const btn of document.querySelectorAll<HTMLButtonElement>(
+        `[data-fs-action="${MEDIA_DOWNLOAD_SLOT_ID}"] button`,
+      )) {
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
+      }
+    },
     closePopover() {
-      popoverInstance?.close();
+      popoverInstance?.close(false);
     },
     dispose() {
-      popoverInstance?.close();
+      popoverInstance?.close(false);
+      popoverInstance?.dispose?.();
+      document.getElementById(POPOVER_STYLE_ID)?.remove();
       for (const el of document.querySelectorAll(`[data-fs-action="${MEDIA_DOWNLOAD_SLOT_ID}"]`)) {
         el.remove();
       }
-      document.getElementById('feedsieve-media-toast')?.remove();
+      document.getElementById(TOAST_ID)?.remove();
     },
     getEntry(postId) {
       return cache.get(postId);

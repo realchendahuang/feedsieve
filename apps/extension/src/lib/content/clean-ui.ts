@@ -126,9 +126,6 @@ const CLEAN_UI_CSS = `
     --x-main-column-width: 780px !important;
     max-width: 780px !important;
   }
-  html[data-fs-search-unfolded="true"] [data-fs-hidden-tweet],
-  html[data-fs-search-unfolded="true"] [data-fs-custom-fold="1"],
-  html[data-fs-search-unfolded="true"] article[data-fs-clean="promoted"] { display: block !important; opacity: 0.72 !important; }
   html[data-fs-clean-trends] [data-fs-clean="trends"] { display: none !important; }
   html[data-fs-clean-follow] [data-fs-clean="follow"] { display: none !important; }
   /* 只淡化真正的推文：页面里还有别的 <article>（长文卡片、模块容器），
@@ -273,6 +270,13 @@ export function isTrendHeading(el: Element): boolean {
   return TRENDS_HEADINGS.has(textOf(el));
 }
 
+function headingLevel(el: Element): number {
+  const ariaLevel = Number.parseInt(el.getAttribute('aria-level') ?? '', 10);
+  if (ariaLevel >= 1 && ariaLevel <= 6) return ariaLevel;
+  const match = /^H([1-6])$/.exec(el.tagName);
+  return match ? Number(match[1]) : 2;
+}
+
 function isSingleSidebarCard(
   node: Element,
   heading: Element,
@@ -296,7 +300,23 @@ function isSingleSidebarCard(
     ...(node.matches(SIDEBAR_HEADING_SELECTOR) ? [node] : []),
     ...node.querySelectorAll(SIDEBAR_HEADING_SELECTOR),
   ];
-  if (headings.length === 0 || !headings.every(isOwnHeading)) return false;
+  const ownHeadings = headings.filter(isOwnHeading);
+  if (ownHeadings.length === 0) return false;
+  // 仅允许独立 <section> 卡片内出现更深层级（h3+）且非其它模块标题的子 heading，防止吞掉同级 #live-card / #wtf-card
+  const allowNestedSubheadings = node.matches('section');
+  const minSubLevel = Math.max(3, ...ownHeadings.map((h) => headingLevel(h) + 1));
+  if (
+    !headings.every(
+      (h) =>
+        isOwnHeading(h) ||
+        (allowNestedSubheadings &&
+          !isWhoToFollowHeading(h) &&
+          !isTrendHeading(h) &&
+          headingLevel(h) >= minSubLevel),
+    )
+  ) {
+    return false;
+  }
   const text = textOf(node);
   return prefixes.some((prefix) => text.startsWith(prefix));
 }
@@ -334,7 +354,7 @@ export function whoToFollowCard(heading: Element): Element | null {
 export function trendsCard(heading: Element): Element | null {
   const column = heading.closest('[data-testid="sidebarColumn"]');
   if (!column && !heading.closest(SIDEBAR_FALLBACK_SELECTOR)) return null;
-  const section = heading.closest('section[role="region"]');
+  const section = heading.closest('section[role="region"]') ?? heading.closest('section');
   if (
     section &&
     (column ? column.contains(section) : Boolean(section.closest(SIDEBAR_FALLBACK_SELECTOR))) &&
@@ -1129,6 +1149,7 @@ export function createCleanUi() {
       focalTweetSeen = false;
       focalMatchedOnPage = false;
       clearMarks();
+      clearSearchFoldBar();
       return;
     }
     syncObserver(true);
@@ -1137,6 +1158,7 @@ export function createCleanUi() {
       lastPath = location.pathname;
       lastSearch = location.search;
       switchedToFollowing = false;
+      lastSearchLatestKey = '';
       focalTweetSeen = false;
       focalMatchedOnPage = false;
       needsFullScan = true;

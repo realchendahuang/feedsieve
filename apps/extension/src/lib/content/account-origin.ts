@@ -10,7 +10,11 @@ import {
   parseAboutAccountQuery,
   type ParsedAboutProfile,
 } from '@feedsieve/x-adapter';
+import type { UiLanguage } from '../platform/i18n';
 import { enqueueStorageWrite } from '../platform/storage-mutex';
+import { isZhLang, resolveContentLang } from './content-i18n';
+import { findProfileHeaderAnchor } from './profile-anchor';
+import { CONTENT_Z_INDEX } from './tone-tokens';
 
 export const ACCOUNT_ORIGIN_CACHE_KEY = 'accountOriginCacheV1';
 const MAX_CACHE_ENTRIES = 3000;
@@ -27,14 +31,14 @@ function ensureOriginStyles(): void {
   style.textContent = `
     #${ORIGIN_BADGE_ID}:focus-visible,
     #${ORIGIN_CARD_ID} button:focus-visible {
-      outline: 2px solid var(--fs-tone-accent, #0ea5e9);
+      outline: 2px solid var(--fs-tone-accent);
       outline-offset: 2px;
     }
     #${ORIGIN_CARD_ID} {
-      background: var(--fs-tone-surface-solid, #18181b);
-      color: var(--fs-tone-ink, #f4f4f5);
-      border: 1px solid var(--fs-tone-border, rgba(128,128,128,0.28));
-      box-shadow: var(--fs-tone-shadow-pop, 0 14px 36px rgba(0,0,0,0.28));
+      background: var(--fs-tone-surface);
+      color: var(--fs-tone-ink);
+      border: 1px solid var(--fs-tone-border);
+      box-shadow: var(--fs-tone-glass-shadow);
       font-family: var(--fs-tone-sans, system-ui, sans-serif);
     }
   `;
@@ -92,16 +96,34 @@ export function countryFlagFor(country?: string): string {
   return COUNTRY_FLAGS[country.trim().toLowerCase()] ?? '🌍';
 }
 
-export function formatOriginChipText(origin: CachedAccountOrigin): string {
+export function formatOriginChipText(origin: CachedAccountOrigin, lang?: UiLanguage): string {
+  const zh = isZhLang(lang);
   const parts: string[] = [];
   if (origin.accountBasedIn) {
     parts.push(`${countryFlagFor(origin.accountBasedIn)} ${origin.accountBasedIn}`);
   }
-  if (origin.isLocationAccurate === false) parts.push('代理?');
+  if (origin.isLocationAccurate === false) parts.push(zh ? '代理?' : 'VPN?');
   if (origin.usernameChangesCount && origin.usernameChangesCount > 0) {
-    parts.push(`改名${origin.usernameChangesCount}次`);
+    parts.push(
+      zh ? `改名${origin.usernameChangesCount}次` : `Renamed ${origin.usernameChangesCount}×`,
+    );
   }
-  return parts.join(' · ') || '属地未知';
+  return parts.join(' · ') || (zh ? '属地未知' : 'Origin unknown');
+}
+
+function tempOriginLabel(
+  state: 'loading' | 'cooldown' | 'no-query' | 'empty',
+  lang: UiLanguage,
+  retryInMin?: number,
+): string {
+  const zh = isZhLang(lang);
+  if (state === 'loading') return zh ? '查询中…' : 'Loading…';
+  if (state === 'cooldown') {
+    if (retryInMin) return zh ? `限流休息中（${retryInMin}m）` : `Cooling down (${retryInMin}m)`;
+    return zh ? '限流休息中' : 'Cooling down';
+  }
+  if (state === 'no-query') return zh ? '需先浏览「关于」' : 'Open About first';
+  return zh ? '暂无属地' : 'No origin data';
 }
 
 let memoryCache = new Map<string, CachedAccountOrigin>();
@@ -123,13 +145,17 @@ function closeOriginCard(restoreFocus = false): void {
   }
 }
 
-function formatCreatedInfo(createdAt?: number): string {
-  if (!createdAt || !Number.isFinite(createdAt)) return '未知';
+function formatCreatedInfo(createdAt: number | undefined, lang: UiLanguage): string {
+  const zh = isZhLang(lang);
+  if (!createdAt || !Number.isFinite(createdAt)) return zh ? '未知' : 'Unknown';
   const d = new Date(createdAt);
   const dateStr = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
   const days = Math.max(0, Math.floor((Date.now() - createdAt) / (24 * 60 * 60 * 1000)));
-  if (days >= 365) return `${dateStr}（${(days / 365).toFixed(1)} 年）`;
-  return `${dateStr}（${days} 天）`;
+  if (days >= 365) {
+    const yrs = (days / 365).toFixed(1);
+    return zh ? `${dateStr}（${yrs} 年）` : `${dateStr} (${yrs}y)`;
+  }
+  return zh ? `${dateStr}（${days} 天）` : `${dateStr} (${days}d)`;
 }
 
 function onOriginCardKeyDown(e: KeyboardEvent): void {
@@ -139,7 +165,9 @@ function onOriginCardKeyDown(e: KeyboardEvent): void {
   }
 }
 
-function openOriginCard(anchor: HTMLElement, origin: CachedAccountOrigin): void {
+function openOriginCard(anchor: HTMLElement, origin: CachedAccountOrigin, lang?: UiLanguage): void {
+  const uiLang = resolveContentLang(lang);
+  const zh = isZhLang(uiLang);
   if (document.getElementById(ORIGIN_CARD_ID)) {
     closeOriginCard(true);
     return;
@@ -148,10 +176,13 @@ function openOriginCard(anchor: HTMLElement, origin: CachedAccountOrigin): void 
   const card = document.createElement('div');
   card.id = ORIGIN_CARD_ID;
   card.setAttribute('role', 'dialog');
-  card.setAttribute('aria-label', `@${origin.handle} 属地与透明度`);
+  card.setAttribute(
+    'aria-label',
+    zh ? `@${origin.handle} 属地与透明度` : `@${origin.handle} origin & transparency`,
+  );
   Object.assign(card.style, {
     position: 'fixed',
-    zIndex: '2147483642',
+    zIndex: String(CONTENT_Z_INDEX.popover),
     width: '256px',
     padding: '10px 12px',
     borderRadius: '12px',
@@ -173,7 +204,7 @@ function openOriginCard(anchor: HTMLElement, origin: CachedAccountOrigin): void 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.textContent = '×';
-  closeBtn.setAttribute('aria-label', '关闭');
+  closeBtn.setAttribute('aria-label', zh ? '关闭' : 'Close');
   Object.assign(closeBtn.style, {
     border: '0',
     background: 'transparent',
@@ -186,34 +217,43 @@ function openOriginCard(anchor: HTMLElement, origin: CachedAccountOrigin): void 
   closeBtn.addEventListener('click', () => closeOriginCard(true));
   head.append(title, closeBtn);
 
+  const unknown = zh ? '未知' : 'Unknown';
   const rows: Array<[string, string]> = [
     [
-      '属地',
+      zh ? '属地' : 'Based in',
       origin.accountBasedIn
         ? `${countryFlagFor(origin.accountBasedIn)} ${origin.accountBasedIn}`
-        : '未知',
+        : unknown,
     ],
     [
-      '准确度',
+      zh ? '准确度' : 'Accuracy',
       origin.isLocationAccurate === false
-        ? '可能使用代理 / VPN'
+        ? zh
+          ? '可能使用代理 / VPN'
+          : 'Possible proxy / VPN'
         : origin.isLocationAccurate === true
-          ? '较高'
-          : '未知',
+          ? zh
+            ? '较高'
+            : 'High'
+          : unknown,
     ],
-    ['注册时间', formatCreatedInfo(origin.createdAt)],
+    [zh ? '注册时间' : 'Joined', formatCreatedInfo(origin.createdAt, uiLang)],
     [
-      '改名次数',
-      origin.usernameChangesCount !== undefined ? `${origin.usernameChangesCount} 次` : '未知',
+      zh ? '改名次数' : 'Renames',
+      origin.usernameChangesCount !== undefined
+        ? zh
+          ? `${origin.usernameChangesCount} 次`
+          : String(origin.usernameChangesCount)
+        : unknown,
     ],
-    ['注册来源', origin.signupSource ?? '未知'],
+    [zh ? '注册来源' : 'Source', origin.signupSource ?? unknown],
   ];
 
   const dl = document.createElement('dl');
   Object.assign(dl.style, {
     margin: '0',
     display: 'grid',
-    gridTemplateColumns: '64px 1fr',
+    gridTemplateColumns: zh ? '64px 1fr' : '72px 1fr',
     gap: '4px 8px',
   });
   for (const [k, v] of rows) {
@@ -382,7 +422,12 @@ export async function fetchAboutProfileOnce(handle: string): Promise<FetchOrigin
 }
 
 /** 在当前博主主页资料卡渲染 1 枚轻量属地微徽章（已缓存直接展示，未缓存点击单查）。 */
-export function ensureProfileOriginChip(handle: string | null): void {
+let lastOriginLang: UiLanguage | undefined;
+
+export function ensureProfileOriginChip(handle: string | null, lang?: UiLanguage): void {
+  if (lang) lastOriginLang = lang;
+  const uiLang = resolveContentLang(lang ?? lastOriginLang);
+  const zh = isZhLang(uiLang);
   const existing = document.getElementById(ORIGIN_BADGE_ID);
   if (!handle) {
     closeOriginCard(false);
@@ -392,9 +437,35 @@ export function ensureProfileOriginChip(handle: string | null): void {
   ensureOriginStyles();
   const key = handle.trim().replace(/^@+/, '').toLowerCase();
   const cached = getCachedAccountOrigin(key);
-  const label = cached ? formatOriginChipText(cached) : '🌐 查看属地';
+  const label = cached
+    ? formatOriginChipText(cached, uiLang)
+    : zh
+      ? '🌐 查看属地'
+      : '🌐 Check origin';
+  const titleText = zh
+    ? '查看 X 公开账号属地与透明度信息'
+    : 'View public X account origin & transparency';
 
   if (existing && existing.dataset.handle === key) {
+    existing.title = titleText;
+    const tempState = existing.dataset.tempState as
+      | 'loading'
+      | 'cooldown'
+      | 'no-query'
+      | 'empty'
+      | undefined;
+    if (tempState && !cached) {
+      if (existing.dataset.lang !== uiLang) {
+        const retryRaw = existing.dataset.retryMin;
+        const retryMin = retryRaw ? Number(retryRaw) : undefined;
+        existing.dataset.lang = uiLang;
+        existing.textContent = tempOriginLabel(tempState, uiLang, retryMin);
+      }
+      return;
+    }
+    delete existing.dataset.tempState;
+    delete existing.dataset.retryMin;
+    existing.dataset.lang = uiLang;
     if (existing.textContent !== label) existing.textContent = label;
     return;
   }
@@ -403,15 +474,17 @@ export function ensureProfileOriginChip(handle: string | null): void {
 
   const host =
     document.querySelector('[data-testid="UserProfileHeader_Items"]') ??
-    document.querySelector('[data-testid="UserName"]');
+    document.querySelector('[data-testid="UserName"]') ??
+    findProfileHeaderAnchor(key);
   if (!host) return;
 
   const btn = document.createElement('button');
   btn.id = ORIGIN_BADGE_ID;
   btn.type = 'button';
   btn.dataset.handle = key;
+  btn.dataset.lang = uiLang;
   btn.textContent = label;
-  btn.title = '查看 X 公开账号属地与透明度信息';
+  btn.title = titleText;
   Object.assign(btn.style, {
     display: 'inline-flex',
     alignItems: 'center',
@@ -434,27 +507,43 @@ export function ensureProfileOriginChip(handle: string | null): void {
   btn.addEventListener('click', (event) => {
     event.preventDefault();
     event.stopPropagation();
+    const clickLang = resolveContentLang(lastOriginLang);
     const latest = getCachedAccountOrigin(key);
     if (latest && Date.now() - latest.fetchedAt < TTL_MS) {
-      openOriginCard(btn, latest);
+      openOriginCard(btn, latest, clickLang);
       return;
     }
     btn.disabled = true;
-    btn.textContent = '查询中…';
+    btn.dataset.tempState = 'loading';
+    delete btn.dataset.retryMin;
+    btn.dataset.lang = clickLang;
+    btn.textContent = tempOriginLabel('loading', clickLang);
     void fetchAboutProfileOnce(key).then((result) => {
+      if (!btn.isConnected || btn.dataset.handle !== key) return;
+      const doneLang = resolveContentLang(lastOriginLang);
       btn.disabled = false;
+      btn.dataset.lang = doneLang;
       if (result.ok) {
-        btn.textContent = formatOriginChipText(result.origin);
+        delete btn.dataset.tempState;
+        delete btn.dataset.retryMin;
+        btn.textContent = formatOriginChipText(result.origin, doneLang);
         if (result.origin.isLocationAccurate === false) {
           btn.style.color = 'var(--fs-tone-warning-ink, #d97706)';
         }
-        openOriginCard(btn, result.origin);
+        openOriginCard(btn, result.origin, doneLang);
       } else if (result.reason === 'cooldown') {
-        btn.textContent = result.retryInMin ? `限流休息中（${result.retryInMin}m）` : '限流休息中';
+        btn.dataset.tempState = 'cooldown';
+        if (result.retryInMin) btn.dataset.retryMin = String(result.retryInMin);
+        else delete btn.dataset.retryMin;
+        btn.textContent = tempOriginLabel('cooldown', doneLang, result.retryInMin);
       } else if (result.reason === 'no-query') {
-        btn.textContent = '需先浏览「关于」';
+        btn.dataset.tempState = 'no-query';
+        delete btn.dataset.retryMin;
+        btn.textContent = tempOriginLabel('no-query', doneLang);
       } else {
-        btn.textContent = '暂无属地';
+        btn.dataset.tempState = 'empty';
+        delete btn.dataset.retryMin;
+        btn.textContent = tempOriginLabel('empty', doneLang);
       }
     });
   });
@@ -464,4 +553,5 @@ export function ensureProfileOriginChip(handle: string | null): void {
 export function clearProfileOriginChip(): void {
   closeOriginCard(false);
   document.getElementById(ORIGIN_BADGE_ID)?.remove();
+  document.getElementById(ORIGIN_STYLE_ID)?.remove();
 }

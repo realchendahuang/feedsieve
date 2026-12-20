@@ -526,11 +526,12 @@ export default defineContentScript({
     // 推文一键媒体下载（原图 / 最高码率 MP4 / GIF）：零额外 X 请求，走原生 browser.downloads
     const mediaDownload = createMediaDownloadController({
       isEnabled: () => true,
+      getLanguage: () => state.uiLanguage,
     });
     // 账号属地本地缓存 + 自定义过滤规则（仅标黄/温和折叠，绝不自动拉黑）
     void loadAccountOriginCache().then(() => {
       if (contentInvalidated) return;
-      ensureProfileOriginChip(profileFromPath(location.pathname)?.handle ?? null);
+      ensureProfileOriginChip(profileFromPath(location.pathname)?.handle ?? null, state.uiLanguage);
     });
     const customFilterRunner = createCustomFilterRunner({
       state,
@@ -539,8 +540,14 @@ export default defineContentScript({
     });
     customFilterRunner.start();
     // 任意串推纯净阅读 + Markdown 导出 & Chrome 端侧内联翻译（零上传、Firefox 自动降级预览代理）
-    const threadUnroll = createThreadUnrollController({ isEnabled: () => true });
-    const inlineTranslate = createInlineTranslateController({ isEnabled: () => true });
+    const threadUnroll = createThreadUnrollController({
+      isEnabled: () => true,
+      getLanguage: () => state.uiLanguage,
+    });
+    const inlineTranslate = createInlineTranslateController({
+      isEnabled: () => true,
+      getLanguage: () => state.uiLanguage,
+    });
     // 主页补全：用户点工具条图标后才慢慢往下滚，模拟人滑动的节奏。
     // 状态广播给扩展页：面板关掉再打开也能看到进度和「停止」。
     const profileFill = createProfileFill({
@@ -561,7 +568,12 @@ export default defineContentScript({
       runSafe(() => customFilterRunner.scanAll(articles));
       runSafe(() => threadUnroll.scanAll(document, articles));
       runSafe(() => inlineTranslate.scanAll(document, articles));
-      runSafe(() => ensureProfileOriginChip(profileFromPath(location.pathname)?.handle ?? null));
+      runSafe(() =>
+        ensureProfileOriginChip(
+          profileFromPath(location.pathname)?.handle ?? null,
+          state.uiLanguage,
+        ),
+      );
     };
     scanWiring.rebuildForEnrichment = scan.rebuildForEnrichment;
     const sync = createStateSync({
@@ -843,6 +855,11 @@ export default defineContentScript({
       if (contentInvalidated) return;
       state.uiLanguage = language;
       profileCrm.ensureBar();
+      mediaDownload.refreshLanguage();
+      threadUnroll.refreshLanguage();
+      inlineTranslate.refreshLanguage();
+      ensureProfileOriginChip(profileFromPath(location.pathname)?.handle ?? null, language);
+      customFilterRunner.scanAll();
     });
     track(
       subscribeUiLanguage((language) => {
@@ -854,6 +871,11 @@ export default defineContentScript({
         profileCrm.ensureBar();
         authorNotes.refreshAll();
         composePreFlight.scan();
+        mediaDownload.refreshLanguage();
+        threadUnroll.refreshLanguage();
+        inlineTranslate.refreshLanguage();
+        ensureProfileOriginChip(profileFromPath(location.pathname)?.handle ?? null, language);
+        customFilterRunner.scanAll();
         controller.fullRescan();
       }),
     );
@@ -965,6 +987,7 @@ export default defineContentScript({
       if (previous.filter !== next.filter) {
         if (next.filter) {
           cleanUi.start();
+          customFilterRunner.start();
           void sync.refreshCommunity().catch(() => undefined);
         } else {
           state.detectionEnabled = false;
@@ -974,6 +997,7 @@ export default defineContentScript({
           for (const cell of document.querySelectorAll(`[${HIDDEN_TWEET_CELL_ATTRIBUTE}]`)) {
             cell.removeAttribute(HIDDEN_TWEET_CELL_ATTRIBUTE);
           }
+          customFilterRunner.stop();
           cleanUi.stop();
         }
       }

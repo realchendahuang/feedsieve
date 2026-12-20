@@ -180,7 +180,11 @@ function buildShareItem(
 ) {
   const item = template.cloneNode(true) as HTMLElement;
   item.removeAttribute('id');
+  item.removeAttribute('aria-label');
+  item.removeAttribute('data-testid');
   item.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+  item.querySelectorAll('[aria-label]').forEach((node) => node.removeAttribute('aria-label'));
+  item.querySelectorAll('[data-testid]').forEach((node) => node.removeAttribute('data-testid'));
   item.setAttribute(SHARE_ITEM_ATTRIBUTE, '');
   const svg = item.querySelector('svg');
   if (svg) {
@@ -230,6 +234,16 @@ function buildShareItem(
   } else if (!svg) {
     item.textContent = label;
   } else {
+    const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+    const staleTextNodes: Text[] = [];
+    let current = walker.nextNode();
+    while (current) {
+      if (!current.parentElement?.closest('svg') && current.nodeValue?.trim()) {
+        staleTextNodes.push(current as Text);
+      }
+      current = walker.nextNode();
+    }
+    for (const node of staleTextNodes) node.nodeValue = '';
     const labelEl = document.createElement('span');
     labelEl.textContent = label;
     item.appendChild(labelEl);
@@ -417,7 +431,11 @@ export function createShareMenu(deps: {
     items.push(
       buildShareItem(template, zh ? '复制为 Markdown' : 'Copy as Markdown', MARKDOWN_ICON, () => {
         const tweet = readTweet(article);
-        if (tweet) void copy(tweetToMarkdown(tweet, deps.getLanguage()));
+        if (!tweet) {
+          toast(zh ? '未识别到推文内容' : 'Could not read tweet');
+          return;
+        }
+        void copy(tweetToMarkdown(tweet, deps.getLanguage()));
       }),
     );
 
@@ -437,9 +455,11 @@ export function createShareMenu(deps: {
           THREAD_ICON,
           () => {
             const tweet = readTweet(article);
-            if (tweet) {
-              void copy(threadToMarkdown(tweet, collectReplies(article), deps.getLanguage()));
+            if (!tweet) {
+              toast(zh ? '未识别到推文内容' : 'Could not read tweet');
+              return;
             }
+            void copy(threadToMarkdown(tweet, collectReplies(article), deps.getLanguage()));
           },
         ),
       );

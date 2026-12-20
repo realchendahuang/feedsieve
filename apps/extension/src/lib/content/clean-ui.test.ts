@@ -1504,4 +1504,73 @@ describe('clean-ui 选择器', () => {
     }
     expect(document.documentElement.hasAttribute('data-fs-clean-wide')).toBe(false);
   });
+
+  it('独立 <section> 含更深层级 h3 子 heading 时仍隐藏趋势卡且不误藏直播卡', async () => {
+    vi.useFakeTimers();
+    stubBrowser({ hideTrends: true, hideWhoToFollow: false });
+    document.body.innerHTML = `
+      <aside>
+        <section id="trends-no-role">
+          <h2>有什么新鲜事</h2>
+          <div><h3>某热点子标题</h3></div>
+        </section>
+        <section id="live-card">
+          <h2>X 上的直播</h2>
+          <div>直播内容</div>
+        </section>
+      </aside>`;
+    const clean = createCleanUi();
+    clean.start();
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(document.getElementById('trends-no-role')!.getAttribute('data-fs-clean')).toBe(
+        'trends',
+      );
+      expect(document.getElementById('live-card')!.hasAttribute('data-fs-clean')).toBe(false);
+    } finally {
+      clean.stop();
+    }
+  });
+
+  it('cleanUi 关闭时移除搜索折叠条，路由切换时重置 lastSearchLatestKey', async () => {
+    vi.useFakeTimers();
+    history.replaceState(null, '', '/search?q=ai');
+    const listeners = stubBrowser({ cleanUi: true, searchDefaultLatest: true });
+    let latestClicks = 0;
+    document.body.innerHTML = `
+      <main>
+        <div role="tablist">
+          <button role="tab" aria-selected="true">热门</button>
+          <button role="tab" id="latest-tab" aria-selected="false">最新</button>
+        </div>
+        <div data-fs-custom-fold="1"></div>
+      </main>`;
+    document.getElementById('latest-tab')!.addEventListener('click', () => {
+      latestClicks += 1;
+    });
+    const clean = createCleanUi();
+    clean.start();
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(latestClicks).toBe(1);
+      expect(document.getElementById('feedsieve-search-fold-bar')).not.toBeNull();
+
+      // 切去 /home 并触发一次扫描，再切回同一搜索词应重新自动切到「最新」
+      history.replaceState(null, '', '/home');
+      pushSettings(listeners, { cleanUi: true, searchDefaultLatest: true });
+      await vi.advanceTimersByTimeAsync(600);
+      history.replaceState(null, '', '/search?q=ai');
+      pushSettings(listeners, { cleanUi: true, searchDefaultLatest: true });
+      await vi.advanceTimersByTimeAsync(600);
+      expect(latestClicks).toBe(2);
+
+      // 关掉 cleanUi 时清理搜索折叠条
+      pushSettings(listeners, { cleanUi: false });
+      await vi.advanceTimersByTimeAsync(600);
+      expect(document.getElementById('feedsieve-search-fold-bar')).toBeNull();
+    } finally {
+      clean.stop();
+      history.replaceState(null, '', '/');
+    }
+  });
 });
