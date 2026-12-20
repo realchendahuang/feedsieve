@@ -52,7 +52,11 @@
   }
   html {
     background-color: var(--tone-bg);
-    scrollbar-gutter: stable;
+  }
+  @media (min-width: 768px) {
+    html {
+      scrollbar-gutter: stable;
+    }
   }
   body {
     background-color: var(--tone-bg);

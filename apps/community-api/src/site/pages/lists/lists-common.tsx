@@ -188,31 +188,34 @@ function ListEmptyRecovery({ message }: { message: string }) {
       title={message}
       description="可尝试重新加载，或先浏览其他公开名单分区。"
       className="mt-6"
-      action={
+    >
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
         <ToneButton variant="primary" size="sm" loading={retrying} onClick={handleReload}>
           重新加载
         </ToneButton>
-      }
-      secondaryAction={
-        links[0] ? (
+        {links[0] && (
           <ToneButton variant="secondary" size="sm" render={<Link to={links[0].to} />}>
             查看{links[0].label}
           </ToneButton>
-        ) : undefined
-      }
-    >
+        )}
+      </div>
       {links.length > 1 && (
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[length:var(--tone-text-sm)] text-[var(--tone-ink-muted)]">
+        <nav
+          aria-label="其他公开分区"
+          className="mt-2.5 flex flex-wrap items-center justify-center gap-2"
+        >
           {links.slice(1).map((item) => (
-            <Link
+            <ToneButton
               key={item.to}
-              to={item.to}
-              className="tone-focus rounded-[var(--tone-radius-sm)] text-[var(--tone-ink-secondary)] no-underline underline-offset-4 transition-colors duration-[var(--tone-dur-micro)] hover:text-[var(--tone-ink)] hover:underline"
+              variant="secondary"
+              size="xs"
+              render={<Link to={item.to} />}
+              className="text-[var(--tone-ink-secondary)] hover:text-[var(--tone-ink)]"
             >
               {item.label}
-            </Link>
+            </ToneButton>
           ))}
-        </div>
+        </nav>
       )}
     </ToneEmptyState>
   );

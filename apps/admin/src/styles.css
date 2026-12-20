@@ -25,6 +25,39 @@
   --color-sidebar-ring: var(--tone-ring);
 }
 
+@layer tone {
+  :root {
+    /* Tone UI v1.3 Light Radix Sand 暖纸画布统一（与 site / tone-brand 一致） */
+    --tone-bg: #f7f7f5;
+    --tone-canvas-base: #f7f7f5;
+    --tone-bg-sidebar: #f2f2ef;
+    --tone-bg-surface: #ffffff;
+    --tone-bg-card: #ffffff;
+    --tone-bg-subtle: #f7f7f5;
+    --tone-border: #e8e8e3;
+    --tone-border-subtle: #1a1a170e;
+    --tone-glass-bar-bg: rgba(250, 250, 249, 0.86);
+  }
+
+  .dark,
+  [data-theme='dark'],
+  [data-tn-mode='dark'],
+  [data-tone-mode='dark'] {
+    /* Tone UI v1.3 Dark parity + 1px top specular（严格保持单调暗色阶梯 bg < recessed <= subtle < surface） */
+    --tone-bg: #111110;
+    --tone-canvas-base: #111110;
+    --tone-bg-recessed: #121211;
+    --tone-bg-sidebar: #141413;
+    --tone-bg-surface: #191918;
+    --tone-bg-card: #191918;
+    --tone-bg-subtle: #141413;
+    --tone-border: #252522;
+    --tone-border-subtle: #f0f0ec0f;
+    --tone-specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.055);
+    --tone-glass-bar-bg: rgba(17, 17, 16, 0.84);
+  }
+}
+
 @layer base {
   * {
     @apply border-border;
