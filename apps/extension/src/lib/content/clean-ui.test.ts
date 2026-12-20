@@ -1449,4 +1449,59 @@ describe('clean-ui 选择器', () => {
       clean.stop();
     }
   });
+
+  it('2026-12-20 x-web 适配：识别 <a id="...-promoted">广告</a>、仅隐藏 dock 内 Grok 窗口、注入宽屏网格样式并清理 data-fs-clean-wide', async () => {
+    vi.useFakeTimers();
+    const listeners = stubBrowser({
+      hideGrok: true,
+      hidePromoted: true,
+      wideTimeline: true,
+      hideForYou: false,
+      hideTrends: false,
+      hideWhoToFollow: false,
+      hidePromoteButton: false,
+      dimPremiumReplies: false,
+      hideMetrics: false,
+    });
+    document.body.innerHTML = `
+      <div class="grid">
+        <main>
+          <article>
+            <div class="x-middot-group"><a href="/googlecloud">Google Cloud</a><span>@googlecloud</span></div>
+            <div class="flex"><a id="_r_i4_-promoted" href="/Google">广告</a><button aria-label="更多"></button></div>
+            <div class="whitespace-pre-wrap wrap-anywhere">云服务</div>
+            <div role="group"><div data-engagement-action="like"><button></button></div></div>
+          </article>
+          <article id="organic-ad-mention">
+            <div class="x-middot-group"><a href="/alice">Alice</a><span>@alice</span><a href="/alice/status/2">2h</a></div>
+            <div class="whitespace-pre-wrap wrap-anywhere"><a id="foo-promoted" href="/x">广告</a></div>
+            <div role="group"><div data-engagement-action="like"><button></button></div></div>
+          </article>
+        </main>
+        <aside></aside>
+      </div>
+      <div data-slot="xds-dock">
+        <div data-slot="xds-dock-window" id="dock-grok"><button aria-label="展开 Grok"></button></div>
+        <div data-slot="xds-dock-window" id="dock-chat"><button aria-label="聊天"></button></div>
+      </div>`;
+    const clean = createCleanUi();
+    clean.start();
+    await vi.advanceTimersByTimeAsync(500);
+    try {
+      const articles = [...document.querySelectorAll('article')];
+      expect(articles[0]!.getAttribute('data-fs-clean')).toBe('promoted');
+      expect(articles[1]!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('dock-grok')!.getAttribute('data-fs-clean')).toBe('grok');
+      expect(document.getElementById('dock-chat')!.hasAttribute('data-fs-clean')).toBe(false);
+
+      const css = document.getElementById('feedsieve-clean-ui-styles')?.textContent ?? '';
+      expect(css).toContain('html[data-fs-clean-wide] div:has(> main):has(> aside)');
+      expect(css).toContain('--x-main-column-width: 780px');
+      expect(document.documentElement.hasAttribute('data-fs-clean-wide')).toBe(true);
+    } finally {
+      listeners.length = 0;
+      clean.stop();
+    }
+    expect(document.documentElement.hasAttribute('data-fs-clean-wide')).toBe(false);
+  });
 });

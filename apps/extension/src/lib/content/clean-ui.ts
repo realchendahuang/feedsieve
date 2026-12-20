@@ -45,8 +45,8 @@ const SIDEBAR_NON_CARD_SELECTOR =
 const SIDEBAR_HEADING_SELECTOR = 'h1, h2, h3, [role="heading"]';
 /** 新版无 data-testid 时间线里，帖子右上角 Grok 按钮的无障碍文案（2026-11-16 现场样本确认） */
 const GROK_POST_LABELS = new Set(['解释这个帖子', 'Explain this post']);
-/** X 给付费推广帖打的标签（贴在作者名那一行，取代发布时间） */
-const PROMOTED_LABELS = new Set(['推广', 'Promoted']);
+/** X 给付费广告/推广帖打的标签（2026-12-20 x-web 中文为「广告」、英文「Ad」，旧版为「推广 / Promoted」） */
+const PROMOTED_LABELS = new Set(['推广', 'Promoted', '广告', 'Ad']);
 /** 帖子右上角「推广」按钮的文案：X 给作者本人看的 Promote 入口（2026-11-09 真机确认） */
 const PROMOTE_BUTTON_LABELS = new Set(['推广', 'Promote']);
 /** 正文少于这么多字的蓝标回复，按「只为回复位买蓝 V」处理 */
@@ -115,6 +115,17 @@ const CLEAN_UI_CSS = `
   html[data-fs-clean-foryou] [data-fs-clean="foryou"] { display: none !important; }
   html[data-fs-clean-wide] [data-testid="sidebarColumn"] { display: none !important; }
   html[data-fs-clean-wide] [data-testid="primaryColumn"] { max-width: 780px !important; }
+  /* 2026-12 x-web 无 sidebarColumn/primaryColumn：外层双列 grid 直接包住 > main 和 > aside */
+  html[data-fs-clean-wide] div:has(> main):has(> aside) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  html[data-fs-clean-wide] div:has(> main):has(> aside) > aside {
+    display: none !important;
+  }
+  html[data-fs-clean-wide] div:has(> main):has(> aside) > main {
+    --x-main-column-width: 780px !important;
+    max-width: 780px !important;
+  }
   html[data-fs-search-unfolded="true"] [data-fs-hidden-tweet],
   html[data-fs-search-unfolded="true"] [data-fs-custom-fold="1"],
   html[data-fs-search-unfolded="true"] article[data-fs-clean="promoted"] { display: block !important; opacity: 0.72 !important; }
@@ -455,11 +466,12 @@ export function isThinPremiumReply(
 }
 
 /**
- * 这条推文是不是标着「推广」的付费帖。
+ * 这条推文是不是标着「广告 / 推广」的付费帖。
  *
- * 只认 X 贴在作者名那一行的「推广 / Promoted」标签：昵称、正文、链接卡片里
- * 出现同样的字不算。不要改用 X 自己的容器标记（例如 placementTracking）来判断，
- * 那个标记连推文里的视频/GIF 播放器一起包着，隐藏它会在时间线上留下空白媒体框。
+ * 兼容旧版作者名那一行非链接的「推广 / Promoted」<span> 与 2026-12-20 x-web 头部右侧的
+ * `<a id="...-promoted">广告 / Ad</a>` 角标：昵称、正文、链接卡片里出现同样的字不算。
+ * 不要改用 X 自己的容器标记（例如 placementTracking）来判断，那个标记连推文里的视频/GIF
+ * 播放器一起包着，隐藏它会在时间线上留下空白媒体框。
  */
 export function isPromotedArticle(article: Element): boolean {
   if (
@@ -467,6 +479,12 @@ export function isPromotedArticle(article: Element): boolean {
     !article.matches(tweetSelectors.article)
   ) {
     return false;
+  }
+  for (const link of article.querySelectorAll('a[id$="-promoted"]')) {
+    if (link.closest('[data-testid="User-Name"]')) continue;
+    if (isEmbeddedOrBodyNode(link, article)) continue;
+    if (link.closest(`[role="menu"], ${menuSelectors.dropdown}, button, [role="button"]`)) continue;
+    if (PROMOTED_LABELS.has(textOf(link))) return true;
   }
   for (const el of article.querySelectorAll('span')) {
     if (el.childElementCount > 0) continue;
@@ -912,9 +930,18 @@ export function createCleanUi() {
         }
         mark(button, 'grok', tracker);
       }
-      // 右下角独立 Grok 悬浮抽屉入口（不动聊天/私信抽屉）
+      // 右下角独立 Grok 悬浮抽屉入口（旧版 GrokDrawer + 2026-12-20 x-web xds-dock-window；不动聊天/私信窗口）
       for (const drawer of queryAllIn(root, '[data-testid="GrokDrawer"]')) {
         mark(drawer, 'grok', tracker);
+      }
+      for (const dockWindow of queryAllIn(root, '[data-slot="xds-dock-window"]')) {
+        if (
+          dockWindow.querySelector(
+            '[data-slot="xds-dock-launcher"] button[aria-label*="Grok" i], button[aria-label="展开 Grok"], button[aria-label="Expand Grok"]',
+          )
+        ) {
+          mark(dockWindow, 'grok', tracker);
+        }
       }
       // 帖子头部及底部动作栏的 Grok 操作按钮（2026-12 X 将时间线曝光量槽位换成了 Grok 按钮）：
       // 旧版挂 aria-label="Grok 操作"/"Grok actions"，新版挂 aria-label="解释这个帖子"。
@@ -1211,6 +1238,7 @@ export function createCleanUi() {
       'data-fs-clean-follow',
       'data-fs-clean-premium',
       'data-fs-clean-metrics',
+      'data-fs-clean-wide',
     ]) {
       document.documentElement.removeAttribute(flag);
     }

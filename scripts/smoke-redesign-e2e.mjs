@@ -58,7 +58,7 @@ function redesignCard2026({
     ? '<svg aria-hidden="true"><use href="#icon-verified-premium-color"></use></svg>'
     : '';
   const meta = promoted
-    ? '<span>推广</span>'
+    ? '<a id="ad-badge-promoted" href="/ad_brand">广告</a>'
     : `<span><a class="x-link" href="/${handle}/status/${postId}">2h</a></span>`;
   const promoteBtn = ownPromoteBtn
     ? '<button type="button" role="button" class="own-promote"><span>推广</span></button>'
@@ -427,9 +427,13 @@ const followingPage2Payload = JSON.stringify({
   },
 });
 
-const homeHtml = `<!doctype html><html data-theme="light"><body>
-  <script data-ssr-self-destruct="1">
-    void { kind:"Result.Ok",value:${escapeInlineJsonScript(ssrHomePayload)} };
+const homeHtml = `<!doctype html><html data-theme="light"><head><style>
+  .xweb-grid { display: grid; grid-template-columns: var(--x-main-column-width, 600px) minmax(0, 1fr); }
+  .xweb-grid > main { width: 100%; max-width: var(--x-main-column-width, 600px); margin: 0 auto; }
+  .xweb-grid > aside { display: flex; flex-direction: column; }
+</style></head><body>
+  <script data-ssr-self-destruct="1" data-tsr-stream-part="">
+    ($R=>$R[45].next($R[46]={kind:1,requestId:4,key:"ssrHomeQuery{}",result:$R[47]={kind:0,value:${escapeInlineJsonScript(ssrHomePayload)}}}))({45:{next(){}}});
     document.currentScript.remove();
   </script>
   <header>
@@ -442,6 +446,7 @@ const homeHtml = `<!doctype html><html data-theme="light"><body>
       </button>
     </nav>
   </header>
+  <div class="xweb-grid" style="--x-main-column-width: 600px;">
   <main>
     <div role="tablist" id="home-tabs">
       <button type="button" role="tab" id="tab-foryou" data-active="">
@@ -523,6 +528,15 @@ const homeHtml = `<!doctype html><html data-theme="light"><body>
       <div id="plain-sidebar-footer"><a href="/tos">服务条款</a></div>
     </div>
   </aside>
+  </div>
+  <div data-slot="xds-dock">
+    <div data-slot="xds-dock-window" id="dock-grok">
+      <div data-slot="xds-dock-launcher"><button type="button" aria-label="展开 Grok"></button></div>
+    </div>
+    <div data-slot="xds-dock-window" id="dock-chat">
+      <div data-slot="xds-dock-launcher"><button type="button" aria-label="聊天"></button></div>
+    </div>
+  </div>
   <script>
     window.__cardClicks = [];
     window.__followingClicks = 0;
@@ -557,9 +571,9 @@ const homeHtml = `<!doctype html><html data-theme="light"><body>
         const menu = document.createElement('div');
         menu.setAttribute('data-slot', 'xds-menu-content');
         menu.innerHTML =
-          '<div role="menuitem" id="xds-copy">' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><use href="#icon-link"></use></svg>' +
-          '<span>复制链接</span></div>';
+          '<div role="menuitem" data-slot="xds-menu-item" id="xds-copy">' +
+          '<span class="relative shrink-0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><use href="#icon-link"></use></svg></span>' +
+          '<div class="relative min-w-0 flex-1">通过聊天发送</div></div>';
         menu.querySelector('#xds-copy').addEventListener('click', () => {
           void navigator.clipboard.writeText('https://x.com' + link + '?s=20&t=track123');
         });
@@ -1054,10 +1068,12 @@ try {
       };
     });
   });
-  assert(shareCheck.some((i) => i.text.includes('fixupx')));
-  assert(shareCheck.some((i) => i.text.includes('复制为 Markdown')));
-  assert(shareCheck.some((i) => i.text.includes('生成推文卡片图')));
+  assert.deepEqual(
+    shareCheck.map((i) => i.text).toSorted(),
+    ['复制 fixupx 链接', '复制为 Markdown', '生成推文卡片图'].toSorted(),
+  );
   for (const item of shareCheck) {
+    assert(!item.text.includes('通过聊天发送'), `Leaked native menu label in ${item.text}`);
     assert.equal(item.fill, 'currentColor');
     assert.equal(item.viewBox, '0 0 24 24');
     assert.equal(item.hasStroke, false);
@@ -1127,6 +1143,38 @@ try {
   assert.equal(await page.locator('#sidebar-stack').getAttribute('data-fs-clean'), null);
   assert.equal(await page.locator('#live-card').getAttribute('data-fs-clean'), null);
   assert.equal(await page.locator('#plain-sidebar-footer').getAttribute('data-fs-clean'), null);
+  assert.equal(await page.locator('#dock-grok').getAttribute('data-fs-clean'), 'grok');
+  assert.equal(await page.locator('#dock-chat').getAttribute('data-fs-clean'), null);
+
+  // 宽屏模式（x-web div:has(> main):has(> aside)）：收起右侧栏并放宽主列至 780px
+  await worker.evaluate(async (ui) => {
+    // eslint-disable-next-line no-undef
+    await chrome.storage.local.set({ uiSettingsV1: { ...ui, wideTimeline: true } });
+  }, baseUiSettings);
+  await page.waitForFunction(
+    // eslint-disable-next-line no-undef
+    () => document.documentElement.hasAttribute('data-fs-clean-wide'),
+    undefined,
+    { timeout: 10_000 },
+  );
+  const wideCheck = await page.evaluate(() => ({
+    // eslint-disable-next-line no-undef
+    asideDisplay: getComputedStyle(document.querySelector('aside')).display,
+    // eslint-disable-next-line no-undef
+    mainMaxWidth: getComputedStyle(document.querySelector('main')).maxWidth,
+  }));
+  assert.equal(wideCheck.asideDisplay, 'none');
+  assert.equal(wideCheck.mainMaxWidth, '780px');
+  await worker.evaluate(async (ui) => {
+    // eslint-disable-next-line no-undef
+    await chrome.storage.local.set({ uiSettingsV1: { ...ui, wideTimeline: false } });
+  }, baseUiSettings);
+  await page.waitForFunction(
+    // eslint-disable-next-line no-undef
+    () => !document.documentElement.hasAttribute('data-fs-clean-wide'),
+    undefined,
+    { timeout: 10_000 },
+  );
 
   // 常驻频道条挂载在侧栏且不被 clean-ui 误藏
   await page.waitForSelector('section[data-fs-channels="1"] .fs-ch-chip', { timeout: 10_000 });

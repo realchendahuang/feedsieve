@@ -163,6 +163,15 @@ function closeShareMenu(): void {
   for (const item of document.querySelectorAll(`[${SHARE_ITEM_ATTRIBUTE}]`)) item.remove();
 }
 
+function isShareLabelLeaf(el: Element): boolean {
+  return (
+    !el.querySelector('svg') &&
+    !el.closest('svg') &&
+    Boolean(el.textContent?.trim()) &&
+    ![...el.children].some((child) => Boolean(child.textContent?.trim()))
+  );
+}
+
 function buildShareItem(
   template: Element,
   label: string,
@@ -182,16 +191,48 @@ function buildShareItem(
     svg.removeAttribute('stroke');
     svg.replaceChildren(path);
   }
-  // 文字放进第一个 span；同层的其他文本节点清空（X 的原生项只有一行文字）
+  // 兼容旧版 <div><svg/></div><div><span>复制链接</span></div> 与 2026-12-20 新版 XDS
+  // <span><svg/></span><div class="flex-1">通过聊天发送</div>：绝不把图标容器当成文字槽覆盖。
   const spans = [...item.querySelectorAll('span')];
-  const target = spans.find((span) => span.textContent?.trim()) ?? spans[0];
+  const divs = [...item.querySelectorAll('div, p')];
+  const target =
+    spans.find(isShareLabelLeaf) ??
+    divs.find(isShareLabelLeaf) ??
+    spans.find((span) => !span.querySelector('svg') && !span.closest('svg')) ??
+    divs.find((div) => !div.querySelector('svg') && !div.closest('svg'));
   if (target) {
     target.textContent = label;
-    for (const span of spans) {
-      if (span !== target && !span.contains(target) && !target.contains(span)) span.remove();
+    const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+    const staleTextNodes: Text[] = [];
+    let current = walker.nextNode();
+    while (current) {
+      if (
+        !target.contains(current) &&
+        !current.parentElement?.closest('svg') &&
+        current.nodeValue?.trim()
+      ) {
+        staleTextNodes.push(current as Text);
+      }
+      current = walker.nextNode();
     }
-  } else {
+    for (const node of staleTextNodes) node.nodeValue = '';
+    for (const span of spans) {
+      if (
+        span !== target &&
+        !span.contains(target) &&
+        !target.contains(span) &&
+        !span.querySelector('svg') &&
+        !span.closest('svg')
+      ) {
+        span.remove();
+      }
+    }
+  } else if (!svg) {
     item.textContent = label;
+  } else {
+    const labelEl = document.createElement('span');
+    labelEl.textContent = label;
+    item.appendChild(labelEl);
   }
   const activate = (event: MouseEvent | KeyboardEvent): void => {
     event.preventDefault();

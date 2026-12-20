@@ -480,6 +480,44 @@ describe('createShareMenu', () => {
       history.replaceState(null, '', '/');
     }
   });
+
+  it('2026-12-20 x-web xds-menu-item（span 包 SVG + div 放文字）：保留图标且不拼接原生文案', () => {
+    const article = renderTweet('alice', '111');
+    const xdsMenu = document.createElement('div');
+    xdsMenu.setAttribute('data-slot', 'xds-menu-content');
+    xdsMenu.innerHTML = `
+      <div>
+        <div role="menuitem" tabindex="-1" data-slot="xds-menu-item" class="xds-item">
+          <span class="relative shrink-0"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#icon-chat"></use></svg></span>
+          <div class="relative min-w-0 flex-1">通过聊天发送</div>
+        </div>
+      </div>`;
+    document.body.appendChild(xdsMenu);
+
+    const loadTweetCard = vi.fn(async () => () => ({
+      open: vi.fn(async () => new Blob()),
+      setClipboardOutcome: vi.fn(),
+      close: vi.fn(),
+      dispose: vi.fn(),
+    }));
+    const menu = createShareMenu({ getLanguage: () => 'zh', loadTweetCard });
+    menu.inject(xdsMenu, article);
+
+    const injected = [...xdsMenu.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)];
+    expect(injected.map((el) => el.textContent?.trim())).toEqual([
+      '复制 fixupx 链接',
+      '复制为 Markdown',
+      '生成推文卡片图',
+    ]);
+    for (const item of injected) {
+      expect(item.textContent).not.toContain('通过聊天发送');
+      const svg = item.querySelector('svg');
+      expect(svg).not.toBeNull();
+      expect(svg!.getAttribute('fill')).toBe('currentColor');
+      expect(svg!.querySelector('path')?.getAttribute('d')).toBeTruthy();
+    }
+    menu.dispose();
+  });
 });
 
 describe('scrollToPost', () => {

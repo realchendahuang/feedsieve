@@ -333,8 +333,8 @@ export function buildXHomeHtml(
   ).join('');
 
   return `<!doctype html><html data-theme="${theme.dataTheme}"><head><style>${baseCss(theme)}</style></head><body style="background-color:${theme.bg};color:${theme.fg};">
-    <script data-ssr-self-destruct="1">
-      void { kind:"Result.Ok",value:${escapeInlineJsonScript(ssrPayload)} };
+    <script data-ssr-self-destruct="1" data-tsr-stream-part="">
+      ($R=>$R[45].next($R[46]={kind:1,requestId:4,key:"ssrHomeQuery{}",result:$R[47]={kind:0,value:${escapeInlineJsonScript(ssrPayload)}}}))({45:{next(){}}});
       document.currentScript.remove();
     </script>
     <header>
@@ -402,7 +402,7 @@ export function buildXHomeHtml(
           menu.setAttribute('data-slot', 'xds-menu-content');
           menu.style.cssText = 'position:fixed;right:24px;top:24px;z-index:999;background:${theme.surface};border:1px solid ${theme.border};border-radius:12px;padding:6px;';
           menu.innerHTML =
-            '<div role="menuitem" id="xds-copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><use href="#icon-link"></use></svg><span>复制链接</span></div>';
+            '<div role="menuitem" data-slot="xds-menu-item" id="xds-copy"><span class="relative shrink-0"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><use href="#icon-link"></use></svg></span><div class="relative min-w-0 flex-1">通过聊天发送</div></div>';
           menu.querySelector('#xds-copy').addEventListener('click', () => {
             void navigator.clipboard.writeText('https://x.com' + link + '?s=20&t=track123').catch(() => undefined);
           });

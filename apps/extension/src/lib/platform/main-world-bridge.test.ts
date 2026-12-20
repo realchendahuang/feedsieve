@@ -940,4 +940,128 @@ describe('installMainWorldBridge', () => {
     target.dispatchEvent(new CustomEvent(XHR_REPLAY_EVENT));
     expect(studioEvents).toHaveLength(2);
   });
+
+  it('2026-12-20 x-web 新版流式 SSR：提取 kind:0,value:"..." 并跳过非 JSON 普通值且支持分片续扫', () => {
+    const target = new EventTarget();
+    const profileJson = JSON.stringify({
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            __typename: 'User',
+            rest_id: '147786784',
+            core: { screen_name: 'xweb_2026_user', name: 'XWeb 2026' },
+            relationship_counts: { followers: 12345, following: 42 },
+            relationship_perspectives: { following: true },
+          },
+        },
+      },
+    });
+    const bookmarkJson = JSON.stringify({
+      data: {
+        bookmark_timeline_v2: {
+          timeline: {
+            instructions: [
+              {
+                __typename: 'TimelineAddEntries',
+                entries: [
+                  {
+                    entry_id: 'tweet-2133184476565901431',
+                    sort_index: '100',
+                    content: {
+                      __typename: 'TimelineTimelineItem',
+                      itemContent: {
+                        tweet_results: {
+                          result: {
+                            __typename: 'Tweet',
+                            rest_id: '2133184476565901431',
+                            core: {
+                              user_results: {
+                                result: {
+                                  rest_id: '1132837992',
+                                  core: { screen_name: 'bm_author', name: 'BM' },
+                                },
+                              },
+                            },
+                            details: { full_text: 'saved post', created_at_ms: 1797425786000 },
+                            counts: { favorite_count: 1 },
+                            views: { count: '8' },
+                          },
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    const noise = Array.from({ length: 25 }, (_, idx) => `{kind:0,value:"plain-${idx}"}`).join(',');
+    const partA = `($R=>$R[45].next($R[46]={kind:1,requestId:4,key:"GKel4CWaF_QgTXfO5guBEA{}",result:$R[47]={kind:0,value:${JSON.stringify(profileJson)}}}))`;
+    const partB = `;${noise};($R=>$R[33].next($R[36]={kind:1,requestId:5,key:"zdOCBXQfwDyy6ZJ0aTtvQw{}",result:$R[37]={kind:0,value:${JSON.stringify(bookmarkJson)}}}));document.currentScript.remove()`;
+    const full = partA + partB;
+    const cutMid = partA.length + noise.length + 10;
+
+    const observerCallbacks: Array<
+      (records: ReadonlyArray<{ addedNodes?: ArrayLike<unknown>; target?: unknown }>) => void
+    > = [];
+    class FakeMutationObserver {
+      constructor(
+        cb: (records: ReadonlyArray<{ addedNodes?: ArrayLike<unknown>; target?: unknown }>) => void,
+      ) {
+        observerCallbacks.push(cb);
+      }
+      observe(): void {}
+      disconnect(): void {}
+    }
+    const scriptNode = {
+      nodeName: 'SCRIPT',
+      textContent: full.slice(0, cutMid),
+      hasAttribute: () => false,
+    };
+    const doc: MainWorldBridgeDocument = {
+      readyState: 'loading',
+      nodeType: 9,
+      addEventListener: target.addEventListener.bind(target),
+      removeEventListener: target.removeEventListener.bind(target),
+      dispatchEvent: target.dispatchEvent.bind(target),
+      querySelectorAll: () => [scriptNode],
+    };
+    const win: MainWorldBridgeWindow = {
+      fetch: async () => jsonResponse({}),
+      XMLHttpRequest: createXhrClass(),
+      MutationObserver: FakeMutationObserver,
+    };
+    const bridge = installMainWorldBridge({ window: win, document: doc });
+    try {
+      const items = collect(target, XHR_ITEMS_EVENT);
+      const bookmarks = collect(target, 'feedsieve:bookmark-data');
+      target.dispatchEvent(new CustomEvent(XHR_REPLAY_EVENT));
+
+      observerCallbacks[0]!([{ addedNodes: [scriptNode] }]);
+      expect(items).toHaveLength(1);
+      expect(JSON.parse(items[0]!)).toMatchObject({
+        matchedEndpoints: ['UserByScreenName'],
+        users: [{ handle: 'xweb_2026_user', xUserId: '147786784', following: true }],
+      });
+
+      scriptNode.textContent = full;
+      observerCallbacks[0]!([{ target: scriptNode }]);
+      expect(items).toHaveLength(2);
+      expect(JSON.parse(items[1]!)).toMatchObject({
+        matchedEndpoints: ['BookmarkTimeline'],
+        tweets: [{ postId: '2133184476565901431', author: { handle: 'bm_author' } }],
+      });
+      expect(bookmarks).toHaveLength(1);
+      expect(JSON.parse(bookmarks[0]!)).toMatchObject({
+        kind: 'list',
+        tweets: [{ postId: '2133184476565901431' }],
+      });
+      expect(bridge.state.errors).toBe(0);
+    } finally {
+      bridge.detach();
+    }
+  });
 });

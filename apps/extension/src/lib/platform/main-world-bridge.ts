@@ -141,7 +141,7 @@ export interface MainWorldBridgeOptions {
   maxInflightParses?: number;
 }
 
-const SSR_RESULT_OK_RE = /kind:"Result\.Ok",value:"((?:\\.|[^"\\])*)"/g;
+const SSR_RESULT_OK_RE = /kind:(?:"Result\.Ok"|0),value:"((?:\\.|[^"\\])*)"/g;
 const SSR_MAX_SCRIPTS = 40;
 const SSR_MAX_OBSERVER_SCRIPTS = 120;
 const SSR_MAX_PAYLOADS_PER_SCRIPT = 20;
@@ -703,7 +703,9 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
 
   // ---------- 2026-12 x-web 流式 SSR 首屏数据只读提取 ----------
   // 新版 x-web 首屏由 TanStack Router + Relay 经内联 <script> 流式送入
-  // `kind:"Result.Ok",value:"{\"data\":...}"`，并在脚本末尾同步执行 document.currentScript.remove()；
+  // `kind:"Result.Ok",value:"{\"data\":...}"`（2026-12 初）或
+  // `result:$R[...]={kind:0,value:"{\"data\":...}"}`（2026-12-20），
+  // 并在脚本末尾同步执行 document.currentScript.remove()；
   // 必须从 document_start 挂载只读 MutationObserver 即时读取 addedNodes 中的无 src <script> 文本，
   // 严禁触碰 window.$_TSR / $R 运行时或修改 DOM，同时保留 DOMContentLoaded 兜底扫描并在延迟窗口后断开观察器。
 
@@ -750,17 +752,23 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     if (cursor.payloads >= SSR_MAX_PAYLOADS_PER_SCRIPT || text.length > maxBodyBytes) {
       return isNew ? 'new' : 'updated';
     }
-    if (text.indexOf('Result.Ok', cursor.lastMatchEnd) === -1) {
+    if (
+      text.indexOf('Result.Ok', cursor.lastMatchEnd) === -1 &&
+      text.indexOf('kind:0,value:', cursor.lastMatchEnd) === -1
+    ) {
       return isNew ? 'new' : 'updated';
     }
     const re = new RegExp(SSR_RESULT_OK_RE.source, 'g');
     re.lastIndex = cursor.lastMatchEnd;
     let match: RegExpExecArray | null;
     while (cursor.payloads < SSR_MAX_PAYLOADS_PER_SCRIPT && (match = re.exec(text)) !== null) {
-      cursor.payloads += 1;
       cursor.lastMatchEnd = re.lastIndex;
+      const rawValue = match[1]!;
+      // 仅解码 JSON 对象字符串（跳过普通文本的 kind:0,value:"..."，避免占满单脚本解析配额）
+      if (!rawValue.startsWith('{\\"') && !rawValue.startsWith('{')) continue;
+      cursor.payloads += 1;
       try {
-        const decoded = JSON.parse(`"${match[1]!}"`) as string;
+        const decoded = JSON.parse(`"${rawValue}"`) as string;
         const body = JSON.parse(decoded) as unknown;
         state.parsed += 1;
         inspectTimeline(SSR_SYNTHETIC_URL, body, true);
