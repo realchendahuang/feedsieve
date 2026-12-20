@@ -997,15 +997,23 @@ describe('profile-model', () => {
     });
     expect(tabsCreate).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://x.com/home' }));
 
+    // 作用域分段 Tab 顺序与热帖一致：我看过的在前，全站在后
+    const tabLabels = [
+      ...el.querySelectorAll<HTMLButtonElement>('.creator-board [role="tab"]'),
+    ].map((b) => {
+      const clone = b.cloneNode(true) as HTMLElement;
+      clone.querySelectorAll('[aria-hidden="true"]').forEach((node) => node.remove());
+      return clone.textContent?.trim();
+    });
+    expect(tabLabels).toEqual(['我看过的', '全站']);
+
+    // 空态不再重复渲染「全部备注」按钮（紧贴其下即为全部备注目录）
     const allNotesBtn = [
       ...el.querySelectorAll<HTMLButtonElement>(
         '.creator-board [data-slot="empty-actions"] button',
       ),
     ].find((b) => b.textContent?.trim() === '全部备注');
-    expect(allNotesBtn).toBeTruthy();
-    await act(async () => {
-      allNotesBtn!.click();
-    });
-    expect(document.activeElement).toBe(el.querySelector('.notes-search input'));
+    expect(allNotesBtn).toBeUndefined();
+    expect(el.querySelector('.notes-search input')).not.toBeNull();
   });
 });

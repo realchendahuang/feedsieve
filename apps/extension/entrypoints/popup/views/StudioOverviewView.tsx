@@ -68,6 +68,24 @@ function savePref(key: string, value: unknown): void {
   void Promise.resolve(browser.storage?.local?.set({ [key]: value })).catch(() => undefined);
 }
 
+function formatMetricCount(value: number, language: UiLanguage): string {
+  if (!Number.isFinite(value) || value < 0) return '';
+  if (language === 'zh' && Math.round(value) < 10_000) {
+    return Math.round(value).toLocaleString('en-US');
+  }
+  return formatCount(value, language);
+}
+
+function payoutDayDelta(isoDate: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!match) return null;
+  const nextMs = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (!Number.isFinite(nextMs)) return null;
+  const now = new Date();
+  const todayMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return Math.round((nextMs - todayMs) / DAY_MS);
+}
+
 const COPY = {
   zh: {
     title: '创作概览',
@@ -102,7 +120,13 @@ const COPY = {
     rpmRange: (lo: string, hi: string) => `$${lo}–$${hi} / 1K 蓝V展`,
     cycleEst: (lo: string, hi: string) => `本期预估 $${lo}–$${hi}`,
     nextPayout: (date: string, days: number | null) =>
-      days !== null ? `下次发放 ${date}（剩 ${days} 天）` : `下次发放 ${date}`,
+      days === null
+        ? `下次发放 ${date}`
+        : days < 0
+          ? `预计发放 ${date}（已到期，待更新）`
+          : days === 0
+            ? `下次发放 ${date}（今日）`
+            : `下次发放 ${date}（剩 ${days} 天）`,
     totalEarned: (amt: string) => `累计实发 $${amt}`,
     estLabel: '本期',
     sprintTitle: '原创内容奖励达标冲刺',
@@ -177,7 +201,13 @@ const COPY = {
     rpmRange: (lo: string, hi: string) => `$${lo}–$${hi} / 1K ver.`,
     cycleEst: (lo: string, hi: string) => `Cycle est. $${lo}–$${hi}`,
     nextPayout: (date: string, days: number | null) =>
-      days !== null ? `Next ${date} (${days}d left)` : `Next ${date}`,
+      days === null
+        ? `Next ${date}`
+        : days < 0
+          ? `Scheduled ${date} (overdue)`
+          : days === 0
+            ? `Next ${date} (today)`
+            : `Next ${date} (${days}d left)`,
     totalEarned: (amt: string) => `Total $${amt}`,
     estLabel: 'Est.',
     sprintTitle: 'Rewards eligibility sprint',
@@ -546,7 +576,7 @@ export default function StudioOverviewView({
       });
     }
     const max = Math.max(1, ...list.map((b) => b.amount));
-    return list.map((b) => ({ ...b, heightPct: Math.max(12, Math.round((b.amount / max) * 100)) }));
+    return list.map((b) => ({ ...b, heightPct: Math.max(14, Math.round((b.amount / max) * 100)) }));
   })();
 
   const activeFollowers = data?.followers.realtimeActive ?? data?.followers.active;
@@ -903,7 +933,7 @@ export default function StudioOverviewView({
             <ToneCard radius="md" className="studio-kpi">
               <div className="studio-kpi-label">{c.kpiViews}</div>
               <div className="studio-kpi-val tone-tabular">
-                {formatCount(windowStats.impressions, language) || '0'}
+                {formatMetricCount(windowStats.impressions, language) || '0'}
               </div>
               <div className="studio-kpi-sub tone-tabular">
                 {c.kpiVerifiedShare(
@@ -918,15 +948,15 @@ export default function StudioOverviewView({
               <div className="studio-kpi-label">{c.kpiNetFollows}</div>
               <div className="studio-kpi-val tone-tabular">
                 {windowStats.netFollows >= 0
-                  ? `+${formatCount(windowStats.netFollows, language) || '0'}`
-                  : `-${formatCount(Math.abs(windowStats.netFollows), language)}`}
+                  ? `+${formatMetricCount(windowStats.netFollows, language) || '0'}`
+                  : `-${formatMetricCount(Math.abs(windowStats.netFollows), language)}`}
               </div>
               <div className="studio-kpi-sub tone-tabular">
                 {data?.followers.total !== undefined
                   ? c.kpiFollowers(
-                      formatCount(data.followers.total, language),
+                      formatMetricCount(data.followers.total, language),
                       data.followers.verified !== undefined
-                        ? formatCount(data.followers.verified, language)
+                        ? formatMetricCount(data.followers.verified, language)
                         : '—',
                     )
                   : '—'}
@@ -936,7 +966,7 @@ export default function StudioOverviewView({
             <ToneCard radius="md" className="studio-kpi">
               <div className="studio-kpi-label">{c.kpiActive}</div>
               <div className="studio-kpi-val tone-tabular">
-                {activeFollowers !== undefined ? formatCount(activeFollowers, language) : '—'}
+                {activeFollowers !== undefined ? formatMetricCount(activeFollowers, language) : '—'}
               </div>
               <div className="studio-kpi-sub tone-tabular">{c.kpiActiveSub(activeSharePct)}</div>
             </ToneCard>
@@ -954,7 +984,7 @@ export default function StudioOverviewView({
               </div>
               <div className="studio-kpi-sub tone-tabular">
                 {contentSummary
-                  ? `+${formatCount(contentSummary.totalFollows, language)} ${language === 'zh' ? '内容涨粉' : 'follows'}`
+                  ? `+${formatMetricCount(contentSummary.totalFollows, language)} ${language === 'zh' ? '内容涨粉' : 'follows'}`
                   : '—'}
               </div>
             </ToneCard>
@@ -978,7 +1008,7 @@ export default function StudioOverviewView({
                   {c.syncRewards}
                 </ToneButton>
               </div>
-              <div className="studio-diag-strip tone-tabular flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[var(--tone-ink-secondary)]">
+              <div className="studio-diag-strip tone-tabular flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-[var(--tone-ink-secondary)]">
                 <ToneBadge tone="success">
                   {c.rpmRange(calibration.rpmLow.toFixed(2), calibration.rpmHigh.toFixed(2))}
                 </ToneBadge>
@@ -990,30 +1020,26 @@ export default function StudioOverviewView({
                     )}
                   </span>
                 ) : null}
-                {data?.rewards?.totalEarnedUsd !== undefined ? (
-                  <>
-                    {calibration.estimatedLowUsd !== null &&
-                    calibration.estimatedHighUsd !== null ? (
-                      <span aria-hidden="true" className="text-[var(--tone-ink-faint)]">
-                        ·
-                      </span>
-                    ) : null}
+              </div>
+              {data?.rewards?.totalEarnedUsd !== undefined || data?.rewards?.nextPayoutDate ? (
+                <div className="studio-kpi-sub tone-tabular flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+                  {data?.rewards?.totalEarnedUsd !== undefined ? (
                     <span className="whitespace-nowrap">
                       {c.totalEarned(data.rewards.totalEarnedUsd.toLocaleString('en-US'))}
                     </span>
-                  </>
-                ) : null}
-              </div>
-              {data?.rewards?.nextPayoutDate ? (
-                <div className="studio-kpi-sub">
-                  {c.nextPayout(data.rewards.nextPayoutDate, calibration.daysUntilNextPayout)}
+                  ) : null}
+                  {data?.rewards?.nextPayoutDate ? (
+                    <span className="whitespace-nowrap">
+                      {c.nextPayout(
+                        data.rewards.nextPayoutDate,
+                        payoutDayDelta(data.rewards.nextPayoutDate),
+                      )}
+                    </span>
+                  ) : null}
                 </div>
               ) : null}
               {recentPayoutBars.length > 0 ? (
-                <div
-                  className="studio-bars tone-tabular mt-2 h-auto min-h-[84px] pt-3"
-                  aria-label={c.payoutHistory}
-                >
+                <div className="studio-bars tone-tabular" aria-label={c.payoutHistory}>
                   {recentPayoutBars.map((bar) => (
                     <ToneTooltip
                       key={bar.key}
@@ -1023,10 +1049,14 @@ export default function StudioOverviewView({
                     >
                       <div className="studio-bar-col" tabIndex={0}>
                         <span className="studio-bar-amt">${Math.round(bar.amount)}</span>
-                        <div
-                          className={`studio-bar-stick${bar.estimated ? ' is-est' : ''}`}
-                          style={{ height: `${Math.round((bar.heightPct / 100) * 34)}px` }}
-                        />
+                        <div className="studio-bar-track">
+                          <div
+                            className={`studio-bar-stick${bar.estimated ? ' is-est' : ''}`}
+                            style={{
+                              height: `${Math.max(6, Math.round((bar.heightPct / 100) * 44))}px`,
+                            }}
+                          />
+                        </div>
                         <span className="studio-bar-date">{bar.label}</span>
                       </div>
                     </ToneTooltip>
@@ -1057,8 +1087,8 @@ export default function StudioOverviewView({
                 <div className="studio-progress-meta tone-tabular">
                   <span>{c.sprintViews}</span>
                   <span>
-                    {formatCount(eligibility.verifiedViews90d, language) || '0'} /{' '}
-                    {formatCount(eligibility.verifiedViewsTarget, language)} (
+                    {formatMetricCount(eligibility.verifiedViews90d, language) || '0'} /{' '}
+                    {formatMetricCount(eligibility.verifiedViewsTarget, language)} (
                     {Math.round(eligibility.viewsRatio * 100)}%)
                   </span>
                 </div>
@@ -1082,7 +1112,7 @@ export default function StudioOverviewView({
                   <div className="studio-progress-meta">
                     <span>{c.sprintFollowers}</span>
                     <span>
-                      {formatCount(eligibility.verifiedFollowers, language)} /{' '}
+                      {formatMetricCount(eligibility.verifiedFollowers, language)} /{' '}
                       {eligibility.verifiedFollowersTarget} (
                       {Math.round(eligibility.followersRatio * 100)}%)
                     </span>
@@ -1105,7 +1135,7 @@ export default function StudioOverviewView({
 
               <div className="studio-kpi-sub">
                 {c.sprintPace(
-                  formatCount(eligibility.dailyVerifiedPace14d, language) || '0',
+                  formatMetricCount(eligibility.dailyVerifiedPace14d, language) || '0',
                   eligibility.estimatedDaysToViewsTarget,
                 )}
               </div>

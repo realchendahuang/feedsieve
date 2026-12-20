@@ -350,7 +350,9 @@ describe('静音词工作台（双分段 + X 原生静音 + 本地关键词衔�
 
     const bridge = container.querySelector('.mute-bridge');
     expect(bridge?.textContent).toContain('新版 X 暂不支持插件直连静音词');
-    expect(bridge?.textContent).toContain('一键导入到本地过滤');
+    expect(bridge?.textContent).not.toContain('一键导入到本地过滤');
+    expect(bridge?.querySelectorAll('[data-slot="help-icon"]').length).toBe(1);
+    expect(container.querySelector('[data-slot="empty-state"] [data-slot="help-icon"]')).toBeNull();
     const link = bridge?.querySelector<HTMLAnchorElement>('a');
     expect(link?.getAttribute('href')).toBe('https://x.com/settings/muted_keywords');
     expect(link?.getAttribute('target')).toBe('_blank');
@@ -366,7 +368,7 @@ describe('静音词工作台（双分段 + X 原生静音 + 本地关键词衔�
     await render(x, 'en');
     const enBridge = container.querySelector('.mute-bridge');
     expect(enBridge?.textContent).toContain('Direct muted-words sync is unavailable on the new X');
-    expect(enBridge?.textContent).toContain('Import to local filter');
+    expect(enBridge?.textContent).not.toContain('Import to local filter');
     const enLink = enBridge?.querySelector<HTMLAnchorElement>('a');
     expect(enLink?.getAttribute('href')).toBe('https://x.com/settings/muted_keywords');
     expect(enLink?.textContent).toBe('Open X muted words');
@@ -511,5 +513,141 @@ describe('静音词工作台（双分段 + X 原生静音 + 本地关键词衔�
       await flush();
     });
     expect(container.querySelectorAll('.mute-chip').length).toBeGreaterThan(0);
+  });
+
+  it('复制与导入反馈定时器相互独立，不互相覆盖提前复位', async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    const x = fakeX();
+    x.errorCode = 'signer_unavailable';
+    await act(async () => {
+      root.render(
+        <MuteView
+          language="zh"
+          notify={(message) => notified.push(message)}
+          sendToXPage={sendFor(x)}
+        />,
+      );
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+
+    await act(async () => {
+      tabByLabel('推荐词包').click();
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    const firstPack = container.querySelector('.mute-pack')!;
+    const copyBtn = [...firstPack.querySelectorAll<HTMLButtonElement>('button')].find(
+      (btn) => visibleText(btn) === '复制词表',
+    )!;
+    const importBtn = [...firstPack.querySelectorAll<HTMLButtonElement>('button')].find(
+      (btn) => visibleText(btn) === '导入本地',
+    )!;
+
+    await act(async () => {
+      copyBtn.click();
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    await act(async () => {
+      importBtn.click();
+      await vi.advanceTimersByTimeAsync(900);
+    });
+    // 1.9s 后「已复制」应已复位，而「已导入」仍保留（只过了 0.9s）
+    expect(copyBtn.textContent).toContain('复制词表');
+    expect(importBtn.textContent).toContain('已导入');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(importBtn.textContent).toContain('导入本地');
+    vi.useRealTimers();
+  });
+
+  it('consent_required 确认重试成功后清空输入框', async () => {
+    stored.keywordMutesV1 = { consented: true, rules: [] };
+    const x = fakeX();
+    let firstCreate = true;
+    const sendToXPage = vi.fn(async (msg: { type: string; keyword?: string; ids?: string[] }) => {
+      if (msg.type === 'feedsieve:mute-list') return { ok: true, data: x.words };
+      if (msg.type === 'feedsieve:mute-create' && firstCreate) {
+        firstCreate = false;
+        return { ok: false, code: 'consent_required' };
+      }
+      if (msg.type === 'feedsieve:mute-create') {
+        const created = mute('199', msg.keyword ?? '');
+        x.words = [created];
+        return { ok: true, data: { mute: created, list: x.words } };
+      }
+      return { ok: false, code: 'native_unavailable' };
+    });
+
+    await act(async () => {
+      root.render(
+        <MuteView
+          language="zh"
+          notify={(message) => notified.push(message)}
+          sendToXPage={sendToXPage}
+        />,
+      );
+      await flush();
+    });
+
+    await submitAdd('测试词');
+    expect(container.querySelector('.mute-consent')).not.toBeNull();
+    await act(async () => {
+      buttonByText('.mute-consent button', '开启写入').click();
+      await flush();
+    });
+    expect(container.querySelector<HTMLInputElement>('.mute-add-form input')?.value).toBe('');
+  });
+
+  it('performEdit 新词写入失败且回滚失败时明确提示用户手动检查', async () => {
+    stored.keywordMutesV1 = {
+      consented: true,
+      rules: [{ id: 'a', phrase: '原词', nativeId: '11', createdAt: 1 }],
+    };
+    const sendToXPage = vi.fn(async (msg: { type: string; keyword?: string }) => {
+      if (msg.type === 'feedsieve:mute-list') return { ok: true, data: [mute('11', '原词')] };
+      if (msg.type === 'feedsieve:mute-destroy') return { ok: true, data: [] };
+      if (msg.type === 'feedsieve:mute-create') return { ok: false, code: 'rate_limited' };
+      return { ok: false };
+    });
+    await act(async () => {
+      root.render(
+        <MuteView
+          language="zh"
+          notify={(message) => notified.push(message)}
+          sendToXPage={sendToXPage}
+        />,
+      );
+      await flush();
+    });
+
+    await act(async () => {
+      buttonByText('.mute-actions .text-button', '编辑').click();
+      await flush();
+    });
+    await act(async () => {
+      setInput('.mute-edit-input', '新词');
+      buttonByText('.mute-actions .text-button', '保存').click();
+      await flush();
+    });
+    expect(notified.some((m) => m?.includes('恢复原词「原词」失败'))).toBe(true);
+  });
+
+  it('普通读取失败且无缓存词时不显示无效的一键导入，也不误导可直接添加到本地', async () => {
+    const x = fakeX();
+    x.errorCode = 'native_unavailable';
+    await render(x, 'zh');
+
+    expect(container.querySelector('.mute-bridge')?.textContent).not.toContain(
+      '一键导入到本地过滤',
+    );
+    expect(container.textContent).not.toContain('可直接添加到本地关键词过滤');
   });
 });

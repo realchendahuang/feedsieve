@@ -1160,7 +1160,7 @@ export function DataDetail({
         <AccountNotesBackupRow language={language} notify={notify} />
       </SettingsGroupCard>
 
-      <SettingsGroupCard title={language === 'zh' ? '文章备份' : 'Article backups'}>
+      <SettingsGroupCard title={t.settingsArticleBackupsSection}>
         <ArticleBackups language={language} notify={notify} />
       </SettingsGroupCard>
     </div>

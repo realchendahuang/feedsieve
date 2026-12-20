@@ -1209,7 +1209,7 @@
   }
 
   .popup:has(.floating-dock) .toast-notice {
-    bottom: 66px;
+    bottom: 58px;
   }
 
   .toast-notice {
@@ -1221,7 +1221,7 @@
     width: max-content;
     max-width: calc(100% - 32px);
     margin: 0 auto;
-    padding: 8px 12px;
+    padding: 6px 12px;
     border: 1px solid var(--tone-glass-floating-border);
     border-radius: var(--tone-radius-md);
     corner-shape: var(--tone-corner-shape);
@@ -1229,7 +1229,7 @@
     backdrop-filter: blur(16px) saturate(155%);
     -webkit-backdrop-filter: blur(16px) saturate(155%);
     color: var(--overlay-fg);
-    font-size: var(--fs-base);
+    font-size: var(--fs-sm);
     box-shadow: var(--shadow-float);
     /* 水平居中由 left/right + margin:auto 完成，只做垂直微位移避免冲突 */
     animation: toast-in var(--fs-dur-enter) var(--fs-ease-snappy);
@@ -1283,10 +1283,14 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin: 4px calc(var(--pad-x) * -1) calc(var(--space-6) * -1);
-    padding: 10px var(--pad-x) 12px;
+    margin: 8px calc(var(--pad-x) * -1) calc(var(--space-6) * -1);
+    padding: 10px var(--pad-x) 14px;
     border-top: 1px solid var(--line);
     background: var(--surface);
+  }
+
+  .mute-view {
+    padding-bottom: 48px;
   }
 
   .action-bar .secondary-button:only-child {
@@ -4868,6 +4872,7 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+    padding-bottom: 12px;
   }
 
   .view-bar {
@@ -5213,9 +5218,10 @@
   .studio-bars {
     display: flex;
     align-items: flex-end;
-    gap: 6px;
-    height: 64px;
-    padding-top: 8px;
+    gap: 10px;
+    min-height: 88px;
+    margin-top: 4px;
+    padding-top: 2px;
   }
 
   .studio-bar-col {
@@ -5223,8 +5229,17 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 3px;
+    gap: 4px;
     min-width: 0;
+  }
+
+  .studio-bar-track {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: 100%;
+    height: 44px;
+    border-bottom: 1px solid var(--line);
   }
 
   .studio-bar-amt {
@@ -5235,11 +5250,10 @@
   }
 
   .studio-bar-stick {
-    width: 100%;
-    max-width: 28px;
-    border-radius: 4px 4px 2px 2px;
+    width: 18px;
+    border-radius: 4px 4px 1px 1px;
     background: var(--ink);
-    min-height: 4px;
+    min-height: 6px;
   }
 
   .studio-bar-stick.is-est {
@@ -5249,8 +5263,9 @@
 
   .studio-bar-date {
     font-size: var(--fs-xs);
-    color: var(--faint);
+    color: var(--ink-soft);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .studio-checklist {
@@ -5702,16 +5717,24 @@
   .settings-lists-tabs {
     position: relative;
     isolation: isolate;
-    display: inline-flex;
+    display: flex;
+    width: 100%;
     align-items: center;
     gap: 4px;
+    box-sizing: border-box;
     max-width: 100%;
     overflow: visible;
-    padding: 2px 0;
+    padding: 2px;
     border-radius: var(--tone-radius-pill);
     corner-shape: round;
     touch-action: pan-y;
     user-select: none;
+  }
+
+  .settings-lists-tabs > [role='tab'] {
+    flex: 1 1 0%;
+    min-width: 0;
+    justify-content: center;
   }
 
   .settings-tab-count {

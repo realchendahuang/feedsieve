@@ -53,7 +53,6 @@ const KEYWORD_EXTRA_COPY: Record<
     clearSearch: string;
     searchPlaceholder: string;
     noMatch: string;
-    addFirst: string;
     noPacks: string;
     removed: (phrase: string) => string;
     batchResult: (added: number, skipped: number, limitHit: boolean) => string;
@@ -67,7 +66,6 @@ const KEYWORD_EXTRA_COPY: Record<
     clearSearch: '清空搜索',
     searchPlaceholder: '筛选我的关键词',
     noMatch: '没有匹配的关键词',
-    addFirst: '添加首条',
     noPacks: '暂未同步官方词库',
     removed: (phrase) => `已移除「${phrase}」`,
     batchResult: (added, skipped, limitHit) => {
@@ -85,7 +83,6 @@ const KEYWORD_EXTRA_COPY: Record<
     clearSearch: 'Clear search',
     searchPlaceholder: 'Filter my keywords',
     noMatch: 'No matching keywords',
-    addFirst: 'Add first',
     noPacks: 'Official keyword packs not synced yet',
     removed: (phrase) => `Removed “${phrase}”`,
     batchResult: (added, skipped, limitHit) => {
@@ -403,17 +400,8 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
       {rules === null ? (
         <SkeletonList />
       ) : customCount === 0 ? (
-        <ToneEmptyState
-          illustration="keywords"
-          title={t.noCustomKeywords}
-          hint={t.keywordRulesHint}
-          action={
-            <ToneButton variant="secondary" size="xs" onClick={() => inputRef.current?.focus()}>
-              {extra.addFirst}
-            </ToneButton>
-          }
-        >
-          <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5">
+        <ToneEmptyState illustration="keywords" title={t.noCustomKeywords}>
+          <div className="mt-1 grid grid-cols-2 gap-1.5">
             {STARTER_KEYWORDS[language].map((word) => (
               <ToneButton
                 key={word}
@@ -421,7 +409,7 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
                 size="xs"
                 pill
                 disabled={adding}
-                className="border border-[var(--tone-border)] bg-[var(--tone-bg-card)] text-[var(--tone-ink-secondary)] hover:text-[var(--tone-ink)]"
+                className="justify-center border border-[var(--tone-border)] bg-[var(--tone-bg-card)] text-[var(--tone-ink-secondary)] hover:text-[var(--tone-ink)]"
                 onClick={() => void addKeywords(word)}
               >
                 <AppIcon name="plus" size={12} />
@@ -528,22 +516,27 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
               const open = expanded === pack.id;
               return (
                 <div key={pack.id} className="pack">
-                  <div className="row">
-                    <button
-                      type="button"
-                      className="row-label disclosure tone-focus"
-                      aria-expanded={open}
-                      onClick={() => setExpanded(open ? null : pack.id)}
-                    >
-                      <span>{pack.name[language]}</span>
-                      <span className="row-meta tone-tabular">
-                        {enabledCount}/{pack.rules.length}
-                      </span>
-                      <span className={`chevron${open ? ' is-open' : ''}`} aria-hidden="true">
-                        <AppIcon name="chevron" size={14} />
-                      </span>
-                    </button>
-                    <ToneHelpIcon text={pack.description[language]} />
+                  <div className="row flex-nowrap">
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                      <button
+                        type="button"
+                        className="disclosure tone-focus inline-flex min-w-0 items-center gap-1.5"
+                        aria-expanded={open}
+                        onClick={() => setExpanded(open ? null : pack.id)}
+                      >
+                        <span className="truncate">{pack.name[language]}</span>
+                        <span className="row-meta tone-tabular shrink-0">
+                          {enabledCount}/{pack.rules.length}
+                        </span>
+                        <span
+                          className={`chevron shrink-0${open ? ' is-open' : ''}`}
+                          aria-hidden="true"
+                        >
+                          <AppIcon name="chevron" size={14} />
+                        </span>
+                      </button>
+                      <ToneHelpIcon text={pack.description[language]} />
+                    </div>
                     <ToneSwitch
                       checked={subscribed}
                       label={`${pack.name[language]} · ${

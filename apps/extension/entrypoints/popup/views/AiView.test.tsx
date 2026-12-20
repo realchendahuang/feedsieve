@@ -330,11 +330,14 @@ describe('AiView › 社区 AI 名单', () => {
     expect(aiBlockButton(host).disabled).toBe(false);
   });
 
-  it('没有可屏蔽账号：按钮禁用并显示暂无可屏蔽账号', async () => {
+  it('没有可屏蔽账号：隐藏冗余禁用按钮，由空态提示并让帮助图标紧贴标题', async () => {
     const { host } = await render(undefined, { aiEligible: [], aiListCount: 128 });
-    const button = aiBlockButton(host);
-    expect(button.textContent).toBe('暂无可屏蔽账号');
-    expect(button.disabled).toBe(true);
+    const section = aiListSection(host);
+    expect(section.textContent).not.toContain('暂无可屏蔽账号');
+    expect(section.querySelector('.row-label [data-slot="help-icon"]')).not.toBeNull();
+    expect(section.querySelector('[data-slot="empty-state"]')?.textContent).toContain(
+      '暂无高风险待屏蔽账号',
+    );
   });
 
   it('点「查看全部 AI 号」打开官网 AI 号广场', async () => {
@@ -511,6 +514,11 @@ describe('AiView › 社区 AI 名单', () => {
     expect(
       host.querySelector('[data-slot="empty-illustration"][data-kind="shield"]'),
     ).not.toBeNull();
+
+    const checkSelfButtons = [...host.querySelectorAll<HTMLButtonElement>('button')].filter(
+      (btn) => btn.textContent?.trim() === '测测我自己',
+    );
+    expect(checkSelfButtons).toHaveLength(1);
 
     const browseBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
       (btn) => btn.textContent?.trim() === '去 X 浏览',

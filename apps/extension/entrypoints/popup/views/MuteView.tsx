@@ -74,6 +74,19 @@ interface PendingWrite {
 
 const X_MUTED_KEYWORDS_URL = 'https://x.com/settings/muted_keywords';
 
+function flashFeedback(
+  timerRef: { current: number | null },
+  setter: (id: string | null) => void,
+  id: string,
+): void {
+  setter(id);
+  if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+  timerRef.current = window.setTimeout(() => {
+    timerRef.current = null;
+    setter(null);
+  }, 1800);
+}
+
 const MUTE_WORKBENCH_COPY = {
   zh: {
     tabsLabel: '静音词视图切换',
@@ -84,7 +97,6 @@ const MUTE_WORKBENCH_COPY = {
     openSettings: '打开 X 静音词设置',
     openX: '打开 X',
     addLocally: '添加到本地',
-    importLocal: '一键导入到本地过滤',
     importCachedLocal: (n: number) => `一键导入到本地过滤 (${n})`,
     importPackLocal: '导入本地',
     importedPackDone: '已导入',
@@ -108,6 +120,7 @@ const MUTE_WORKBENCH_COPY = {
     localBatchAllExists: '这些词都已在本地关键词过滤中',
     localLimitHit: `本地关键词已达 ${MAX_CUSTOM_KEYWORD_RULES} 个上限`,
     localPackProgress: (added: number, total: number) => `本地 ${added} / ${total}`,
+    rollbackFailed: (phrase: string) => `保存失败，且恢复原词「${phrase}」失败，请手动检查`,
     clear: '清空',
     clearSearch: '清空搜索',
   },
@@ -120,7 +133,6 @@ const MUTE_WORKBENCH_COPY = {
     openSettings: 'Open X muted words',
     openX: 'Open X',
     addLocally: 'Add locally',
-    importLocal: 'Import to local filter',
     importCachedLocal: (n: number) => `Import to local filter (${n})`,
     importPackLocal: 'Add locally',
     importedPackDone: 'Imported',
@@ -144,6 +156,8 @@ const MUTE_WORKBENCH_COPY = {
     localBatchAllExists: 'All words are already in local keyword filter',
     localLimitHit: `Local keyword limit (${MAX_CUSTOM_KEYWORD_RULES}) reached`,
     localPackProgress: (added: number, total: number) => `Local ${added} / ${total}`,
+    rollbackFailed: (phrase: string) =>
+      `Save failed and restoring “${phrase}” failed; please re-add it`,
     clear: 'Clear',
     clearSearch: 'Clear search',
   },
@@ -170,11 +184,15 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
   const { isArmed, arm, reset } = useArmedConfirm();
   const loadedRef = useRef(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const feedbackTimerRef = useRef<number | null>(null);
+  const copyFeedbackTimerRef = useRef<number | null>(null);
+  const importFeedbackTimerRef = useRef<number | null>(null);
 
   useEffect(
     () => () => {
-      if (feedbackTimerRef.current !== null) window.clearTimeout(feedbackTimerRef.current);
+      if (copyFeedbackTimerRef.current !== null) window.clearTimeout(copyFeedbackTimerRef.current);
+      if (importFeedbackTimerRef.current !== null) {
+        window.clearTimeout(importFeedbackTimerRef.current);
+      }
     },
     [],
   );
@@ -277,15 +295,6 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
     return t.nativeUnavailable;
   }
 
-  function flashFeedback(setter: (id: string | null) => void, id: string): void {
-    setter(id);
-    if (feedbackTimerRef.current !== null) window.clearTimeout(feedbackTimerRef.current);
-    feedbackTimerRef.current = window.setTimeout(() => {
-      feedbackTimerRef.current = null;
-      setter(null);
-    }, 1800);
-  }
-
   /** 将词条批量或单条导入本地关键词过滤（不依赖 X 私有静音接口，立即可用）。 */
   async function importToLocal(
     phrases: string[],
@@ -344,7 +353,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
         return false;
       }
       if (added > 0) {
-        if (packId) flashFeedback(setImportedPackId, packId);
+        if (packId) flashFeedback(importFeedbackTimerRef, setImportedPackId, packId);
         notify(copy.localBatchAdded(added, skipped, limitHit));
         return true;
       }
@@ -358,7 +367,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
   async function copyPackWords(packId: string, words: readonly string[]): Promise<void> {
     try {
       await navigator.clipboard.writeText(words.join('\n'));
-      flashFeedback(setCopiedPackId, packId);
+      flashFeedback(copyFeedbackTimerRef, setCopiedPackId, packId);
       notify(copy.copiedPackToast(words.length));
     } catch {
       notify(copy.copyFailed);
@@ -366,7 +375,11 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
   }
 
   /** 真正写入 X：调用官方静音词 create 接口，成功后更新镜像。 */
-  async function createWord(value: string, busyKey: string): Promise<boolean> {
+  async function createWord(
+    value: string,
+    busyKey: string,
+    onSuccess?: () => void,
+  ): Promise<boolean> {
     const normalized = normalizeMutePhrase(value);
     if (!normalized) return false;
     const current = settingsRef.current;
@@ -385,7 +398,9 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
     setBusy(null);
     if (!reply.ok || !reply.data || Array.isArray(reply.data)) {
       if (reply.code === 'consent_required') {
-        setPendingWrite({ run: async () => void (await createWord(normalized, busyKey)) });
+        setPendingWrite({
+          run: async () => void (await createWord(normalized, busyKey, onSuccess)),
+        });
         return false;
       }
       if (reply.code === 'signer_unavailable') {
@@ -406,6 +421,7 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
       return false;
     }
     await persist(next.settings);
+    onSuccess?.();
     notify(t.added);
     return true;
   }
@@ -451,18 +467,16 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
       return false;
     }
     const busyKey = mode === 'form' ? 'add:form' : `add:${value}`;
+    const onSuccess = mode === 'form' ? () => setPhrase('') : undefined;
     if (!current.consented) {
       setPendingWrite({
         run: async () => {
-          const created = await createWord(normalized, busyKey);
-          if (created && mode === 'form') setPhrase('');
+          await createWord(normalized, busyKey, onSuccess);
         },
       });
       return false;
     }
-    const ok = await createWord(normalized, busyKey);
-    if (ok && mode === 'form') setPhrase('');
-    return ok;
+    return createWord(normalized, busyKey, onSuccess);
   }
 
   function beginEdit(rule: MuteRule): void {
@@ -531,9 +545,13 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
         ? (created.data.mute ?? null)
         : null;
     if (!mute) {
+      const rollback = await callTab({ type: 'feedsieve:mute-create', keyword: rule.phrase });
       setBusy(null);
-      notify(created.code ? errorText(created.code) : t.writeFailed);
-      await callTab({ type: 'feedsieve:mute-create', keyword: rule.phrase });
+      if (!rollback.ok) {
+        notify(copy.rollbackFailed(rule.phrase));
+      } else {
+        notify(created.code ? errorText(created.code) : t.writeFailed);
+      }
       void refresh(true);
       return;
     }
@@ -650,32 +668,41 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
     >
       <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--tone-ink)]">
         <ToneStatusIcon tone="warning" size="sm" className="shrink-0" />
-        <span className="min-w-0 flex-1 leading-snug">
-          {isNoTab ? t.noTab : isSignerUnavailable ? copy.signerMessage : t.loadFailed}
+        <span className="inline-flex min-w-0 items-center gap-1 leading-snug">
+          <span>{isNoTab ? t.noTab : isSignerUnavailable ? copy.signerMessage : t.loadFailed}</span>
+          <ToneHelpIcon text={copy.bridgeHint} />
         </span>
-        <ToneHelpIcon text={copy.bridgeHint} />
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {isSignerUnavailable ? (
           <>
+            {importableCachedRules.length > 0 ? (
+              <ToneButton
+                variant="primary"
+                size="xs"
+                loading={busy === 'local:cached'}
+                disabled={busy !== null}
+                onClick={() => void handleBridgeImport()}
+              >
+                {copy.importCachedLocal(importableCachedRules.length)}
+              </ToneButton>
+            ) : null}
             <ToneButton
-              variant="primary"
-              size="xs"
-              loading={busy === 'local:cached' || busy === 'local:form'}
-              disabled={busy !== null}
-              onClick={() => void handleBridgeImport()}
-            >
-              {importableCachedRules.length > 0
-                ? copy.importCachedLocal(importableCachedRules.length)
-                : copy.importLocal}
-            </ToneButton>
-            <ToneButton
-              variant="secondary"
+              variant={importableCachedRules.length > 0 ? 'secondary' : 'primary'}
               size="xs"
               render={<a href={X_MUTED_KEYWORDS_URL} target="_blank" rel="noreferrer noopener" />}
             >
               {copy.openSettings}
             </ToneButton>
+            {importableCachedRules.length === 0 ? (
+              <ToneButton
+                variant="ghost"
+                size="xs"
+                onClick={() => openPopupRoute('?view=keywords')}
+              >
+                {copy.manageLocal}
+              </ToneButton>
+            ) : null}
           </>
         ) : isNoTab ? (
           <>
@@ -710,15 +737,25 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
             <ToneButton variant="secondary" size="xs" onClick={() => void refresh(true)}>
               {t.retry}
             </ToneButton>
-            <ToneButton
-              variant="ghost"
-              size="xs"
-              loading={busy === 'local:cached' || busy === 'local:form'}
-              disabled={busy !== null}
-              onClick={() => void handleBridgeImport()}
-            >
-              {copy.importLocal}
-            </ToneButton>
+            {importableCachedRules.length > 0 ? (
+              <ToneButton
+                variant="ghost"
+                size="xs"
+                loading={busy === 'local:cached'}
+                disabled={busy !== null}
+                onClick={() => void importToLocal(importableCachedRules, 'local:cached')}
+              >
+                {copy.importCachedLocal(importableCachedRules.length)}
+              </ToneButton>
+            ) : (
+              <ToneButton
+                variant="ghost"
+                size="xs"
+                onClick={() => openPopupRoute('?view=keywords')}
+              >
+                {copy.manageLocal}
+              </ToneButton>
+            )}
           </>
         )}
       </div>
@@ -952,9 +989,10 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
                 title={
                   localCustomRules.length > 0
                     ? copy.localActiveTitle(localCustomRules.length)
-                    : copy.localFallbackEmpty
+                    : isSignerUnavailable
+                      ? copy.localFallbackEmpty
+                      : t.empty
                 }
-                hint={copy.bridgeHint}
                 action={
                   <ToneButton variant="secondary" size="xs" onClick={() => setTab('library')}>
                     {copy.browsePacks}

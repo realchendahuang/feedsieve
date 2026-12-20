@@ -95,27 +95,6 @@ function FailedList({
   );
 }
 
-const CLEAN_EMPTY_COPY = {
-  zh: {
-    notOnX: '当前不在 x.com 页面',
-    notOnXHint: '切到 x.com 后，页面里被标黄的可疑账号会自动汇总到这里。',
-    openX: '打开 X',
-    refresh: '刷新',
-    adjustRules: '调整规则',
-    viewBlocked: '已屏蔽记录',
-    allDismissedHint: '移除只影响本次清理清单，不会拉黑或加入白名单。',
-  },
-  en: {
-    notOnX: 'Not on an x.com page',
-    notOnXHint: 'Switch to x.com to inspect accounts flagged on the current page.',
-    openX: 'Open X',
-    refresh: 'Refresh',
-    adjustRules: 'Adjust rules',
-    viewBlocked: 'Blocked list',
-    allDismissedHint: 'Removing hides items from this batch without blocking or allowlisting.',
-  },
-} as const;
-
 function useIsOnXTab(): boolean {
   const [onX, setOnX] = useState(true);
   useEffect(() => {
@@ -185,7 +164,6 @@ export default function CleanView({
   communityLoading,
 }: CleanViewProps) {
   const t = UI_COPY[language];
-  const cleanEmpty = CLEAN_EMPTY_COPY[language];
   const onXPage = useIsOnXTab();
   const [running, setRunning] = useState(false);
   /** 「全部拉黑」是唯一一次点击影响上百个账号的操作，要求二次确认。 */
@@ -391,14 +369,29 @@ export default function CleanView({
     setRunning(true);
     notify(null);
     try {
-      await sendToXPage({
+      const result = (await sendToXPage({
         type: 'feedsieve:community-block-start',
         items: communityEligible.map((entry) => ({
           handle: entry.handle,
           ...(entry.x_user_id ? { xUserId: entry.x_user_id } : {}),
           category: entry.category,
         })),
-      });
+      })) as { status?: string; error?: string } | undefined | null;
+      if (result?.status === 'error') {
+        if (result.error === 'kill_switch') {
+          notify(t.killSwitchActive(killSwitchReason));
+        } else if (result.error === 'module-disabled') {
+          notify(t.filterModuleDisabled);
+        } else {
+          notify(t.failed);
+        }
+        return;
+      }
+      if (result?.status === 'started') {
+        setQueue(await getPersistentBlockQueue());
+        return;
+      }
+      notify(t.openXNotice);
     } catch {
       notify(t.openXNotice);
     } finally {
@@ -430,7 +423,11 @@ export default function CleanView({
       notify(t.allowlistAdded(item.handle));
       // 本地立即移除，不等 content script 广播回来的刷新
       forget(item.handle);
-      await refreshPageMarked();
+      try {
+        await refreshPageMarked();
+      } catch {
+        // 白名单已落盘且本地行已移除，刷新失败不应误报未打开 X
+      }
     } catch {
       notify(t.openXNotice);
     } finally {
@@ -518,9 +515,9 @@ export default function CleanView({
             text={
               displayedItems.length === 0
                 ? !onXPage
-                  ? cleanEmpty.notOnXHint
+                  ? t.cleanNotOnXHint
                   : pageCount !== null && pageCount > 0 && dismissedHandles.size > 0
-                    ? cleanEmpty.allDismissedHint
+                    ? t.cleanAllDismissedHint
                     : t.pageCleanHint
                 : t.manualBlockHint
             }
@@ -562,10 +559,10 @@ export default function CleanView({
             <ToneEmptyState
               illustration="offline"
               className="is-clean"
-              title={cleanEmpty.notOnX}
+              title={t.cleanNotOnX}
               action={
                 <ToneButton variant="primary" size="xs" onClick={() => void openXPage('/home')}>
-                  {cleanEmpty.openX}
+                  {t.cleanOpenX}
                 </ToneButton>
               }
               secondaryAction={
@@ -575,7 +572,7 @@ export default function CleanView({
                   loading={refreshing}
                   onClick={() => void handleRefresh()}
                 >
-                  {cleanEmpty.refresh}
+                  {t.cleanRefresh}
                 </ToneButton>
               }
             />
@@ -590,7 +587,7 @@ export default function CleanView({
                   size="xs"
                   onClick={() => openPopupRoute('?view=keywords')}
                 >
-                  {cleanEmpty.adjustRules}
+                  {t.cleanAdjustRules}
                 </ToneButton>
               }
               secondaryAction={
@@ -599,7 +596,7 @@ export default function CleanView({
                   size="xs"
                   onClick={() => openPopupRoute('?view=lists&list=blocked')}
                 >
-                  {cleanEmpty.viewBlocked}
+                  {t.cleanViewBlocked}
                 </ToneButton>
               }
             />
@@ -728,17 +725,13 @@ export default function CleanView({
         {hasAnyContribution(contributionStats) ? (
           <div className="contribution-stats-bar" data-testid="contribution-stats">
             <span className="contribution-stats-text tone-tabular">
-              {language === 'zh'
-                ? `已上报 ${contributionStats.reports} · 采纳 ${contributionStats.adopted} · 抢救 ${contributionStats.rescues}`
-                : `Reported ${contributionStats.reports} · Adopted ${contributionStats.adopted} · Rescued ${contributionStats.rescues}`}
+              {t.contributionStats(
+                contributionStats.reports,
+                contributionStats.adopted,
+                contributionStats.rescues,
+              )}
             </span>
-            <ToneHelpIcon
-              text={
-                language === 'zh'
-                  ? '你的拉黑与误标纠错已匿名参与社区共建，每 10 分钟刷新一次；开启「仅本地运行」后不再请求。'
-                  : 'Anonymous count of your reports, adopted entries, and rescues (cached 10 min; disabled in local-only mode).'
-              }
-            />
+            <ToneHelpIcon text={t.contributionStatsHint} />
           </div>
         ) : null}
         {queuePanel('community-batch')}

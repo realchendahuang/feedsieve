@@ -80,7 +80,7 @@ import {
   type ProfileSort,
   type RemoteProfilePage,
 } from './profile-model';
-import { AllNotesDirectory, ProfileCrmBar, useAccountNotesIndex } from './ProfileCrmSection';
+import { AllNotesDirectory, ProfileCrmBar } from './ProfileCrmSection';
 import ProfileLeaderboard from './ProfileLeaderboard';
 import { AppIcon, HelpIcon, IconButton, SkeletonList, Toggle } from './shared';
 import { useListPosition } from './use-list-position';
@@ -531,7 +531,6 @@ async function openTab(url: string): Promise<void> {
 
 export default function ProfileView({ language, notify, sendToXPage }: ProfileViewProps) {
   const t = UI_COPY[language];
-  const notesIndex = useAccountNotesIndex();
   const tabHandle = useActiveHandle();
   const [selectedCreator, setSelectedCreator] = useState<CreatorListItem | null>(null);
   const [showingBoard, setShowingBoard] = useState(false);
@@ -1013,16 +1012,6 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
     ) : null;
 
   if (!handle) {
-    const focusNotesDirectory =
-      notesIndex.list.length > 0
-        ? () => {
-            const input = rootRef.current?.querySelector<HTMLInputElement>('.notes-search input');
-            if (input) {
-              input.scrollIntoView?.({ block: 'nearest' });
-              input.focus();
-            }
-          }
-        : undefined;
     return (
       <div className="view profile-view" ref={rootRef}>
         <ProfileLeaderboard
@@ -1032,7 +1021,6 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
             setShowingBoard(false);
           }}
           openTab={openTab}
-          onFocusNotes={focusNotesDirectory}
         />
         {profileLinePrompt}
         <AllNotesDirectory language={language} notify={notify} openTab={openTab} hideWhenEmpty />

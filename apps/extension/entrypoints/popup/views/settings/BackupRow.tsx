@@ -22,6 +22,10 @@ import {
 import { getShareSettings, setShareSettings } from '../../../../src/lib/insight/share-settings';
 import { setUiLanguage, UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
 import {
+  getCustomFilterRules,
+  saveCustomFilterRules,
+} from '../../../../src/lib/settings/custom-filter-rules';
+import {
   getModuleSettings,
   setModuleSettings,
   type ModuleSettings,
@@ -120,6 +124,7 @@ export default function BackupRow({
       | 'aiDisplay'
       | 'shareSettings'
       | 'shareCardPrefs'
+      | 'customFilterRules'
     >
   > {
     const [
@@ -137,6 +142,7 @@ export default function BackupRow({
       aiDisplay,
       shareSettings,
       shareCardPrefs,
+      customFilterRules,
     ] = await Promise.all([
       getUiSettings(),
       getScheduleSettings(),
@@ -152,6 +158,7 @@ export default function BackupRow({
       getAiSettings(),
       getShareSettings(),
       getShareCardPrefs(),
+      getCustomFilterRules(),
     ]);
     return {
       uiSettings,
@@ -168,6 +175,7 @@ export default function BackupRow({
       aiDisplay,
       shareSettings,
       shareCardPrefs,
+      customFilterRules,
     };
   }
 
@@ -233,7 +241,8 @@ export default function BackupRow({
         doc.crmSettings ||
         doc.aiDisplay ||
         doc.shareSettings ||
-        doc.shareCardPrefs,
+        doc.shareCardPrefs ||
+        doc.customFilterRules !== undefined,
       );
       const extras = hasExtras ? await loadLocalExtras() : {};
       const context: PersonalConfigContext = {
@@ -297,6 +306,9 @@ export default function BackupRow({
         next.aiDisplay ? setAiSettings(next.aiDisplay) : Promise.resolve(),
         next.shareSettings ? setShareSettings(next.shareSettings) : Promise.resolve(),
         next.shareCardPrefs ? setShareCardPrefs(next.shareCardPrefs) : Promise.resolve(),
+        next.customFilterRules !== undefined
+          ? saveCustomFilterRules(next.customFilterRules)
+          : Promise.resolve(),
       ]);
       await setUiLanguage(next.preferences.uiLanguage);
       setKeywordRules(nextKeywordRules);

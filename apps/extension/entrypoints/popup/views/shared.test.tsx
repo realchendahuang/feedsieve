@@ -228,17 +228,17 @@ describe('KeywordsView 空态与搜索衔接', () => {
       await new Promise((r) => setTimeout(r, 0));
     });
 
-    // 空态矢量图
+    // 空态矢量图与空态文案（已移除冗余「添加首条」按钮，保留输入框与快捷词）
     expect(
       host.querySelector('[data-slot="empty-illustration"][data-kind="keywords"]'),
     ).not.toBeNull();
-
-    // 点「添加首条」聚焦输入框
-    const addFirstBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
-      (btn) => btn.textContent?.trim() === '添加首条',
-    )!;
-    await act(async () => addFirstBtn.click());
-    expect(document.activeElement).toBe(host.querySelector('input'));
+    expect(host.textContent).toContain('还没有自定义关键词');
+    expect(
+      [...host.querySelectorAll<HTMLButtonElement>('button')].some(
+        (btn) => btn.textContent?.trim() === '添加首条',
+      ),
+    ).toBe(false);
+    expect(host.querySelector<HTMLInputElement>('input')).not.toBeNull();
 
     // 点快捷推荐词胶囊立即添加
     const starterBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find((btn) =>

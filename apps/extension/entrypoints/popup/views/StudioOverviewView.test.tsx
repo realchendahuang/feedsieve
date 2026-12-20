@@ -104,6 +104,17 @@ describe('StudioOverviewView', () => {
     expect(el.textContent).toContain('收益与个人 RPM 校准');
     expect(el.textContent).toContain('$0.85–$0.95 / 1K 蓝V展');
     expect(el.textContent).toContain('累计实发 $600');
+    // 数字格式统一：低于 1 万补千分位，与 1.4万 并排更易读
+    expect(el.textContent).toContain('6,500');
+    expect(el.textContent).toContain('3,000');
+    // 过期发放日期不显示误导性的「剩 0 天」
+    expect(el.textContent).toContain('已到期，待更新');
+    expect(el.textContent).not.toContain('剩 0 天');
+    // 收益汇总无孤立中点
+    expect(el.querySelector('.studio-diag-strip')?.textContent).not.toContain('·');
+    // 柱状图具备独立基准轨道与底部日期标签
+    expect(el.querySelectorAll('.studio-bar-track').length).toBeGreaterThanOrEqual(2);
+    expect(el.querySelectorAll('.studio-bar-date').length).toBeGreaterThanOrEqual(2);
     // 相对时间不再出现「前前」重复拼接
     expect(el.querySelector('.view-meta')?.textContent).not.toContain('前前');
     // 受众与视频均未同步时不渲染空的 diag-strip

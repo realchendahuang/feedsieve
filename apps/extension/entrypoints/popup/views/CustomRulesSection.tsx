@@ -37,6 +37,13 @@ const COPY = {
     maxFollowersPlaceholder: '粉丝 ≤',
     maxAgePlaceholder: '注册 ≤ 天数',
     minRatioPlaceholder: '关注比 ≥',
+    minFollowersPrefix: '粉丝 ≥',
+    maxFollowersPrefix: '粉丝 ≤',
+    maxAgePrefix: '注册 ≤',
+    minRatioPrefix: '关注比 ≥',
+    actionLabel: '命中动作',
+    scopeLabel: '生效页面',
+    blueLabel: '蓝V筛选',
     blueAny: '蓝V不限',
     blueOnly: '仅蓝V',
     blueExclude: '仅非蓝V',
@@ -48,6 +55,8 @@ const COPY = {
     needName: '请输入规则名称',
     needCondition: '请至少填写一个匹配条件',
     invalidRange: '粉丝下限不能大于上限',
+    invalidNumber: '数字条件需为不小于 0 的有效数字',
+    saveFailed: '保存失败，请重试',
   },
   en: {
     title: 'Custom filter rules',
@@ -68,6 +77,13 @@ const COPY = {
     maxFollowersPlaceholder: 'Followers ≤',
     maxAgePlaceholder: 'Account age ≤ days',
     minRatioPlaceholder: 'Following ratio ≥',
+    minFollowersPrefix: 'Flw ≥',
+    maxFollowersPrefix: 'Flw ≤',
+    maxAgePrefix: 'Age ≤',
+    minRatioPrefix: 'Ratio ≥',
+    actionLabel: 'Match action',
+    scopeLabel: 'Applies on',
+    blueLabel: 'Verified filter',
     blueAny: 'Any verified',
     blueOnly: 'Blue verified only',
     blueExclude: 'Non-blue only',
@@ -79,15 +95,17 @@ const COPY = {
     needName: 'Enter a rule name',
     needCondition: 'Set at least one condition',
     invalidRange: 'Min followers cannot exceed max',
+    invalidNumber: 'Numeric conditions must be 0 or greater',
+    saveFailed: 'Could not save rules, please try again',
   },
 } as const;
 
-function parseOptionalNumber(raw: string): number | undefined {
+function parseOptionalNumber(raw: string): { value: number | undefined; invalid: boolean } {
   const trimmed = raw.trim();
-  if (!trimmed) return undefined;
+  if (!trimmed) return { value: undefined, invalid: false };
   const n = Number(trimmed);
-  if (!Number.isFinite(n) || n < 0) return undefined;
-  return n;
+  if (!Number.isFinite(n) || n < 0) return { value: undefined, invalid: true };
+  return { value: n, invalid: false };
 }
 
 export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage }) {
@@ -140,9 +158,15 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
     setBlueVerified('any');
   };
 
-  const persist = async (next: CustomFilterRule[]) => {
-    const saved = await saveCustomFilterRules(next);
-    setRules(saved);
+  const persist = async (next: CustomFilterRule[]): Promise<boolean> => {
+    try {
+      const saved = await saveCustomFilterRules(next);
+      setRules(saved);
+      return true;
+    } catch {
+      showError(copy.saveFailed);
+      return false;
+    }
   };
 
   const startEdit = (rule: CustomFilterRule) => {
@@ -168,10 +192,23 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
       return;
     }
 
-    const parsedMinFollowers = parseOptionalNumber(minFollowers);
-    const parsedMaxFollowers = parseOptionalNumber(maxFollowers);
-    const parsedMaxAge = parseOptionalNumber(maxAgeDays);
-    const parsedMinRatio = parseOptionalNumber(minRatio);
+    const minFollowersRes = parseOptionalNumber(minFollowers);
+    const maxFollowersRes = parseOptionalNumber(maxFollowers);
+    const maxAgeRes = parseOptionalNumber(maxAgeDays);
+    const minRatioRes = parseOptionalNumber(minRatio);
+    if (
+      minFollowersRes.invalid ||
+      maxFollowersRes.invalid ||
+      maxAgeRes.invalid ||
+      minRatioRes.invalid
+    ) {
+      showError(copy.invalidNumber);
+      return;
+    }
+    const parsedMinFollowers = minFollowersRes.value;
+    const parsedMaxFollowers = maxFollowersRes.value;
+    const parsedMaxAge = maxAgeRes.value;
+    const parsedMinRatio = minRatioRes.value;
     const parsedCountries = countries
       .split(/[,，]/)
       .map((s) => s.trim())
@@ -221,9 +258,10 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
     };
 
     const next = existing ? rules.map((r) => (r.id === existing.id ? rule : r)) : [rule, ...rules];
-    await persist(next);
-    setError(null);
-    resetForm();
+    if (await persist(next)) {
+      setError(null);
+      resetForm();
+    }
   };
 
   return (
@@ -240,17 +278,25 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-1.5">
+      <form
+        noValidate
+        className="grid grid-cols-2 gap-1.5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void onSubmit();
+        }}
+      >
         <ToneInput
-          className="col-span-2"
+          wrapperClassName="col-span-2"
           placeholder={copy.namePlaceholder}
+          aria-label={copy.namePlaceholder}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
         <ToneSelect<CustomFilterAction>
           value={action}
           onValueChange={setAction}
-          ariaLabel={copy.fold}
+          ariaLabel={copy.actionLabel}
           options={[
             { value: 'fold', label: copy.fold },
             { value: 'mark', label: copy.mark },
@@ -259,7 +305,7 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
         <ToneSelect<CustomFilterScope>
           value={applyOn}
           onValueChange={setApplyOn}
-          ariaLabel={copy.scopeAll}
+          ariaLabel={copy.scopeLabel}
           options={[
             { value: 'all', label: copy.scopeAll },
             { value: 'replies', label: copy.scopeReplies },
@@ -268,37 +314,51 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
         />
         <ToneInput
           placeholder={copy.bioPlaceholder}
+          aria-label={copy.bioPlaceholder}
           value={bioContains}
           onChange={(e) => setBioContains(e.target.value)}
         />
         <ToneInput
           placeholder={copy.nameContainsPlaceholder}
+          aria-label={copy.nameContainsPlaceholder}
           value={nameContains}
           onChange={(e) => setNameContains(e.target.value)}
         />
         <ToneInput
-          placeholder={copy.minFollowersPlaceholder}
+          leadingIcon={
+            <span className="text-[12px] whitespace-nowrap">{copy.minFollowersPrefix}</span>
+          }
+          placeholder="0"
+          aria-label={copy.minFollowersPlaceholder}
           type="number"
           min={0}
           value={minFollowers}
           onChange={(e) => setMinFollowers(e.target.value)}
         />
         <ToneInput
-          placeholder={copy.maxFollowersPlaceholder}
+          leadingIcon={
+            <span className="text-[12px] whitespace-nowrap">{copy.maxFollowersPrefix}</span>
+          }
+          placeholder="0"
+          aria-label={copy.maxFollowersPlaceholder}
           type="number"
           min={0}
           value={maxFollowers}
           onChange={(e) => setMaxFollowers(e.target.value)}
         />
         <ToneInput
-          placeholder={copy.maxAgePlaceholder}
+          leadingIcon={<span className="text-[12px] whitespace-nowrap">{copy.maxAgePrefix}</span>}
+          placeholder="30"
+          aria-label={copy.maxAgePlaceholder}
           type="number"
           min={0}
           value={maxAgeDays}
           onChange={(e) => setMaxAgeDays(e.target.value)}
         />
         <ToneInput
-          placeholder={copy.minRatioPlaceholder}
+          leadingIcon={<span className="text-[12px] whitespace-nowrap">{copy.minRatioPrefix}</span>}
+          placeholder="0"
+          aria-label={copy.minRatioPlaceholder}
           type="number"
           min={0}
           step="0.5"
@@ -306,15 +366,16 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
           onChange={(e) => setMinRatio(e.target.value)}
         />
         <ToneInput
-          className="col-span-2"
+          wrapperClassName="col-span-2"
           placeholder={copy.countriesPlaceholder}
+          aria-label={copy.countriesPlaceholder}
           value={countries}
           onChange={(e) => setCountries(e.target.value)}
         />
         <ToneSelect<BlueVerifiedMode>
           value={blueVerified}
           onValueChange={setBlueVerified}
-          ariaLabel={copy.blueAny}
+          ariaLabel={copy.blueLabel}
           options={[
             { value: 'any', label: copy.blueAny },
             { value: 'only', label: copy.blueOnly },
@@ -323,15 +384,15 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
         />
         <div className="flex items-center justify-end gap-1.5">
           {editingId ? (
-            <ToneButton variant="ghost" size="xs" onClick={resetForm}>
+            <ToneButton type="button" variant="ghost" size="xs" onClick={resetForm}>
               {copy.cancelEdit}
             </ToneButton>
           ) : null}
-          <ToneButton variant="primary" size="xs" onClick={() => void onSubmit()}>
+          <ToneButton type="submit" variant="primary" size="xs">
             {editingId ? copy.saveEdit : copy.addRule}
           </ToneButton>
         </div>
-      </div>
+      </form>
 
       {error ? (
         <p role="alert" className="text-[12px] text-[var(--tone-danger-ink)]">
@@ -372,7 +433,11 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
                 <ToneButton
                   variant="ghost"
                   size="xs"
-                  onClick={() => void persist(rules.filter((r) => r.id !== rule.id))}
+                  onClick={() => {
+                    void persist(rules.filter((r) => r.id !== rule.id)).then((ok) => {
+                      if (ok && editingId === rule.id) resetForm();
+                    });
+                  }}
                 >
                   {copy.remove}
                 </ToneButton>

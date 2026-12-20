@@ -50,7 +50,6 @@ interface ProfileLeaderboardProps {
   language: UiLanguage;
   onSelect: (creator: CreatorListItem) => void;
   openTab: (url: string) => Promise<void>;
-  onFocusNotes?: () => void;
 }
 
 function effectiveSort(scope: LeaderboardScope, sort: LeaderboardSort): LeaderboardSort {
@@ -67,7 +66,6 @@ export default function ProfileLeaderboard({
   language,
   onSelect,
   openTab,
-  onFocusNotes,
 }: ProfileLeaderboardProps) {
   const t = UI_COPY[language];
   const [scope, setScope] = useState<LeaderboardScope>('global');
@@ -347,8 +345,8 @@ export default function ProfileLeaderboard({
   };
 
   const scopeItems = [
-    { value: 'global' as const, label: t.profileBoardScopeGlobal },
     { value: 'local' as const, label: t.profileBoardScopeLocal },
+    { value: 'global' as const, label: t.profileBoardScopeGlobal },
   ];
 
   const sortSelectOptions = sortOptions.map((option) => ({
@@ -527,13 +525,6 @@ export default function ProfileLeaderboard({
                 <span>{language === 'zh' ? '打开 X 主页' : 'Open X'}</span>
                 <AppIcon name="external" size={14} />
               </ToneButton>
-            }
-            secondaryAction={
-              onFocusNotes ? (
-                <ToneButton variant="ghost" size="sm" onClick={onFocusNotes}>
-                  {t.crmAllNotes}
-                </ToneButton>
-              ) : undefined
             }
           />
         )

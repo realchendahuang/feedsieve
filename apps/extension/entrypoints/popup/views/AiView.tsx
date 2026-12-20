@@ -603,16 +603,18 @@ export function AiView({
         <div className="block-head">
           <h2>{handle ? `@${handle}` : c.current}</h2>
           <ToneHelpIcon text={c.currentHint} />
-          <ToneButton
-            variant="ghost"
-            size="xs"
-            className="text-button toolbar-end"
-            loading={checkingTarget === 'self'}
-            disabled={checking}
-            onClick={() => void checkSelf()}
-          >
-            {c.checkSelf}
-          </ToneButton>
+          {handle ? (
+            <ToneButton
+              variant="ghost"
+              size="xs"
+              className="text-button toolbar-end"
+              loading={checkingTarget === 'self'}
+              disabled={checking}
+              onClick={() => void checkSelf()}
+            >
+              {c.checkSelf}
+            </ToneButton>
+          ) : null}
         </div>
         {!handle ? (
           <ToneEmptyState
@@ -700,23 +702,27 @@ export function AiView({
       <section className="block" aria-label={c.aiListTitle}>
         <div className="row community-row">
           <div className="row-label">
-            <strong className="font-medium">{c.aiListTitle}</strong>
+            <span className="inline-flex items-center gap-1">
+              <strong className="font-medium">{c.aiListTitle}</strong>
+              <ToneHelpIcon text={c.aiListHint} />
+            </span>
             {aiMeta ? <span className="row-meta">{aiMeta}</span> : null}
           </div>
-          <ToneHelpIcon text={c.aiListHint} />
           <OfficialLinkIcon target="ai" label={c.aiViewSite} />
-          <ToneButton
-            variant="secondary"
-            size="sm"
-            className="secondary-button"
-            disabled={blocking || queueActive || aiEligible.length === 0}
-            onClick={() => {
-              notify(null);
-              setPreviewOpen(true);
-            }}
-          >
-            {aiEligible.length === 0 ? c.aiListEmpty : c.aiBlockAll}
-          </ToneButton>
+          {aiEligible.length > 0 ? (
+            <ToneButton
+              variant="secondary"
+              size="sm"
+              className="secondary-button"
+              disabled={blocking || queueActive}
+              onClick={() => {
+                notify(null);
+                setPreviewOpen(true);
+              }}
+            >
+              {c.aiBlockAll}
+            </ToneButton>
+          ) : null}
         </div>
         {previewOpen && aiEligible.length > 0 ? (
           <ToneCard
@@ -822,17 +828,7 @@ export function AiView({
                   >
                     {c.checkCurrent}
                   </ToneButton>
-                ) : (
-                  <ToneButton
-                    variant="secondary"
-                    size="xs"
-                    loading={checkingTarget === 'self'}
-                    disabled={checking}
-                    onClick={() => void checkSelf()}
-                  >
-                    {c.checkSelf}
-                  </ToneButton>
-                )
+                ) : undefined
               }
             />
           </>

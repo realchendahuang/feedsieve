@@ -334,7 +334,7 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
               .first();
             if ((await tabBtn.count()) > 0) {
               await tabBtn.click();
-              await popup.waitForTimeout(180);
+              await popup.waitForTimeout(340);
               await assertNoHorizontalOverflow(popup, `${secLabel}:${listTab}`);
               await assertNoClippedInteractive(popup, 420, `${secLabel}:${listTab}`);
             }

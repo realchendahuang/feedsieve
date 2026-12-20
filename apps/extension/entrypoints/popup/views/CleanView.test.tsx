@@ -410,3 +410,79 @@ describe('CleanView 社区贡献正反馈', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('CleanView 错误透出与误标刷新隔离', () => {
+  it('社区批量拉黑透出 module-disabled 与 kill_switch 错误', async () => {
+    const notify = vi.fn();
+    const sendToXPage = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'error', error: 'module-disabled' })
+      .mockResolvedValueOnce({ status: 'error', error: 'kill_switch' });
+
+    const rootEl = document.createElement('div');
+    document.body.append(rootEl);
+    const root = ReactDOM.createRoot(rootEl);
+    mountedRoots.push(root);
+    act(() => {
+      root.render(
+        React.createElement(CleanView, {
+          language: 'zh' as const,
+          notify,
+          sendToXPage,
+          pageMarked: [],
+          refreshPageMarked: vi.fn().mockResolvedValue(undefined),
+          pauseDestructive: false,
+          killSwitchActive: false,
+          killSwitchReason: '维护中',
+          communityEligible: [{ handle: 'bad_actor', category: 'bot_spam', net_votes: 5 } as never],
+          communityLoading: false,
+        }),
+      );
+    });
+
+    const trigger = () =>
+      [...rootEl.querySelectorAll<HTMLButtonElement>('section[aria-label="社区黑名单"] button')].at(
+        -1,
+      )!;
+    // 二次确认后触发第一次（module-disabled）
+    await act(async () => trigger().click());
+    await act(async () => trigger().click());
+    expect(notify).toHaveBeenCalledWith('过滤模块已关闭');
+
+    // 二次确认后触发第二次（kill_switch）
+    await act(async () => trigger().click());
+    await act(async () => trigger().click());
+    expect(notify).toHaveBeenCalledWith('维护者已暂停拉黑：维护中');
+  });
+
+  it('误标写入白名单成功后，页面刷新失败不误弹未打开 X 提示', async () => {
+    const notify = vi.fn();
+    const refreshPageMarked = vi.fn().mockRejectedValue(new Error('tab gone'));
+    const rootEl = document.createElement('div');
+    document.body.append(rootEl);
+    const root = ReactDOM.createRoot(rootEl);
+    mountedRoots.push(root);
+    act(() => {
+      root.render(
+        React.createElement(CleanView, {
+          language: 'zh' as const,
+          notify,
+          sendToXPage: vi.fn().mockResolvedValue({}),
+          pageMarked: ITEMS,
+          refreshPageMarked,
+          pauseDestructive: false,
+          killSwitchActive: false,
+          communityEligible: [],
+          communityLoading: false,
+        }),
+      );
+    });
+
+    await act(async () => {
+      buttonInRow(rowOf(rootEl, 'misfavored'), '误标').click();
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(notify).toHaveBeenCalledWith('已加入白名单 @misfavored');
+    expect(notify).not.toHaveBeenCalledWith('请先打开或刷新 x.com');
+  });
+});
