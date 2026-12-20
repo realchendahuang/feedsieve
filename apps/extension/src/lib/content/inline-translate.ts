@@ -4,21 +4,8 @@
  * - 严格在用户点击手势内调用 `Translator.create()`（含首次语言包下载进度回调）；
  * - Firefox 或不支持的浏览器优雅降级：提示打开预览代理译文（如 `fixupx.com/.../zh`），绝不报错。
  */
-import {
-  extractTweetIdentity,
-  findTweetActionGroup,
-  findTweetOwnTextElements,
-  tweetSelectors,
-} from '@feedsieve/x-adapter';
+import { extractTweetIdentity, findTweetOwnTextElements } from '@feedsieve/x-adapter';
 import type { UiLanguage } from '../platform/i18n';
-import {
-  actionIcon,
-  alignActionSlot,
-  createActionSlot,
-  mountActionSlot,
-  removeActionSlotElement,
-  type ActionSlot,
-} from './action-slot';
 import { isZhLang, resolveContentLang } from './content-i18n';
 
 export const TRANSLATE_SLOT_ID = 'inline-translate';
@@ -374,6 +361,16 @@ function showTransientTranslateNotice(
   }, 2400);
 }
 
+function hasTranslationBlock(article: HTMLElement): boolean {
+  return Boolean(article.querySelector(`[${TRANSLATION_BLOCK_ATTR}]`));
+}
+
+function clearTranslationBlocks(): void {
+  for (const el of document.querySelectorAll(`[${TRANSLATION_BLOCK_ATTR}]`)) {
+    el.remove();
+  }
+}
+
 export function createInlineTranslateController(deps?: {
   getLanguage?: () => UiLanguage;
   getTargetLang?: () => string;
@@ -384,20 +381,24 @@ export function createInlineTranslateController(deps?: {
   const isEnabled = () => enabledOverride ?? isEnabledDep();
   const getLang = () => resolveContentLang(deps?.getLanguage?.());
   const getTargetLang = deps?.getTargetLang ?? (() => resolveDefaultTargetLang(getLang()));
-  let slots = new WeakMap<HTMLElement, ActionSlot>();
   const langMap = new Map<string, string>();
 
-  const onTranslateClick = async (
-    article: HTMLElement,
-    slot: ActionSlot,
-    event: MouseEvent,
-  ): Promise<void> => {
-    event.preventDefault();
-    event.stopPropagation();
+  const canTranslate = (article: HTMLElement): boolean => {
+    if (!isEnabled()) return false;
+    if (hasTranslationBlock(article)) return true;
+    const { text: ownText, anchorEl } = readOwnTweetText(article);
+    if (!anchorEl || !ownText) return false;
+    const identity = extractTweetIdentity(article);
+    const mappedLang = identity?.postId ? langMap.get(identity.postId) : undefined;
+    const resolvedLang = mappedLang ?? detectTextLangHeuristic(ownText) ?? undefined;
+    return shouldOfferInlineTranslate(resolvedLang, getTargetLang());
+  };
+
+  const translateArticle = async (article: HTMLElement): Promise<void> => {
+    if (!isEnabled()) return;
     const existing = article.querySelector<HTMLElement>(`[${TRANSLATION_BLOCK_ATTR}]`);
     if (existing) {
       existing.remove();
-      slot.setContent(actionIcon('translate'));
       return;
     }
     const { text: rawText, anchorEl } = readOwnTweetText(article);
@@ -408,8 +409,20 @@ export function createInlineTranslateController(deps?: {
     const zh = isZhLang(uiLang);
     const targetLang = getTargetLang();
 
-    slot.button.disabled = true;
-    slot.setContent('…');
+    const loadingBlock = document.createElement('div');
+    loadingBlock.setAttribute(TRANSLATION_BLOCK_ATTR, '1');
+    loadingBlock.textContent = zh ? '正在翻译…' : 'Translating…';
+    Object.assign(loadingBlock.style, {
+      marginTop: '6px',
+      paddingLeft: '10px',
+      borderLeft: '2px solid var(--fs-tone-border, rgba(128,128,128,0.4))',
+      color: 'var(--fs-tone-ink-muted, inherit)',
+      fontSize: '12px',
+      lineHeight: '1.5',
+      fontFamily: 'var(--fs-tone-sans, system-ui, sans-serif)',
+    });
+    anchorEl.insertAdjacentElement('afterend', loadingBlock);
+
     const result = await translateTextOnDevice({
       text: rawText,
       cacheKey: postId,
@@ -417,13 +430,16 @@ export function createInlineTranslateController(deps?: {
       targetLang,
       handle: identity?.author.handle,
       postId,
-      onProgress: (pct) => slot.setContent(`${pct}%`),
+      onProgress: (pct) => {
+        if (loadingBlock.isConnected) {
+          loadingBlock.textContent = zh ? `下载语言包 ${pct}%…` : `Downloading model ${pct}%…`;
+        }
+      },
     });
-    slot.button.disabled = false;
+    loadingBlock.remove();
 
     if (result.ok) {
       toggleTranslationBlock(article, anchorEl, result.text);
-      slot.setContent(actionIcon('translate'));
       return;
     }
     if (
@@ -431,10 +447,8 @@ export function createInlineTranslateController(deps?: {
       result.fallbackUrl
     ) {
       showFallbackTranslateHint(article, anchorEl, result.fallbackUrl, result.reason, uiLang);
-      slot.setContent(actionIcon('translate'));
       return;
     }
-    slot.setContent(actionIcon('translate'));
     showTransientTranslateNotice(
       article,
       anchorEl,
@@ -448,43 +462,6 @@ export function createInlineTranslateController(deps?: {
     );
   };
 
-  const clearDom = (): void => {
-    for (const el of document.querySelectorAll(`[data-fs-action="${TRANSLATE_SLOT_ID}"]`)) {
-      removeActionSlotElement(el);
-    }
-    for (const el of document.querySelectorAll(`[${TRANSLATION_BLOCK_ATTR}]`)) {
-      el.remove();
-    }
-    slots = new WeakMap<HTMLElement, ActionSlot>();
-  };
-
-  const scanAll = (root: ParentNode = document, articles?: readonly HTMLElement[]): void => {
-    if (!isEnabled()) return;
-    const targetLang = getTargetLang();
-    const list = articles ?? root.querySelectorAll<HTMLElement>(tweetSelectors.article);
-    for (const article of list) {
-      if (slots.has(article)) continue;
-      const { text: ownText, anchorEl } = readOwnTweetText(article);
-      if (!anchorEl || !ownText) continue;
-      const identity = extractTweetIdentity(article);
-      const mappedLang = identity?.postId ? langMap.get(identity.postId) : undefined;
-      const resolvedLang = mappedLang ?? detectTextLangHeuristic(ownText) ?? undefined;
-      // 克制注入：时间线与详情页统一按语种过滤，同语种（如中文看中文）绝不挂翻译按钮
-      if (!shouldOfferInlineTranslate(resolvedLang, targetLang)) continue;
-      const group = findTweetActionGroup(article);
-      if (!group || group.querySelector(`[data-fs-action="${TRANSLATE_SLOT_ID}"]`)) continue;
-      const label = isZhLang(getLang()) ? '端侧翻译' : 'Translate';
-      const slot = createActionSlot(group, TRANSLATE_SLOT_ID, label);
-      slot.setContent(actionIcon('translate'));
-      slot.button.addEventListener('click', (event) => {
-        void onTranslateClick(article, slot, event);
-      });
-      mountActionSlot(group, slot.root);
-      alignActionSlot(slot.root);
-      slots.set(article, slot);
-    }
-  };
-
   return {
     recordTweetLangs(tweets: ReadonlyArray<{ postId: string; lang?: string }>): void {
       for (const t of tweets) {
@@ -496,17 +473,15 @@ export function createInlineTranslateController(deps?: {
         }
       }
     },
-    scanAll,
+    hasTranslation: hasTranslationBlock,
+    canTranslate,
+    translateArticle,
     setEnabled(next: boolean): void {
       enabledOverride = next;
-      if (!next) clearDom();
-    },
-    refreshLanguage(): void {
-      clearDom();
-      scanAll();
+      if (!next) clearTranslationBlocks();
     },
     dispose(): void {
-      clearDom();
+      clearTranslationBlocks();
     },
   };
 }

@@ -8,7 +8,6 @@
  */
 
 export const ACTION_SLOT_ATTR = 'data-fs-action';
-export const ACTION_GROUP_CLASS = 'fs-act-group';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** X 动作栏图标的尺寸（1.25em @ 15px） */
 const ICON_SIZE = '18.75';
@@ -36,24 +35,6 @@ export const ACTION_ICONS = {
     'M8.75 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z',
     'M17.5 8l4 4',
     'M21.5 8l-4 4',
-  ],
-  /** 下载：媒体一键保存 */
-  download: ['M12 4v11', 'm7.5 10.5 4.5 4.5 4.5-4.5', 'M5 19h14'],
-  /** 串推阅读：展开整串纯净阅读 */
-  unroll: [
-    'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
-    'M8 9h8',
-    'M8 13h8',
-    'M8 17h5',
-  ],
-  /** 端侧翻译：A↔文 */
-  translate: [
-    'M4 5h8',
-    'M8 3v2',
-    'M10.5 5c-.6 3.2-2.6 6-5.5 7.5',
-    'M6 8.5c1.1 1.6 2.8 3 4.8 4',
-    'm13 20 3.5-9 3.5 9',
-    'M14.2 17h4.6',
   ],
   check: ['M20 6 9 17l-5-5'],
 } as const;
@@ -100,45 +81,9 @@ function singleButtonTemplate(candidate: Element): Element | null {
 function isOwnActionChild(node: Element): boolean {
   return (
     node.hasAttribute(ACTION_SLOT_ATTR) ||
-    node.classList.contains(ACTION_GROUP_CLASS) ||
     node.hasAttribute('data-fs-views') ||
     node.classList.contains('fs-views')
   );
-}
-
-/** 找到新版 X 动作栏右侧包住「书签 + 分享」的多按钮紧凑容器（存在时自家按钮并入其中，避免被 justify-between 拉开空隙）。 */
-function trailingActionCluster(group: Element): HTMLElement | null {
-  const lastNative = [...group.children].toReversed().find((c) => !isOwnActionChild(c));
-  if (!(lastNative instanceof HTMLElement)) return null;
-  if (lastNative.querySelectorAll('button').length >= 2) return lastNative;
-  return null;
-}
-
-/**
- * 把自家动作格子放进统一的紧凑组 `.fs-act-group`：
- * - 新版 X 右侧已有「书签 + 分享」容器时，直接并入其末尾，彻底避免 `justify-between` 把图标拉开巨大空隙；
- * - 否则挂在动作栏末尾，所有自家按钮依然紧贴成一组。
- */
-export function mountActionSlot(group: Element, slotRoot: HTMLElement): HTMLElement {
-  const cluster = trailingActionCluster(group);
-  const host = cluster ?? group;
-  let ownGroup = host.querySelector<HTMLElement>(`:scope > .${ACTION_GROUP_CLASS}`);
-  if (!ownGroup) {
-    ownGroup = document.createElement('div');
-    ownGroup.className = ACTION_GROUP_CLASS;
-    host.appendChild(ownGroup);
-  }
-  ownGroup.appendChild(slotRoot);
-  return ownGroup;
-}
-
-/** 删除单个自家动作节点；如果所属 `.fs-act-group` 已空，顺手清掉空壳容器。 */
-export function removeActionSlotElement(el: Element): void {
-  const parent = el.parentElement;
-  el.remove();
-  if (parent?.classList.contains(ACTION_GROUP_CLASS) && parent.childElementCount === 0) {
-    parent.remove();
-  }
 }
 
 function nativeTemplate(group: Element): Element | null {
@@ -216,12 +161,8 @@ export function createActionSlot(group: Element, kind: string, label: string): A
  * 让新图标和原生图标等距。量不到（节点还没布局）时保留样式里的默认间距。
  */
 export function alignActionSlot(root: HTMLElement): void {
-  const parent = root.parentElement;
-  if (!parent || parent.classList.contains(ACTION_GROUP_CLASS)) {
-    root.style.marginLeft = '';
-    return;
-  }
-  const group = parent;
+  const group = root.parentElement;
+  if (!group) return;
   const natives = [...group.children].filter(
     (c) => !isOwnActionChild(c) && c.getBoundingClientRect().width > 0,
   );
@@ -243,19 +184,7 @@ export function alignActionSlot(root: HTMLElement): void {
 
 /** 动作栏格子的公共样式（ensureStyles 里拼进去）。 */
 export const ACTION_SLOT_CSS = `
-  .${ACTION_GROUP_CLASS} {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    flex-shrink: 0;
-    margin-left: 2px;
-  }
-  [${ACTION_SLOT_ATTR}] {
-    margin-left: 4px;
-    --fs-act-fg: var(--fs-tone-accent-ink, var(--fs-tone-accent));
-    --fs-act-bg: var(--fs-tone-accent-soft, var(--fs-tone-hover));
-  }
-  .${ACTION_GROUP_CLASS} [${ACTION_SLOT_ATTR}] { margin-left: 0; }
+  [${ACTION_SLOT_ATTR}] { margin-left: 8px; }
   [${ACTION_SLOT_ATTR}] .fs-act-ico {
     position: relative; display: inline-grid; place-items: center;
     min-width: 18.75px; height: 18.75px; color: var(--fs-tone-ink-faint);
@@ -280,12 +209,6 @@ export const ACTION_SLOT_CSS = `
   }
   [${ACTION_SLOT_ATTR}="ai"] { --fs-act-fg: var(--fs-tone-ai-ink); --fs-act-bg: var(--fs-tone-ai-soft); }
   [${ACTION_SLOT_ATTR}="block"] { --fs-act-fg: var(--fs-tone-warning-ink); --fs-act-bg: var(--fs-tone-warning-soft); }
-  [${ACTION_SLOT_ATTR}="media-download"],
-  [${ACTION_SLOT_ATTR}="thread-unroll"],
-  [${ACTION_SLOT_ATTR}="inline-translate"] {
-    --fs-act-fg: var(--fs-tone-accent-ink, var(--fs-tone-accent));
-    --fs-act-bg: var(--fs-tone-accent-soft, var(--fs-tone-hover));
-  }
   /* 拉黑：平时不显示（位置照占，布局不跳），悬停这条推文才出现；进行中 / 完成 / 失败时常显 */
   [${ACTION_SLOT_ATTR}="block"] { opacity: 0; transition: opacity var(--fs-tone-dur-control) var(--fs-tone-ease); }
   article:hover [${ACTION_SLOT_ATTR}="block"],

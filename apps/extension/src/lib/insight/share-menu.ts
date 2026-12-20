@@ -59,6 +59,27 @@ const CARD_ICON =
 const THREAD_ICON =
   'M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v9h1.5v2l2.5-2h10V6H5zm2 2h10v1.5H7V8zm0 3h7v1.5H7V11z';
 
+/** 下载图标（24×24 填充矢量）。 */
+const DOWNLOAD_ICON = 'M11 3h2v9.17l3.59-3.58L18 10l-6 6-6-6 1.41-1.41L11 12.17V3zM5 18h14v2H5v-2z';
+/** 串推阅读文档图标（24×24 填充矢量）。 */
+const UNROLL_ICON =
+  'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 2v14h12V5H6zm2 3h8v2H8V8zm0 4h8v2H8v-2zm0 4h5v2H8v-2z';
+/** 翻译图标（24×24 填充矢量）。 */
+const TRANSLATE_ICON =
+  'M12.87 15.07l-2.54-2.51.03-.03A17.52 17.52 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z';
+
+export const SHARE_MENU_ICONS = {
+  download: DOWNLOAD_ICON,
+  unroll: UNROLL_ICON,
+  translate: TRANSLATE_ICON,
+} as const;
+
+export interface ShareMenuExtraItem {
+  label: string;
+  icon: string;
+  onSelect: (article: Element, anchor: HTMLElement | null, event: MouseEvent) => void;
+}
+
 const SHARE_ARIA_LABEL_RE = /^(?:share(?:\s+post)?|分享(?:帖子)?|共有|partager|compartir)$/i;
 /** 2026-12 X 开启 responsive_web_grok_replaces_view_count_enabled 后，动作栏出现无 data-testid 的 Grok 按钮。 */
 const NON_SHARE_ACTION_LABEL_RE = /grok|解释这个帖子|explain this post/i;
@@ -276,8 +297,11 @@ export function createShareMenu(deps: {
   getPageTheme?: () => ContentPageTheme;
   /** 按需懒加载推文卡片控制器（chunks/lazy-tweet-card.js）；未提供时不注入卡片菜单项 */
   loadTweetCard?: () => Promise<TweetCardControllerFactory>;
+  /** 按需注入的额外菜单项（用于收口媒体下载、串推阅读、端侧翻译，绝不污染底栏） */
+  getExtraItems?: (article: Element, anchor: HTMLElement | null) => ShareMenuExtraItem[];
 }) {
   let pendingArticle: Element | null = null;
+  let pendingAnchor: HTMLElement | null = null;
   let observer: MutationObserver | null = null;
   let waitTimer: number | undefined;
   let toastTimer: number | undefined;
@@ -465,6 +489,17 @@ export function createShareMenu(deps: {
       );
     }
 
+    const anchor = pendingAnchor;
+    if (deps.getExtraItems) {
+      for (const extra of deps.getExtraItems(article, anchor)) {
+        items.push(
+          buildShareItem(template, extra.label, extra.icon, (event) => {
+            extra.onSelect(article, anchor, event);
+          }),
+        );
+      }
+    }
+
     for (const item of items) {
       template.parentElement.insertBefore(item, template);
     }
@@ -475,11 +510,13 @@ export function createShareMenu(deps: {
     observer = null;
     window.clearTimeout(waitTimer);
     pendingArticle = null;
+    pendingAnchor = null;
   }
 
-  function waitForMenu(article: Element): void {
+  function waitForMenu(article: Element, anchor: HTMLElement | null): void {
     stopWaiting();
     pendingArticle = article;
+    pendingAnchor = anchor;
     // 快照点击前已存在的可见菜单，排除第三方扩展预挂载或已打开的无关菜单。
     const preExistingVisible = new WeakSet(
       [...document.querySelectorAll(menuSelectors.dropdown)].filter(isVisibleMenu),
@@ -513,7 +550,7 @@ export function createShareMenu(deps: {
     const button = target?.closest('button, [role="button"]');
     if (!button || !isShareButton(button)) return;
     const article = button.closest(tweetSelectors.article);
-    if (article) waitForMenu(article);
+    if (article) waitForMenu(article, button instanceof HTMLElement ? button : null);
   }
 
   let listening = false;

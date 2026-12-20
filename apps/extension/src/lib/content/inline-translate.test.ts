@@ -5,7 +5,6 @@ import {
   createInlineTranslateController,
   detectTextLangHeuristic,
   shouldOfferInlineTranslate,
-  TRANSLATE_SLOT_ID,
   translateTextOnDevice,
 } from './inline-translate';
 
@@ -111,7 +110,7 @@ describe('inline-translate', () => {
     });
   });
 
-  it('详情页也按语种过滤：中文推文在中文界面不挂翻译按钮，外语推文正常挂载并支持开关清理', () => {
+  it('零底栏注入且详情页按语种过滤：中文推文返回 false，外语推文可按需翻译并支持开关清理', async () => {
     expect(detectTextLangHeuristic('Gemini Agent 竟然有两套东西，默认断网隔离')).toBe('zh');
     expect(detectTextLangHeuristic('Hello world from X redesign timeline')).toBe('en');
 
@@ -123,22 +122,35 @@ describe('inline-translate', () => {
         <div data-testid="tweetText">Gemini Agent 竟然有两套东西，默认是断网隔离的。</div>
         <div role="group"><button data-testid="like"></button></div>
       </article>`;
+    const zhArticle = document.querySelector<HTMLElement>('article')!;
     const ctrl = createInlineTranslateController({ getLanguage: () => 'zh' });
-    ctrl.scanAll();
-    expect(document.querySelector(`[data-fs-action="${TRANSLATE_SLOT_ID}"]`)).toBeNull();
+    expect(ctrl.canTranslate(zhArticle)).toBe(false);
+    expect(zhArticle.querySelector('[data-fs-action]')).toBeNull();
 
+    vi.stubGlobal('Translator', {
+      availability: vi.fn(async () => 'readily'),
+      create: vi.fn(async () => ({
+        translate: vi.fn(async () => '这是一条关于浏览器扩展的日文帖子。'),
+      })),
+    });
     document.body.innerHTML = `
       <article data-testid="tweet">
         <div data-testid="User-Name"><a href="/bob">Bob</a></div>
         <a href="/bob/status/302"><time datetime="2026-12-20T00:00:00Z">1h</time></a>
-        <div data-testid="tweetText">This is an English post about browser extensions.</div>
+        <div data-testid="tweetText">ブラウザ拡張機能についての投稿です。</div>
         <div role="group"><button data-testid="like"></button></div>
       </article>`;
-    ctrl.scanAll();
-    expect(document.querySelector(`[data-fs-action="${TRANSLATE_SLOT_ID}"]`)).not.toBeNull();
+    const enArticle = document.querySelector<HTMLElement>('article')!;
+    expect(ctrl.canTranslate(enArticle)).toBe(true);
+    expect(enArticle.querySelector('[data-fs-action]')).toBeNull();
+
+    await ctrl.translateArticle(enArticle);
+    expect(ctrl.hasTranslation(enArticle)).toBe(true);
+    expect(enArticle.textContent).toContain('这是一条关于浏览器扩展的日文帖子。');
 
     ctrl.setEnabled(false);
-    expect(document.querySelector(`[data-fs-action="${TRANSLATE_SLOT_ID}"]`)).toBeNull();
+    expect(ctrl.hasTranslation(enArticle)).toBe(false);
+    expect(ctrl.canTranslate(enArticle)).toBe(false);
     ctrl.dispose();
   });
 });

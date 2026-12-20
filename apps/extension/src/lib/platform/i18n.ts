@@ -588,14 +588,15 @@ export const UI_COPY = {
       '隐藏 X 的浏览量、点赞/转发/回复数、粉丝数、通知红点，以及福滤娃的流速与量级标签；水军标黄、AI 味检测与拉黑等功能照常保留。',
     cleanFont: '系统字体',
     cleanFontHint: 'X 的 Chirp / XVF 字体不含中文字形，开启后中文改用 PingFang SC 等系统字体。',
-    postActionsTitle: '推文操作栏',
-    actionMediaDownload: '媒体下载',
-    actionMediaDownloadHint: '在含图或视频的推文底部显示一键下载原图/MP4 按钮（引用帖不误挂）。',
-    actionThreadUnroll: '串推阅读 / Markdown',
-    actionThreadUnrollHint: '仅在详情页且同作者组成 ≥2 条串推时显示展开阅读与 Markdown 导出按钮。',
+    postActionsTitle: '分享菜单扩展',
+    actionMediaDownload: '下载媒体',
+    actionMediaDownloadHint: '默认关闭；开启后仅在推文自身含图/视频时出现在分享菜单（不占底栏）。',
+    actionThreadUnroll: '展开串推阅读 / Markdown',
+    actionThreadUnrollHint:
+      '默认关闭；开启后仅在详情页且同作者 ≥2 条串推时出现在分享菜单（不占底栏）。',
     actionInlineTranslate: '端侧翻译',
     actionInlineTranslateHint:
-      '仅对外语帖子显示，调用 Chrome 138+ 内置 Translator API 本机翻译；不支持时提供 fixupx 链接。',
+      '默认关闭；开启后仅对外语帖子出现在分享菜单，调用 Chrome 138+ Translator API（不占底栏）。',
     moduleCompose: '发帖辅助',
     moduleComposeHint: '发帖框排期、发帖节奏和文章编辑增强。',
     cadence: '发帖节奏',
@@ -1268,16 +1269,16 @@ export const UI_COPY = {
     cleanFont: 'System font',
     cleanFontHint:
       'Chirp and XVF have no Chinese glyphs. Use PingFang SC and other system fonts for Chinese text.',
-    postActionsTitle: 'Post actions',
-    actionMediaDownload: 'Media download',
+    postActionsTitle: 'Share menu extras',
+    actionMediaDownload: 'Download media',
     actionMediaDownloadHint:
-      'Show one-click original photo/MP4 download on posts with their own media.',
+      'Off by default. Shows in the share menu only on posts with their own media (never in the action bar).',
     actionThreadUnroll: 'Thread reader / Markdown',
     actionThreadUnrollHint:
-      'Show reader & Markdown export only on detail pages with ≥2 same-author thread posts.',
+      'Off by default. Shows in the share menu only on detail pages with ≥2 same-author thread posts.',
     actionInlineTranslate: 'On-device translate',
     actionInlineTranslateHint:
-      'Show only on foreign-language posts using Chrome 138+ Translator API; falls back to fixupx.',
+      'Off by default. Shows in the share menu only on foreign-language posts via Chrome 138+ Translator API.',
     moduleCompose: 'Composer helpers',
     moduleComposeHint: 'Composer scheduling, posting cadence, and the article editor.',
     cadence: 'Posting cadence',

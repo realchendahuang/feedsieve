@@ -6,12 +6,7 @@
  *   无 CORS 限制、无大视频内存膨胀、支持进度与重名自动编号。
  * - 单媒体一键直下，多媒体按需懒加载轻量选择浮层（lazy-media-download.js）。
  */
-import {
-  extractTweetIdentity,
-  findTweetActionGroup,
-  toOriginalPhotoUrl,
-  tweetSelectors,
-} from '@feedsieve/x-adapter';
+import { extractTweetIdentity, toOriginalPhotoUrl } from '@feedsieve/x-adapter';
 import type { UiLanguage } from '../platform/i18n';
 import {
   buildMediaFilename,
@@ -19,14 +14,6 @@ import {
   type MediaDownloadResponse,
 } from '../platform/media-download-bridge';
 import type { SanitizedMediaItem, SanitizedTweetStat } from '../platform/xhr-bridge-guard';
-import {
-  actionIcon,
-  alignActionSlot,
-  createActionSlot,
-  mountActionSlot,
-  removeActionSlotElement,
-  type ActionSlot,
-} from './action-slot';
 import { isZhLang, resolveContentLang } from './content-i18n';
 import { loadLazyModule } from './lazy-chunk';
 import { CONTENT_Z_INDEX } from './tone-tokens';
@@ -57,28 +44,12 @@ export interface MediaDownloadPopoverController {
 
 export interface MediaDownloadController {
   recordTweets(tweets: readonly SanitizedTweetStat[]): void;
-  decorateArticle(article: HTMLElement): void;
-  scanAll(root?: ParentNode, articles?: readonly HTMLElement[]): void;
+  canDownload(article: HTMLElement): boolean;
+  downloadForArticle(article: HTMLElement, anchor?: HTMLElement | null): Promise<void>;
   setEnabled(enabled: boolean): void;
-  refreshLanguage(): void;
   closePopover(): void;
   dispose(): void;
   getEntry(postId: string): TweetMediaEntry | undefined;
-}
-
-function setSlotFeedback(slot: ActionSlot, iconOrText: string, ms = 1400): void {
-  const prev = slot.root.dataset.fsTimer;
-  if (prev) window.clearTimeout(Number(prev));
-  slot.setContent(
-    iconOrText === 'download' || iconOrText === 'check' ? actionIcon(iconOrText) : iconOrText,
-  );
-  if (iconOrText !== 'download' && ms > 0) {
-    const id = window.setTimeout(() => {
-      slot.setContent(actionIcon('download'));
-      delete slot.root.dataset.fsTimer;
-    }, ms);
-    slot.root.dataset.fsTimer = String(id);
-  }
 }
 
 function showInlineNotice(anchor: HTMLElement, text: string): void {
@@ -89,11 +60,12 @@ function showInlineNotice(anchor: HTMLElement, text: string): void {
   el.setAttribute('role', 'status');
   el.textContent = text;
   const rect = anchor.getBoundingClientRect();
+  const top = rect.height > 0 ? Math.max(12, rect.top - 36) : Math.max(12, window.innerHeight - 64);
   Object.assign(el.style, {
     position: 'fixed',
     zIndex: String(CONTENT_Z_INDEX.toast),
     left: '12px',
-    top: `${Math.max(12, rect.top - 36)}px`,
+    top: `${top}px`,
     maxWidth: 'min(320px, calc(100vw - 24px))',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -111,7 +83,9 @@ function showInlineNotice(anchor: HTMLElement, text: string): void {
   document.body.appendChild(el);
   const toastWidth = el.getBoundingClientRect().width || Math.min(320, window.innerWidth - 24);
   const maxLeft = Math.max(12, window.innerWidth - toastWidth - 12);
-  el.style.left = `${Math.min(maxLeft, Math.max(12, rect.left - 80))}px`;
+  const targetLeft =
+    rect.width > 0 ? rect.left - 80 : Math.round((window.innerWidth - toastWidth) / 2);
+  el.style.left = `${Math.min(maxLeft, Math.max(12, targetLeft))}px`;
   window.setTimeout(() => el.remove(), 2200);
 }
 
@@ -205,7 +179,6 @@ export function createMediaDownloadController(deps?: {
   const downloadFn = deps?.download ?? sendMediaDownload;
 
   const cache = new Map<string, TweetMediaEntry>();
-  let slots = new WeakMap<HTMLElement, ActionSlot>();
   let popoverInstance: MediaDownloadPopoverController | null = null;
 
   const setCache = (entry: TweetMediaEntry): void => {
@@ -234,52 +207,56 @@ export function createMediaDownloadController(deps?: {
     return null;
   };
 
-  const onButtonClick = async (
-    article: HTMLElement,
-    slot: ActionSlot,
-    event: MouseEvent,
-  ): Promise<void> => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!isEnabled()) return;
+  const canDownload = (article: HTMLElement): boolean => {
+    if (!isEnabled()) return false;
+    if (article.getAttribute('data-testid') === 'twitterArticleReadView') return false;
+    const identity = extractTweetIdentity(article);
+    const cached = identity?.postId ? cache.get(identity.postId) : undefined;
+    if (cached && cached.items.length > 0) return true;
+    return articleHasMediaDom(article);
+  };
 
+  const downloadForArticle = async (
+    article: HTMLElement,
+    anchor?: HTMLElement | null,
+  ): Promise<void> => {
+    if (!isEnabled()) return;
+    const noticeAnchor = anchor ?? article;
     const lang = getLang();
     const zh = isZhLang(lang);
     const entry = resolveEntryForArticle(article);
     if (!entry || entry.items.length === 0) {
       if (articleHasVideoDom(article)) {
         showInlineNotice(
-          slot.button,
+          noticeAnchor,
           zh
             ? '未捕获视频源，点进详情页刷新后可下'
             : 'Video source not captured. Open post details and refresh.',
         );
       } else {
-        showInlineNotice(slot.button, zh ? '暂无可下载媒体' : 'No downloadable media');
+        showInlineNotice(noticeAnchor, zh ? '暂无可下载媒体' : 'No downloadable media');
       }
       return;
     }
 
     if (entry.items.length === 1) {
-      slot.button.disabled = true;
-      slot.setContent('…');
       const ok = await downloadFn(entry, entry.items[0]!, 0);
-      slot.button.disabled = false;
-      setSlotFeedback(slot, ok ? 'check' : '!');
-      if (!ok) showInlineNotice(slot.button, zh ? '下载失败，请重试' : 'Download failed, retry');
+      showInlineNotice(
+        noticeAnchor,
+        ok ? (zh ? '已开始下载' : 'Download started') : zh ? '下载失败，请重试' : 'Download failed',
+      );
       return;
     }
 
     try {
       popoverInstance ??= await loadPopover();
       popoverInstance.open({
-        anchor: slot.button,
+        anchor: noticeAnchor,
         entry,
         lang,
         downloadItem: async (item, index) => {
           const ok = await downloadFn(entry, item, index);
-          if (ok) setSlotFeedback(slot, 'check', 1000);
-          else showInlineNotice(slot.button, zh ? '下载失败' : 'Download failed');
+          if (!ok) showInlineNotice(noticeAnchor, zh ? '下载失败' : 'Download failed');
           return ok;
         },
         downloadAll: async () => {
@@ -288,9 +265,8 @@ export function createMediaDownloadController(deps?: {
             const ok = await downloadFn(entry, entry.items[i]!, i);
             if (ok) okCount++;
           }
-          setSlotFeedback(slot, okCount > 0 ? 'check' : '!');
           showInlineNotice(
-            slot.button,
+            noticeAnchor,
             okCount === entry.items.length
               ? zh
                 ? `已开始下载 ${okCount} 项`
@@ -303,36 +279,21 @@ export function createMediaDownloadController(deps?: {
         },
       });
     } catch {
-      // 浮层块加载失败时仍直接批量下载，保证核心功能可用
       let okCount = 0;
       for (let i = 0; i < entry.items.length; i++) {
         if (await downloadFn(entry, entry.items[i]!, i)) okCount++;
       }
-      setSlotFeedback(slot, okCount > 0 ? 'check' : '!');
+      showInlineNotice(
+        noticeAnchor,
+        okCount > 0
+          ? zh
+            ? `已开始下载 ${okCount} 项`
+            : `Started ${okCount} downloads`
+          : zh
+            ? '下载失败，请重试'
+            : 'Download failed',
+      );
     }
-  };
-
-  const decorateArticle = (article: HTMLElement): void => {
-    if (!isEnabled()) return;
-    if (article.getAttribute('data-testid') === 'twitterArticleReadView') return;
-    const identity = extractTweetIdentity(article);
-    const cached = identity?.postId ? cache.get(identity.postId) : undefined;
-    if (!cached && !articleHasMediaDom(article)) return;
-    if (slots.has(article)) return;
-    const group = findTweetActionGroup(article);
-    if (!group) return;
-    // 防止重挂载重复插入
-    if (group.querySelector(`[data-fs-action="${MEDIA_DOWNLOAD_SLOT_ID}"]`)) return;
-
-    const label = isZhLang(getLang()) ? '下载媒体' : 'Download media';
-    const slot = createActionSlot(group, MEDIA_DOWNLOAD_SLOT_ID, label);
-    slot.setContent(actionIcon('download'));
-    slot.button.addEventListener('click', (event) => {
-      void onButtonClick(article, slot, event);
-    });
-    mountActionSlot(group, slot.root);
-    alignActionSlot(slot.root);
-    slots.set(article, slot);
   };
 
   const clearDom = (): void => {
@@ -340,11 +301,7 @@ export function createMediaDownloadController(deps?: {
     popoverInstance?.dispose?.();
     popoverInstance = null;
     document.getElementById(POPOVER_STYLE_ID)?.remove();
-    for (const el of document.querySelectorAll(`[data-fs-action="${MEDIA_DOWNLOAD_SLOT_ID}"]`)) {
-      removeActionSlotElement(el);
-    }
     document.getElementById(TOAST_ID)?.remove();
-    slots = new WeakMap<HTMLElement, ActionSlot>();
   };
 
   return {
@@ -359,27 +316,12 @@ export function createMediaDownloadController(deps?: {
         });
       }
     },
-    decorateArticle,
-    scanAll(root: ParentNode = document, articles?: readonly HTMLElement[]) {
-      if (!isEnabled()) return;
-      const list = articles ?? root.querySelectorAll<HTMLElement>(tweetSelectors.article);
-      for (const article of list) {
-        decorateArticle(article);
-      }
-    },
+    canDownload,
+    downloadForArticle,
     setEnabled(next: boolean) {
       enabledOverride = next;
       if (!next) {
         clearDom();
-      }
-    },
-    refreshLanguage() {
-      const label = isZhLang(getLang()) ? '下载媒体' : 'Download media';
-      for (const btn of document.querySelectorAll<HTMLButtonElement>(
-        `[data-fs-action="${MEDIA_DOWNLOAD_SLOT_ID}"] button`,
-      )) {
-        btn.setAttribute('aria-label', label);
-        btn.title = label;
       }
     },
     closePopover() {

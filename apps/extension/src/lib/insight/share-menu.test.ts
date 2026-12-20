@@ -554,6 +554,30 @@ describe('createShareMenu', () => {
     expect(document.querySelector(`.${TOAST_CLASS}`)?.textContent).toBe('未识别到推文内容');
     menu.dispose();
   });
+
+  it('supports injecting dynamic extra items into share menu instead of tweet action bar', () => {
+    const onSelect = vi.fn();
+    const article = renderTweet('alice', '888');
+    const dropdown = renderMenu();
+    const menu = createShareMenu({
+      getLanguage: () => 'zh',
+      getExtraItems: () => [
+        {
+          label: '下载媒体',
+          icon: 'M12 4v10',
+          onSelect,
+        },
+      ],
+    });
+    menu.inject(dropdown, article);
+    const items = [...dropdown.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)];
+    const dlItem = items.find((el) => el.textContent?.trim() === '下载媒体');
+    expect(dlItem).toBeTruthy();
+    dlItem!.click();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect.mock.calls[0]?.[0]).toBe(article);
+    menu.dispose();
+  });
 });
 
 describe('scrollToPost', () => {

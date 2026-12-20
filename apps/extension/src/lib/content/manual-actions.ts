@@ -12,13 +12,7 @@ import { removeFollowingAccount } from '../community/following-allowlist';
 import type { ManualReportReason } from '../community/manual-reasons';
 import type { BlockEvidence } from '../detection/detection-pipeline';
 import { hideCellsSoon } from '../platform/remove-tweets';
-import {
-  actionIcon,
-  alignActionSlot,
-  createActionSlot,
-  mountActionSlot,
-  type ActionSlot,
-} from './action-slot';
+import { actionIcon, alignActionSlot, createActionSlot, type ActionSlot } from './action-slot';
 import type { BlockCore } from './block-core';
 import { openBlockDialog } from './block-dialog';
 import type { BlockedFold } from './blocked-fold';
@@ -130,7 +124,7 @@ export function createManualActions(deps: {
         },
       });
     });
-    mountActionSlot(actionGroup, slot.root);
+    actionGroup.appendChild(slot.root);
     alignActionSlot(slot.root);
   }
 

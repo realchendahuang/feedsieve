@@ -8,12 +8,12 @@ import {
   recordAboutProfiles,
 } from './account-origin';
 import { createCustomFilterRunner, CUSTOM_MARK_ATTR } from './custom-filter-runner';
-import { createMediaDownloadController, MEDIA_DOWNLOAD_SLOT_ID } from './media-download';
+import { createMediaDownloadController } from './media-download';
 import { createMediaDownloadPopover } from './media-download-popover';
 import { createContentState } from './page-state';
 import { clearSearchFoldBar, SEARCH_FOLD_BAR_ID, updateSearchFoldBar } from './search-fold-bar';
 import { createThreadReaderModal } from './thread-reader-modal';
-import { createThreadUnrollController, UNROLL_SLOT_ID } from './thread-unroll';
+import { createThreadUnrollController } from './thread-unroll';
 import { CONTENT_Z_INDEX } from './tone-tokens';
 
 const storageListeners: Array<
@@ -130,7 +130,7 @@ describe('content UI fixes', () => {
     expect(document.getElementById('feedsieve-media-popover-style')).toBeNull();
   });
 
-  it('media-download shows loading ellipsis during single download, clamps toast, and disposes popover style', async () => {
+  it('media-download triggers download without injecting action bar buttons, shows toast feedback, and disposes popover style', async () => {
     document.body.innerHTML = `
       <article data-testid="tweet">
         <div data-testid="User-Name"><a href="/alice">Alice</a></div>
@@ -138,33 +138,22 @@ describe('content UI fixes', () => {
         <img src="https://pbs.twimg.com/media/abc.jpg?name=small" />
         <div role="group"><button data-testid="like"></button></div>
       </article>`;
-    let resolveDl!: (ok: boolean) => void;
-    const download = vi.fn(
-      () =>
-        new Promise<boolean>((resolve) => {
-          resolveDl = resolve;
-        }),
-    );
+    const article = document.querySelector<HTMLElement>('article')!;
+    const download = vi.fn(async () => false);
     const ctrl = createMediaDownloadController({ getLanguage: () => 'en', download });
-    ctrl.scanAll();
-    const btn = document.querySelector<HTMLButtonElement>(
-      `[data-fs-action="${MEDIA_DOWNLOAD_SLOT_ID}"] button`,
-    )!;
-    expect(btn.getAttribute('aria-label')).toBe('Download media');
+    expect(ctrl.canDownload(article)).toBe(true);
+    expect(article.querySelector('[data-fs-action]')).toBeNull();
 
-    btn.click();
-    await Promise.resolve();
-    expect(btn.disabled).toBe(true);
-    expect(btn.textContent).toBe('…');
-
-    resolveDl(false);
-    await new Promise((r) => setTimeout(r, 0));
-    expect(btn.disabled).toBe(false);
-    expect(btn.textContent).toBe('!');
+    await ctrl.downloadForArticle(article);
+    expect(download).toHaveBeenCalledTimes(1);
     const toast = document.getElementById('feedsieve-media-toast')!;
-    expect(toast.textContent).toBe('Download failed, retry');
+    expect(toast.textContent).toBe('Download failed');
     expect(toast.style.zIndex).toBe(String(CONTENT_Z_INDEX.toast));
     expect(toast.style.background).toContain('var(--fs-tone-surface)');
+
+    ctrl.setEnabled(false);
+    expect(ctrl.canDownload(article)).toBe(false);
+    expect(document.getElementById('feedsieve-media-toast')).toBeNull();
 
     const injectedStyle = document.createElement('style');
     injectedStyle.id = 'feedsieve-media-popover-style';
@@ -326,7 +315,7 @@ describe('content UI fixes', () => {
     modal.dispose?.();
   });
 
-  it('thread-unroll hides on single posts and shows ! when fallback copy fails on a real thread', async () => {
+  it('thread-unroll never injects action bar buttons, counts >=2 same-author threads, and reports failed fallback copy', async () => {
     history.replaceState(null, '', '/alice/status/99');
     document.body.innerHTML = `
       <article data-testid="tweet">
@@ -335,6 +324,7 @@ describe('content UI fixes', () => {
         <div data-testid="tweetText">Body</div>
         <div role="group"><button data-testid="like"></button></div>
       </article>`;
+    const article = document.querySelector<HTMLElement>('article')!;
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: vi.fn().mockRejectedValue(new Error('copy blocked')) },
@@ -343,23 +333,18 @@ describe('content UI fixes', () => {
       getLanguage: () => 'en',
       loadModal: () => Promise.reject(new Error('chunk failed')),
     });
-    // Single tweet must NOT inject a thread-unroll button
-    ctrl.scanAll();
-    expect(document.querySelector(`[data-fs-action="${UNROLL_SLOT_ID}"]`)).toBeNull();
+    // Single tweet has count 1 (not a thread) and never injects into action bar
+    expect(ctrl.getThreadCount(article)).toBe(1);
+    expect(article.querySelector('[data-fs-action]')).toBeNull();
 
-    // Once >=2 same-author linked tweets exist, the button appears
+    // Once >=2 same-author linked tweets exist, getThreadCount reports 2
     ctrl.recordTweets([
       { postId: '98', handle: 'alice', snippet: 'First part', createdAt: 1000 },
       { postId: '99', handle: 'alice', snippet: 'Second part', inReplyToId: '98', createdAt: 2000 },
     ]);
-    ctrl.scanAll();
-    const btn = document.querySelector<HTMLButtonElement>(
-      `[data-fs-action="${UNROLL_SLOT_ID}"] button`,
-    )!;
-    expect(btn.getAttribute('aria-label')).toBe('Read thread (2 posts)');
-    btn.click();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(btn.textContent).toBe('!');
+    expect(ctrl.getThreadCount(article)).toBe(2);
+    expect(await ctrl.openForArticle(article)).toBe('failed');
+    expect(article.querySelector('[data-fs-action]')).toBeNull();
     ctrl.dispose();
   });
 
@@ -376,9 +361,10 @@ describe('content UI fixes', () => {
         </div>
         <div role="group"><button data-testid="like"></button></div>
       </article>`;
+    const article = document.querySelector<HTMLElement>('article')!;
     const ctrl = createMediaDownloadController({ getLanguage: () => 'zh' });
-    ctrl.scanAll();
-    expect(document.querySelector(`[data-fs-action="${MEDIA_DOWNLOAD_SLOT_ID}"]`)).toBeNull();
+    expect(ctrl.canDownload(article)).toBe(false);
+    expect(article.querySelector('[data-fs-action]')).toBeNull();
     ctrl.dispose();
   });
 
