@@ -7,6 +7,20 @@
 
 ## [Unreleased]
 
+## [0.24.1] — 2026-12-21
+
+### 修复与调整
+
+- **彻底清理推文底部操作栏，收口至分享菜单**：
+  - 彻底移除媒体下载、串推阅读 / Markdown、端侧翻译三个功能对推文底部操作栏的按钮注入，无论开关开闭都绝不再往底栏并排塞图标。
+  - 新增 `actionMediaDownload`、`actionThreadUnroll`、`actionInlineTranslate` 三个默认关闭的独立设置开关（位于「设置 → 分享菜单扩展」，不受界面净化总开关锁定，已同步个人配置备份 Schema）；开启后仅在满足条件时按需出现在 X 原生分享菜单内。
+- **修复媒体下载、串推阅读与端侧翻译逻辑缺陷**：
+  - 媒体下载严格排除引用帖内媒体（`embedded-tweet-frame` 与嵌套 `article`），避免主帖无图时误判。
+  - 串推阅读仅在详情页且同作者组成 ≥2 条串推时显示；阅读器弹窗「复制 MD」改为「复制 Markdown」，并按整串语种预检决定是否显示翻译按钮。
+  - 端侧翻译在详情页也统一按语种过滤（补 DOM 文本启发式兜底，避免中文推文在中文界面误判），合并翻译全部本帖文本节点，并用自动消失的简短文字提示替代冷冰冰的 `=` / `!`。
+- **动作栏兼容加固**：
+  - 修正 `alignActionSlot` 在新版 X 右侧多按钮容器（「书签 + 分享」）下误叠宽间距的问题。
+
 ## [0.24.0] — 2026-12-20
 
 ### 新增
@@ -975,7 +989,8 @@
 - 首个可用版本：黄框标注（内置名单 + 启发式，带理由）、顺手拉黑、待拉黑列表、一键批量拉黑（持久队列）、一键撤销、本地统计。
 - WXT + React 19 + MV3 最小权限架构；X DOM fixtures 锁定 reader→detector 契约；95 个单元测试；pre-push 本地质量门禁。
 
-[Unreleased]: https://github.com/realchendahuang/feedsieve/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/realchendahuang/feedsieve/compare/v0.24.1...HEAD
+[0.24.1]: https://github.com/realchendahuang/feedsieve/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/realchendahuang/feedsieve/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/realchendahuang/feedsieve/compare/v0.22.1...v0.23.0
 [0.22.1]: https://github.com/realchendahuang/feedsieve/compare/v0.22.0...v0.22.1
