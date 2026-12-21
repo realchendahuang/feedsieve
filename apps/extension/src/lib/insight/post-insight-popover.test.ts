@@ -147,7 +147,12 @@ describe('createPostInsightPopover', () => {
     ).toBe('/alice/status/1800000000000000101/retweets');
     expect(panel.querySelector('[data-fs-metric="likes"]')?.tagName).toBe('DIV');
     expect(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(panel.textContent ?? '')).toBe(false);
-    expect(panel.querySelectorAll('svg').length).toBeGreaterThanOrEqual(10);
+    // 极简减法：Tab、6 项 KPI、Hero 事实与进度条零装饰图标，概览整卡仅保留功能/图表 SVG（关闭/热度环/下载/复制）
+    expect(panel.querySelectorAll('.fs-pi-tab svg')).toHaveLength(0);
+    expect(panel.querySelectorAll('.fs-pi-grid svg')).toHaveLength(0);
+    expect(panel.querySelectorAll('.fs-pi-hero-facts svg')).toHaveLength(0);
+    expect(panel.querySelectorAll('.fs-pi-meter svg')).toHaveLength(0);
+    expect(panel.querySelectorAll('svg').length).toBeLessThanOrEqual(5);
 
     // 概览页点击「看明细」向右滑入「算分」Tab，SVG 环形占比图悬停可弹浮签并联动高亮图例
     panel.querySelector<HTMLButtonElement>('.fs-pi-section-link')!.click();
@@ -712,6 +717,133 @@ describe('createPostInsightPopover', () => {
     expect(panel.querySelector('.fs-pi-empty-icon svg')?.getAttribute('stroke-width')).toBe('1.5');
     panel.querySelector<HTMLButtonElement>('.fs-pi-empty-actions .fs-pi-btn-primary')!.click();
     expect(panel.querySelector('[data-fs-panel="overview"]')).not.toBeNull();
+    popover.dispose();
+  });
+
+  it('顶部液态玻璃 Tab 复用 250Hz 双弹簧 WAAPI 物理、焦散扫光、按压浮起与 instant 降级', () => {
+    const store = createTweetStatsStore();
+    store.recordAuthor({ handle: 'glass', followers: 12_000 });
+    store.recordTweet(
+      {
+        postId: '1800000000000000909',
+        handle: 'glass',
+        createdAt: NOW - 2 * HOUR,
+        views: 8_500,
+        likes: 220,
+        retweets: 35,
+        quotes: 8,
+        replies: 19,
+        bookmarks: 90,
+      },
+      NOW,
+    );
+
+    const popover = createPostInsightPopover({
+      getLanguage: () => 'zh',
+      getSnapshot: (postId) => {
+        const insight = store.insight(postId, NOW);
+        return insight ? { insight, author: store.author('glass'), isSelf: false } : null;
+      },
+      getAuthor: (h) => store.author(h),
+    });
+
+    popover.open({ postId: '1800000000000000909' });
+    const styleText = document.getElementById('feedsieve-post-insight-styles')?.textContent ?? '';
+    expect(styleText).toContain('corner-shape: superellipse(1.06)');
+    expect(styleText).toContain('backdrop-filter: blur(var(--fs-pi-pill-blur))');
+    expect(styleText).toContain('148deg');
+    expect(styleText).toContain('108deg');
+    expect(styleText).toContain('.fs-pi-tab-label::after');
+    expect(styleText).not.toContain('will-change: transform, width');
+
+    const panel = document.querySelector<HTMLElement>(`.${POST_INSIGHT_POPOVER_CLASS}`)!;
+    const tabList = panel.querySelector<HTMLElement>('.fs-pi-tabs')!;
+    const indicator = panel.querySelector<HTMLElement>('.fs-pi-tab-indicator')!;
+    const overviewBtn = panel.querySelector<HTMLButtonElement>('[data-fs-tab="overview"]')!;
+    const algoBtn = panel.querySelector<HTMLButtonElement>('[data-fs-tab="algorithm"]')!;
+    const engageBtn = panel.querySelector<HTMLButtonElement>('[data-fs-tab="engagement"]')!;
+    const algoLabel = algoBtn.querySelector<HTMLElement>('[data-tone-pill-label]')!;
+
+    const makeRect = (left: number, top: number, width: number, height: number): DOMRect => ({
+      left,
+      top,
+      width,
+      height,
+      right: left + width,
+      bottom: top + height,
+      x: left,
+      y: top,
+      toJSON: () => ({}),
+    });
+
+    vi.spyOn(tabList, 'getBoundingClientRect').mockReturnValue(makeRect(0, 0, 260, 36));
+    vi.spyOn(overviewBtn, 'getBoundingClientRect').mockReturnValue(makeRect(2, 3, 60, 30));
+    vi.spyOn(algoBtn, 'getBoundingClientRect').mockReturnValue(makeRect(66, 3, 60, 30));
+    vi.spyOn(engageBtn, 'getBoundingClientRect').mockReturnValue(makeRect(130, 3, 60, 30));
+
+    const pillCalls: Array<{ frames: Keyframe[]; opts: KeyframeAnimationOptions }> = [];
+    const labelCalls: Array<{ frames: Keyframe[]; opts: KeyframeAnimationOptions }> = [];
+    const fakeAnim = () => ({ cancel: vi.fn(), onfinish: null }) as unknown as Animation;
+    indicator.animate = vi.fn((frames, opts) => {
+      pillCalls.push({
+        frames: frames as Keyframe[],
+        opts: opts as KeyframeAnimationOptions,
+      });
+      return fakeAnim();
+    });
+    algoLabel.animate = vi.fn((frames, opts) => {
+      labelCalls.push({
+        frames: frames as Keyframe[],
+        opts: opts as KeyframeAnimationOptions,
+      });
+      return fakeAnim();
+    });
+
+    // 触发一次 resize 让 controller 以真实几何锁定初始槽位
+    window.dispatchEvent(new Event('resize'));
+    expect(indicator.style.transform).toBe('translate3d(2px, 3px, 0)');
+
+    // 1. 切换至「算分」：触发 37 帧双弹簧 WAAPI 飞行 + ::after 焦散扫光 + 落点文字脉冲
+    algoBtn.click();
+    const flightCall = pillCalls.find((c) => !c.opts.pseudoElement && c.frames.length === 37);
+    expect(flightCall).toBeDefined();
+    expect(String(flightCall!.frames[8]!.transform)).toContain('scale3d(');
+    const causticCall = pillCalls.find((c) => c.opts.pseudoElement === '::after');
+    expect(causticCall).toBeDefined();
+    expect(labelCalls.length).toBeGreaterThanOrEqual(1);
+    expect(indicator.style.transform).toBe('translate3d(66px, 3px, 0)');
+
+    // 2. 在当前激活 Tab 上 pointerdown：触发原位液滴浮起（1.03×1.13）
+    pillCalls.length = 0;
+    algoBtn.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        button: 0,
+        pointerId: 1,
+        clientX: 90,
+        clientY: 18,
+        bubbles: true,
+      }),
+    );
+    const liftCall = pillCalls.find(
+      (c) =>
+        !c.opts.pseudoElement &&
+        c.frames.length === 2 &&
+        String(c.frames[1]!.transform).includes('scale3d(1.03, 1.13, 1)'),
+    );
+    expect(liftCall).toBeDefined();
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 90, clientY: 18 }));
+
+    // 3. data-tone-motion="instant" 降级：跳过 WAAPI 直接瞬移
+    document.documentElement.setAttribute('data-tone-motion', 'instant');
+    pillCalls.length = 0;
+    try {
+      engageBtn.click();
+      expect(pillCalls).toHaveLength(0);
+      expect(indicator.style.transform).toBe('translate3d(130px, 3px, 0)');
+    } finally {
+      document.documentElement.removeAttribute('data-tone-motion');
+    }
+
     popover.dispose();
   });
 });

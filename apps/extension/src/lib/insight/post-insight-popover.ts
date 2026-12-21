@@ -1,12 +1,12 @@
 /**
  * 单帖实时数据洞察浮层（按需懒加载模块：chunks/lazy-post-insight.js）。
  *
- * 采用纯白 Tone 风格分段 Tab + 纯 SVG 动效图表，通俗直白、一屏零滚动：
- * - 概览：6 项图标计数横条 + 热度分 SVG 环形仪表盘 + X 推流分迷你条 + 当前涨势/比平时标尺/推荐期进度条；
- * - 算分：X 推流分 SVG 环形占比图（切片与右侧明细双向联动高亮）+ 热度分三段容量图；
- * - 互动：互动率/互动含金量 + 收藏/转发/回复/引用 2×2 基准刻度尺 + 互动分布条；
- * - 评论（详情页动态出现）：评论区健康度堆叠图（正常/水军/AI）+ 高粉回复点击直达；
- * - 持久顶栏/Tab 滑块/底栏 + 方向滑入与 SVG 绘制动效，实时刷新原地更新不闪屏，零额外 X 请求。
+ * 严格对齐 Tone UI v1.3（TN-BRAND-111）：
+ * - 极简通透主舞台：纯净纸白（Light）/ 深邃烟熏墨黑（Dark），零嵌套灰卡与冗余图标，仅以 1px hairline 与克制留白分层；
+ * - 顶部零轨道液态玻璃 Tab：共用 `tone-liquid-pill-core` 250Hz 离线双弹簧 WAAPI 物理引擎、`superellipse(1.06)` 胶囊几何、
+ *   148° 菲涅耳折射边、108° 棱镜焦散扫光、`pointerdown` 0ms 抢跑、原位浮起与横向拖拽滑选；
+ * - 概览：纤细 4px 热度分环 + 一句话结论 + 行内核心事实 + 4px 极简进度条 + 6 项纯排版精确计数；
+ * - 算分 / 互动 / 评论：纯 SVG 图表与扁平 hairline 分栏，实时刷新原地更新不闪屏，零额外 X 请求。
  */
 import {
   accountTier,
@@ -19,6 +19,21 @@ import {
   type WeightBreakdownKind,
 } from '@feedsieve/metrics';
 import { extractTweetIdentity, tweetSelectors } from '@feedsieve/x-adapter';
+import {
+  HEIGHT_SPRING,
+  interpolateFlightAt,
+  launchCausticSheen,
+  LEAD_SPRING,
+  prefersReducedMotion,
+  pulseDestinationLabel,
+  rubberBandOffset,
+  setDataFlag,
+  solveLiquidFlight,
+  TRAIL_SPRING,
+  type PillFlightState,
+  type PillKinematics,
+  type PillSlotRect,
+} from '../../components/ui/tone-liquid-pill-core';
 import { MARK_ATTRIBUTE } from '../content/page-state';
 import { CONTENT_TONE_TOKENS_CSS, CONTENT_Z_INDEX } from '../content/tone-tokens';
 import type { UiLanguage } from '../platform/i18n';
@@ -70,24 +85,19 @@ const POST_INSIGHT_CSS = `
   ${CONTENT_TONE_TOKENS_CSS}
   .${POST_INSIGHT_POPOVER_CLASS},
   .${POST_INSIGHT_EXIT_CLASS} {
-    --fs-pi-bg: var(--fs-tone-glass-bg);
-    --fs-pi-glass-fill: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.44) 0%,
-      rgba(255, 255, 255, 0.08) 44%,
-      rgba(255, 255, 255, 0) 76%,
-      rgba(255, 255, 255, 0.18) 100%
-    );
+    --fs-pi-bg: rgba(255, 255, 255, 0.96);
+    --fs-pi-shell-border: rgba(9, 9, 11, 0.08);
+    --fs-pi-hairline: rgba(9, 9, 11, 0.07);
     --fs-pi-surface: var(--fs-tone-surface);
     --fs-pi-subtle: var(--fs-tone-subtle);
     --fs-pi-recessed: var(--fs-tone-recessed);
-    --fs-pi-hover: var(--fs-tone-hover);
+    --fs-pi-hover: rgba(9, 9, 11, 0.04);
     --fs-pi-ink: var(--fs-tone-ink);
     --fs-pi-ink-secondary: var(--fs-tone-ink-secondary);
     --fs-pi-ink-muted: var(--fs-tone-ink-muted);
     --fs-pi-ink-faint: var(--fs-tone-ink-faint);
     --fs-pi-border: var(--fs-tone-border);
-    --fs-pi-border-subtle: var(--fs-tone-border-subtle);
+    --fs-pi-border-subtle: var(--fs-pi-hairline);
     --fs-pi-border-strong: var(--fs-tone-border-strong);
     --fs-pi-primary: var(--fs-tone-primary);
     --fs-pi-primary-hover: var(--fs-tone-primary-hover);
@@ -112,29 +122,39 @@ const POST_INSIGHT_CSS = `
     --fs-pi-warning-ink: var(--fs-tone-blaze-ink);
     --fs-pi-info: var(--fs-tone-accent);
     --fs-pi-ai: var(--fs-tone-ai);
-    --fs-pi-track: color-mix(in srgb, var(--fs-tone-ink) 8%, transparent);
-    --fs-pi-tick: color-mix(in srgb, var(--fs-tone-ink) 28%, transparent);
-    --fs-pi-pill-bg: rgba(255, 255, 255, 0.56);
+    --fs-pi-track: rgba(9, 9, 11, 0.08);
+    --fs-pi-tick: rgba(9, 9, 11, 0.28);
+    /* Tone UI v1.3 液态玻璃胶囊光学层（Light） */
+    --fs-pi-pill-bg: rgba(255, 255, 255, 0.62);
+    --fs-pi-pill-active-bg: rgba(255, 255, 255, 0.48);
     --fs-pi-pill-fill: linear-gradient(
       180deg,
-      rgba(255, 255, 255, 0.82) 0%,
-      rgba(255, 255, 255, 0.18) 46%,
-      rgba(255, 255, 255, 0.06) 76%,
-      rgba(255, 255, 255, 0.34) 100%
+      rgba(255, 255, 255, 0.72) 0%,
+      rgba(255, 255, 255, 0.16) 44%,
+      rgba(255, 255, 255, 0.04) 74%,
+      rgba(255, 255, 255, 0.28) 100%
     );
-    --fs-pi-pill-border: var(--fs-tone-border-subtle);
+    --fs-pi-pill-border: rgba(9, 9, 11, 0.085);
     --fs-pi-pill-shadow:
-      0 3px 10px -2px rgba(26, 26, 23, 0.048),
-      0 1px 2px rgba(26, 26, 23, 0.028),
-      inset 0 1px 1.5px rgba(255, 255, 255, 0.96),
-      inset 0 -1px 1.5px rgba(255, 255, 255, 0.52);
-    --fs-pi-glass-specular: rgba(255, 255, 255, 0.92);
-    --fs-pi-glass-specular-mid: rgba(255, 255, 255, 0.22);
-    --fs-pi-glass-specular-bottom: rgba(255, 255, 255, 0.62);
-    --fs-pi-glass-glint: rgba(255, 255, 255, 0.56);
-    --fs-pi-shadow-xs: var(--fs-tone-shadow-card);
-    --fs-pi-shadow-shell: var(--fs-tone-glass-shadow);
-    --fs-pi-bevel-primary: 0 1px 2px rgba(26, 26, 23, 0.08);
+      0 3px 12px -3px rgba(9, 9, 11, 0.09),
+      0 1px 2px rgba(9, 9, 11, 0.045),
+      inset 0 1px 0.75px rgba(255, 255, 255, 0.96),
+      inset 0 -1px 1.25px rgba(9, 9, 11, 0.055);
+    --fs-pi-pill-active-shadow:
+      0 14px 30px -6px rgba(9, 9, 11, 0.16),
+      0 3px 8px -2px rgba(9, 9, 11, 0.07),
+      inset 0 1.25px 1px rgba(255, 255, 255, 0.98),
+      inset 0 -1.25px 1.75px rgba(9, 9, 11, 0.075);
+    --fs-pi-pill-blur: 10px;
+    --fs-pi-pill-saturate: 195%;
+    --fs-pi-pill-brightness: 1.02;
+    --fs-pi-pill-specular: rgba(255, 255, 255, 0.98);
+    --fs-pi-pill-specular-mid: rgba(255, 255, 255, 0.22);
+    --fs-pi-pill-rim-edge: rgba(9, 9, 11, 0.07);
+    --fs-pi-pill-specular-bottom: rgba(255, 255, 255, 0.78);
+    --fs-pi-shadow-shell:
+      0 20px 44px -12px rgba(9, 9, 11, 0.14),
+      0 4px 12px -2px rgba(9, 9, 11, 0.06);
     --fs-pi-focus: var(--fs-tone-focus);
     --fs-pi-z-popover: var(--fs-z-popover, ${CONTENT_Z_INDEX.popover});
     --fs-pi-ease: var(--fs-tone-ease, cubic-bezier(0.23, 1, 0.32, 1));
@@ -150,13 +170,13 @@ const POST_INSIGHT_CSS = `
     flex-direction: column;
     max-height: min(92vh, 640px);
     overflow: hidden;
-    border: 1px solid var(--fs-tone-glass-border);
+    border: 1px solid var(--fs-pi-shell-border);
     border-radius: var(--fs-tone-radius-lg, 16px);
     corner-shape: var(--fs-tone-corner, superellipse(1.75));
     background-color: var(--fs-pi-bg);
-    background-image: var(--fs-pi-glass-fill);
-    -webkit-backdrop-filter: blur(18px) saturate(170%);
-    backdrop-filter: blur(18px) saturate(170%);
+    background-image: none;
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
     color: var(--fs-pi-ink);
     box-shadow: var(--fs-pi-shadow-shell);
     font: 13px/1.4 var(--fs-pi-sans);
@@ -225,64 +245,76 @@ const POST_INSIGHT_CSS = `
   html[data-feedsieve-theme='dark'] .${POST_INSIGHT_EXIT_CLASS},
   html[data-feedsieve-theme='dim'] .${POST_INSIGHT_POPOVER_CLASS},
   html[data-feedsieve-theme='dim'] .${POST_INSIGHT_EXIT_CLASS} {
-    --fs-pi-glass-fill: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.035) 0%,
-      rgba(255, 255, 255, 0.008) 38%,
-      rgba(255, 255, 255, 0) 100%
-    );
+    --fs-pi-bg: rgba(20, 20, 22, 0.96);
+    --fs-pi-shell-border: rgba(255, 255, 255, 0.1);
+    --fs-pi-hairline: rgba(255, 255, 255, 0.08);
+    --fs-pi-hover: rgba(255, 255, 255, 0.06);
     --fs-pi-ring-hot: var(--fs-tone-blaze-ink);
     --fs-pi-ring-rocket: var(--fs-tone-danger-ink);
     --fs-pi-meter-hot: linear-gradient(90deg, var(--fs-tone-blaze-ink), var(--fs-tone-danger-ink));
-    --fs-pi-track: color-mix(in srgb, var(--fs-tone-ink) 10%, transparent);
-    --fs-pi-tick: color-mix(in srgb, var(--fs-tone-ink) 34%, transparent);
-    --fs-pi-pill-bg: rgba(240, 240, 236, 0.08);
+    --fs-pi-track: rgba(255, 255, 255, 0.1);
+    --fs-pi-tick: rgba(255, 255, 255, 0.34);
+    /* 收敛暗色烟熏水晶液滴胶囊（与 Popup 暗色光学精调同源） */
+    --fs-pi-pill-bg: rgba(255, 255, 255, 0.09);
+    --fs-pi-pill-active-bg: rgba(255, 255, 255, 0.13);
     --fs-pi-pill-fill: linear-gradient(
       180deg,
-      rgba(255, 255, 255, 0.06) 0%,
-      rgba(255, 255, 255, 0.015) 46%,
-      rgba(0, 0, 0, 0.12) 100%
+      rgba(255, 255, 255, 0.055) 0%,
+      rgba(255, 255, 255, 0.012) 44%,
+      rgba(0, 0, 0, 0.18) 100%
     );
-    --fs-pi-pill-border: var(--fs-tone-glass-border);
+    --fs-pi-pill-border: rgba(255, 255, 255, 0.11);
     --fs-pi-pill-shadow:
-      0 8px 20px -6px rgba(0, 0, 0, 0.56),
-      0 2px 4px rgba(0, 0, 0, 0.34),
-      inset 0 1px 0 rgba(255, 255, 255, 0.2);
-    --fs-pi-glass-specular: rgba(255, 255, 255, 0.24);
-    --fs-pi-glass-specular-mid: rgba(255, 255, 255, 0.06);
-    --fs-pi-glass-specular-bottom: rgba(255, 255, 255, 0.1);
-    --fs-pi-glass-glint: rgba(255, 255, 255, 0.12);
-    --fs-pi-bevel-primary: 0 1px 2px rgba(0, 0, 0, 0.34);
-    -webkit-backdrop-filter: blur(18px) saturate(145%);
-    backdrop-filter: blur(18px) saturate(145%);
+      0 6px 18px -6px rgba(0, 0, 0, 0.56),
+      0 1px 2px rgba(0, 0, 0, 0.34),
+      inset 0 1px 0.75px rgba(255, 255, 255, 0.16),
+      inset 0 -1px 1.25px rgba(0, 0, 0, 0.42);
+    --fs-pi-pill-active-shadow:
+      0 14px 30px -6px rgba(0, 0, 0, 0.68),
+      0 3px 8px rgba(0, 0, 0, 0.42),
+      inset 0 1px 1px rgba(255, 255, 255, 0.22),
+      inset 0 -1.25px 1.75px rgba(0, 0, 0, 0.48);
+    --fs-pi-pill-blur: 10px;
+    --fs-pi-pill-saturate: 148%;
+    --fs-pi-pill-brightness: 1;
+    --fs-pi-pill-specular: rgba(255, 255, 255, 0.24);
+    --fs-pi-pill-specular-mid: rgba(255, 255, 255, 0.06);
+    --fs-pi-pill-rim-edge: rgba(0, 0, 0, 0.36);
+    --fs-pi-pill-specular-bottom: rgba(255, 255, 255, 0.1);
+    --fs-pi-shadow-shell:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 22px 48px -12px rgba(0, 0, 0, 0.72),
+      0 4px 12px -2px rgba(0, 0, 0, 0.42);
+    -webkit-backdrop-filter: blur(20px) saturate(145%);
+    backdrop-filter: blur(20px) saturate(145%);
   }
   html[data-feedsieve-theme='dim'] .${POST_INSIGHT_POPOVER_CLASS},
   html[data-feedsieve-theme='dim'] .${POST_INSIGHT_EXIT_CLASS} {
-    --fs-pi-glass-fill: linear-gradient(
-      180deg,
-      rgba(218, 232, 245, 0.055) 0%,
-      rgba(218, 232, 245, 0.012) 40%,
-      rgba(218, 232, 245, 0) 100%
-    );
-    --fs-pi-pill-bg: rgba(218, 232, 245, 0.09);
+    --fs-pi-bg: rgba(21, 32, 43, 0.96);
+    --fs-pi-shell-border: rgba(218, 232, 245, 0.12);
+    --fs-pi-hairline: rgba(218, 232, 245, 0.1);
+    --fs-pi-pill-bg: rgba(218, 232, 245, 0.1);
+    --fs-pi-pill-active-bg: rgba(218, 232, 245, 0.14);
+    --fs-pi-pill-border: rgba(218, 232, 245, 0.14);
     --fs-pi-pill-shadow:
-      0 8px 20px -6px rgba(6, 13, 21, 0.5),
-      0 2px 4px rgba(6, 13, 21, 0.28),
-      inset 0 1px 0 rgba(218, 232, 245, 0.22);
+      0 6px 18px -6px rgba(6, 13, 21, 0.5),
+      0 1px 2px rgba(6, 13, 21, 0.28),
+      inset 0 1px 0.75px rgba(218, 232, 245, 0.18),
+      inset 0 -1px 1.25px rgba(6, 13, 21, 0.38);
     --fs-pi-shadow-shell:
-      inset 0 1px 0 0 rgba(218, 232, 245, 0.12),
-      0 20px 44px -10px rgba(6, 13, 21, 0.56),
-      0 0 0 1px rgba(218, 232, 245, 0.08);
+      inset 0 1px 0 rgba(218, 232, 245, 0.08),
+      0 22px 48px -12px rgba(6, 13, 21, 0.64),
+      0 4px 12px -2px rgba(6, 13, 21, 0.36);
   }
 
-  /* 顶栏与 Tab 导航合一：左 Tone 零轨道液滴玻璃 Tabs，右关闭按钮 */
+  /* 顶栏与 Tab 导航合一：左 Tone v1.3 零轨道液态玻璃 Tabs，右关闭按钮 */
   .fs-pi-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 9px 12px 9px 14px;
-    border-bottom: 1px solid var(--fs-pi-border-subtle);
+    padding: 10px 12px 10px 16px;
+    border-bottom: 1px solid var(--fs-pi-hairline);
   }
   .fs-pi-close {
     flex: none;
@@ -298,13 +330,13 @@ const POST_INSIGHT_CSS = `
     background: transparent;
     color: var(--fs-pi-ink-muted);
     cursor: pointer;
-    transition: background-color 150ms var(--fs-pi-ease), color 150ms var(--fs-pi-ease), transform 120ms var(--fs-pi-ease);
+    transition: background-color 140ms var(--fs-pi-ease), color 140ms var(--fs-pi-ease), transform 110ms var(--fs-pi-ease);
   }
   .fs-pi-close:hover { background: var(--fs-pi-hover); color: var(--fs-pi-ink); }
   .fs-pi-close:active { transform: scale(0.92); }
   .fs-pi-close:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
 
-  /* Tone UI v1.1 官方签名零轨道液滴玻璃 Tabs（对标 ToneTabs + .tone-glass-pill-active） */
+  /* Tone UI v1.3 零轨道液态玻璃 Tabs（250Hz 离线双弹簧 WAAPI + superellipse(1.06) + 148° 菲涅耳 + 108° 焦散） */
   .fs-pi-tabs {
     position: relative;
     isolation: isolate;
@@ -314,45 +346,62 @@ const POST_INSIGHT_CSS = `
     min-width: 0;
     max-width: 100%;
     overflow: visible;
-    padding: 2px 0;
+    padding: 3px 2px;
     border-radius: 9999px;
-    corner-shape: round;
+    corner-shape: superellipse(1.06);
     background: transparent;
+    touch-action: pan-y;
     user-select: none;
   }
   .fs-pi-tab-indicator {
     position: absolute;
-    top: 2px;
-    bottom: 2px;
+    top: 0;
     left: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0;
+    overflow: hidden;
+    contain: layout style;
+    transform-origin: 0 50%;
+    will-change: transform;
     border-radius: 9999px;
-    corner-shape: round;
+    corner-shape: superellipse(1.06);
     background-color: var(--fs-pi-pill-bg);
     background-image: var(--fs-pi-pill-fill);
     border: 1px solid var(--fs-pi-pill-border);
     box-shadow: var(--fs-pi-pill-shadow);
-    pointer-events: none;
-    z-index: 0;
-    will-change: transform, width;
+    -webkit-backdrop-filter: blur(var(--fs-pi-pill-blur)) saturate(var(--fs-pi-pill-saturate)) brightness(var(--fs-pi-pill-brightness));
+    backdrop-filter: blur(var(--fs-pi-pill-blur)) saturate(var(--fs-pi-pill-saturate)) brightness(var(--fs-pi-pill-brightness));
     transition:
-      transform 200ms var(--fs-pi-ease-spring),
-      width 200ms var(--fs-pi-ease-spring);
+      background-color 120ms var(--fs-pi-ease),
+      border-color 120ms var(--fs-pi-ease),
+      box-shadow 160ms var(--fs-pi-ease);
   }
-  /* 135° 纯无色菲涅耳高光边（复刻 .tone-glass-pill-active::before） */
+  .fs-pi-tabs[data-tone-pill-ready='true'] > .fs-pi-tab-indicator {
+    opacity: 1;
+  }
+  .fs-pi-tab-indicator[data-gliding='true'],
+  .fs-pi-tab-indicator[data-scrubbing='true'] {
+    background-color: var(--fs-pi-pill-active-bg);
+    box-shadow: var(--fs-pi-pill-active-shadow);
+  }
+  /* 1.25px 148° Apple 菲涅耳折射边（预栅格化一次，飞行零重绘） */
   .fs-pi-tab-indicator::before {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    corner-shape: round;
-    padding: 1px;
+    corner-shape: inherit;
+    padding: 1.25px;
     pointer-events: none;
+    z-index: 2;
     background: linear-gradient(
-      135deg,
-      var(--fs-pi-glass-specular) 0%,
-      var(--fs-pi-glass-specular-mid) 34%,
-      transparent 54%,
-      var(--fs-pi-glass-specular-bottom) 100%
+      148deg,
+      var(--fs-pi-pill-specular) 0%,
+      var(--fs-pi-pill-specular-mid) 28%,
+      var(--fs-pi-pill-rim-edge) 52%,
+      transparent 70%,
+      var(--fs-pi-pill-specular-bottom) 100%
     );
     -webkit-mask:
       linear-gradient(#000 0 0) content-box,
@@ -363,6 +412,35 @@ const POST_INSIGHT_CSS = `
       linear-gradient(#000 0 0);
     mask-composite: exclude;
   }
+  /* 108° 棱镜焦散扫光层（由 WAAPI 驱动伪元素 transform + opacity） */
+  .fs-pi-tab-indicator::after {
+    content: '';
+    position: absolute;
+    inset: -25% -60%;
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0;
+    will-change: transform, opacity;
+    background: linear-gradient(
+      108deg,
+      transparent 28%,
+      rgba(130, 212, 255, 0.16) 43%,
+      rgba(255, 255, 255, 0.42) 50%,
+      rgba(255, 206, 158, 0.14) 57%,
+      transparent 72%
+    );
+  }
+  html[data-feedsieve-theme='dark'] .fs-pi-tab-indicator::after,
+  html[data-feedsieve-theme='dim'] .fs-pi-tab-indicator::after {
+    background: linear-gradient(
+      108deg,
+      transparent 30%,
+      rgba(148, 218, 255, 0.1) 44%,
+      rgba(255, 255, 255, 0.16) 50%,
+      rgba(255, 214, 170, 0.08) 56%,
+      transparent 70%
+    );
+  }
   .fs-pi-tab {
     position: relative;
     z-index: 1;
@@ -370,11 +448,11 @@ const POST_INSIGHT_CSS = `
     align-items: center;
     justify-content: center;
     gap: 5px;
-    height: 32px;
-    padding: 0 14px;
-    border: 0;
+    height: 30px;
+    padding: 0 13px;
+    border: 1px solid transparent;
     border-radius: 9999px;
-    corner-shape: round;
+    corner-shape: superellipse(1.06);
     background: transparent;
     color: var(--fs-pi-ink-secondary);
     font: inherit;
@@ -383,24 +461,45 @@ const POST_INSIGHT_CSS = `
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
-    transition: color 160ms var(--fs-pi-ease), transform 200ms var(--fs-pi-ease-spring);
+    transition: background-color 120ms var(--fs-pi-ease), color 120ms var(--fs-pi-ease);
   }
-  .fs-pi-tab svg {
-    flex: none;
-    color: var(--fs-pi-ink-faint);
-    transition: color 160ms var(--fs-pi-ease), transform 180ms var(--fs-pi-ease);
+  @media (hover: hover) and (pointer: fine) {
+    .fs-pi-tab:hover:not([aria-selected='true']) {
+      background: var(--fs-pi-hover);
+      color: var(--fs-pi-ink);
+    }
   }
-  .fs-pi-tab:hover { color: var(--fs-pi-ink); }
-  .fs-pi-tab:hover svg { color: var(--fs-pi-ink-secondary); }
-  .fs-pi-tab:active { transform: scale(0.98); transition-duration: 90ms; }
   .fs-pi-tab[aria-selected='true'] {
     color: var(--fs-pi-ink);
     font-weight: 600;
   }
-  .fs-pi-tab[aria-selected='true'] svg {
-    color: var(--fs-pi-ink);
-  }
   .fs-pi-tab:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
+  .fs-pi-tab-label-wrap {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    transform-origin: center center;
+    will-change: transform;
+  }
+  /* 隐形 600 字重宽度锁：选中切换 500->600 时零横向抖动且不污染 textContent */
+  .fs-pi-tab-label {
+    display: inline-grid;
+    align-items: center;
+    justify-items: center;
+  }
+  .fs-pi-tab-label::after {
+    content: attr(data-label);
+    grid-area: 1 / 1;
+    visibility: hidden;
+    height: 0;
+    overflow: hidden;
+    font-weight: 600;
+    pointer-events: none;
+    user-select: none;
+  }
   .fs-pi-tab-badge {
     display: inline-flex;
     align-items: center;
@@ -420,18 +519,18 @@ const POST_INSIGHT_CSS = `
     color: var(--fs-pi-danger-ink);
   }
 
-  /* 内容舞台：平滑过渡高度 + 方向滑入 */
+  /* 内容舞台：扁平通透主舞台，零灰卡套娃 */
   .fs-pi-stage {
     overflow: hidden;
     transition: height 190ms var(--fs-pi-ease);
   }
   .fs-pi-body {
     overflow-y: auto;
-    padding: 14px 16px;
-    min-height: 236px;
+    padding: 16px;
+    min-height: 204px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;
   }
@@ -456,24 +555,23 @@ const POST_INSIGHT_CSS = `
     animation: fs-pi-fade-up 180ms var(--fs-pi-ease-out) both;
   }
 
-  /* 概览 6 项图标主导数字条 */
+  /* 概览 6 项极简数字行（零图标、零灰底槽、仅 1px hairline 分隔） */
   .fs-pi-grid {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 2px;
-    padding: 6px 4px;
-    border-radius: 14px;
-    corner-shape: superellipse(1.75);
-    background: var(--fs-pi-recessed);
+    gap: 4px;
+    padding: 14px 0 0;
+    border-top: 1px solid var(--fs-pi-hairline);
+    background: transparent;
   }
   .fs-pi-cell {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 3px;
-    padding: 7px 4px 6px;
+    padding: 6px 2px;
     border: 0;
-    border-radius: 10px;
+    border-radius: 8px;
     corner-shape: superellipse(1.75);
     background: transparent;
     color: inherit;
@@ -483,39 +581,16 @@ const POST_INSIGHT_CSS = `
   }
   .fs-pi-cell-link {
     cursor: pointer;
-    transition:
-      background-color 160ms var(--fs-pi-ease),
-      box-shadow 160ms var(--fs-pi-ease),
-      transform 160ms var(--fs-pi-ease);
+    transition: background-color 140ms var(--fs-pi-ease), color 140ms var(--fs-pi-ease);
   }
   .fs-pi-cell-link:hover {
-    background: var(--fs-pi-surface);
-    box-shadow: var(--fs-pi-shadow-xs);
-    transform: translateY(-1px);
+    background: var(--fs-pi-hover);
   }
-  .fs-pi-cell-link:active { transform: translateY(0) scale(0.97); }
-  .fs-pi-cell-link:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
-  .fs-pi-cell-top {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    color: var(--fs-pi-ink-muted);
-    transition: color 150ms var(--fs-pi-ease);
-  }
-  .fs-pi-cell-link:hover .fs-pi-cell-top { color: var(--fs-pi-ink); }
-  .fs-pi-arrow {
-    display: inline-flex;
-    align-items: center;
-    color: var(--fs-pi-ink-muted);
-    opacity: 0.65;
-    transition: color 150ms var(--fs-pi-ease), opacity 150ms var(--fs-pi-ease), transform 180ms var(--fs-pi-ease);
-  }
-  .fs-pi-cell-link:hover .fs-pi-arrow {
+  .fs-pi-cell-link:hover .fs-pi-cell-cap {
     color: var(--fs-pi-accent-ink);
-    opacity: 1;
-    transform: translate(1.5px, -1.5px);
   }
+  .fs-pi-cell-link:active { transform: scale(0.97); }
+  .fs-pi-cell-link:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
   .fs-pi-cell-val {
     font-size: 16px;
     font-weight: 600;
@@ -534,18 +609,22 @@ const POST_INSIGHT_CSS = `
     line-height: 1.2;
     color: var(--fs-pi-ink-muted);
     white-space: nowrap;
+    transition: color 140ms var(--fs-pi-ease);
   }
 
-  /* 通用内凹卡片（算分 / 互动 / 评论页） */
+  /* 扁平分栏（算分 / 互动 / 评论页）：零嵌套灰卡，以 1px hairline 分层 */
   .fs-pi-section {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 12px 14px;
-    border-radius: 14px;
-    corner-shape: superellipse(1.75);
-    background: var(--fs-pi-recessed);
+    padding: 0;
+    background: transparent;
     min-width: 0;
+  }
+  .fs-pi-section + .fs-pi-section,
+  .fs-pi-bench-grid + .fs-pi-section {
+    padding-top: 14px;
+    border-top: 1px solid var(--fs-pi-hairline);
   }
   .fs-pi-section-head {
     display: flex;
@@ -559,34 +638,36 @@ const POST_INSIGHT_CSS = `
   .fs-pi-section-title {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     white-space: nowrap;
   }
-  .fs-pi-section-title svg { flex: none; color: var(--fs-pi-ink-muted); }
   .fs-pi-section-link {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    height: 24px;
-    padding: 0 8px;
+    gap: 2px;
+    height: 22px;
+    padding: 0 5px;
     border: 0;
-    border-radius: 7px;
-    corner-shape: superellipse(1.75);
-    background: var(--fs-pi-surface);
+    border-radius: 6px;
+    background: transparent;
     color: var(--fs-pi-accent-ink);
-    box-shadow: var(--fs-pi-shadow-xs);
     font: inherit;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color 150ms var(--fs-pi-ease), color 150ms var(--fs-pi-ease), transform 150ms var(--fs-pi-ease);
+    transition: background-color 140ms var(--fs-pi-ease), color 140ms var(--fs-pi-ease);
   }
-  .fs-pi-section-link svg { transition: transform 180ms var(--fs-pi-ease); }
-  .fs-pi-section-link:hover { background: var(--fs-pi-accent-soft); transform: translateY(-0.5px); }
-  .fs-pi-section-link:hover svg { transform: translateX(2px); }
-  .fs-pi-section-link:active { transform: scale(0.96); }
+  .fs-pi-link-chevron {
+    display: inline-block;
+    font-size: 14px;
+    line-height: 1;
+    transition: transform 150ms var(--fs-pi-ease);
+  }
+  .fs-pi-section-link:hover { background: var(--fs-pi-hover); }
+  .fs-pi-section-link:hover .fs-pi-link-chevron { transform: translateX(2px); }
+  .fs-pi-section-link:active { transform: scale(0.97); }
   .fs-pi-section-link:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
 
   .fs-pi-help {
@@ -614,15 +695,13 @@ const POST_INSIGHT_CSS = `
   button[data-fs-tip] { cursor: pointer; }
   button.fs-pi-help[data-fs-tip] { cursor: help; }
 
-  /* 概览首屏唯一主舞台：大环形仪表盘 + 一句话结论 + 3 个行内核心数 + 1 条标尺 */
+  /* 概览首屏唯一主舞台：纤细 4px 热度环 + 一句话结论 + 行内核心事实 + 4px 极简条 */
   .fs-pi-hero {
     display: flex;
     align-items: center;
     gap: 18px;
-    padding: 15px 16px;
-    border-radius: 14px;
-    corner-shape: superellipse(1.75);
-    background: var(--fs-pi-recessed);
+    padding: 2px 0;
+    background: transparent;
   }
   .fs-pi-ring-btn {
     position: relative;
@@ -634,19 +713,19 @@ const POST_INSIGHT_CSS = `
     flex: none;
     transition: transform 180ms var(--fs-pi-ease);
   }
-  .fs-pi-ring-btn:hover { transform: scale(1.035); }
+  .fs-pi-ring-btn:hover { transform: scale(1.03); }
   .fs-pi-ring-btn:active { transform: scale(0.97); }
   .fs-pi-ring-btn:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
   .fs-pi-ring-wrap {
     position: relative;
-    width: 98px;
-    height: 98px;
+    width: 84px;
+    height: 84px;
     flex: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
-  .fs-pi-ring-svg { display: block; width: 98px; height: 98px; }
+  .fs-pi-ring-svg { display: block; width: 84px; height: 84px; }
   .fs-pi-ring-fg {
     transition: stroke-dashoffset 200ms var(--fs-pi-ease), stroke 180ms var(--fs-pi-ease);
   }
@@ -661,13 +740,13 @@ const POST_INSIGHT_CSS = `
     align-items: center;
     justify-content: center;
     pointer-events: none;
-    line-height: 1.05;
+    line-height: 1.08;
   }
   .fs-pi-body.is-anim .fs-pi-ring-center {
     animation: fs-pi-pop-num 180ms var(--fs-pi-ease) backwards;
   }
   .fs-pi-ring-val {
-    font-size: 25px;
+    font-size: 24px;
     font-weight: 600;
     letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
@@ -682,13 +761,13 @@ const POST_INSIGHT_CSS = `
   .fs-pi-hero-main {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     flex: 1 1 auto;
     min-width: 0;
   }
   .fs-pi-hero-head {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
     gap: 8px;
   }
@@ -707,49 +786,50 @@ const POST_INSIGHT_CSS = `
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 14px;
+    gap: 4px 6px;
     font-size: 13px;
     font-variant-numeric: tabular-nums;
     color: var(--fs-pi-ink-secondary);
   }
+  .fs-pi-fact-sep {
+    color: var(--fs-pi-ink-faint);
+    opacity: 0.6;
+    user-select: none;
+  }
   .fs-pi-fact {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
     white-space: nowrap;
   }
-  .fs-pi-fact svg { flex: none; color: var(--fs-pi-ink-muted); }
   .fs-pi-fact strong {
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fs-pi-ink);
   }
   .fs-pi-fact.is-good strong { color: var(--fs-pi-success-ink); }
   .fs-pi-fact.is-warn strong { color: var(--fs-pi-warning-ink); }
   .fs-pi-fact.is-accent strong { color: var(--fs-pi-danger-ink); }
-  .fs-pi-fact.is-hot {
-    padding: 2px 7px 2px 5px;
+  .fs-pi-fact.is-hot strong {
+    font-weight: 600;
+    color: var(--fs-pi-danger-ink);
+  }
+  .fs-pi-fact.is-rocket {
+    padding: 1px 6px;
     border-radius: 999px;
     background: var(--fs-pi-danger-soft);
     color: var(--fs-pi-danger-ink);
   }
-  .fs-pi-fact.is-hot svg,
-  .fs-pi-fact.is-hot strong { color: var(--fs-pi-danger-ink); }
-  .fs-pi-fact.is-rocket {
-    padding: 2px 7px 2px 5px;
-    border-radius: 999px;
-    background: var(--fs-pi-danger);
-    color: var(--fs-pi-on-danger);
+  .fs-pi-fact.is-rocket strong {
+    font-weight: 600;
+    color: var(--fs-pi-danger-ink);
   }
-  .fs-pi-fact.is-rocket svg,
-  .fs-pi-fact.is-rocket strong { color: var(--fs-pi-on-danger); }
 
-  /* 互动 Tab 顶部极简总览行（替代冗余的双卡进度条） */
+  /* 互动 Tab 顶部极简总览行 */
   .fs-pi-rate-strip {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 0 2px;
+    padding: 0;
     font-size: 13px;
     font-variant-numeric: tabular-nums;
     color: var(--fs-pi-ink-muted);
@@ -757,21 +837,38 @@ const POST_INSIGHT_CSS = `
   .fs-pi-rate-item {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
     white-space: nowrap;
   }
-  .fs-pi-rate-item svg { flex: none; }
   .fs-pi-rate-item strong {
     font-weight: 600;
     color: var(--fs-pi-ink);
   }
   .fs-pi-rate-item.is-good strong { color: var(--fs-pi-success-ink); }
 
-  /* 标尺进度条（比平时 / 推荐期 / 互动基准尺） */
+  /* 标尺进度条（概览内联极简 4px 条 / 互动基准尺） */
   .fs-pi-meter {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 6px;
+  }
+  .fs-pi-meter.is-inline {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+  .fs-pi-meter.is-inline .fs-pi-meter-track {
+    flex: 1 1 auto;
+    height: 4px;
+  }
+  .fs-pi-meter-inline-text {
+    flex: none;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: nowrap;
   }
   .fs-pi-meter-head {
     display: flex;
@@ -784,12 +881,10 @@ const POST_INSIGHT_CSS = `
   .fs-pi-meter-label {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
     color: var(--fs-pi-ink-muted);
-    font-weight: 500;
+    font-weight: 400;
     white-space: nowrap;
   }
-  .fs-pi-meter-label svg { flex: none; }
   .fs-pi-meter-val {
     font-weight: 600;
     font-variant-numeric: tabular-nums;
@@ -802,7 +897,7 @@ const POST_INSIGHT_CSS = `
   .fs-pi-meter-track {
     position: relative;
     width: 100%;
-    height: 6px;
+    height: 4px;
     border-radius: 999px;
     background: var(--fs-pi-track);
     overflow: visible;
@@ -823,14 +918,14 @@ const POST_INSIGHT_CSS = `
     position: absolute;
     top: -2px;
     bottom: -2px;
-    width: 2px;
+    width: 1.5px;
     border-radius: 1px;
     background: var(--fs-pi-tick);
     transform: translateX(-50%);
     pointer-events: none;
   }
 
-  /* 算分 Tab：SVG Donut + 图例明细双向联动高亮 */
+  /* 算分 Tab：纤细 SVG Donut + 图例明细双向联动高亮 */
   .fs-pi-donut-layout {
     display: flex;
     align-items: center;
@@ -838,14 +933,14 @@ const POST_INSIGHT_CSS = `
   }
   .fs-pi-donut-wrap {
     position: relative;
-    width: 104px;
-    height: 104px;
+    width: 96px;
+    height: 96px;
     flex: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
-  .fs-pi-donut-svg { display: block; width: 104px; height: 104px; }
+  .fs-pi-donut-svg { display: block; width: 96px; height: 96px; }
   .fs-pi-body.is-anim .fs-pi-donut-svg {
     animation: fs-pi-donut-in 200ms var(--fs-pi-ease) backwards;
   }
@@ -858,20 +953,19 @@ const POST_INSIGHT_CSS = `
   .fs-pi-donut-seg.fs-pi-seg-retweet { stroke: var(--fs-pi-success); }
   .fs-pi-donut-seg.fs-pi-seg-like { stroke: var(--fs-pi-chart-warm); }
 
-  .fs-pi-donut-layout[data-fs-hover-kind] .fs-pi-donut-seg { opacity: 0.3; }
+  .fs-pi-donut-layout[data-fs-hover-kind] .fs-pi-donut-seg { opacity: 0.28; }
   .fs-pi-donut-layout[data-fs-hover-kind='reply'] .fs-pi-donut-seg.fs-pi-seg-reply,
   .fs-pi-donut-layout[data-fs-hover-kind='quote'] .fs-pi-donut-seg.fs-pi-seg-quote,
   .fs-pi-donut-layout[data-fs-hover-kind='retweet'] .fs-pi-donut-seg.fs-pi-seg-retweet,
   .fs-pi-donut-layout[data-fs-hover-kind='like'] .fs-pi-donut-seg.fs-pi-seg-like {
     opacity: 1;
-    stroke-width: 13;
+    stroke-width: 10;
   }
   .fs-pi-donut-layout[data-fs-hover-kind='reply'] [data-fs-score-kind='reply'],
   .fs-pi-donut-layout[data-fs-hover-kind='quote'] [data-fs-score-kind='quote'],
   .fs-pi-donut-layout[data-fs-hover-kind='retweet'] [data-fs-score-kind='retweet'],
   .fs-pi-donut-layout[data-fs-hover-kind='like'] [data-fs-score-kind='like'] {
-    background: var(--fs-pi-surface);
-    box-shadow: var(--fs-pi-shadow-xs);
+    background: var(--fs-pi-hover);
   }
 
   .fs-pi-donut-center {
@@ -882,28 +976,28 @@ const POST_INSIGHT_CSS = `
     align-items: center;
     justify-content: center;
     pointer-events: none;
-    line-height: 1.1;
+    line-height: 1.12;
   }
   .fs-pi-body.is-anim .fs-pi-donut-center {
     animation: fs-pi-pop-num 180ms var(--fs-pi-ease) backwards;
   }
   .fs-pi-donut-total {
-    font-size: 17px;
+    font-size: 16px;
     font-weight: 600;
     letter-spacing: -0.025em;
     font-variant-numeric: tabular-nums;
-    color: var(--fs-pi-accent-ink);
+    color: var(--fs-pi-ink);
   }
   .fs-pi-donut-unit {
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 400;
     color: var(--fs-pi-ink-muted);
   }
 
   .fs-pi-score-list {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     flex: 1 1 auto;
     min-width: 0;
   }
@@ -917,7 +1011,7 @@ const POST_INSIGHT_CSS = `
     corner-shape: superellipse(1.75);
     font-size: 12px;
     line-height: 1.3;
-    transition: background-color 160ms var(--fs-pi-ease), box-shadow 160ms var(--fs-pi-ease);
+    transition: background-color 140ms var(--fs-pi-ease);
   }
   .fs-pi-score-left {
     display: inline-flex;
@@ -926,19 +1020,22 @@ const POST_INSIGHT_CSS = `
     min-width: 0;
   }
   .fs-pi-dot {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     flex: none;
   }
   .fs-pi-dot.fs-pi-seg-reply,
-  .fs-pi-bar .fs-pi-seg-reply { background: var(--fs-pi-info); }
+  .fs-pi-bar .fs-pi-seg-reply,
+  .fs-pi-dot.is-views { background: var(--fs-pi-info); }
   .fs-pi-dot.fs-pi-seg-quote,
   .fs-pi-bar .fs-pi-seg-quote { background: var(--fs-pi-ai); }
   .fs-pi-dot.fs-pi-seg-retweet,
-  .fs-pi-bar .fs-pi-seg-retweet { background: var(--fs-pi-success); }
+  .fs-pi-bar .fs-pi-seg-retweet,
+  .fs-pi-dot.is-breakout { background: var(--fs-pi-success); }
   .fs-pi-dot.fs-pi-seg-like,
-  .fs-pi-bar .fs-pi-seg-like { background: var(--fs-pi-chart-warm); }
+  .fs-pi-bar .fs-pi-seg-like,
+  .fs-pi-dot.is-engagement { background: var(--fs-pi-chart-warm); }
   .fs-pi-dot.fs-pi-seg-bookmark,
   .fs-pi-bar .fs-pi-seg-bookmark { background: var(--fs-pi-chart-sky); }
   .fs-pi-dot.fs-pi-seg-normal,
@@ -993,20 +1090,20 @@ const POST_INSIGHT_CSS = `
     margin-left: 2px;
     color: var(--fs-pi-ink-muted);
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 400;
   }
 
   /* 堆叠占比横条 */
   .fs-pi-bar {
     display: flex;
     width: 100%;
-    height: 6px;
+    height: 5px;
     overflow: hidden;
     border-radius: 999px;
     background: var(--fs-pi-track);
     gap: 2px;
   }
-  .fs-pi-bar.is-thick { height: 9px; }
+  .fs-pi-bar.is-thick { height: 6px; }
   .fs-pi-bar-seg {
     display: block;
     height: 100%;
@@ -1019,7 +1116,7 @@ const POST_INSIGHT_CSS = `
     display: flex;
     width: 100%;
     gap: 4px;
-    height: 7px;
+    height: 5px;
   }
   .fs-pi-cap-zone {
     height: 100%;
@@ -1040,31 +1137,25 @@ const POST_INSIGHT_CSS = `
   .fs-pi-pillar-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    gap: 12px;
   }
   .fs-pi-pillar-card {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 8px 9px;
-    border-radius: 9px;
-    corner-shape: superellipse(1.75);
-    background: var(--fs-pi-surface);
-    box-shadow: var(--fs-pi-shadow-xs);
+    gap: 3px;
+    padding: 4px 2px 0;
+    background: transparent;
     min-width: 0;
-    transition: transform 160ms var(--fs-pi-ease);
   }
-  .fs-pi-pillar-card:hover { transform: translateY(-1px); }
   .fs-pi-pillar-top {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     color: var(--fs-pi-ink-muted);
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 400;
     white-space: nowrap;
   }
-  .fs-pi-pillar-top svg { flex: none; }
   .fs-pi-pillar-nums {
     display: flex;
     align-items: baseline;
@@ -1081,22 +1172,22 @@ const POST_INSIGHT_CSS = `
     color: var(--fs-pi-ink-muted);
   }
 
-  /* 互动 Tab：2×2 基准刻度卡 + 互动分布条 */
+  /* 互动 Tab：2×2 扁平基准刻度尺 + 互动分布条 */
   .fs-pi-bench-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: 12px 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--fs-pi-hairline);
   }
   .fs-pi-bench-card {
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    padding: 9px 11px;
-    border-radius: 11px;
-    corner-shape: superellipse(1.75);
-    background: var(--fs-pi-recessed);
+    padding: 4px 2px;
+    border-radius: 8px;
+    background: transparent;
     min-width: 0;
-    transition: background-color 160ms var(--fs-pi-ease);
+    transition: background-color 140ms var(--fs-pi-ease);
   }
   .fs-pi-bench-card:hover { background: var(--fs-pi-hover); }
   .fs-pi-mix-legend {
@@ -1111,13 +1202,13 @@ const POST_INSIGHT_CSS = `
   .fs-pi-mix-item {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     white-space: nowrap;
   }
 
-  /* 评论 Tab：健康度图例 + 高粉回复定位卡 */
+  /* 评论 Tab：扁平健康度图例 + 轻量高粉回复定位 */
   .fs-pi-audit-summary {
-    font-weight: 500;
+    font-weight: 400;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     color: var(--fs-pi-ink-muted);
@@ -1125,18 +1216,15 @@ const POST_INSIGHT_CSS = `
   .fs-pi-health-legend {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
+    gap: 12px;
   }
   .fs-pi-health-stat {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 4px;
-    padding: 6px 8px;
-    border-radius: 8px;
-    corner-shape: superellipse(1.75);
-    background: var(--fs-pi-surface);
-    box-shadow: var(--fs-pi-shadow-xs);
+    padding: 4px 2px 0;
+    background: transparent;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
   }
@@ -1159,31 +1247,27 @@ const POST_INSIGHT_CSS = `
   .fs-pi-vip-chip {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    height: 28px;
+    gap: 4px;
+    height: 26px;
     padding: 0 9px;
-    border: 1px solid var(--fs-pi-border);
-    border-radius: 8px;
-    corner-shape: superellipse(1.75);
-    background: var(--fs-pi-surface);
+    border: 1px solid var(--fs-pi-hairline);
+    border-radius: 999px;
+    background: transparent;
     color: var(--fs-pi-ink);
     font: inherit;
     font-size: 12px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
     cursor: pointer;
-    box-shadow: var(--fs-pi-shadow-xs);
     transition:
-      border-color 150ms var(--fs-pi-ease),
-      background-color 150ms var(--fs-pi-ease),
-      color 150ms var(--fs-pi-ease),
-      transform 150ms var(--fs-pi-ease);
+      border-color 140ms var(--fs-pi-ease),
+      background-color 140ms var(--fs-pi-ease),
+      color 140ms var(--fs-pi-ease);
   }
   .fs-pi-vip-chip:hover {
     border-color: var(--fs-pi-accent-border);
     background: var(--fs-pi-accent-soft);
     color: var(--fs-pi-accent-ink);
-    transform: translateY(-1px);
   }
   .fs-pi-vip-chip:active { transform: scale(0.97); }
   .fs-pi-vip-chip:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
@@ -1194,10 +1278,8 @@ const POST_INSIGHT_CSS = `
     align-items: center;
     justify-content: center;
     gap: 10px;
-    padding: 26px 16px;
-    border-radius: 14px;
-    corner-shape: var(--fs-tone-corner, superellipse(1.75));
-    background: var(--fs-pi-recessed);
+    padding: 28px 16px;
+    background: transparent;
     color: var(--fs-pi-ink-muted);
     font-size: 13px;
     text-align: center;
@@ -1206,14 +1288,13 @@ const POST_INSIGHT_CSS = `
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     border-radius: var(--fs-tone-radius-md, 10px);
     corner-shape: var(--fs-tone-corner, superellipse(1.75));
-    border: 1px solid var(--fs-pi-border);
-    background: var(--fs-pi-surface);
+    border: 1px solid var(--fs-pi-hairline);
+    background: transparent;
     color: var(--fs-pi-ink-muted);
-    box-shadow: var(--fs-pi-shadow-xs);
   }
   .fs-pi-empty-icon.is-error {
     border-color: var(--fs-tone-danger-border);
@@ -1241,7 +1322,6 @@ const POST_INSIGHT_CSS = `
     font-weight: 600;
     color: var(--fs-pi-ink);
   }
-  .fs-pi-head-title svg { color: var(--fs-pi-ink-muted); }
   .fs-pi-check-pop {
     animation: fs-pi-check-pop 160ms var(--fs-pi-ease-spring) both;
   }
@@ -1269,15 +1349,15 @@ const POST_INSIGHT_CSS = `
       opacity 140ms ease;
   }
 
-  /* 底部操作栏：零厚重脏底槽，仅轻盈分割线 + Tone 单色墨黑操作按钮 */
+  /* 底部操作栏：零底色割裂，融入纯净主舞台 */
   .fs-pi-foot {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 9px 14px;
-    border-top: 1px solid var(--fs-pi-border-subtle);
-    background: var(--fs-pi-subtle);
+    padding: 10px 16px;
+    border-top: 1px solid var(--fs-pi-hairline);
+    background: transparent;
   }
   .fs-pi-foot-note {
     min-width: 0;
@@ -1305,10 +1385,10 @@ const POST_INSIGHT_CSS = `
     gap: 5px;
     height: 28px;
     padding: 0 10px;
-    border: 1px solid var(--fs-pi-border);
+    border: 1px solid var(--fs-pi-hairline);
     border-radius: 8px;
     corner-shape: superellipse(1.75);
-    background: var(--fs-pi-surface);
+    background: transparent;
     color: var(--fs-pi-ink);
     font: inherit;
     font-size: 12px;
@@ -1316,14 +1396,13 @@ const POST_INSIGHT_CSS = `
     text-decoration: none;
     white-space: nowrap;
     cursor: pointer;
-    box-shadow: var(--fs-pi-shadow-xs);
     transition:
-      background-color 150ms var(--fs-pi-ease),
-      border-color 150ms var(--fs-pi-ease),
-      transform 120ms var(--fs-pi-ease);
+      background-color 140ms var(--fs-pi-ease),
+      border-color 140ms var(--fs-pi-ease),
+      transform 110ms var(--fs-pi-ease);
   }
   .fs-pi-btn svg { flex: none; }
-  .fs-pi-btn:hover { background: var(--fs-pi-hover); border-color: var(--fs-pi-border-strong); transform: translateY(-0.5px); }
+  .fs-pi-btn:hover { background: var(--fs-pi-hover); border-color: var(--fs-pi-border-strong); }
   .fs-pi-btn:active { transform: scale(0.96); }
   .fs-pi-btn:focus-visible { outline: none; box-shadow: var(--fs-pi-focus); }
   .fs-pi-btn:disabled { opacity: 0.62; cursor: progress; transform: none; }
@@ -1335,8 +1414,7 @@ const POST_INSIGHT_CSS = `
     border-color: transparent;
     background: var(--fs-pi-primary);
     color: var(--fs-pi-on-primary);
-    font-weight: 600;
-    box-shadow: var(--fs-pi-bevel-primary);
+    font-weight: 500;
   }
   .fs-pi-btn-primary:hover { background: var(--fs-pi-primary-hover); border-color: transparent; }
 
@@ -1354,11 +1432,19 @@ const POST_INSIGHT_CSS = `
 
   @media (prefers-reduced-transparency: reduce) {
     .${POST_INSIGHT_POPOVER_CLASS},
+    .${POST_INSIGHT_EXIT_CLASS},
+    .fs-pi-tab-indicator {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    .${POST_INSIGHT_POPOVER_CLASS},
     .${POST_INSIGHT_EXIT_CLASS} {
       background-color: var(--fs-tone-surface);
       background-image: none;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
+    }
+    .fs-pi-tab-indicator {
+      background-color: var(--fs-tone-surface);
+      background-image: none;
     }
   }
 
@@ -1373,18 +1459,23 @@ const POST_INSIGHT_CSS = `
       transition: none !important;
     }
     .fs-pi-tab-indicator,
+    .fs-pi-tab-indicator::after,
     .fs-pi-stage,
     .fs-pi-close,
     .fs-pi-tab,
     .fs-pi-cell-link,
     .fs-pi-section-link,
     .fs-pi-ring-btn,
-    .fs-pi-pillar-card,
     .fs-pi-vip-chip,
     .fs-pi-btn {
       transition: none !important;
       transform: none !important;
     }
+  }
+
+  :root[data-tone-motion='instant'] .fs-pi-tab-indicator,
+  :root[data-tone-motion='instant'] .fs-pi-tab-indicator::after {
+    transition: none !important;
   }
 `;
 
@@ -1877,7 +1968,6 @@ function makeHelpMark(tip: string): HTMLButtonElement {
 }
 
 function makeMetricCell(options: {
-  icon: PiIconName;
   label: string;
   value: string;
   href?: string | null;
@@ -1900,17 +1990,6 @@ function makeMetricCell(options: {
     }
   }
 
-  const top = document.createElement('span');
-  top.className = 'fs-pi-cell-top';
-  top.appendChild(makeIcon(options.icon, 14));
-  if (options.href) {
-    const arrow = document.createElement('span');
-    arrow.className = 'fs-pi-arrow';
-    arrow.setAttribute('aria-hidden', 'true');
-    arrow.appendChild(makeIcon('arrowUpRight', 11));
-    top.appendChild(arrow);
-  }
-
   const val = document.createElement('span');
   val.className = 'fs-pi-cell-val';
   val.textContent = options.value;
@@ -1919,36 +1998,34 @@ function makeMetricCell(options: {
   cap.className = 'fs-pi-cell-cap';
   cap.textContent = options.label;
 
-  cell.append(top, val, cap);
+  cell.append(val, cap);
   return cell;
 }
 
 type MeterTone = 'default' | 'good' | 'warn' | 'accent' | 'info' | 'ai';
 
 function buildMeter(options: {
-  icon: PiIconName;
   label: string;
   valueText: string;
   fillPct: number;
   tone?: MeterTone;
   valTone?: 'good' | 'warn' | 'accent';
   ticks?: readonly number[];
+  inline?: boolean;
   tip?: string;
   delayMs?: number;
 }): HTMLElement {
   const wrap = document.createElement('div');
-  wrap.className = 'fs-pi-meter';
+  wrap.className = options.inline ? 'fs-pi-meter is-inline' : 'fs-pi-meter';
   if (options.tip) wrap.setAttribute('data-fs-tip', options.tip);
 
-  const head = document.createElement('div');
-  head.className = 'fs-pi-meter-head';
   const label = document.createElement('span');
   label.className = 'fs-pi-meter-label';
-  label.append(makeIcon(options.icon, 12), document.createTextNode(options.label));
+  label.textContent = options.label;
+
   const val = document.createElement('span');
   val.className = options.valTone ? `fs-pi-meter-val is-${options.valTone}` : 'fs-pi-meter-val';
   val.textContent = options.valueText;
-  head.append(label, val);
 
   const track = document.createElement('div');
   track.className = 'fs-pi-meter-track';
@@ -1972,19 +2049,30 @@ function buildMeter(options: {
     }
   }
 
+  if (options.inline) {
+    const inlineText = document.createElement('span');
+    inlineText.className = 'fs-pi-meter-inline-text';
+    inlineText.append(label, val);
+    wrap.append(track, inlineText);
+    return wrap;
+  }
+
+  const head = document.createElement('div');
+  head.className = 'fs-pi-meter-head';
+  head.append(label, val);
   wrap.append(head, track);
   return wrap;
 }
 
-/** 纯 SVG 环形仪表盘（热度分 0–100，支持弧线顺滑绘制动画与内外统一热度色阶） */
+/** 纯 SVG 纤细环形仪表盘（热度分 0–100，4px 精工细环 + 内外统一热度色阶） */
 function buildViralRingGauge(score: number, heat: HeroHeatLevel): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = 'fs-pi-ring-wrap';
   wrap.setAttribute('data-fs-chart', 'viral-ring');
   wrap.setAttribute('data-fs-heat', heat);
 
-  const size = 98;
-  const stroke = 8;
+  const size = 84;
+  const stroke = 4;
   const cx = size / 2;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -2045,7 +2133,7 @@ function buildViralRingGauge(score: number, heat: HeroHeatLevel): HTMLElement {
   return wrap;
 }
 
-/** 纯 SVG 环形占比图（X 推流分拆解，支持与图例双向联动高亮） */
+/** 纯 SVG 纤细环形占比图（X 推流分拆解，支持与图例双向联动高亮） */
 function buildScoreDonutChart(
   breakdown: WeightBreakdown,
   c: CopyPack,
@@ -2058,8 +2146,8 @@ function buildScoreDonutChart(
   const usePer1k = breakdown.totalPer1kViews !== null;
   const totalVal = usePer1k ? breakdown.totalPer1kViews! : breakdown.totalWeighted;
 
-  const size = 104;
-  const stroke = 10.5;
+  const size = 96;
+  const stroke = 8;
   const cx = size / 2;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -2247,7 +2335,7 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
   const main = document.createElement('div');
   main.className = 'fs-pi-hero-main';
 
-  // 行 1：核心结论 + 跳转「算分」胶囊
+  // 行 1：核心结论 + 跳转「算分」安静文字链（无白底阴影药丸）
   const head = document.createElement('div');
   head.className = 'fs-pi-hero-head';
   const verdict = resolveHeroVerdict(ctx);
@@ -2262,23 +2350,26 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
     const drillBtn = document.createElement('button');
     drillBtn.type = 'button';
     drillBtn.className = 'fs-pi-section-link';
+    const chevron = document.createElement('span');
+    chevron.className = 'fs-pi-link-chevron';
+    chevron.setAttribute('aria-hidden', 'true');
+    chevron.textContent = '›';
     if (breakdown) {
       const usePer1k = breakdown.totalPer1kViews !== null;
       const pts = formatScorePts(usePer1k ? breakdown.totalPer1kViews! : breakdown.totalWeighted);
       drillBtn.setAttribute('data-fs-tip', c.xScoreTip);
-      drillBtn.append(document.createTextNode(c.boostChip(pts)), makeIcon('chevronRight', 12));
+      drillBtn.append(document.createTextNode(c.boostChip(pts)), chevron);
     } else {
       drillBtn.setAttribute('data-fs-tip', c.viralTip);
-      drillBtn.append(document.createTextNode(c.drillBreakdown), makeIcon('chevronRight', 12));
+      drillBtn.append(document.createTextNode(c.drillBreakdown), chevron);
     }
     drillBtn.addEventListener('click', () => onSelectTab('algorithm'));
     head.appendChild(drillBtn);
   }
   main.appendChild(head);
 
-  // 行 2：最多 3 个最直观的行内数据（每小时涨 · 预计 24h · 推荐期剩余）
-  const facts = document.createElement('div');
-  facts.className = 'fs-pi-hero-facts';
+  // 行 2：最多 3 个纯排版行内事实（零图标，仅用 · 轻分隔）
+  const factNodes: HTMLElement[] = [];
 
   if (insight.velocity !== null) {
     const trend = insight.velocityDetail?.trend;
@@ -2301,8 +2392,8 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
     const strong = document.createElement('strong');
     const trendMark = trend === 'accelerating' ? ' ↑' : trend === 'cooling' ? ' ↓' : '';
     strong.textContent = `${formatVelocity(insight.velocity)}${trendMark}`;
-    fact.append(makeIcon(isVelRocket || isVelHot ? 'flame' : 'zap', 13), strong);
-    facts.appendChild(fact);
+    fact.appendChild(strong);
+    factNodes.push(fact);
   }
 
   if (insight.projected !== null && insight.ageHours !== undefined && insight.ageHours < 24) {
@@ -2310,9 +2401,13 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
     fact.className = 'fs-pi-fact';
     fact.setAttribute('data-fs-tip', c.projectedTip);
     const strong = document.createElement('strong');
-    strong.textContent = c.projectedInline(formatCount(insight.projected, language));
-    fact.append(makeIcon('trendingUp', 13), strong);
-    facts.appendChild(fact);
+    const projNum =
+      insight.projected < 10_000
+        ? formatExact(Math.round(insight.projected))
+        : formatCount(insight.projected, language);
+    strong.textContent = c.projectedInline(projNum);
+    fact.appendChild(strong);
+    factNodes.push(fact);
   } else if (insight.breakoutDetail) {
     const fact = document.createElement('span');
     fact.className = insight.breakoutDetail.value >= 3 ? 'fs-pi-fact is-good' : 'fs-pi-fact';
@@ -2322,8 +2417,8 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
     strong.textContent = insight.breakoutDetail.estimated
       ? c.breakoutProjected(reachStr)
       : reachStr;
-    fact.append(makeIcon('target', 13), strong);
-    facts.appendChild(fact);
+    fact.appendChild(strong);
+    factNodes.push(fact);
   }
 
   // 仅当下方标尺展示「比平时」时，行内补充剩余推荐期，避免与下方「推荐期」进度条重复
@@ -2340,13 +2435,27 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
     );
     const strong = document.createElement('strong');
     strong.textContent = expired ? c.windowExpired : c.windowLeft(leftText);
-    fact.append(makeIcon('clock', 13), strong);
-    facts.appendChild(fact);
+    fact.appendChild(strong);
+    factNodes.push(fact);
   }
 
-  if (facts.childElementCount > 0) main.appendChild(facts);
+  if (factNodes.length > 0) {
+    const facts = document.createElement('div');
+    facts.className = 'fs-pi-hero-facts';
+    for (let i = 0; i < factNodes.length; i += 1) {
+      if (i > 0) {
+        const sep = document.createElement('span');
+        sep.className = 'fs-pi-fact-sep';
+        sep.setAttribute('aria-hidden', 'true');
+        sep.textContent = '·';
+        facts.appendChild(sep);
+      }
+      facts.appendChild(factNodes[i]!);
+    }
+    main.appendChild(facts);
+  }
 
-  // 行 3：只保留 1 条最有信息量的视觉标尺（优先「比平时」，无基线时显示「推荐期」）
+  // 行 3：单行极简 4px 进度条（无图标、无刻度线噪音，右端紧凑展示「比平时 ~0.5×」或「推荐期 剩 26h」）
   if (multiple) {
     const multStr = `${multiple.estimated ? '~' : ''}${formatMultipleText(multiple.value)}`;
     const medStr =
@@ -2365,17 +2474,16 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
           : 'default';
     main.appendChild(
       buildMeter({
-        icon: 'barChart',
         label: c.multiple,
         valueText: multStr,
         fillPct,
         tone,
+        inline: true,
         ...(isHotMultiple
           ? { valTone: 'accent' as const }
           : multiple.value >= 3
             ? { valTone: 'good' as const }
             : {}),
-        ticks: [20, 60],
         tip: c.multipleTip(medStr, multiple.sample),
         delayMs: 110,
       }),
@@ -2389,11 +2497,11 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
     const tone: MeterTone = expired ? 'accent' : elapsedPct >= 80 ? 'warn' : 'default';
     main.appendChild(
       buildMeter({
-        icon: 'clock',
         label: c.windowLabel,
         valueText: expired ? c.windowExpired : c.windowLeft(leftText),
         fillPct: expired ? 100 : Math.max(4, elapsedPct),
         tone,
+        inline: true,
         ...(expired
           ? { valTone: 'accent' as const }
           : elapsedPct >= 80
@@ -2408,7 +2516,7 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
   hero.appendChild(main);
   nodes.push(hero);
 
-  // 2. 核心 6 项精确计数（转发 / 引用 / 回复 / 自己的点赞一键直达原生页）
+  // 2. 核心 6 项纯排版精确计数（无冗余图标与外链箭头；转发 / 引用 / 回复 / 自己的点赞仍可直接点击直达原生页）
   const quotesPath = safeStatusPath(insight.handle, insight.postId, '/quotes');
   const retweetsPath = safeStatusPath(insight.handle, insight.postId, '/retweets');
   const likesPath = isSelf ? safeStatusPath(insight.handle, insight.postId, '/likes') : null;
@@ -2418,14 +2526,12 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
   grid.className = 'fs-pi-grid';
   grid.append(
     makeMetricCell({
-      icon: 'eye',
       label: c.views,
       value: formatExact(insight.views),
       metricKey: 'views',
       delayMs: 20,
     }),
     makeMetricCell({
-      icon: 'heart',
       label: c.likes,
       value: formatExact(insight.likes),
       href: likesPath,
@@ -2434,7 +2540,6 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
       delayMs: 45,
     }),
     makeMetricCell({
-      icon: 'repeat',
       label: c.retweets,
       value: formatExact(insight.retweets),
       href: retweetsPath,
@@ -2443,7 +2548,6 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
       delayMs: 70,
     }),
     makeMetricCell({
-      icon: 'quote',
       label: c.quotes,
       value: formatExact(insight.quotes),
       href: quotesPath,
@@ -2452,7 +2556,6 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
       delayMs: 95,
     }),
     makeMetricCell({
-      icon: 'message',
       label: c.replies,
       value: formatExact(insight.replies),
       href: postPath,
@@ -2461,7 +2564,6 @@ function buildOverviewTab(ctx: TabRenderContext): HTMLElement[] {
       delayMs: 120,
     }),
     makeMetricCell({
-      icon: 'bookmark',
       label: c.bookmarks,
       value: formatExact(insight.bookmarks),
       metricKey: 'bookmarks',
@@ -2489,11 +2591,7 @@ function buildAlgorithmTab(ctx: TabRenderContext): HTMLElement[] {
     const sLeft = document.createElement('span');
     sLeft.className = 'fs-pi-section-title';
     sLeft.setAttribute('data-fs-tip', c.xScoreTip);
-    sLeft.append(
-      makeIcon('pieChart', 13),
-      document.createTextNode(c.xScoreLabel),
-      makeHelpMark(c.xScoreTip),
-    );
+    sLeft.append(document.createTextNode(c.xScoreLabel), makeHelpMark(c.xScoreTip));
     const sTag = document.createElement('span');
     sTag.className = 'fs-pi-audit-summary';
     sTag.textContent = c.xScoreTag;
@@ -2560,7 +2658,7 @@ function buildAlgorithmTab(ctx: TabRenderContext): HTMLElement[] {
     const sLeft = document.createElement('span');
     sLeft.className = 'fs-pi-section-title';
     sLeft.setAttribute('data-fs-tip', c.viralTip);
-    sLeft.append(makeIcon('gauge', 13), document.createTextNode(c.viral), makeHelpMark(c.viralTip));
+    sLeft.append(document.createTextNode(c.viral), makeHelpMark(c.viralTip));
     const sTotal = document.createElement('span');
     sTotal.className =
       heroHeat === 'hot' || heroHeat === 'rocket'
@@ -2573,7 +2671,6 @@ function buildAlgorithmTab(ctx: TabRenderContext): HTMLElement[] {
 
     const subItems: Array<{
       key: 'views' | 'engagement' | 'breakout';
-      icon: PiIconName;
       label: string;
       tip: string;
       score: number;
@@ -2581,7 +2678,6 @@ function buildAlgorithmTab(ctx: TabRenderContext): HTMLElement[] {
     }> = [
       {
         key: 'views',
-        icon: 'eye',
         label: c.viralViews,
         tip: c.viralViewsTip,
         score: viralDetail.viewsScore,
@@ -2589,7 +2685,6 @@ function buildAlgorithmTab(ctx: TabRenderContext): HTMLElement[] {
       },
       {
         key: 'engagement',
-        icon: 'activity',
         label: c.viralEngagement,
         tip: c.viralEngagementTip,
         score: viralDetail.engagementScore,
@@ -2597,7 +2692,6 @@ function buildAlgorithmTab(ctx: TabRenderContext): HTMLElement[] {
       },
       {
         key: 'breakout',
-        icon: 'trendingUp',
         label: c.viralBreakout,
         tip: c.viralBreakoutTip,
         score: viralDetail.breakoutScore,
@@ -2632,7 +2726,9 @@ function buildAlgorithmTab(ctx: TabRenderContext): HTMLElement[] {
 
       const top = document.createElement('span');
       top.className = 'fs-pi-pillar-top';
-      top.append(makeIcon(sub.icon, 12), document.createTextNode(sub.label));
+      const dot = document.createElement('span');
+      dot.className = `fs-pi-dot is-${sub.key}`;
+      top.append(dot, document.createTextNode(sub.label));
 
       const nums = document.createElement('div');
       nums.className = 'fs-pi-pillar-nums';
@@ -2668,13 +2764,12 @@ function buildAlgorithmTab(ctx: TabRenderContext): HTMLElement[] {
   return nodes;
 }
 
-/** Tab 3: 互动 — 互动率 + 2×2 基准刻度卡 + 互动分布条 */
+/** Tab 3: 互动 — 极简顶行 + 2×2 扁平基准刻度尺 + 互动分布条 */
 function buildEngagementTab(ctx: TabRenderContext): HTMLElement[] {
   const { snapshot, language, c, ratios } = ctx;
   const { insight } = snapshot;
   const nodes: HTMLElement[] = [];
 
-  // 顶行极简总览（去掉额外卡片和重复进度条，视觉重心直接落到 2×2 基准尺）
   if (ratios.totalEngagementRate !== null || insight.engagementRate !== null) {
     const strip = document.createElement('div');
     strip.className = 'fs-pi-rate-strip';
@@ -2685,7 +2780,7 @@ function buildEngagementTab(ctx: TabRenderContext): HTMLElement[] {
       item.setAttribute('data-fs-tip', c.totalEngagementTip);
       const val = document.createElement('strong');
       val.textContent = `${formatPercent(ratios.totalEngagementRate)} (${formatCount(ratios.totalEngagement, language)})`;
-      item.append(makeIcon('activity', 13), document.createTextNode(c.totalEngagement), val);
+      item.append(document.createTextNode(c.totalEngagement), val);
       strip.appendChild(item);
     }
     if (insight.engagementRate !== null) {
@@ -2695,7 +2790,7 @@ function buildEngagementTab(ctx: TabRenderContext): HTMLElement[] {
       item.setAttribute('data-fs-tip', c.weightedTip);
       const val = document.createElement('strong');
       val.textContent = formatPercent(insight.engagementRate);
-      item.append(makeIcon('zap', 13), document.createTextNode(c.weightedEngagement), val);
+      item.append(document.createTextNode(c.weightedEngagement), val);
       strip.appendChild(item);
     }
     nodes.push(strip);
@@ -2703,7 +2798,6 @@ function buildEngagementTab(ctx: TabRenderContext): HTMLElement[] {
 
   const benchItems: Array<{
     key: string;
-    icon: PiIconName;
     label: string;
     rate: number | null;
     scaleMax: number;
@@ -2714,7 +2808,6 @@ function buildEngagementTab(ctx: TabRenderContext): HTMLElement[] {
   }> = [
     {
       key: 'bookmark-like',
-      icon: 'bookmark',
       label: c.bookmarkToLike,
       rate: ratios.bookmarkToLike,
       scaleMax: 0.6,
@@ -2727,7 +2820,6 @@ function buildEngagementTab(ctx: TabRenderContext): HTMLElement[] {
     },
     {
       key: 'repost-like',
-      icon: 'repeat',
       label: c.repostToLike,
       rate: ratios.repostToLike,
       scaleMax: 0.5,
@@ -2740,7 +2832,6 @@ function buildEngagementTab(ctx: TabRenderContext): HTMLElement[] {
     },
     {
       key: 'reply-like',
-      icon: 'message',
       label: c.replyToLike,
       rate: ratios.replyToLike,
       scaleMax: 1.5,
@@ -2756,7 +2847,6 @@ function buildEngagementTab(ctx: TabRenderContext): HTMLElement[] {
     },
     {
       key: 'quote-share',
-      icon: 'quote',
       label: c.quoteShare,
       rate: ratios.quoteShare,
       scaleMax: 1,
@@ -2778,7 +2868,6 @@ function buildEngagementTab(ctx: TabRenderContext): HTMLElement[] {
       card.setAttribute('data-fs-ratio', item.key);
       card.appendChild(
         buildMeter({
-          icon: item.icon,
           label: item.label,
           valueText: item.rate !== null ? formatPercent(item.rate) : '—',
           fillPct: item.rate !== null ? (item.rate / item.scaleMax) * 100 : 0,
@@ -2813,11 +2902,7 @@ function buildEngagementTab(ctx: TabRenderContext): HTMLElement[] {
     const mTitle = document.createElement('span');
     mTitle.className = 'fs-pi-section-title';
     mTitle.setAttribute('data-fs-tip', c.actionMixTip);
-    mTitle.append(
-      makeIcon('barChart', 13),
-      document.createTextNode(c.actionMixTitle),
-      makeHelpMark(c.actionMixTip),
-    );
+    mTitle.append(document.createTextNode(c.actionMixTitle), makeHelpMark(c.actionMixTip));
     const mTotal = document.createElement('span');
     mTotal.className = 'fs-pi-audit-summary';
     mTotal.textContent = formatExact(rawTotal);
@@ -2885,7 +2970,7 @@ function buildRepliesTab(ctx: TabRenderContext): HTMLElement[] {
   head.className = 'fs-pi-section-head';
   const title = document.createElement('span');
   title.className = 'fs-pi-section-title';
-  title.append(makeIcon('shield', 13), document.createTextNode(c.repliesTitle));
+  title.textContent = c.repliesTitle;
   const summary = document.createElement('span');
   summary.className = 'fs-pi-audit-summary';
   summary.textContent = c.repliesSummary(audit.loadedReplies, audit.spamCount, audit.aiCount);
@@ -2944,7 +3029,7 @@ function buildRepliesTab(ctx: TabRenderContext): HTMLElement[] {
     vHead.className = 'fs-pi-section-head';
     const vTitle = document.createElement('span');
     vTitle.className = 'fs-pi-section-title';
-    vTitle.append(makeIcon('users', 13), document.createTextNode(c.vipTitle));
+    vTitle.textContent = c.vipTitle;
     const vHint = document.createElement('span');
     vHint.className = 'fs-pi-audit-summary';
     vHint.textContent = c.vipHint;
@@ -2956,10 +3041,7 @@ function buildRepliesTab(ctx: TabRenderContext): HTMLElement[] {
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'fs-pi-vip-chip';
-      chip.append(
-        document.createTextNode(`@${vip.handle} · ${compact(vip.followers)}`),
-        makeIcon('arrowUpRight', 12),
-      );
+      chip.textContent = `@${vip.handle} · ${compact(vip.followers)}`;
       chip.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -3016,55 +3098,640 @@ function renderCopyButtonLabel(
   );
 }
 
-function measureAndMoveIndicator(
+interface LiquidTabController {
+  sync: (activeTab: PostInsightTab, instant: boolean) => void;
+  handlePointerDown: (
+    event: PointerEvent,
+    tabId: PostInsightTab,
+    getActiveTab: () => PostInsightTab,
+    onSelect: (tab: PostInsightTab) => void,
+  ) => void;
+  shouldSuppressClick: () => boolean;
+  remeasure: (activeTab: PostInsightTab) => void;
+  observe: (getActiveTab: () => PostInsightTab) => void;
+  dispose: () => void;
+}
+
+const pillNowMs = (): number =>
+  typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+const isPillMotionEnabled = (): boolean => !prefersReducedMotion();
+
+/**
+ * 原生 DOM 液态玻璃 Tab 物理控制器（零 React，单源复用 `tone-liquid-pill-core` 250Hz 离线双弹簧内核）。
+ * 实现与 Popup `useToneLiquidPill` 1:1 对齐：0ms pointerdown 抢跑、纯 transform WAAPI 飞行、
+ * 原位浮起按压（1.03×1.13）、落点文字透镜脉冲、`::after` 棱镜焦散扫光与横向拖拽滑选。
+ */
+function createLiquidTabController(
   tabList: HTMLElement,
   indicator: HTMLElement,
-  activeTab: PostInsightTab,
-  instant: boolean,
-): void {
-  const buttons = [...tabList.querySelectorAll<HTMLButtonElement>('.fs-pi-tab')];
-  const idx = buttons.findIndex((b) => b.getAttribute('data-fs-tab') === activeTab);
-  const activeBtn = idx >= 0 ? buttons[idx]! : buttons[0];
-  if (!activeBtn) return;
+): LiquidTabController {
+  const THRESHOLD_PX = 6;
+  let disposed = false;
+  let hasMeasured = false;
+  let dragging = false;
+  let prevTab: PostInsightTab | null = null;
+  let pendingTarget: PostInsightTab | undefined;
+  let suppressClickUntil = 0;
 
-  const apply = (): void => {
-    const left = activeBtn.offsetLeft;
-    const width = activeBtn.offsetWidth;
-    if (width > 0) {
-      indicator.style.width = `${width}px`;
-      indicator.style.transform = `translateX(${left}px)`;
-    } else if (buttons.length > 0) {
-      const pct = 100 / buttons.length;
-      indicator.style.width = `calc(${pct.toFixed(3)}% - 4px)`;
-      indicator.style.transform = `translateX(calc(${idx * 100}% + ${3 + idx * 3}px))`;
+  let pillAnim: Animation | null = null;
+  let flight: PillFlightState | null = null;
+  let glideTimer: number | null = null;
+  let ro: ResizeObserver | null = null;
+
+  const rest = { l: 0, r: 0, cy: 0, h: 0 };
+  let dragRaf: number | null = null;
+  let dragLastFrame = 0;
+  const dragState = {
+    l: 0,
+    r: 0,
+    vl: 0,
+    vr: 0,
+    h: 0,
+    vh: 0,
+    cy: 0,
+    baseW: 0,
+    baseH: 0,
+  };
+  let dragCleanup: (() => void) | null = null;
+
+  const clearGlideTimer = (): void => {
+    if (glideTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(glideTimer);
+      glideTimer = null;
     }
   };
 
-  if (instant) {
-    indicator.style.transition = 'none';
-    apply();
-    // 强制一帧后恢复平滑过渡，确保后续切换有滑动感
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => {
-        apply();
-        requestAnimationFrame(() => {
-          indicator.style.transition = '';
-        });
-      });
-    } else {
-      indicator.style.transition = '';
-    }
-    return;
-  }
+  const setGlidingDom = (on: boolean): void => {
+    setDataFlag(tabList, 'toneGlassGliding', on);
+    setDataFlag(indicator, 'gliding', on);
+  };
 
-  indicator.style.transition = '';
-  apply();
+  const cancelAnimations = (): void => {
+    if (pillAnim) {
+      pillAnim.cancel();
+      pillAnim = null;
+    }
+    flight = null;
+  };
+
+  const stopDragLoop = (): void => {
+    if (dragRaf !== null && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(dragRaf);
+      dragRaf = null;
+    }
+  };
+
+  const detachDrag = (): void => {
+    const cleanup = dragCleanup;
+    dragCleanup = null;
+    if (cleanup) cleanup();
+  };
+
+  const getButtons = (): HTMLButtonElement[] => [
+    ...tabList.querySelectorAll<HTMLButtonElement>('.fs-pi-tab'),
+  ];
+
+  const measureSlot = (
+    tabId: PostInsightTab,
+  ): (PillSlotRect & { el: HTMLButtonElement }) | null => {
+    const el = tabList.querySelector<HTMLButtonElement>(`.fs-pi-tab[data-fs-tab="${tabId}"]`);
+    if (!el) return null;
+
+    const hostRect = tabList.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    if (elRect.width > 0 && elRect.height > 0 && hostRect.width > 0) {
+      const left = elRect.left - hostRect.left + tabList.scrollLeft;
+      const top = elRect.top - hostRect.top + tabList.scrollTop;
+      return {
+        el,
+        left,
+        top,
+        width: elRect.width,
+        height: elRect.height,
+        center: left + elRect.width / 2,
+      };
+    }
+
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    if (w > 0 && h > 0) {
+      return {
+        el,
+        left: el.offsetLeft,
+        top: el.offsetTop,
+        width: w,
+        height: h,
+        center: el.offsetLeft + w / 2,
+      };
+    }
+    return null;
+  };
+
+  const getLiveState = (): PillKinematics => {
+    if (dragging) {
+      return {
+        l: dragState.l,
+        r: dragState.r,
+        vl: dragState.vl,
+        vr: dragState.vr,
+        h: dragState.h,
+        vh: dragState.vh,
+      };
+    }
+    if (flight) {
+      const now = pillNowMs();
+      if (now < flight.startTime + flight.duration) {
+        return interpolateFlightAt(flight, now);
+      }
+    }
+    return { l: rest.l, r: rest.r, vl: 0, vr: 0, h: rest.h, vh: 0 };
+  };
+
+  const commitRestingBox = (slot: PillSlotRect): void => {
+    const w = Math.max(slot.height, slot.width);
+    rest.l = slot.left;
+    rest.r = slot.left + slot.width;
+    rest.cy = slot.top + slot.height * 0.5;
+    rest.h = slot.height;
+    indicator.style.opacity = '1';
+    indicator.style.width = `${Number(w.toFixed(2))}px`;
+    indicator.style.height = `${Number(slot.height.toFixed(2))}px`;
+    indicator.style.transformOrigin = '0 50%';
+    indicator.style.transform = `translate3d(${Number(slot.left.toFixed(2))}px, ${Number(slot.top.toFixed(2))}px, 0)`;
+    setDataFlag(tabList, 'tonePillReady', true);
+  };
+
+  const launchFlight = (
+    from: PillKinematics,
+    target: PillSlotRect & { el?: HTMLElement | null },
+    takeoffLift: boolean,
+  ): void => {
+    cancelAnimations();
+    commitRestingBox(target);
+
+    const motionOn = isPillMotionEnabled();
+    setDataFlag(indicator, 'animated', motionOn);
+    if (!motionOn) {
+      clearGlideTimer();
+      setGlidingDom(false);
+      return;
+    }
+
+    const tl = target.left;
+    const tr = target.left + target.width;
+    const targetW = Math.max(target.height, target.width);
+    const targetH = target.height;
+    const ty = target.top;
+    const tcy = target.top + target.height * 0.5;
+
+    const { duration, samples } = solveLiquidFlight(from, { tl, tr, th: targetH }, takeoffLift);
+
+    clearGlideTimer();
+    setGlidingDom(true);
+    glideTimer = window.setTimeout(() => {
+      glideTimer = null;
+      if (!dragging && !disposed) setGlidingDom(false);
+    }, duration);
+
+    flight = { startTime: pillNowMs(), duration, tl, tr, tcy, th: targetH, samples };
+
+    const dir: 1 | -1 = (tl + tr) * 0.5 >= (from.l + from.r) * 0.5 ? 1 : -1;
+
+    if (typeof indicator.animate === 'function') {
+      const pillFrames: Keyframe[] = [];
+      for (let i = 0; i < samples.length; i += 1) {
+        const s = samples[i]!;
+        const w = Math.max(targetH * 0.85, s.r - s.l);
+        const sx = w / targetW;
+        const sy = s.h / targetH;
+        pillFrames.push({
+          transform: `translate3d(${s.l.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1)`,
+        });
+      }
+
+      try {
+        const anim = indicator.animate(pillFrames, {
+          duration,
+          easing: 'linear',
+          fill: 'none',
+        });
+        pillAnim = anim;
+        anim.onfinish = () => {
+          if (pillAnim === anim) {
+            pillAnim = null;
+            flight = null;
+            if (!dragging && !disposed) {
+              clearGlideTimer();
+              setGlidingDom(false);
+            }
+          }
+        };
+      } catch {
+        flight = null;
+      }
+
+      if (Math.abs((from.l + from.r) * 0.5 - target.center) > 6) {
+        launchCausticSheen(indicator, duration, dir);
+      }
+    }
+
+    if (target.el && Math.abs((from.l + from.r) * 0.5 - target.center) > 8) {
+      pulseDestinationLabel(target.el, Math.round(duration * 0.28));
+    }
+  };
+
+  const launchPressLift = (slot: PillSlotRect): void => {
+    if (!isPillMotionEnabled()) return;
+    cancelAnimations();
+    commitRestingBox(slot);
+    setGlidingDom(true);
+    if (typeof indicator.animate !== 'function') return;
+    const ty = slot.top;
+    const tx = slot.left;
+    try {
+      pillAnim = indicator.animate(
+        [
+          {
+            transform: `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale3d(1, 1, 1)`,
+          },
+          {
+            transform: `translate3d(${(tx - slot.width * 0.015).toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale3d(1.03, 1.13, 1)`,
+          },
+        ],
+        {
+          duration: 130,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          fill: 'forwards',
+        },
+      );
+    } catch {
+      // 无 WAAPI 支持环境静默跳过
+    }
+  };
+
+  const sync = (activeTab: PostInsightTab, instant: boolean): void => {
+    if (dragging || disposed) return;
+    const changed = prevTab !== null && prevTab !== activeTab;
+    prevTab = activeTab;
+    pendingTarget = undefined;
+
+    const slot = measureSlot(activeTab);
+    if (!slot) {
+      // 测试环境（无布局引擎）降级兜底，不报错且保持指示器可见
+      const buttons = getButtons();
+      const idx = Math.max(
+        0,
+        buttons.findIndex((b) => b.getAttribute('data-fs-tab') === activeTab),
+      );
+      if (buttons.length > 0) {
+        const pct = 100 / buttons.length;
+        indicator.style.width = `calc(${pct.toFixed(3)}% - 4px)`;
+        indicator.style.height = '30px';
+        indicator.style.transform = `translate3d(calc(${idx * 100}% + ${2 + idx * 3}px), 3px, 0)`;
+        indicator.style.opacity = '1';
+        setDataFlag(tabList, 'tonePillReady', true);
+      }
+      return;
+    }
+
+    const shouldAnimate = !instant && hasMeasured && changed && isPillMotionEnabled();
+    if (!shouldAnimate) {
+      hasMeasured = true;
+      cancelAnimations();
+      clearGlideTimer();
+      setGlidingDom(false);
+      setDataFlag(indicator, 'animated', false);
+      commitRestingBox(slot);
+      return;
+    }
+
+    const alreadyHeadingThere =
+      Math.abs(rest.l - slot.left) < 1 &&
+      Math.abs(rest.r - (slot.left + slot.width)) < 1 &&
+      Math.abs(rest.h - slot.height) < 1;
+    if (alreadyHeadingThere) return;
+
+    launchFlight(getLiveState(), slot, true);
+  };
+
+  const handlePointerDown = (
+    event: PointerEvent,
+    tabId: PostInsightTab,
+    getActiveTab: () => PostInsightTab,
+    onSelect: (tab: PostInsightTab) => void,
+  ): void => {
+    if (event.button !== 0 || typeof window === 'undefined' || disposed) return;
+    detachDrag();
+    stopDragLoop();
+    if (!isPillMotionEnabled()) return;
+
+    const buttons = getButtons();
+    const slots: Array<PillSlotRect & { id: PostInsightTab; el: HTMLButtonElement }> = [];
+    for (const btn of buttons) {
+      const id = btn.getAttribute('data-fs-tab') as PostInsightTab | null;
+      if (!id) continue;
+      const slot = measureSlot(id);
+      if (slot) slots.push({ ...slot, id });
+    }
+    if (slots.length === 0) return;
+
+    const firstSlot = slots[0]!;
+    const lastSlot = slots[slots.length - 1]!;
+    const clickedSlot = slots.find((s) => s.id === tabId);
+    const isDifferentTab = Boolean(clickedSlot && tabId !== getActiveTab());
+
+    // pointerdown 0ms 抢跑起飞 / 当前激活项原位液滴浮起
+    if (isDifferentTab && clickedSlot) {
+      pendingTarget = tabId;
+      launchFlight(getLiveState(), clickedSlot, true);
+    } else if (clickedSlot) {
+      launchPressLift(clickedSlot);
+    }
+
+    const hostRect = tabList.getBoundingClientRect();
+    const liveNow = getLiveState();
+    const drag = {
+      active: true,
+      moved: false,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastX: event.clientX,
+      lastTime: pillNowMs(),
+      smoothVel: 0,
+      hostLeft: hostRect.left,
+      minL: firstSlot.left,
+      maxR: lastSlot.left + lastSlot.width,
+      dragCenterX: (liveNow.l + liveNow.r) * 0.5,
+      dragW: Math.max(liveNow.h, liveNow.r - liveNow.l),
+      lastEmitted: clickedSlot ? tabId : getActiveTab(),
+    };
+
+    const startDragLoop = (): void => {
+      if (dragRaf !== null || disposed) return;
+      dragLastFrame = pillNowMs();
+
+      const tick = (now: number): void => {
+        if (disposed || !dragging) {
+          dragRaf = null;
+          return;
+        }
+        const dt = Math.min(0.032, Math.max(0.001, (now - dragLastFrame) / 1000));
+        dragLastFrame = now;
+        const vel = drag.smoothVel;
+        const speedNorm = Math.min(1, Math.abs(vel) / 1400);
+        const targetH = dragState.baseH + 7 - speedNorm * 2.5;
+        const elasticExtra = Math.min(24, Math.abs(vel) * 0.016);
+
+        let dragTargetL = drag.dragCenterX - drag.dragW / 2;
+        let dragTargetR = drag.dragCenterX + drag.dragW / 2;
+        if (vel > 20) {
+          dragTargetR += elasticExtra * 0.45;
+          dragTargetL -= elasticExtra * 0.55;
+        } else if (vel < -20) {
+          dragTargetL -= elasticExtra * 0.45;
+          dragTargetR += elasticExtra * 0.55;
+        }
+        if (dragTargetL < drag.minL) {
+          dragTargetL = drag.minL - rubberBandOffset(drag.minL - dragTargetL, 18, 0.34);
+        }
+        if (dragTargetR > drag.maxR) {
+          dragTargetR = drag.maxR + rubberBandOffset(dragTargetR - drag.maxR, 18, 0.34);
+        }
+
+        const leftSpr = vel >= 0 ? TRAIL_SPRING : LEAD_SPRING;
+        const rightSpr = vel >= 0 ? LEAD_SPRING : TRAIL_SPRING;
+        const subSteps = Math.max(2, Math.ceil(dt / 0.008));
+        const h = dt / subSteps;
+
+        for (let i = 0; i < subSteps; i += 1) {
+          const al =
+            (-leftSpr.k * (dragState.l - dragTargetL) - leftSpr.c * dragState.vl) / leftSpr.m;
+          const ar =
+            (-rightSpr.k * (dragState.r - dragTargetR) - rightSpr.c * dragState.vr) / rightSpr.m;
+          dragState.vl += al * h;
+          dragState.l += dragState.vl * h;
+          dragState.vr += ar * h;
+          dragState.r += dragState.vr * h;
+          if (dragState.r - dragState.l < dragState.baseH * 0.85) {
+            const mid = (dragState.l + dragState.r) * 0.5;
+            dragState.l = mid - dragState.baseH * 0.425;
+            dragState.r = mid + dragState.baseH * 0.425;
+          }
+          const ah =
+            (-HEIGHT_SPRING.k * (dragState.h - targetH) - HEIGHT_SPRING.c * dragState.vh) /
+            HEIGHT_SPRING.m;
+          dragState.vh += ah * h;
+          dragState.h += dragState.vh * h;
+        }
+
+        if (dragState.baseW > 0 && dragState.baseH > 0) {
+          const w = Math.max(dragState.baseH * 0.85, dragState.r - dragState.l);
+          const sx = w / dragState.baseW;
+          const sy = dragState.h / dragState.baseH;
+          const ty = dragState.cy - dragState.baseH * 0.5;
+          indicator.style.transform = `translate3d(${dragState.l.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1)`;
+        }
+
+        dragRaf = window.requestAnimationFrame(tick);
+      };
+
+      dragRaf = window.requestAnimationFrame(tick);
+    };
+
+    const finish = (cancelled: boolean): void => {
+      const wasMoved = drag.moved;
+      const targetVal = drag.lastEmitted;
+      const releaseVel =
+        wasMoved && !cancelled ? Math.max(-2200, Math.min(2200, drag.smoothVel)) : 0;
+
+      drag.active = false;
+      drag.moved = false;
+      dragging = false;
+      setDataFlag(indicator, 'scrubbing', false);
+      stopDragLoop();
+      detachDrag();
+
+      if (wasMoved && !cancelled) {
+        suppressClickUntil = pillNowMs() + 240;
+        const slot = slots.find((s) => s.id === targetVal);
+        if (slot) {
+          pendingTarget = targetVal;
+          launchFlight(
+            {
+              l: dragState.l,
+              r: dragState.r,
+              vl: releaseVel * 0.85,
+              vr: releaseVel * 0.85,
+              h: dragState.h,
+              vh: dragState.vh,
+            },
+            slot,
+            false,
+          );
+        }
+        if (targetVal !== getActiveTab()) {
+          onSelect(targetVal);
+        }
+      } else if (cancelled) {
+        pendingTarget = undefined;
+        const activeSlot = slots.find((s) => s.id === getActiveTab());
+        if (activeSlot) {
+          launchFlight(getLiveState(), activeSlot, false);
+        } else {
+          setGlidingDom(false);
+        }
+      } else if (!isDifferentTab && clickedSlot) {
+        launchFlight(
+          {
+            l: clickedSlot.left - clickedSlot.width * 0.015,
+            r: clickedSlot.left + clickedSlot.width * 1.015,
+            vl: 0,
+            vr: 0,
+            h: clickedSlot.height * 1.13,
+            vh: 0,
+          },
+          clickedSlot,
+          false,
+        );
+      }
+    };
+
+    const onPointerMove = (ev: PointerEvent): void => {
+      if (!drag.active || ev.pointerId !== drag.pointerId) return;
+      const absDx = Math.abs(ev.clientX - drag.startX);
+      const absDy = Math.abs(ev.clientY - drag.startY);
+      if (!drag.moved) {
+        if (absDx < THRESHOLD_PX && absDy < THRESHOLD_PX) return;
+        if (absDy > absDx) {
+          finish(true);
+          return;
+        }
+        const snap = getLiveState();
+        cancelAnimations();
+        dragState.l = snap.l;
+        dragState.r = snap.r;
+        dragState.vl = snap.vl;
+        dragState.vr = snap.vr;
+        dragState.h = snap.h;
+        dragState.vh = snap.vh;
+        dragState.cy = rest.cy;
+        dragState.baseW = Math.max(rest.h, rest.r - rest.l);
+        dragState.baseH = rest.h;
+        drag.moved = true;
+        dragging = true;
+        clearGlideTimer();
+        setDataFlag(indicator, 'scrubbing', true);
+        setGlidingDom(true);
+        startDragLoop();
+      }
+
+      const now = pillNowMs();
+      const dt = Math.max(0.004, (now - drag.lastTime) / 1000);
+      const instantVel = (ev.clientX - drag.lastX) / dt;
+      drag.smoothVel = Math.max(-2200, Math.min(2200, drag.smoothVel * 0.55 + instantVel * 0.45));
+      drag.lastX = ev.clientX;
+      drag.lastTime = now;
+
+      const localX = ev.clientX - drag.hostLeft + tabList.scrollLeft;
+      drag.dragCenterX = localX;
+
+      let nearest = slots[0]!;
+      let minDist = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < slots.length; i += 1) {
+        const sl = slots[i]!;
+        const dist = Math.abs(localX - sl.center);
+        if (dist < minDist) {
+          minDist = dist;
+          nearest = sl;
+        }
+      }
+      drag.dragW = nearest.width;
+      if (nearest.id !== drag.lastEmitted) {
+        drag.lastEmitted = nearest.id;
+        if (nearest.id !== getActiveTab()) {
+          onSelect(nearest.id);
+        }
+      }
+    };
+
+    const onPointerUp = (ev: PointerEvent): void => {
+      if (!drag.active || ev.pointerId !== drag.pointerId) return;
+      finish(false);
+    };
+    const onPointerCancel = (ev: PointerEvent): void => {
+      if (!drag.active || ev.pointerId !== drag.pointerId) return;
+      finish(true);
+    };
+    const onBlur = (): void => {
+      if (!drag.active) return;
+      finish(true);
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onPointerUp, { passive: true });
+    window.addEventListener('pointercancel', onPointerCancel, { passive: true });
+    window.addEventListener('blur', onBlur);
+    dragCleanup = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      window.removeEventListener('blur', onBlur);
+    };
+  };
+
+  const remeasure = (activeTab: PostInsightTab): void => {
+    if (dragging || disposed) return;
+    const activeFlight = flight !== null && pillNowMs() < flight.startTime + flight.duration;
+    if (activeFlight) return;
+    const slot = measureSlot(pendingTarget ?? activeTab);
+    if (slot) {
+      hasMeasured = true;
+      commitRestingBox(slot);
+    }
+  };
+
+  const observe = (getActiveTab: () => PostInsightTab): void => {
+    ro?.disconnect();
+    ro = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => remeasure(getActiveTab()));
+      ro.observe(tabList);
+      for (const btn of getButtons()) ro.observe(btn);
+    }
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!disposed) remeasure(getActiveTab());
+      });
+    }
+  };
+
+  const dispose = (): void => {
+    disposed = true;
+    clearGlideTimer();
+    ro?.disconnect();
+    ro = null;
+    detachDrag();
+    stopDragLoop();
+    cancelAnimations();
+  };
+
+  return {
+    sync,
+    handlePointerDown,
+    shouldSuppressClick: () => pillNowMs() < suppressClickUntil,
+    remeasure,
+    observe,
+    dispose,
+  };
 }
 
 interface PopoverShell {
   panel: HTMLElement;
   tabListEl: HTMLElement;
   tabIndicatorEl: HTMLElement;
+  liquidTabs: LiquidTabController;
   stageEl: HTMLElement;
   footNoteEl: HTMLElement;
   downloadBtnEl: HTMLButtonElement;
@@ -3173,9 +3840,11 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       window.removeEventListener('scroll', onScroll, true);
       onScroll = null;
     }
-    const closingPanel = shell?.panel ?? fallbackPanel ?? null;
+    const closingShell = shell;
+    const closingPanel = closingShell?.panel ?? fallbackPanel ?? null;
     const focusToRestore =
       closingPanel && closingPanel.contains(document.activeElement) ? prevFocused : null;
+    closingShell?.liquidTabs.dispose();
     shell = null;
     fallbackPanel = null;
     activePostId = null;
@@ -3217,19 +3886,17 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
   ): void {
     const tabItems: Array<{
       id: PostInsightTab;
-      icon: PiIconName;
       label: string;
       badge?: number;
       badgeWarn?: boolean;
     }> = [
-      { id: 'overview', icon: 'layoutGrid', label: c.tabOverview },
-      { id: 'algorithm', icon: 'pieChart', label: c.tabAlgorithm },
-      { id: 'engagement', icon: 'activity', label: c.tabEngagement },
+      { id: 'overview', label: c.tabOverview },
+      { id: 'algorithm', label: c.tabAlgorithm },
+      { id: 'engagement', label: c.tabEngagement },
     ];
     if (audit) {
       tabItems.push({
         id: 'replies',
-        icon: 'shield',
         label: c.tabReplies,
         badge: audit.loadedReplies,
         badgeWarn: audit.spamCount + audit.aiCount > 0,
@@ -3253,16 +3920,35 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
         btn.setAttribute('role', 'tab');
         btn.setAttribute('aria-controls', `fs-pi-panel-${tab.id}`);
         btn.setAttribute('data-fs-tab', tab.id);
-        btn.append(makeIcon(tab.icon, 13), document.createTextNode(tab.label));
+
+        const labelWrap = document.createElement('span');
+        labelWrap.className = 'fs-pi-tab-label-wrap';
+        labelWrap.setAttribute('data-tone-pill-label', '');
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'fs-pi-tab-label';
+        labelSpan.setAttribute('data-label', tab.label);
+        labelSpan.textContent = tab.label;
+        labelWrap.appendChild(labelSpan);
         if (tab.badge !== undefined) {
           const badge = document.createElement('span');
           badge.className = tab.badgeWarn ? 'fs-pi-tab-badge is-warn' : 'fs-pi-tab-badge';
           badge.textContent = String(tab.badge);
-          btn.appendChild(badge);
+          labelWrap.appendChild(badge);
         }
+        btn.appendChild(labelWrap);
+
+        btn.addEventListener('pointerdown', (event) => {
+          currentShell.liquidTabs.handlePointerDown(
+            event,
+            tab.id,
+            () => activeTab,
+            (next) => switchTab(next),
+          );
+        });
         btn.addEventListener('click', (event) => {
           event.preventDefault();
           event.stopPropagation();
+          if (currentShell.liquidTabs.shouldSuppressClick()) return;
           if (tab.id !== activeTab) switchTab(tab.id);
         });
         btn.addEventListener('keydown', (event) => {
@@ -3293,6 +3979,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
         });
         currentShell.tabListEl.appendChild(btn);
       }
+      currentShell.liquidTabs.observe(() => activeTab);
     }
 
     for (const btn of currentShell.tabListEl.querySelectorAll<HTMLButtonElement>('.fs-pi-tab')) {
@@ -3301,12 +3988,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       btn.tabIndex = selected ? 0 : -1;
     }
 
-    measureAndMoveIndicator(
-      currentShell.tabListEl,
-      currentShell.tabIndicatorEl,
-      activeTab,
-      instantIndicator || rebuilt,
-    );
+    currentShell.liquidTabs.sync(activeTab, instantIndicator || rebuilt);
   }
 
   function updateShell(
@@ -3499,10 +4181,14 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     tabListEl.className = 'fs-pi-tabs';
     tabListEl.setAttribute('role', 'tablist');
     tabListEl.setAttribute('aria-label', c.tabListLabel);
+    tabListEl.setAttribute('data-tone-glass-host', '');
     const tabIndicatorEl = document.createElement('span');
     tabIndicatorEl.className = 'fs-pi-tab-indicator';
     tabIndicatorEl.setAttribute('aria-hidden', 'true');
+    tabIndicatorEl.setAttribute('data-tone-glass-highlight', '');
+    tabIndicatorEl.setAttribute('data-tone-glass-overlay', 'true');
     tabListEl.appendChild(tabIndicatorEl);
+    const liquidTabs = createLiquidTabController(tabListEl, tabIndicatorEl);
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
@@ -3629,6 +4315,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       panel,
       tabListEl,
       tabIndicatorEl,
+      liquidTabs,
       stageEl,
       footNoteEl,
       downloadBtnEl,
@@ -3665,7 +4352,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     head.className = 'fs-pi-head';
     const headTitle = document.createElement('span');
     headTitle.className = 'fs-pi-head-title';
-    headTitle.append(makeIcon('barChart', 14), document.createTextNode(c.title));
+    headTitle.textContent = c.title;
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'fs-pi-close';
@@ -3741,7 +4428,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       hideTip();
       if (shell?.panel.isConnected) {
         positionPopover(shell.panel, activeAnchor);
-        measureAndMoveIndicator(shell.tabListEl, shell.tabIndicatorEl, activeTab, true);
+        shell.liquidTabs.remeasure(activeTab);
       } else if (fallbackPanel?.isConnected) {
         positionPopover(fallbackPanel, activeAnchor);
       }
@@ -3786,8 +4473,8 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     document.body.appendChild(built.panel);
     updateShell(built, snapshot, 'open');
     positionPopover(built.panel, activeAnchor);
-    // 面板挂载并确定宽度后立刻校准一次滑块像素位置
-    measureAndMoveIndicator(built.tabListEl, built.tabIndicatorEl, activeTab, true);
+    // 面板挂载并确定宽度后立刻校准一次液滴胶囊像素位置
+    built.liquidTabs.sync(activeTab, true);
     built.panel.focus({ preventScroll: true });
     bindGlobalListeners(built.panel);
   }
