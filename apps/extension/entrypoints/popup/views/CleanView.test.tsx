@@ -485,4 +485,42 @@ describe('CleanView 错误透出与误标刷新隔离', () => {
     expect(notify).toHaveBeenCalledWith('已加入白名单 @misfavored');
     expect(notify).not.toHaveBeenCalledWith('请先打开或刷新 x.com');
   });
+
+  it('首屏顶部前置自动标黄开关、灵敏度快捷切换与拉黑记录入口', async () => {
+    const browserMock = (
+      globalThis as unknown as {
+        browser: { storage: { local: { get: ReturnType<typeof vi.fn> } } };
+      }
+    ).browser;
+    browserMock.storage.local.get.mockResolvedValue({
+      uiLanguage: 'zh',
+      communitySettings: { enabled: true, strength: 'standard', autoContribute: true },
+      blockedAccounts: [
+        { handle: 'a', blockedAt: 1 },
+        { handle: 'b', blockedAt: 2 },
+      ],
+    });
+    const rootEl = renderCleanView([]);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 15));
+    });
+
+    const quickBar = rootEl.querySelector('[data-testid="clean-quick-bar"]');
+    expect(quickBar).not.toBeNull();
+    expect(rootEl.querySelector('[data-testid="clean-blocked-link"]')?.textContent).toContain('2');
+
+    const autoMarkSwitch = quickBar!.querySelector<HTMLElement>(
+      '[role="switch"][aria-label="自动标黄"]',
+    )!;
+    expect(autoMarkSwitch.getAttribute('aria-checked')).toBe('true');
+    await act(async () => {
+      autoMarkSwitch.click();
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(storageSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        communitySettings: expect.objectContaining({ enabled: false }),
+      }),
+    );
+  });
 });

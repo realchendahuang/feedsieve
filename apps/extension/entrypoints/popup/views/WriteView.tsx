@@ -569,15 +569,13 @@ export function WriteView({
     >
       <section className="block" aria-label={c.upcoming}>
         <div className="block-head">
-          <h2>{c.upcoming}</h2>
           {totalUpcoming ? (
             <ToneBadge tone="neutral" className="count">
               {totalUpcoming}
             </ToneBadge>
           ) : null}
-          <ToneHelpIcon text={c.upcomingHint} />
           <TipText
-            className="row-meta write-synced"
+            className="row-meta write-synced !ml-0"
             text={`${cache.account ? `@${cache.account} · ` : ''}${
               cache.syncedAt ? c.synced(formatAgo(cache.syncedAt, language)) : c.neverSynced
             }`}
@@ -585,26 +583,27 @@ export function WriteView({
             {cache.account ? `@${cache.account} · ` : ''}
             {cache.syncedAt ? c.synced(formatAgo(cache.syncedAt, language)) : c.neverSynced}
           </TipText>
-          <IconButton
-            icon="refresh"
-            label={c.sync}
-            disabled={syncBusy}
-            onClick={() => void sync()}
-          />
+          <ToneHelpIcon text={c.upcomingHint} />
+          <span className="toolbar-end">
+            <IconButton
+              icon="refresh"
+              label={c.sync}
+              disabled={syncBusy}
+              onClick={() => void sync()}
+            />
+          </span>
         </div>
 
         {needsSetup ? (
-          <ToneCard
-            radius="md"
-            className="mb-2 flex items-center justify-between gap-2 px-3 py-2"
+          <div
+            className="mb-2 flex items-center justify-between gap-2 border-b border-[var(--tone-border)] pb-2"
             data-slot="schedule-setup-banner"
           >
-            <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-[var(--tone-ink)]">
-              <span className="truncate">{c.setupPrompt}</span>
-              <ToneHelpIcon text={c.emptyHintNone} />
-            </div>
+            <span className="min-w-0 truncate text-[13px] font-medium text-[var(--tone-ink)]">
+              {c.setupPrompt}
+            </span>
             <div className="flex shrink-0 items-center gap-1">
-              <ToneButton variant="primary" size="xs" onClick={() => setSetupOpen(true)}>
+              <ToneButton variant="secondary" size="xs" onClick={() => setSetupOpen(true)}>
                 {c.setup}
               </ToneButton>
               <ToneButton
@@ -616,7 +615,7 @@ export function WriteView({
                 <AppIcon name="x" size={14} />
               </ToneButton>
             </div>
-          </ToneCard>
+          </div>
         ) : null}
 
         <div className="write-hero">

@@ -11,11 +11,13 @@ import type { UiLanguage } from '../../../src/lib/platform/i18n';
 import {
   getCustomFilterRules,
   saveCustomFilterRules,
+  subscribeCustomFilterRules,
   type BlueVerifiedMode,
   type CustomFilterAction,
   type CustomFilterRule,
   type CustomFilterScope,
 } from '../../../src/lib/settings/custom-filter-rules';
+import { AppIcon, useArmedConfirm } from './shared';
 
 const COPY = {
   zh: {
@@ -47,11 +49,13 @@ const COPY = {
     blueAny: '蓝V不限',
     blueOnly: '仅蓝V',
     blueExclude: '仅非蓝V',
+    newRule: '新建规则',
     addRule: '添加规则',
     saveEdit: '保存修改',
     cancelEdit: '取消',
     edit: '编辑',
     remove: '删除',
+    confirmRemove: '确认删除',
     needName: '请输入规则名称',
     needCondition: '请至少填写一个匹配条件',
     invalidRange: '粉丝下限不能大于上限',
@@ -87,11 +91,13 @@ const COPY = {
     blueAny: 'Any verified',
     blueOnly: 'Blue verified only',
     blueExclude: 'Non-blue only',
+    newRule: 'New rule',
     addRule: 'Add rule',
     saveEdit: 'Save changes',
     cancelEdit: 'Cancel',
     edit: 'Edit',
     remove: 'Delete',
+    confirmRemove: 'Confirm delete',
     needName: 'Enter a rule name',
     needCondition: 'Set at least one condition',
     invalidRange: 'Min followers cannot exceed max',
@@ -110,7 +116,9 @@ function parseOptionalNumber(raw: string): { value: number | undefined; invalid:
 
 export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage }) {
   const copy = COPY[language];
+  const { isArmed, arm, reset: resetConfirm } = useArmedConfirm();
   const [rules, setRules] = useState<CustomFilterRule[]>([]);
+  const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const errorTimerRef = useRef<number | null>(null);
@@ -128,8 +136,16 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
   const [blueVerified, setBlueVerified] = useState<BlueVerifiedMode>('any');
 
   useEffect(() => {
-    void getCustomFilterRules().then(setRules);
+    let active = true;
+    void getCustomFilterRules().then((list) => {
+      if (active) setRules(list);
+    });
+    const unsub = subscribeCustomFilterRules((list) => {
+      if (active) setRules(list);
+    });
     return () => {
+      active = false;
+      unsub();
       if (errorTimerRef.current !== null) window.clearTimeout(errorTimerRef.current);
     };
   }, []);
@@ -143,7 +159,7 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
     }, 3000);
   };
 
-  const resetForm = () => {
+  const resetForm = (close = false) => {
     setEditingId(null);
     setName('');
     setAction('fold');
@@ -156,6 +172,7 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
     setMaxAgeDays('');
     setMinRatio('');
     setBlueVerified('any');
+    if (close) setFormOpen(false);
   };
 
   const persist = async (next: CustomFilterRule[]): Promise<boolean> => {
@@ -170,6 +187,7 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
   };
 
   const startEdit = (rule: CustomFilterRule) => {
+    setFormOpen(true);
     setEditingId(rule.id);
     setError(null);
     setName(rule.name);
@@ -260,7 +278,7 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
     const next = existing ? rules.map((r) => (r.id === existing.id ? rule : r)) : [rule, ...rules];
     if (await persist(next)) {
       setError(null);
-      resetForm();
+      resetForm(true);
     }
   };
 
@@ -276,128 +294,146 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
           ) : null}
           <ToneHelpIcon text={copy.hint} />
         </div>
+        {!formOpen ? (
+          <ToneButton
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="text-button"
+            onClick={() => {
+              resetForm();
+              setError(null);
+              setFormOpen(true);
+            }}
+          >
+            <AppIcon name="plus" size={13} />
+            <span>{copy.newRule}</span>
+          </ToneButton>
+        ) : null}
       </div>
 
-      <form
-        noValidate
-        className="grid grid-cols-2 gap-1.5"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void onSubmit();
-        }}
-      >
-        <ToneInput
-          wrapperClassName="col-span-2"
-          placeholder={copy.namePlaceholder}
-          aria-label={copy.namePlaceholder}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <ToneSelect<CustomFilterAction>
-          value={action}
-          onValueChange={setAction}
-          ariaLabel={copy.actionLabel}
-          options={[
-            { value: 'fold', label: copy.fold },
-            { value: 'mark', label: copy.mark },
-          ]}
-        />
-        <ToneSelect<CustomFilterScope>
-          value={applyOn}
-          onValueChange={setApplyOn}
-          ariaLabel={copy.scopeLabel}
-          options={[
-            { value: 'all', label: copy.scopeAll },
-            { value: 'replies', label: copy.scopeReplies },
-            { value: 'search', label: copy.scopeSearch },
-          ]}
-        />
-        <ToneInput
-          placeholder={copy.bioPlaceholder}
-          aria-label={copy.bioPlaceholder}
-          value={bioContains}
-          onChange={(e) => setBioContains(e.target.value)}
-        />
-        <ToneInput
-          placeholder={copy.nameContainsPlaceholder}
-          aria-label={copy.nameContainsPlaceholder}
-          value={nameContains}
-          onChange={(e) => setNameContains(e.target.value)}
-        />
-        <ToneInput
-          leadingIcon={
-            <span className="text-[12px] whitespace-nowrap">{copy.minFollowersPrefix}</span>
-          }
-          placeholder="0"
-          aria-label={copy.minFollowersPlaceholder}
-          type="number"
-          min={0}
-          value={minFollowers}
-          onChange={(e) => setMinFollowers(e.target.value)}
-        />
-        <ToneInput
-          leadingIcon={
-            <span className="text-[12px] whitespace-nowrap">{copy.maxFollowersPrefix}</span>
-          }
-          placeholder="0"
-          aria-label={copy.maxFollowersPlaceholder}
-          type="number"
-          min={0}
-          value={maxFollowers}
-          onChange={(e) => setMaxFollowers(e.target.value)}
-        />
-        <ToneInput
-          leadingIcon={<span className="text-[12px] whitespace-nowrap">{copy.maxAgePrefix}</span>}
-          placeholder="30"
-          aria-label={copy.maxAgePlaceholder}
-          type="number"
-          min={0}
-          value={maxAgeDays}
-          onChange={(e) => setMaxAgeDays(e.target.value)}
-        />
-        <ToneInput
-          leadingIcon={<span className="text-[12px] whitespace-nowrap">{copy.minRatioPrefix}</span>}
-          placeholder="0"
-          aria-label={copy.minRatioPlaceholder}
-          type="number"
-          min={0}
-          step="0.5"
-          value={minRatio}
-          onChange={(e) => setMinRatio(e.target.value)}
-        />
-        <ToneInput
-          wrapperClassName="col-span-2"
-          placeholder={copy.countriesPlaceholder}
-          aria-label={copy.countriesPlaceholder}
-          value={countries}
-          onChange={(e) => setCountries(e.target.value)}
-        />
-        <ToneSelect<BlueVerifiedMode>
-          value={blueVerified}
-          onValueChange={setBlueVerified}
-          ariaLabel={copy.blueLabel}
-          options={[
-            { value: 'any', label: copy.blueAny },
-            { value: 'only', label: copy.blueOnly },
-            { value: 'exclude', label: copy.blueExclude },
-          ]}
-        />
-        <div className="flex items-center justify-end gap-1.5">
-          {editingId ? (
-            <ToneButton type="button" variant="ghost" size="xs" onClick={resetForm}>
+      {formOpen ? (
+        <form
+          noValidate
+          className="grid grid-cols-2 gap-1.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void onSubmit();
+          }}
+        >
+          <ToneInput
+            wrapperClassName="col-span-2"
+            placeholder={copy.namePlaceholder}
+            aria-label={copy.namePlaceholder}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <ToneSelect<CustomFilterAction>
+            value={action}
+            onValueChange={setAction}
+            ariaLabel={copy.actionLabel}
+            options={[
+              { value: 'fold', label: copy.fold },
+              { value: 'mark', label: copy.mark },
+            ]}
+          />
+          <ToneSelect<CustomFilterScope>
+            value={applyOn}
+            onValueChange={setApplyOn}
+            ariaLabel={copy.scopeLabel}
+            options={[
+              { value: 'all', label: copy.scopeAll },
+              { value: 'replies', label: copy.scopeReplies },
+              { value: 'search', label: copy.scopeSearch },
+            ]}
+          />
+          <ToneInput
+            placeholder={copy.bioPlaceholder}
+            aria-label={copy.bioPlaceholder}
+            value={bioContains}
+            onChange={(e) => setBioContains(e.target.value)}
+          />
+          <ToneInput
+            placeholder={copy.nameContainsPlaceholder}
+            aria-label={copy.nameContainsPlaceholder}
+            value={nameContains}
+            onChange={(e) => setNameContains(e.target.value)}
+          />
+          <ToneInput
+            leadingIcon={
+              <span className="text-[12px] whitespace-nowrap">{copy.minFollowersPrefix}</span>
+            }
+            placeholder="0"
+            aria-label={copy.minFollowersPlaceholder}
+            type="number"
+            min={0}
+            value={minFollowers}
+            onChange={(e) => setMinFollowers(e.target.value)}
+          />
+          <ToneInput
+            leadingIcon={
+              <span className="text-[12px] whitespace-nowrap">{copy.maxFollowersPrefix}</span>
+            }
+            placeholder="0"
+            aria-label={copy.maxFollowersPlaceholder}
+            type="number"
+            min={0}
+            value={maxFollowers}
+            onChange={(e) => setMaxFollowers(e.target.value)}
+          />
+          <ToneInput
+            leadingIcon={<span className="text-[12px] whitespace-nowrap">{copy.maxAgePrefix}</span>}
+            placeholder="30"
+            aria-label={copy.maxAgePlaceholder}
+            type="number"
+            min={0}
+            value={maxAgeDays}
+            onChange={(e) => setMaxAgeDays(e.target.value)}
+          />
+          <ToneInput
+            leadingIcon={
+              <span className="text-[12px] whitespace-nowrap">{copy.minRatioPrefix}</span>
+            }
+            placeholder="0"
+            aria-label={copy.minRatioPlaceholder}
+            type="number"
+            min={0}
+            step="0.5"
+            value={minRatio}
+            onChange={(e) => setMinRatio(e.target.value)}
+          />
+          <ToneInput
+            wrapperClassName="col-span-2"
+            placeholder={copy.countriesPlaceholder}
+            aria-label={copy.countriesPlaceholder}
+            value={countries}
+            onChange={(e) => setCountries(e.target.value)}
+          />
+          <ToneSelect<BlueVerifiedMode>
+            value={blueVerified}
+            onValueChange={setBlueVerified}
+            ariaLabel={copy.blueLabel}
+            options={[
+              { value: 'any', label: copy.blueAny },
+              { value: 'only', label: copy.blueOnly },
+              { value: 'exclude', label: copy.blueExclude },
+            ]}
+          />
+          <div className="flex items-center justify-end gap-1.5">
+            <ToneButton type="button" variant="ghost" size="xs" onClick={() => resetForm(true)}>
               {copy.cancelEdit}
             </ToneButton>
-          ) : null}
-          <ToneButton type="submit" variant="primary" size="xs">
-            {editingId ? copy.saveEdit : copy.addRule}
-          </ToneButton>
-        </div>
-      </form>
+            <ToneButton type="submit" variant="primary" size="xs">
+              {editingId ? copy.saveEdit : copy.addRule}
+            </ToneButton>
+          </div>
+        </form>
+      ) : null}
 
       {error ? (
-        <p role="alert" className="text-[12px] text-[var(--tone-danger-ink)]">
+        <div role="alert" className="text-[13px] text-[var(--tone-danger-ink)]">
           {error}
-        </p>
+        </div>
       ) : null}
 
       {rules.length > 0 ? (
@@ -405,7 +441,7 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
           {rules.map((rule) => (
             <li
               key={rule.id}
-              className="flex items-center justify-between gap-2 rounded-[var(--tone-radius-control,10px)] border border-[var(--tone-border)] bg-[var(--tone-bg-card)] px-2.5 py-1.5 text-[12px]"
+              className="flex items-center justify-between gap-2 rounded-[var(--tone-radius-md)] border border-[var(--tone-border)] bg-[var(--tone-bg-card)] px-2.5 py-1.5 text-[12px]"
             >
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 <ToneCheckbox
@@ -431,15 +467,17 @@ export function CustomRulesSection({ language = 'zh' }: { language?: UiLanguage 
                   {copy.edit}
                 </ToneButton>
                 <ToneButton
-                  variant="ghost"
+                  variant={isArmed(rule.id) ? 'destructive' : 'ghost'}
                   size="xs"
                   onClick={() => {
+                    if (!arm(rule.id)) return;
+                    resetConfirm();
                     void persist(rules.filter((r) => r.id !== rule.id)).then((ok) => {
-                      if (ok && editingId === rule.id) resetForm();
+                      if (ok && editingId === rule.id) resetForm(true);
                     });
                   }}
                 >
-                  {copy.remove}
+                  {isArmed(rule.id) ? copy.confirmRemove : copy.remove}
                 </ToneButton>
               </div>
             </li>

@@ -1390,9 +1390,10 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     expect(rootEl.querySelector('.settings-ios-root')).toBeNull();
   });
 
-  it('顶栏三态主题按钮可在任意页面一键切换 system / light / dark 并同步 DOM 与存储', async () => {
+  it('顶栏移除重复主题按钮，二级导航与底部 Dock 具备 WAI-ARIA tablist/roving tabIndex，且 openPopupRoute 走 SPA 跳转', async () => {
     const store: Record<string, unknown> = {
       uiLanguage: 'zh',
+      uiSettingsV1: { v: 2, themeMode: 'dark' },
       communitySnapshotV2: communitySnapshot([]),
     };
     (browser.storage.local.get as ReturnType<typeof vi.fn>).mockImplementation(
@@ -1403,46 +1404,51 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     });
 
     const rootEl = renderApp();
-    await waitForLazy(() => rootEl.querySelector('.masthead .nav-theme') !== null);
+    await waitForLazy(() => rootEl.querySelector('.section-subnav [role="tab"]') !== null);
 
-    const getThemeBtn = () => rootEl.querySelector<HTMLButtonElement>('.masthead .nav-theme')!;
-    expect(getThemeBtn().dataset.themeMode).toBe('system');
-    expect(getThemeBtn().getAttribute('aria-label')).toBe('切换外观：跟随系统');
-
-    // system -> light
-    await act(async () => {
-      getThemeBtn().click();
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    expect(getThemeBtn().dataset.themeMode).toBe('light');
-    expect(document.documentElement.classList.contains('dark')).toBe(false);
-    expect(document.documentElement.dataset.toneMode).toBe('light');
-    expect(localStorage.getItem(UI_THEME_CACHE_KEY)).toBe('light');
-    expect(storageSet).toHaveBeenCalledWith({
-      uiSettingsV1: expect.objectContaining({ themeMode: 'light' }),
-    });
-
-    // light -> dark
-    await act(async () => {
-      getThemeBtn().click();
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    expect(getThemeBtn().dataset.themeMode).toBe('dark');
+    // 顶栏不再重复放置主题切换按钮（主题统一收纳于设置→通用），且同步读取存储中的 dark 主题
+    expect(rootEl.querySelector('.masthead .nav-theme')).toBeNull();
     expect(document.documentElement.classList.contains('dark')).toBe(true);
     expect(document.documentElement.dataset.toneMode).toBe('dark');
     expect(localStorage.getItem(UI_THEME_CACHE_KEY)).toBe('dark');
-    expect(storageSet).toHaveBeenCalledWith({
-      uiSettingsV1: expect.objectContaining({ themeMode: 'dark' }),
-    });
 
-    // 进入设置页后顶栏依然保留一键切换按钮，点击 dark -> system
-    await openSettingsRoot(rootEl);
-    expect(getThemeBtn().dataset.themeMode).toBe('dark');
+    // 顶栏二级导航与底部 Dock 均具备 role="tablist" / role="tab" / aria-selected / roving tabIndex
+    const subnavList = rootEl.querySelector('.section-subnav');
+    expect(subnavList?.getAttribute('role')).toBe('tablist');
+    const subnavTabs = [
+      ...rootEl.querySelectorAll<HTMLButtonElement>('.section-subnav [role="tab"]'),
+    ];
+    expect(subnavTabs.length).toBeGreaterThanOrEqual(2);
+    expect(subnavTabs[0]?.getAttribute('aria-selected')).toBe('true');
+    expect(subnavTabs[0]?.tabIndex).toBe(0);
+    expect(subnavTabs[1]?.getAttribute('aria-selected')).toBe('false');
+    expect(subnavTabs[1]?.tabIndex).toBe(-1);
+    expect(
+      rootEl
+        .querySelector('.section-subnav .tone-pill-indicator')
+        ?.getAttribute('data-tone-glass-overlay'),
+    ).toBe('true');
+
+    const dockList = rootEl.querySelector('.floating-dock [role="tablist"]');
+    expect(dockList).not.toBeNull();
+    const dockTabs = [...rootEl.querySelectorAll<HTMLButtonElement>('.floating-dock [role="tab"]')];
+    expect(dockTabs.length).toBe(3);
+    expect(dockTabs.filter((tab) => tab.tabIndex === 0)).toHaveLength(1);
+    expect(dockTabs.filter((tab) => tab.getAttribute('aria-selected') === 'true')).toHaveLength(1);
+    expect(
+      rootEl
+        .querySelector('.floating-dock .tone-pill-indicator')
+        ?.getAttribute('data-tone-glass-overlay'),
+    ).toBe('true');
+
+    // openPopupRoute 直接走 SPA 回调切到设置→关键词，零整页刷新
+    const { openPopupRoute } = await import('./views/shared');
     await act(async () => {
-      getThemeBtn().click();
+      openPopupRoute('?view=keywords');
       await new Promise((r) => setTimeout(r, 0));
     });
-    expect(getThemeBtn().dataset.themeMode).toBe('system');
-    expect(localStorage.getItem(UI_THEME_CACHE_KEY)).toBe('system');
+    await waitForLazy(() => rootEl.querySelector('.masthead-settings-title') !== null);
+    expect(rootEl.querySelector('.masthead-settings-title')?.textContent).toBe('关键词');
+    expect(rootEl.querySelector('.floating-dock')).toBeNull();
   });
 });

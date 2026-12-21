@@ -999,7 +999,9 @@ describe('profile-model', () => {
 
     // 作用域分段 Tab 顺序与热帖一致：我看过的在前，全站在后
     const tabLabels = [
-      ...el.querySelectorAll<HTMLButtonElement>('.creator-board [role="tab"]'),
+      ...el.querySelectorAll<HTMLButtonElement>(
+        '.creator-board [role="radio"], .creator-board [role="tab"]',
+      ),
     ].map((b) => {
       const clone = b.cloneNode(true) as HTMLElement;
       clone.querySelectorAll('[aria-hidden="true"]').forEach((node) => node.remove());

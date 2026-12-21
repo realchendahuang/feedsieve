@@ -34,7 +34,7 @@ const buttonVariants = cva(
       },
       pill: {
         false: 'rounded-[var(--tone-radius-md)] [corner-shape:var(--tone-corner-shape)]',
-        true: 'rounded-full [corner-shape:round]',
+        true: 'rounded-[var(--tone-radius-pill)] [corner-shape:superellipse(1.06)]',
       },
     },
     defaultVariants: {

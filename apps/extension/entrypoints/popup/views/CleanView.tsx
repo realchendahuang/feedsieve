@@ -1,4 +1,4 @@
-import type { CommunityEntry } from '@feedsieve/community-lists';
+import { MARK_STRENGTHS, type CommunityEntry, type MarkStrength } from '@feedsieve/community-lists';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ToneBadge,
@@ -6,10 +6,18 @@ import {
   ToneCheckbox,
   ToneEmptyState,
   ToneHelpIcon,
+  ToneSegmentedControl,
+  ToneSwitch,
   ToneTooltip,
 } from '../../../src/components/ui';
 import { addAllowlist } from '../../../src/lib/community/allowlist';
-import { subscribeCommunity } from '../../../src/lib/community/community-settings';
+import { getBlockedAccounts, subscribeBlocked } from '../../../src/lib/community/blocked-accounts';
+import {
+  getCommunitySettings,
+  setCommunitySettings,
+  subscribeCommunity,
+  type CommunitySettings,
+} from '../../../src/lib/community/community-settings';
 import {
   getContributionStats,
   hasAnyContribution,
@@ -40,6 +48,7 @@ import {
   openPopupRoute,
   openXPage,
   SkeletonList,
+  STRENGTH_LABELS,
   TipText,
   useArmedConfirm,
   type PageMarkedItem,
@@ -186,6 +195,8 @@ export default function CleanView({
   const [safety, setSafety] = useState<SafetyLedger | null>(null);
   const [safetyUsed, setSafetyUsed] = useState(0);
   const [contributionStats, setContributionStats] = useState<ContributionStats | null>(null);
+  const [communitySettings, setCommunitySettingsState] = useState<CommunitySettings | null>(null);
+  const [blockedCount, setBlockedCount] = useState<number | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   /** 纯成功结果自动清理；含失败明细时保留到下次操作或刷新，避免用户来不及查看失败原因 */
@@ -237,6 +248,19 @@ export default function CleanView({
       setSafety(ledger);
       setSafetyUsed(usedInWindow(ledger, Date.now()));
     });
+    const refreshCommunityState = (): void => {
+      void getCommunitySettings()
+        .then((next) => {
+          if (active) setCommunitySettingsState(next);
+        })
+        .catch(() => undefined);
+    };
+    refreshCommunityState();
+    void getBlockedAccounts()
+      .then((list) => {
+        if (active) setBlockedCount(list.length);
+      })
+      .catch(() => undefined);
     const refreshContributionStats = (): void => {
       void getContributionStats()
         .then((stats) => {
@@ -254,8 +278,14 @@ export default function CleanView({
         setSafety(ledger);
         setSafetyUsed(usedInWindow(ledger, Date.now()));
       }),
+      subscribeBlocked((list) => {
+        if (active) setBlockedCount(list.length);
+      }),
       subscribeCommunity(() => {
-        if (active) refreshContributionStats();
+        if (active) {
+          refreshCommunityState();
+          refreshContributionStats();
+        }
       }),
     ];
     return () => {
@@ -493,6 +523,19 @@ export default function CleanView({
       />
     ) : null;
 
+  async function updateQuickFilter(patch: {
+    enabled?: boolean;
+    strength?: MarkStrength;
+  }): Promise<void> {
+    setCommunitySettingsState((prev) => (prev ? { ...prev, ...patch } : prev));
+    try {
+      const saved = await setCommunitySettings(patch);
+      setCommunitySettingsState(saved);
+    } catch {
+      notify(t.failed);
+    }
+  }
+
   const busy = running || queueActive || pauseDestructive;
 
   return (
@@ -502,6 +545,53 @@ export default function CleanView({
           {killSwitchActive ? t.killSwitchActive(killSwitchReason) : t.blockUnavailable}
         </p>
       ) : null}
+
+      <section
+        className="block flex flex-col gap-2 pb-2.5"
+        aria-label={t.filterRules}
+        data-testid="clean-quick-bar"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ToneSwitch
+              checked={communitySettings?.enabled ?? true}
+              disabled={communitySettings === null}
+              label={t.autoMark}
+              onCheckedChange={(enabled) => void updateQuickFilter({ enabled })}
+            />
+            <span className="text-[13px] font-medium text-[var(--tone-ink)]">{t.autoMark}</span>
+          </div>
+          <ToneButton
+            variant="ghost"
+            size="xs"
+            className="text-button tone-tabular shrink-0"
+            data-testid="clean-blocked-link"
+            onClick={() => openPopupRoute('?view=lists&list=blocked')}
+          >
+            <span>{t.manageBlocked}</span>
+            {blockedCount !== null && blockedCount > 0 ? (
+              <span className="text-[var(--tone-ink-muted)]">{blockedCount}</span>
+            ) : null}
+            <AppIcon name="chevron" size={13} />
+          </ToneButton>
+        </div>
+        {(communitySettings?.enabled ?? true) ? (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] text-[var(--tone-ink-secondary)]">{t.strength}</span>
+            <ToneSegmentedControl
+              ariaLabel={t.strength}
+              size="sm"
+              value={communitySettings?.strength ?? 'standard'}
+              onChange={(strength: MarkStrength) => void updateQuickFilter({ strength })}
+              items={MARK_STRENGTHS.map((strength: MarkStrength) => ({
+                value: strength,
+                label: STRENGTH_LABELS[language][strength],
+                disabled: communitySettings === null,
+              }))}
+            />
+          </div>
+        ) : null}
+      </section>
 
       <section className="block" aria-label={t.pageMarked}>
         <div className="block-head">

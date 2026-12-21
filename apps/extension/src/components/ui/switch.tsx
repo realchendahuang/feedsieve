@@ -16,18 +16,13 @@ export interface ToneSwitchProps extends Omit<
 }
 
 const TRACK_SIZE = {
-  sm: 'h-[20px] w-[34px] p-[2px]',
-  md: 'h-[22px] w-[38px] p-[2px]',
-} as const;
-
-const THUMB_SIZE = {
-  sm: 'size-[16px] data-[checked]:translate-x-[14px]',
-  md: 'size-[18px] data-[checked]:translate-x-[16px]',
+  sm: '[--tone-switch-w:36px] [--tone-switch-h:20px] [--tone-switch-thumb:16px] [--tone-switch-travel:16px]',
+  md: '',
 } as const;
 
 /**
- * Accessible Base UI toggle switch with Cobalt (`--tone-control-accent`) checked track
- * and elevated specular thumb.
+ * Accessible Base UI toggle switch aligned with Tone UI v1.3 `.tone-switch` / `.tone-switch-thumb`
+ * single-source travel (`translate3d(var(--tone-switch-travel), 0, 0)`) and press droplet lens.
  */
 export function ToneSwitch({
   checked,
@@ -35,7 +30,7 @@ export function ToneSwitch({
   onCheckedChange,
   label,
   showLabel = false,
-  size = 'sm',
+  size = 'md',
   disabled,
   className,
   'aria-label': ariaLabel,
@@ -50,7 +45,7 @@ export function ToneSwitch({
       aria-label={ariaLabel ?? (showLabel ? undefined : label)}
       onCheckedChange={onCheckedChange ? (next) => onCheckedChange(next) : undefined}
       className={cn(
-        'tone-focus relative inline-flex shrink-0 cursor-pointer items-center rounded-full border-0 bg-[var(--tone-switch-track)] transition-[background-color,box-shadow] duration-[var(--tone-dur-control,160ms)] ease-[var(--tone-ease-out)] motion-reduce:transition-none data-[checked]:bg-[var(--tone-control-accent)] disabled:cursor-not-allowed disabled:opacity-45 [corner-shape:round]',
+        'tone-switch tone-focus shrink-0 border-0 motion-reduce:transition-none',
         TRACK_SIZE[size],
         className,
       )}
@@ -58,10 +53,7 @@ export function ToneSwitch({
     >
       <BaseSwitch.Thumb
         data-slot="switch-thumb"
-        className={cn(
-          'pointer-events-none block rounded-full bg-[var(--tone-switch-thumb-checked,#ffffff)] shadow-[var(--tone-switch-thumb-checked-shadow)] transition-transform duration-[var(--tone-dur-control,160ms)] ease-[var(--tone-ease-out)] motion-reduce:transition-none [corner-shape:round]',
-          THUMB_SIZE[size],
-        )}
+        className="tone-switch-thumb pointer-events-none motion-reduce:transition-none"
       />
     </BaseSwitch.Root>
   );

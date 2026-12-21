@@ -9,6 +9,7 @@ import {
   type AllowlistItem,
 } from '../../../../src/lib/community/allowlist';
 import { UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
+import { showToast } from '../../../../src/lib/platform/toast';
 import {
   allowlistReason,
   AppIcon,
@@ -63,10 +64,31 @@ export default function AllowlistPage({
     }
   }
 
-  async function remove(handle: string): Promise<void> {
+  async function remove(item: AllowlistItem): Promise<void> {
     try {
-      await removeAllowed(handle);
+      await removeAllowed(item.handle);
       await browser.runtime.sendMessage({ type: 'feedsieve:labels-sync' }).catch(() => undefined);
+      showToast(
+        language === 'zh'
+          ? `已移出白名单 @${item.handle}`
+          : `Removed @${item.handle} from allowlist`,
+        {
+          actions: [
+            {
+              label: t.hotUndo,
+              run: () => {
+                void addAllowlist(item.handle, undefined, undefined, item.displayName)
+                  .then(() =>
+                    browser.runtime
+                      .sendMessage({ type: 'feedsieve:labels-sync' })
+                      .catch(() => undefined),
+                  )
+                  .catch(() => notify(t.failed));
+              },
+            },
+          ],
+        },
+      );
     } catch {
       notify(t.openXNotice);
     }
@@ -112,6 +134,7 @@ export default function AllowlistPage({
         <ToneEmptyState
           illustration="shield"
           title={t.allowlistEmpty}
+          className="!border-0 !bg-transparent !py-4 !shadow-none"
           action={
             <ToneButton variant="secondary" size="sm" onClick={() => inputRef.current?.focus()}>
               {t.allowlistAdd}
@@ -147,7 +170,7 @@ export default function AllowlistPage({
                     size="icon-xs"
                     className="icon-button"
                     aria-label={`${t.removeAllowlist}: @${item.handle}`}
-                    onClick={() => void remove(item.handle)}
+                    onClick={() => void remove(item)}
                   >
                     <AppIcon name="x" size={14} />
                   </ToneButton>

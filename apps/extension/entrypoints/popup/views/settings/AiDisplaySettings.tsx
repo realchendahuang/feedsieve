@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import { ToneSegmentedControl, ToneSwitch } from '../../../../src/components/ui';
 import {
+  AI_SETTINGS_KEY,
   getAiSettings,
   setAiSettings,
   type AiCheckSettings,
@@ -46,13 +47,22 @@ export function AiDisplaySettings({ language }: { language: UiLanguage }) {
 
   useEffect(() => {
     let active = true;
-    void getAiSettings()
-      .then((value) => {
-        if (active) setSettings(value);
-      })
-      .catch(() => undefined);
+    const load = (): void => {
+      void getAiSettings()
+        .then((value) => {
+          if (active) setSettings(value);
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string): void => {
+      if (area !== 'local' || !(AI_SETTINGS_KEY in changes)) return;
+      load();
+    };
+    browser.storage.onChanged.addListener(onChanged);
     return () => {
       active = false;
+      browser.storage.onChanged.removeListener(onChanged);
     };
   }, []);
 

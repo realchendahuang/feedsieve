@@ -660,106 +660,115 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
     openPopupRoute('?view=keywords');
   }
 
-  const bridgeCard = isNativeRestricted ? (
-    <ToneCard
-      radius="md"
-      role="status"
-      className="alert mute-bridge mb-2.5 flex flex-col gap-2 bg-[var(--tone-bg-subtle)] p-2.5 text-[var(--tone-ink)]"
-    >
-      <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--tone-ink)]">
-        <ToneStatusIcon tone="warning" size="sm" className="shrink-0" />
-        <span className="inline-flex min-w-0 items-center gap-1 leading-snug">
-          <span>{isNoTab ? t.noTab : isSignerUnavailable ? copy.signerMessage : t.loadFailed}</span>
-          <ToneHelpIcon text={copy.bridgeHint} />
+  // 非 X 页面下「推荐词包」可直接复制与导入本地，不挂报错横幅；「我的静音词」仅展示轻提示条
+  const showBridgeBar = isNativeRestricted && !(isNoTab && tab === 'library');
+  // 只有未受限或新版 X 自动落本地（signer_unavailable）时展示输入表单，避免非 X 页保留必败表单
+  const showMineAddForm = !isNativeRestricted || isSignerUnavailable;
+
+  const bridgeCard = showBridgeBar ? (
+    isNoTab ? (
+      <div
+        role="status"
+        className="mute-bridge mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--tone-border)] pb-2 text-[13px] text-[var(--tone-ink-secondary)]"
+      >
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <ToneStatusIcon tone="warning" size="sm" className="shrink-0" />
+          <span className="truncate text-[var(--tone-ink)]">{t.noTab}</span>
         </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {isSignerUnavailable ? (
-          <>
-            {importableCachedRules.length > 0 ? (
-              <ToneButton
-                variant="primary"
-                size="xs"
-                loading={busy === 'local:cached'}
-                disabled={busy !== null}
-                onClick={() => void handleBridgeImport()}
-              >
-                {copy.importCachedLocal(importableCachedRules.length)}
-              </ToneButton>
-            ) : null}
+        <div className="flex shrink-0 items-center gap-1">
+          <ToneButton variant="secondary" size="xs" onClick={() => void openXPage('/home')}>
+            {copy.openX}
+          </ToneButton>
+          {importableCachedRules.length > 0 ? (
             <ToneButton
-              variant={importableCachedRules.length > 0 ? 'secondary' : 'primary'}
+              variant="ghost"
               size="xs"
-              render={<a href={X_MUTED_KEYWORDS_URL} target="_blank" rel="noreferrer noopener" />}
+              loading={busy === 'local:cached'}
+              disabled={busy !== null}
+              onClick={() => void importToLocal(importableCachedRules, 'local:cached')}
             >
-              {copy.openSettings}
+              {copy.importCachedLocal(importableCachedRules.length)}
             </ToneButton>
-            {importableCachedRules.length === 0 ? (
-              <ToneButton
-                variant="ghost"
-                size="xs"
-                onClick={() => openPopupRoute('?view=keywords')}
-              >
-                {copy.manageLocal}
-              </ToneButton>
-            ) : null}
-          </>
-        ) : isNoTab ? (
-          <>
-            <ToneButton variant="primary" size="xs" onClick={() => void openXPage('/home')}>
-              {copy.openX}
+          ) : (
+            <ToneButton variant="ghost" size="xs" onClick={() => openPopupRoute('?view=keywords')}>
+              {copy.manageLocal}
             </ToneButton>
-            <ToneButton variant="secondary" size="xs" onClick={() => void refresh(true)}>
-              {t.retry}
-            </ToneButton>
-            {importableCachedRules.length > 0 ? (
-              <ToneButton
-                variant="ghost"
-                size="xs"
-                loading={busy === 'local:cached'}
-                disabled={busy !== null}
-                onClick={() => void importToLocal(importableCachedRules, 'local:cached')}
-              >
-                {copy.importCachedLocal(importableCachedRules.length)}
-              </ToneButton>
-            ) : (
-              <ToneButton
-                variant="ghost"
-                size="xs"
-                onClick={() => openPopupRoute('?view=keywords')}
-              >
-                {copy.manageLocal}
-              </ToneButton>
-            )}
-          </>
-        ) : (
-          <>
-            <ToneButton variant="secondary" size="xs" onClick={() => void refresh(true)}>
-              {t.retry}
-            </ToneButton>
-            {importableCachedRules.length > 0 ? (
-              <ToneButton
-                variant="ghost"
-                size="xs"
-                loading={busy === 'local:cached'}
-                disabled={busy !== null}
-                onClick={() => void importToLocal(importableCachedRules, 'local:cached')}
-              >
-                {copy.importCachedLocal(importableCachedRules.length)}
-              </ToneButton>
-            ) : (
-              <ToneButton
-                variant="ghost"
-                size="xs"
-                onClick={() => openPopupRoute('?view=keywords')}
-              >
-                {copy.manageLocal}
-              </ToneButton>
-            )}
-          </>
-        )}
+          )}
+        </div>
       </div>
-    </ToneCard>
+    ) : (
+      <ToneCard
+        radius="md"
+        role="status"
+        className="alert mute-bridge mb-2.5 flex flex-col gap-2 bg-[var(--tone-bg-subtle)] p-2.5 text-[var(--tone-ink)]"
+      >
+        <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--tone-ink)]">
+          <ToneStatusIcon tone="warning" size="sm" className="shrink-0" />
+          <span className="inline-flex min-w-0 items-center gap-1 leading-snug">
+            <span>{isSignerUnavailable ? copy.signerMessage : t.loadFailed}</span>
+            <ToneHelpIcon text={copy.bridgeHint} />
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {isSignerUnavailable ? (
+            <>
+              {importableCachedRules.length > 0 ? (
+                <ToneButton
+                  variant="primary"
+                  size="xs"
+                  loading={busy === 'local:cached'}
+                  disabled={busy !== null}
+                  onClick={() => void handleBridgeImport()}
+                >
+                  {copy.importCachedLocal(importableCachedRules.length)}
+                </ToneButton>
+              ) : null}
+              <ToneButton
+                variant={importableCachedRules.length > 0 ? 'secondary' : 'primary'}
+                size="xs"
+                render={<a href={X_MUTED_KEYWORDS_URL} target="_blank" rel="noreferrer noopener" />}
+              >
+                {copy.openSettings}
+              </ToneButton>
+              {importableCachedRules.length === 0 ? (
+                <ToneButton
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => openPopupRoute('?view=keywords')}
+                >
+                  {copy.manageLocal}
+                </ToneButton>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <ToneButton variant="secondary" size="xs" onClick={() => void refresh(true)}>
+                {t.retry}
+              </ToneButton>
+              {importableCachedRules.length > 0 ? (
+                <ToneButton
+                  variant="ghost"
+                  size="xs"
+                  loading={busy === 'local:cached'}
+                  disabled={busy !== null}
+                  onClick={() => void importToLocal(importableCachedRules, 'local:cached')}
+                >
+                  {copy.importCachedLocal(importableCachedRules.length)}
+                </ToneButton>
+              ) : (
+                <ToneButton
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => openPopupRoute('?view=keywords')}
+                >
+                  {copy.manageLocal}
+                </ToneButton>
+              )}
+            </>
+          )}
+        </div>
+      </ToneCard>
+    )
   ) : null;
 
   const consentPanel = pendingWrite ? (
@@ -930,37 +939,39 @@ export default function MuteView({ language, notify, sendToXPage }: MuteViewProp
         </section>
       ) : (
         <section className="block" aria-label={t.title}>
-          <form
-            className="inline-form mute-add-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void addPhrase(phrase, 'form');
-            }}
-          >
-            <ToneInput
-              size="sm"
-              wrapperClassName="flex-1"
-              value={phrase}
-              maxLength={MAX_MUTE_PHRASE_LENGTH}
-              clearable
-              clearLabel={copy.clear}
-              onClear={() => setPhrase('')}
-              disabled={busy !== null}
-              placeholder={t.addPlaceholder}
-              aria-label={t.addPlaceholder}
-              onChange={(event) => setPhrase(event.target.value)}
-            />
-            <ToneButton
-              type="submit"
-              variant={isSignerUnavailable ? 'primary' : 'secondary'}
-              size="sm"
-              className={isSignerUnavailable ? undefined : 'secondary-button'}
-              loading={busy === 'add:form' || busy === 'local:form'}
-              disabled={busy !== null || !phrase.trim()}
+          {showMineAddForm ? (
+            <form
+              className="inline-form mute-add-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void addPhrase(phrase, 'form');
+              }}
             >
-              {isSignerUnavailable ? copy.addLocally : t.add}
-            </ToneButton>
-          </form>
+              <ToneInput
+                size="sm"
+                wrapperClassName="flex-1"
+                value={phrase}
+                maxLength={MAX_MUTE_PHRASE_LENGTH}
+                clearable
+                clearLabel={copy.clear}
+                onClear={() => setPhrase('')}
+                disabled={busy !== null}
+                placeholder={t.addPlaceholder}
+                aria-label={t.addPlaceholder}
+                onChange={(event) => setPhrase(event.target.value)}
+              />
+              <ToneButton
+                type="submit"
+                variant={isSignerUnavailable ? 'primary' : 'secondary'}
+                size="sm"
+                className={isSignerUnavailable ? undefined : 'secondary-button'}
+                loading={busy === 'add:form' || busy === 'local:form'}
+                disabled={busy !== null || !phrase.trim()}
+              >
+                {isSignerUnavailable ? copy.addLocally : t.add}
+              </ToneButton>
+            </form>
+          ) : null}
 
           {rules.length > 5 || mineQueryKey ? (
             <div className="mute-search-field">

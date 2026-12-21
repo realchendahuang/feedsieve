@@ -1102,4 +1102,18 @@ describe('smoother reading', () => {
     await chooseSort(root, 'opportunity');
     expect(root.querySelector('.crm-reply-tag')?.textContent).toBe('核心互关 · 蓝V');
   });
+
+  it('静默默认筛选不显示蓝色数字角标，偏离默认后才计数', async () => {
+    const root = await renderHotView(async (message) =>
+      message.type === 'feedsieve:hot-posts' ? [HOT] : null,
+    );
+    expect(root.querySelector('.filter-count')).toBeNull();
+
+    await act(async () => root.querySelector<HTMLButtonElement>('.filter-trigger')!.click());
+    const zhChip = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] .chip'),
+    ].find((b) => b.textContent === '仅中文')!;
+    await act(async () => zhChip.click());
+    expect(root.querySelector('.filter-count')?.textContent).toBe('1');
+  });
 });

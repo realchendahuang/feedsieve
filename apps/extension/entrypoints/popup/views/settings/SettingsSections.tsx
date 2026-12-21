@@ -90,7 +90,7 @@ import {
 } from '../../../../src/lib/studio/studio-store';
 import KeywordsView from '../KeywordsView';
 import { AllNotesDirectory, useAccountNotesIndex } from '../ProfileCrmSection';
-import { STRENGTH_HINTS, STRENGTH_LABELS } from '../shared';
+import { STRENGTH_HINTS, STRENGTH_LABELS, useArmedConfirm } from '../shared';
 import AccountNotesBackupRow from './AccountNotesBackupRow';
 import { AiDisplaySettings } from './AiDisplaySettings';
 import AllowlistPage from './AllowlistPage';
@@ -733,7 +733,7 @@ export function FilterDetail({
   return (
     <div className="settings-ios-stack">
       <SettingsGroupCard>
-        <Row label={t.filterNav} hint={t.moduleFilterHint}>
+        <Row label={t.filterNav}>
           <ToneSwitch
             checked={modules?.filter ?? true}
             disabled={modules === null}
@@ -744,7 +744,7 @@ export function FilterDetail({
       </SettingsGroupCard>
 
       <SettingsGroupCard title={t.filterRules}>
-        <Row label={t.autoMark} hint={t.autoMarkHint}>
+        <Row label={t.autoMark}>
           <ToneSwitch
             checked={community.enabled}
             label={t.autoMark}
@@ -766,12 +766,11 @@ export function FilterDetail({
         <Row label={t.dailyBudget} hint={t.dailyBudgetHint}>
           <ToneInput
             size="sm"
-            type="number"
-            min={1}
+            type="text"
             inputMode="numeric"
             aria-label={t.dailyBudget}
             wrapperClassName="w-20"
-            className="number-input tone-tabular"
+            className="tone-tabular text-center"
             value={budgetDraft ?? ''}
             placeholder={budgetDraft == null ? '…' : undefined}
             onChange={(event) => setBudgetDraft(event.target.value)}
@@ -792,98 +791,91 @@ export function FilterDetail({
             onCheckedChange={(enabled) => void updateUi('cleanUi', enabled)}
           />
         </Row>
-        <Row label={t.cleanForYou} hint={t.cleanForYouHint}>
-          <ToneSwitch
-            checked={ui?.hideForYou ?? false}
-            disabled={!ui?.cleanUi}
-            label={t.cleanForYou}
-            onCheckedChange={(enabled) => void updateUi('hideForYou', enabled)}
-          />
-        </Row>
-        <Row label={t.cleanSearchLatest} hint={t.cleanSearchLatestHint}>
-          <ToneSwitch
-            checked={ui?.searchDefaultLatest ?? false}
-            disabled={!ui?.cleanUi}
-            label={t.cleanSearchLatest}
-            onCheckedChange={(enabled) => void updateUi('searchDefaultLatest', enabled)}
-          />
-        </Row>
-        <Row label={t.cleanWideTimeline} hint={t.cleanWideTimelineHint}>
-          <ToneSwitch
-            checked={ui?.wideTimeline ?? false}
-            disabled={!ui?.cleanUi}
-            label={t.cleanWideTimeline}
-            onCheckedChange={(enabled) => void updateUi('wideTimeline', enabled)}
-          />
-        </Row>
-        <Row label={t.cleanTrends} hint={t.cleanTrendsHint}>
-          <ToneSwitch
-            checked={ui?.hideTrends ?? false}
-            disabled={!ui?.cleanUi}
-            label={t.cleanTrends}
-            onCheckedChange={(enabled) => void updateUi('hideTrends', enabled)}
-          />
-        </Row>
-        <Row label={t.cleanWhoToFollow} hint={t.cleanWhoToFollowHint}>
-          <ToneSwitch
-            checked={ui?.hideWhoToFollow ?? false}
-            disabled={!ui?.cleanUi}
-            label={t.cleanWhoToFollow}
-            onCheckedChange={(enabled) => void updateUi('hideWhoToFollow', enabled)}
-          />
-        </Row>
-        <Row label={t.cleanPromoted} hint={t.cleanPromotedHint}>
-          <ToneSwitch
-            checked={ui?.hidePromoted ?? false}
-            disabled={!ui?.cleanUi}
-            label={t.cleanPromoted}
-            onCheckedChange={(enabled) => void updateUi('hidePromoted', enabled)}
-          />
-        </Row>
-        <Row label={t.cleanPromoteButton} hint={t.cleanPromoteButtonHint}>
-          <ToneSwitch
-            checked={ui?.hidePromoteButton ?? false}
-            disabled={!ui?.cleanUi}
-            label={t.cleanPromoteButton}
-            onCheckedChange={(enabled) => void updateUi('hidePromoteButton', enabled)}
-          />
-        </Row>
-        <Row label={t.cleanGrok} hint={t.cleanGrokHint}>
-          <ToneSwitch
-            checked={ui?.hideGrok ?? false}
-            disabled={!ui?.cleanUi}
-            label={t.cleanGrok}
-            onCheckedChange={(enabled) => void updateUi('hideGrok', enabled)}
-          />
-        </Row>
-        <Row label={t.cleanPremiumReplies} hint={t.cleanPremiumRepliesHint}>
-          <ToneSwitch
-            checked={ui?.dimPremiumReplies ?? false}
-            disabled={!ui?.cleanUi}
-            label={t.cleanPremiumReplies}
-            onCheckedChange={(enabled) => void updateUi('dimPremiumReplies', enabled)}
-          />
-        </Row>
-        <Row label={t.cleanMetrics} hint={t.cleanMetricsHint}>
-          <ToneSwitch
-            checked={ui?.hideMetrics ?? false}
-            disabled={!ui?.cleanUi}
-            label={t.cleanMetrics}
-            onCheckedChange={(enabled) => void updateUi('hideMetrics', enabled)}
-          />
-        </Row>
-        <Row label={t.cleanFont} hint={t.cleanFontHint}>
-          <ToneSwitch
-            checked={ui?.systemFont ?? false}
-            disabled={!ui?.cleanUi}
-            label={t.cleanFont}
-            onCheckedChange={(enabled) => void updateUi('systemFont', enabled)}
-          />
-        </Row>
+        {ui?.cleanUi ? (
+          <>
+            <Row label={t.cleanForYou}>
+              <ToneSwitch
+                checked={ui.hideForYou}
+                label={t.cleanForYou}
+                onCheckedChange={(enabled) => void updateUi('hideForYou', enabled)}
+              />
+            </Row>
+            <Row label={t.cleanSearchLatest}>
+              <ToneSwitch
+                checked={ui.searchDefaultLatest}
+                label={t.cleanSearchLatest}
+                onCheckedChange={(enabled) => void updateUi('searchDefaultLatest', enabled)}
+              />
+            </Row>
+            <Row label={t.cleanWideTimeline}>
+              <ToneSwitch
+                checked={ui.wideTimeline}
+                label={t.cleanWideTimeline}
+                onCheckedChange={(enabled) => void updateUi('wideTimeline', enabled)}
+              />
+            </Row>
+            <Row label={t.cleanTrends}>
+              <ToneSwitch
+                checked={ui.hideTrends}
+                label={t.cleanTrends}
+                onCheckedChange={(enabled) => void updateUi('hideTrends', enabled)}
+              />
+            </Row>
+            <Row label={t.cleanWhoToFollow}>
+              <ToneSwitch
+                checked={ui.hideWhoToFollow}
+                label={t.cleanWhoToFollow}
+                onCheckedChange={(enabled) => void updateUi('hideWhoToFollow', enabled)}
+              />
+            </Row>
+            <Row label={t.cleanPromoted}>
+              <ToneSwitch
+                checked={ui.hidePromoted}
+                label={t.cleanPromoted}
+                onCheckedChange={(enabled) => void updateUi('hidePromoted', enabled)}
+              />
+            </Row>
+            <Row label={t.cleanPromoteButton}>
+              <ToneSwitch
+                checked={ui.hidePromoteButton}
+                label={t.cleanPromoteButton}
+                onCheckedChange={(enabled) => void updateUi('hidePromoteButton', enabled)}
+              />
+            </Row>
+            <Row label={t.cleanGrok}>
+              <ToneSwitch
+                checked={ui.hideGrok}
+                label={t.cleanGrok}
+                onCheckedChange={(enabled) => void updateUi('hideGrok', enabled)}
+              />
+            </Row>
+            <Row label={t.cleanPremiumReplies}>
+              <ToneSwitch
+                checked={ui.dimPremiumReplies}
+                label={t.cleanPremiumReplies}
+                onCheckedChange={(enabled) => void updateUi('dimPremiumReplies', enabled)}
+              />
+            </Row>
+            <Row label={t.cleanMetrics}>
+              <ToneSwitch
+                checked={ui.hideMetrics}
+                label={t.cleanMetrics}
+                onCheckedChange={(enabled) => void updateUi('hideMetrics', enabled)}
+              />
+            </Row>
+            <Row label={t.cleanFont}>
+              <ToneSwitch
+                checked={ui.systemFont}
+                label={t.cleanFont}
+                onCheckedChange={(enabled) => void updateUi('systemFont', enabled)}
+              />
+            </Row>
+          </>
+        ) : null}
       </SettingsGroupCard>
 
       <SettingsGroupCard title={t.postActionsTitle}>
-        <Row label={t.actionMediaDownload} hint={t.actionMediaDownloadHint}>
+        <Row label={t.actionMediaDownload}>
           <ToneSwitch
             checked={ui?.actionMediaDownload ?? false}
             disabled={ui === null}
@@ -891,7 +883,7 @@ export function FilterDetail({
             onCheckedChange={(enabled) => void updateUi('actionMediaDownload', enabled)}
           />
         </Row>
-        <Row label={t.actionThreadUnroll} hint={t.actionThreadUnrollHint}>
+        <Row label={t.actionThreadUnroll}>
           <ToneSwitch
             checked={ui?.actionThreadUnroll ?? false}
             disabled={ui === null}
@@ -899,7 +891,7 @@ export function FilterDetail({
             onCheckedChange={(enabled) => void updateUi('actionThreadUnroll', enabled)}
           />
         </Row>
-        <Row label={t.actionInlineTranslate} hint={t.actionInlineTranslateHint}>
+        <Row label={t.actionInlineTranslate}>
           <ToneSwitch
             checked={ui?.actionInlineTranslate ?? false}
             disabled={ui === null}
@@ -1062,6 +1054,7 @@ export function DataDetail({
   onUpdateModule: (patch: Partial<ModuleSettings>) => void;
 }) {
   const t = UI_COPY[language];
+  const { isArmed, arm, reset: resetConfirm } = useArmedConfirm();
   const [keywordRules, setKeywordRules] = useState<KeywordRuleSettings | null>(null);
   const [catalog, setCatalog] = useState<KeywordPackCatalog>(BUNDLED_KEYWORD_PACK_CATALOG);
   const [syncing, setSyncing] = useState(false);
@@ -1157,14 +1150,20 @@ export function DataDetail({
         </Row>
         <Row label={t.studioClear} hint={t.studioClearHint}>
           <ToneButton
-            variant="ghost"
+            variant={isArmed('studioClear') ? 'destructive' : 'ghost'}
             size="xs"
-            className="text-button"
+            className={`text-button${isArmed('studioClear') ? ' is-danger' : ''}`}
             onClick={() => {
+              if (!arm('studioClear')) return;
+              resetConfirm();
               void clearCreatorStudioData().then(() => notify(t.studioCleared));
             }}
           >
-            {t.studioClearAction}
+            {isArmed('studioClear')
+              ? language === 'zh'
+                ? '确认清空'
+                : 'Confirm clear'
+              : t.studioClearAction}
           </ToneButton>
         </Row>
       </SettingsGroupCard>

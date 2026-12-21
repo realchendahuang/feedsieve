@@ -58,9 +58,7 @@ import {
 import {
   applyThemeModeToDocument,
   getUiSettings,
-  nextUiThemeMode,
   readCachedUiThemeMode,
-  setUiThemeMode,
   subscribeUiSettings,
   writeCachedUiThemeMode,
   type UiThemeMode,
@@ -77,12 +75,13 @@ import {
   AppIcon,
   asPageMarkedList,
   getChromeSidePanel,
+  registerPopupRouteHandler,
   SkeletonList,
   type AppIconName,
   type PageMarkedItem,
 } from './views/shared';
 import ToastHost from './views/ToastHost';
-import { useToneGlassPill } from './views/use-tone-glass-pill';
+import { useToneLiquidPill } from './views/use-tone-glass-pill';
 
 // 其余视图按需加载：打开弹窗只要热帖这一屏，没理由先把所有界面全部解析一遍。
 const ProfileView = lazy(() => import('./views/ProfileView'));
@@ -242,8 +241,8 @@ interface InitialRoute {
 }
 
 /** 旧链接参数兼容：`?view=lists&list=blocked`、`?view=keywords`、`?view=studio`、`?view=settings` 等。 */
-function initialRoute(): InitialRoute {
-  const params = new URLSearchParams(globalThis.location?.search ?? '');
+function parseRouteFromSearch(search: string): InitialRoute {
+  const params = new URLSearchParams(search);
   const list = params.get('list');
   switch (params.get('view')) {
     case 'clean':
@@ -280,6 +279,10 @@ function initialRoute(): InitialRoute {
   }
 }
 
+function initialRoute(): InitialRoute {
+  return parseRouteFromSearch(globalThis.location?.search ?? '');
+}
+
 /**
  * 同一个 popup.html 既做工具栏弹窗，也做侧边栏（manifest side_panel）。
  * 只有工具栏弹窗是固定 420×600；侧边栏和在标签页里打开时都撑满。
@@ -304,73 +307,17 @@ function detectSidePanel(): boolean {
   return window.innerHeight > 650;
 }
 
-/** 手机上的工具栏弹窗：按屏幕宽度收窄，别让固定 420px 超出屏幕。 */
+/** 手机或窄视口下的工具栏弹窗：按视口与屏幕宽度收窄，别让固定 420px 触发横向溢出。 */
 function fitPopupToScreen(): void {
   if (typeof window === 'undefined') return;
-  const width = Math.min(420, Math.round(window.screen.width || 420));
+  const viewportWidth = window.innerWidth >= 200 ? window.innerWidth : window.screen.width || 420;
+  const width = Math.min(420, Math.round(viewportWidth));
   const height = Math.min(600, Math.round(window.screen.height || 600));
   document.documentElement.style.setProperty('--popup-width', `${width}px`);
   document.documentElement.style.setProperty('--popup-height', `${height}px`);
 }
 
 fitPopupToScreen();
-
-function ThemeModeIcon({ mode }: { mode: UiThemeMode }) {
-  return (
-    <svg
-      key={mode}
-      aria-hidden="true"
-      focusable="false"
-      className="app-icon theme-mode-icon"
-      width={16}
-      height={16}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {mode === 'light' ? (
-        <>
-          <circle cx="12" cy="12" r="4" />
-          <path d="M12 2.5v2M12 19.5v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2.5 12h2M19.5 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-        </>
-      ) : mode === 'dark' ? (
-        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-      ) : (
-        <>
-          <circle cx="12" cy="12" r="8.5" />
-          <path d="M12 3.5a8.5 8.5 0 0 1 0 17V3.5Z" fill="currentColor" stroke="none" />
-        </>
-      )}
-    </svg>
-  );
-}
-
-function themeToggleCopy(
-  mode: UiThemeMode,
-  language: UiLanguage,
-): { label: string; tooltip: string } {
-  if (language === 'zh') {
-    switch (mode) {
-      case 'light':
-        return { label: '切换外观：浅色', tooltip: '外观：浅色（点按切深色）' };
-      case 'dark':
-        return { label: '切换外观：深色', tooltip: '外观：深色（点按跟随系统）' };
-      case 'system':
-        return { label: '切换外观：跟随系统', tooltip: '外观：跟随系统（点按切浅色）' };
-    }
-  }
-  switch (mode) {
-    case 'light':
-      return { label: 'Theme: Light', tooltip: 'Theme: Light (switch to Dark)' };
-    case 'dark':
-      return { label: 'Theme: Dark', tooltip: 'Theme: Dark (switch to System)' };
-    case 'system':
-      return { label: 'Theme: System', tooltip: 'Theme: System (switch to Light)' };
-  }
-}
 
 export default function App() {
   const [language, setLanguage] = useState<UiLanguage>(defaultUiLanguage);
@@ -537,6 +484,8 @@ export default function App() {
       at?: number;
       keyword?: string;
       ids?: string[];
+      dataUrl?: string;
+      filename?: string;
     }): Promise<unknown> => {
       // 只发给当前激活的 x.com 标签页：发给后台标签页可能拉黑错账号。
       const activeTabs = await browser.tabs.query({ active: true, currentWindow: true });
@@ -727,12 +676,16 @@ export default function App() {
     return () => media.removeEventListener('change', apply);
   }, [themeMode]);
 
-  const handleCycleTheme = useCallback((): void => {
-    const next = nextUiThemeMode(themeMode);
-    setThemeMode(next);
-    writeCachedUiThemeMode(next);
-    void setUiThemeMode(next).catch(() => undefined);
-  }, [themeMode]);
+  // 接管 openPopupRoute，实现视图与设置页零刷新 SPA 跳转
+  useEffect(
+    () =>
+      registerPopupRouteHandler((query) => {
+        const next = parseRouteFromSearch(query);
+        showView(next.view);
+        setSettings(next.settings);
+      }),
+    [showView],
+  );
 
   const activeSettingsSection = settings?.section ?? null;
   const settingsOpen = settings !== null;
@@ -908,13 +861,13 @@ export default function App() {
     setSettings(null);
   }
 
-  const subnavPill = useToneGlassPill<PopupView>({
+  const subnavPill = useToneLiquidPill<PopupView>({
     activeValue: !settingsOpen && activeSubTabs.length >= 2 ? effectiveView : null,
     items: activeSubTabs.map((tab) => tab.id),
     onSelect: selectSubView,
   });
 
-  const dockPill = useToneGlassPill<ModuleGroupId>({
+  const dockPill = useToneLiquidPill<ModuleGroupId>({
     activeValue: !settingsOpen && groups.length >= 2 ? activeGroup : null,
     items: groups.map((group) => group.id),
     onSelect: selectGroup,
@@ -946,21 +899,6 @@ export default function App() {
     settings?.section !== null && settings?.section !== undefined
       ? settingsSectionTitle(t, settings.section)
       : t.globalNav;
-  const themeCopy = themeToggleCopy(themeMode, language);
-  const themeToggleButton = (
-    <ToneTooltip content={themeCopy.tooltip} side="bottom">
-      <ToneButton
-        variant="ghost"
-        size="icon-xs"
-        className="icon-button masthead-tool nav-theme"
-        data-theme-mode={themeMode}
-        aria-label={themeCopy.label}
-        onClick={handleCycleTheme}
-      >
-        <ThemeModeIcon mode={themeMode} />
-      </ToneButton>
-    </ToneTooltip>
-  );
 
   // 进入设置页时隐藏底部浮岛 Dock，消除底部设置项遮挡并释出完整可视高度
   const showDock = !settingsOpen && groups.length >= 2;
@@ -983,7 +921,6 @@ export default function App() {
               </ToneButton>
               <span className="masthead-title masthead-settings-title">{settingsHeaderTitle}</span>
               <div className="masthead-tools">
-                {themeToggleButton}
                 {canOpenSidePanel && !isSidePanel ? (
                   <ToneTooltip content={t.openSidePanel} side="bottom">
                     <ToneButton
@@ -1002,65 +939,80 @@ export default function App() {
           ) : (
             <div className="masthead-bar">
               {activeSubTabs.length >= 2 ? (
-                <nav
-                  ref={subnavPill.setHostRef}
-                  className="section-subnav tone-tabs-list"
-                  aria-label={t.secondaryNavigation}
-                  {...subnavPill.hostProps}
-                >
-                  <span
-                    ref={subnavPill.pillRef}
-                    className="tone-glass-pill-active tone-pill-indicator"
-                    data-tone-glass-highlight=""
-                    aria-hidden="true"
-                  />
-                  {activeSubTabs.map((tab) => {
-                    const isActive = effectiveView === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        ref={subnavPill.registerItem(tab.id)}
-                        type="button"
-                        className={`subnav-pill tone-tabs-trigger tone-focus tone-pressable${isActive ? ' is-active' : ''}`}
-                        data-state={isActive ? 'active' : 'inactive'}
-                        aria-current={isActive ? 'page' : undefined}
-                        aria-label={
-                          tab.id === 'filter' && pageCount
-                            ? language === 'zh'
-                              ? `${tab.label}，本页 ${Math.min(pageCount, 99)} 条`
-                              : `${tab.label}, ${Math.min(pageCount, 99)} on page`
-                            : undefined
-                        }
-                        onPointerDown={(event) => subnavPill.onItemPointerDown(event, tab.id)}
-                        onKeyDown={(event) => subnavPill.onItemKeyDown(event, tab.id)}
-                        onClick={() => {
-                          if (subnavPill.shouldSuppressClick()) return;
-                          selectSubView(tab.id);
-                        }}
-                      >
-                        <span className="tone-pill-label" data-label={tab.label}>
-                          {tab.label}
-                        </span>
-                        {tab.id === 'filter' && pageCount ? (
-                          <ToneBadge
-                            tone="accent"
-                            size="sm"
-                            icon={null}
-                            className="nav-badge tone-tabular"
-                            aria-hidden="true"
-                          >
-                            {Math.min(pageCount, 99)}
-                          </ToneBadge>
-                        ) : null}
-                      </button>
-                    );
-                  })}
+                <nav aria-label={t.secondaryNavigation} className="section-subnav-wrap">
+                  <div
+                    ref={subnavPill.setHostRef}
+                    role="tablist"
+                    aria-label={t.secondaryNavigation}
+                    className="section-subnav"
+                    {...subnavPill.hostProps}
+                  >
+                    <span
+                      ref={subnavPill.pillRef}
+                      className="tone-glass-pill-active tone-pill-indicator"
+                      data-tone-glass-highlight=""
+                      data-tone-glass-overlay="true"
+                      aria-hidden="true"
+                    />
+                    {activeSubTabs.map((tab) => {
+                      const isActive = effectiveView === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          ref={subnavPill.registerItem(tab.id)}
+                          type="button"
+                          role="tab"
+                          aria-selected={isActive}
+                          tabIndex={isActive ? 0 : -1}
+                          className={`subnav-pill tone-focus${isActive ? ' is-active' : ''}`}
+                          data-state={isActive ? 'active' : 'inactive'}
+                          aria-label={
+                            tab.id === 'filter' && pageCount
+                              ? language === 'zh'
+                                ? `${tab.label}，本页 ${Math.min(pageCount, 99)} 条`
+                                : `${tab.label}, ${Math.min(pageCount, 99)} on page`
+                              : undefined
+                          }
+                          onPointerDown={(event) => subnavPill.onItemPointerDown(event, tab.id)}
+                          onKeyDown={(event) => subnavPill.onItemKeyDown(event, tab.id)}
+                          onClick={() => {
+                            if (subnavPill.shouldSuppressClick()) return;
+                            selectSubView(tab.id);
+                          }}
+                        >
+                          {isActive && !subnavPill.ready ? (
+                            <span
+                              aria-hidden="true"
+                              data-tone-glass-highlight=""
+                              data-tone-glass-overlay="true"
+                              className="tone-glass-pill-active tone-pill-fallback"
+                            />
+                          ) : null}
+                          <span data-tone-pill-label="" className="tone-pill-label-wrap">
+                            <span className="tone-pill-label" data-label={tab.label}>
+                              {tab.label}
+                            </span>
+                            {tab.id === 'filter' && pageCount ? (
+                              <ToneBadge
+                                tone="accent"
+                                size="sm"
+                                icon={null}
+                                className="nav-badge tone-tabular"
+                                aria-hidden="true"
+                              >
+                                {Math.min(pageCount, 99)}
+                              </ToneBadge>
+                            ) : null}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </nav>
               ) : (
                 <span className="masthead-title">{subTabLabel(effectiveView)}</span>
               )}
               <div className="masthead-tools">
-                {themeToggleButton}
                 {canOpenSidePanel && !isSidePanel ? (
                   <ToneTooltip content={t.openSidePanel} side="bottom">
                     <ToneButton
@@ -1122,6 +1074,9 @@ export default function App() {
                 sendToXPage={sendToXPage}
                 aiEligible={aiEligible}
                 aiListCount={aiEntries.length}
+                pauseDestructive={pauseDestructive}
+                killSwitchActive={killSwitchActive}
+                killSwitchReason={killSwitch?.reason}
               />
             ) : null}
             {viewReady && !settingsOpen && effectiveView === 'filter' ? (
@@ -1171,62 +1126,82 @@ export default function App() {
 
         {showDock ? (
           <div className="floating-dock-wrap">
+            <div className="tone-edge-blur-bottom" aria-hidden="true" />
             <nav
-              ref={dockPill.setHostRef}
               className="floating-dock tone-glass-floating"
               data-tone-glass-radius="pill"
               aria-label={t.primaryNavigation}
-              {...dockPill.hostProps}
             >
-              <span
-                ref={dockPill.pillRef}
-                className="tone-glass-pill-active tone-pill-indicator"
-                data-tone-glass-highlight=""
-                aria-hidden="true"
-              />
-              {groups.map((group) => {
-                const isActive = !settingsOpen && activeGroup === group.id;
-                return (
-                  <button
-                    key={group.id}
-                    ref={dockPill.registerItem(group.id)}
-                    type="button"
-                    className={`dock-item tone-focus tone-pressable${isActive ? ' is-active' : ''}`}
-                    data-state={isActive ? 'active' : 'inactive'}
-                    aria-current={isActive ? 'page' : undefined}
-                    aria-label={
-                      group.id === 'noise' && !isActive && pageCount
-                        ? language === 'zh'
-                          ? `${group.label}，本页 ${Math.min(pageCount, 99)} 条`
-                          : `${group.label}, ${Math.min(pageCount, 99)} on page`
-                        : undefined
-                    }
-                    title={group.title}
-                    onPointerDown={(event) => dockPill.onItemPointerDown(event, group.id)}
-                    onKeyDown={(event) => dockPill.onItemKeyDown(event, group.id)}
-                    onClick={() => {
-                      if (dockPill.shouldSuppressClick()) return;
-                      selectGroup(group.id);
-                    }}
-                  >
-                    <AppIcon name={groupIcon(group.id)} size={15} />
-                    <span className="tone-pill-label" data-label={group.label}>
-                      {group.label}
-                    </span>
-                    {group.id === 'noise' && !isActive && pageCount ? (
-                      <ToneBadge
-                        tone="accent"
-                        size="sm"
-                        icon={null}
-                        className="nav-badge tone-tabular"
-                        aria-hidden="true"
-                      >
-                        {Math.min(pageCount, 99)}
-                      </ToneBadge>
-                    ) : null}
-                  </button>
-                );
-              })}
+              <div
+                ref={dockPill.setHostRef}
+                role="tablist"
+                aria-label={t.primaryNavigation}
+                className="floating-dock-list"
+                {...dockPill.hostProps}
+              >
+                <span
+                  ref={dockPill.pillRef}
+                  className="tone-glass-pill-active tone-pill-indicator"
+                  data-tone-glass-highlight=""
+                  data-tone-glass-overlay="true"
+                  aria-hidden="true"
+                />
+                {groups.map((group) => {
+                  const isActive = !settingsOpen && activeGroup === group.id;
+                  return (
+                    <button
+                      key={group.id}
+                      ref={dockPill.registerItem(group.id)}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      tabIndex={isActive ? 0 : -1}
+                      className={`dock-item tone-focus${isActive ? ' is-active' : ''}`}
+                      data-state={isActive ? 'active' : 'inactive'}
+                      aria-label={
+                        group.id === 'noise' && !isActive && pageCount
+                          ? language === 'zh'
+                            ? `${group.label}，本页 ${Math.min(pageCount, 99)} 条`
+                            : `${group.label}, ${Math.min(pageCount, 99)} on page`
+                          : undefined
+                      }
+                      title={group.title}
+                      onPointerDown={(event) => dockPill.onItemPointerDown(event, group.id)}
+                      onKeyDown={(event) => dockPill.onItemKeyDown(event, group.id)}
+                      onClick={() => {
+                        if (dockPill.shouldSuppressClick()) return;
+                        selectGroup(group.id);
+                      }}
+                    >
+                      {isActive && !dockPill.ready ? (
+                        <span
+                          aria-hidden="true"
+                          data-tone-glass-highlight=""
+                          data-tone-glass-overlay="true"
+                          className="tone-glass-pill-active tone-pill-fallback"
+                        />
+                      ) : null}
+                      <span data-tone-pill-label="" className="tone-pill-label-wrap">
+                        <AppIcon name={groupIcon(group.id)} size={15} />
+                        <span className="tone-pill-label" data-label={group.label}>
+                          {group.label}
+                        </span>
+                        {group.id === 'noise' && !isActive && pageCount ? (
+                          <ToneBadge
+                            tone="accent"
+                            size="sm"
+                            icon={null}
+                            className="nav-badge tone-tabular"
+                            aria-hidden="true"
+                          >
+                            {Math.min(pageCount, 99)}
+                          </ToneBadge>
+                        ) : null}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </nav>
           </div>
         ) : null}

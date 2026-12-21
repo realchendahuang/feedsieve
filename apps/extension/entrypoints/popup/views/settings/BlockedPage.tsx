@@ -12,7 +12,13 @@ import {
 } from '../../../../src/lib/community/manual-reasons';
 import { UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
 import type { UnblockBatchResult } from '../../../../src/lib/queue/run-unblock-batch';
-import { FAILURE_LABELS, formatDate, normalizeManualInput, SkeletonList } from '../shared';
+import {
+  FAILURE_LABELS,
+  formatDate,
+  normalizeManualInput,
+  SkeletonList,
+  useArmedConfirm,
+} from '../shared';
 import type { SubpageSendToXPage } from './types';
 
 interface BlockedPageProps {
@@ -34,6 +40,7 @@ export default function BlockedPage({
   onOpenFilter,
 }: BlockedPageProps) {
   const t = UI_COPY[language];
+  const { isArmed, arm, reset: resetConfirm } = useArmedConfirm();
   const inputRef = useRef<HTMLInputElement>(null);
   const [blocked, setBlocked] = useState<BlockedAccount[] | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -94,7 +101,12 @@ export default function BlockedPage({
         setBlocked(await getBlockedAccounts());
         await refreshPageMarked();
       } else {
-        notify(`${t.failed}: ${response?.code ?? t.unknown}`);
+        const code = response?.code ?? '';
+        const reason =
+          code === 'module-disabled'
+            ? t.filterModuleDisabled
+            : (FAILURE_LABELS[language][code] ?? (code || t.unknown));
+        notify(`${t.failed}: ${reason}`);
       }
     } catch {
       notify(t.openXNotice);
@@ -110,7 +122,11 @@ export default function BlockedPage({
       const response = (await sendToXPage({
         type: 'feedsieve:unblock',
         ...(handle ? { handle } : {}),
-      })) as UnblockBatchResult;
+      })) as UnblockBatchResult | undefined | null;
+      if (!response || !Array.isArray(response.unblocked) || !Array.isArray(response.failed)) {
+        notify(t.openXNotice);
+        return;
+      }
       setResult(response);
       await refreshPageMarked();
     } catch {
@@ -188,21 +204,11 @@ export default function BlockedPage({
         <ToneEmptyState
           illustration="shield"
           title={t.noBlocked}
+          className="!border-0 !bg-transparent !py-4 !shadow-none"
           action={
             onOpenFilter ? (
               <ToneButton variant="secondary" size="sm" onClick={onOpenFilter}>
                 {language === 'zh' ? '前往过滤与净化' : 'Filter & clean'}
-              </ToneButton>
-            ) : (
-              <ToneButton variant="secondary" size="sm" onClick={() => inputRef.current?.focus()}>
-                {language === 'zh' ? '手动添加账号' : 'Block an account'}
-              </ToneButton>
-            )
-          }
-          secondaryAction={
-            onOpenFilter ? (
-              <ToneButton variant="ghost" size="sm" onClick={() => inputRef.current?.focus()}>
-                {language === 'zh' ? '手动拉黑' : 'Block handle'}
               </ToneButton>
             ) : undefined
           }
@@ -244,13 +250,21 @@ export default function BlockedPage({
           </ul>
           <div className="action-bar">
             <ToneButton
-              variant="secondary"
+              variant={isArmed('undoAll') ? 'destructive' : 'secondary'}
               size="sm"
               className="secondary-button"
               loading={running}
-              onClick={() => void runUnblock()}
+              onClick={() => {
+                if (!arm('undoAll')) return;
+                resetConfirm();
+                void runUnblock();
+              }}
             >
-              {t.undoAll}
+              {isArmed('undoAll')
+                ? language === 'zh'
+                  ? '确认全部撤回'
+                  : 'Confirm undo all'
+                : t.undoAll}
             </ToneButton>
           </div>
         </>

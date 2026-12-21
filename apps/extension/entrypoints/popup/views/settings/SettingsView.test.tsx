@@ -5,16 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_COMMUNITY_SETTINGS } from '../../../../src/lib/community/community-settings';
 import { DEFAULT_SCHEDULE_SETTINGS } from '../../../../src/lib/compose/schedule-slots';
 import { UI_COPY } from '../../../../src/lib/platform/i18n';
+import { resetToastForTest } from '../../../../src/lib/platform/toast';
 import { DEFAULT_MODULE_SETTINGS } from '../../../../src/lib/settings/module-settings';
 import { getRolePresetModules } from '../../../../src/lib/settings/role-presets';
 import { AllNotesDirectory } from '../ProfileCrmSection';
+import ToastHost from '../ToastHost';
 import AllowlistPage from './AllowlistPage';
 import ArticleBackups from './ArticleBackups';
 import BookmarksBridgeDetail from './BookmarksBridgeDetail';
 import CadencePage from './CadencePage';
 import CommunityPacksSection from './CommunityPacksSection';
 import FollowingPage from './FollowingPage';
-import { GeneralDetail } from './SettingsSections';
+import { DataDetail, FilterDetail, GeneralDetail } from './SettingsSections';
 import SettingsView from './SettingsView';
 
 const mounted: Array<{ unmount: () => void }> = [];
@@ -109,9 +111,9 @@ describe('Settings subpages Tone UI alignment & empty states', () => {
       }),
     );
 
-    const darkBtn = [...el.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((btn) =>
-      btn.textContent?.includes('深色'),
-    );
+    const darkBtn = [
+      ...el.querySelectorAll<HTMLButtonElement>('[role="radio"], [role="tab"]'),
+    ].find((btn) => btn.textContent?.includes('深色'));
     expect(darkBtn).toBeTruthy();
 
     await act(async () => {
@@ -124,9 +126,9 @@ describe('Settings subpages Tone UI alignment & empty states', () => {
     expect(document.documentElement.dataset.toneThemePref).toBe('dark');
     expect((localStore.uiSettingsV1 as { themeMode?: string } | undefined)?.themeMode).toBe('dark');
 
-    const lightBtn = [...el.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((btn) =>
-      btn.textContent?.includes('浅色'),
-    );
+    const lightBtn = [
+      ...el.querySelectorAll<HTMLButtonElement>('[role="radio"], [role="tab"]'),
+    ].find((btn) => btn.textContent?.includes('浅色'));
     await act(async () => {
       lightBtn!.click();
       await new Promise((resolve) => setTimeout(resolve, 10));
@@ -302,7 +304,7 @@ describe('Settings subpages Tone UI alignment & empty states', () => {
     expect(readerBtn?.textContent).toContain('纯净阅读');
     expect(hunterBtn?.textContent).toContain('情报猎手');
     expect(creatorBtn?.textContent).toContain('创作者全能');
-    expect(creatorBtn?.getAttribute('data-tone-glass-surface')).toBe('true');
+    expect(creatorBtn?.getAttribute('aria-checked')).toBe('true');
     expect(el.querySelector('[data-testid="preset-custom"]')).toBeNull();
 
     // 切换到「纯净阅读」：批量套用模块开关并弹出瞬时提示
@@ -331,10 +333,8 @@ describe('Settings subpages Tone UI alignment & empty states', () => {
     );
     for (const id of ['reader', 'hunter', 'creator']) {
       expect(
-        customEl
-          .querySelector(`[data-testid="role-preset-${id}"]`)
-          ?.getAttribute('data-tone-glass-surface'),
-      ).toBeNull();
+        customEl.querySelector(`[data-testid="role-preset-${id}"]`)?.getAttribute('aria-checked'),
+      ).toBe('false');
     }
   });
 
@@ -471,5 +471,174 @@ describe('Settings subpages Tone UI alignment & empty states', () => {
     expect(notify).toHaveBeenCalledWith('目录已更新（1 个规则包）');
 
     fetchSpy.mockRestore();
+  });
+
+  it('CadencePage 支持在 23:00–23:59 时段修改星期而不被锁死', async () => {
+    const notify = vi.fn();
+    const el = await mount(
+      React.createElement(CadencePage, {
+        language: 'zh',
+        schedule: {
+          ...DEFAULT_SCHEDULE_SETTINGS,
+          windows: [{ id: 'late', days: [1, 2, 3], start: '23:00', end: '23:59', perHour: 1 }],
+        },
+        notify,
+      }),
+    );
+
+    const sunBtn = [...el.querySelectorAll<HTMLButtonElement>('.cadence-days button')][0]!;
+    await act(async () => {
+      sunBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(notify).not.toHaveBeenCalledWith('结束时间要晚于开始时间');
+    const saved = (
+      localStore.composeScheduleV1 as { windows?: Array<{ days: number[]; end: string }> }
+    )?.windows?.[0];
+    expect(saved?.days).toContain(0);
+    expect(saved?.end).toBe('23:59');
+  });
+
+  it('FilterDetail 在界面净化关闭时隐藏 11 个子开关，且感叹号提示精简至 ≤4 个', async () => {
+    localStore.uiSettingsV1 = { cleanUi: false };
+    const el = await mount(
+      React.createElement(FilterDetail, {
+        language: 'zh',
+        notify: vi.fn(),
+        modules: DEFAULT_MODULE_SETTINGS,
+        onUpdateModule: vi.fn(),
+        community: DEFAULT_COMMUNITY_SETTINGS,
+        onUpdateCommunity: vi.fn().mockResolvedValue(undefined),
+      }),
+    );
+
+    expect(el.querySelectorAll('[data-slot="help-icon"]').length).toBeLessThanOrEqual(4);
+    expect(el.querySelector('[role="switch"][aria-label="隐藏「为你推荐」"]')).toBeNull();
+
+    const cleanSwitch = el.querySelector<HTMLElement>('[role="switch"][aria-label="界面净化"]')!;
+    await act(async () => {
+      cleanSwitch.click();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(el.querySelector('[role="switch"][aria-label="隐藏「为你推荐」"]')).not.toBeNull();
+  });
+
+  it('DataDetail 清空创作数据需要二次确认', async () => {
+    const notify = vi.fn();
+    const el = await mount(
+      React.createElement(DataDetail, {
+        language: 'zh',
+        notify,
+        community: DEFAULT_COMMUNITY_SETTINGS,
+        onUpdateCommunity: vi.fn().mockResolvedValue(undefined),
+        onLanguageChange: vi.fn(),
+        onSyncCommunity: vi.fn().mockResolvedValue(undefined),
+        modules: DEFAULT_MODULE_SETTINGS,
+        onUpdateModule: vi.fn(),
+      }),
+    );
+
+    const findBtn = (label: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => !b.disabled && b.textContent?.trim() === label,
+      );
+    const clearBtn = findBtn(UI_COPY.zh.studioClearAction)!;
+    expect(clearBtn).toBeTruthy();
+
+    await act(async () => {
+      clearBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(notify).not.toHaveBeenCalled();
+    const confirmBtn = findBtn('确认清空')!;
+    expect(confirmBtn).toBeTruthy();
+
+    await act(async () => {
+      confirmBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(notify).toHaveBeenCalledWith(UI_COPY.zh.studioCleared);
+  });
+
+  it('SettingsView 监听 aiCheckSettingsV1 变化实时更新摘要', async () => {
+    localStore.aiCheckSettingsV1 = { mode: 'mark', scope: 'all', markFollowing: false };
+    const el = await mount(
+      React.createElement(SettingsView, {
+        language: 'zh',
+        notify: vi.fn(),
+        section: null,
+        listTab: 'blocked',
+        onSelectSection: vi.fn(),
+        onSelectListTab: vi.fn(),
+        community: DEFAULT_COMMUNITY_SETTINGS,
+        onUpdateCommunity: vi.fn().mockResolvedValue(undefined),
+        onLanguageChange: vi.fn(),
+        onSyncCommunity: vi.fn().mockResolvedValue(undefined),
+        modules: DEFAULT_MODULE_SETTINGS,
+        onUpdateModule: vi.fn(),
+        sendToXPage: vi.fn().mockResolvedValue(null),
+        refreshPageMarked: vi.fn().mockResolvedValue(undefined),
+        pauseDestructive: false,
+        counts: { blocked: 0, allowlist: 0, following: 0 },
+        recommendList: [],
+      }),
+    );
+
+    const aiCell = () =>
+      [...el.querySelectorAll<HTMLButtonElement>('.settings-ios-cell')].find((b) =>
+        b.textContent?.includes('AI 号检测'),
+      )!;
+    expect(aiCell().textContent).toContain('标记');
+
+    await act(async () => {
+      localStore.aiCheckSettingsV1 = { mode: 'fold', scope: 'all', markFollowing: false };
+      for (const fn of storageListeners) {
+        fn({ aiCheckSettingsV1: { newValue: localStore.aiCheckSettingsV1 } }, 'local');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    });
+    expect(aiCell().textContent).toContain('折叠');
+  });
+
+  it('AllowlistPage 移除单项后弹出带「撤销」的瞬时 Toast，点撤销恢复账号', async () => {
+    resetToastForTest();
+    localStore.allowlist = [
+      { handle: 'friend_one', displayName: 'Friend One', addedAt: Date.now() },
+    ];
+    const el = await mount(
+      React.createElement(
+        React.Fragment,
+        null,
+        React.createElement(AllowlistPage, {
+          language: 'zh',
+          notify: vi.fn(),
+          recommendList: [],
+        }),
+        React.createElement(ToastHost),
+      ),
+    );
+
+    const removeBtn = el.querySelector<HTMLButtonElement>('button[aria-label$="@friend_one"]')!;
+    expect(removeBtn).toBeTruthy();
+    await act(async () => {
+      removeBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    });
+
+    expect((localStore.allowlist as Array<{ handle: string }>) ?? []).toEqual([]);
+    const undoBtn = [...el.querySelectorAll<HTMLButtonElement>('.toast-notice button')].find(
+      (b) => b.textContent?.trim() === '撤销',
+    )!;
+    expect(undoBtn).toBeTruthy();
+
+    await act(async () => {
+      undoBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    });
+    expect(
+      ((localStore.allowlist as Array<{ handle: string }>) ?? []).some(
+        (item) => item.handle === 'friend_one',
+      ),
+    ).toBe(true);
   });
 });

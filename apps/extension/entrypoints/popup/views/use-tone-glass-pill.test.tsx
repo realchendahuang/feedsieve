@@ -2,7 +2,8 @@
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useToneGlassPill } from './use-tone-glass-pill';
+import { ToneSegmentedControl, ToneTabs } from '../../../src/components/ui';
+import { useToneGlassPill, useToneLiquidPill } from './use-tone-glass-pill';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -27,7 +28,29 @@ function mockLayout(
   });
 }
 
-describe('useToneGlassPill', () => {
+function attachMockAnimate(el: HTMLElement) {
+  const calls: Array<{ keyframes: Keyframe[]; options?: KeyframeAnimationOptions }> = [];
+  const cancel = vi.fn();
+  const mockAnim = {
+    cancel,
+    onfinish: null as (() => void) | null,
+  };
+  el.animate = vi.fn(
+    (
+      keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+      options?: number | KeyframeAnimationOptions,
+    ) => {
+      calls.push({
+        keyframes: Array.isArray(keyframes) ? keyframes : [],
+        options: typeof options === 'object' ? options : undefined,
+      });
+      return mockAnim as unknown as Animation;
+    },
+  );
+  return { calls, cancel, mockAnim };
+}
+
+describe('useToneLiquidPill / useToneGlassPill', () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -41,6 +64,7 @@ describe('useToneGlassPill', () => {
       writable: true,
       value: vi.fn().mockReturnValue({ matches: false }),
     });
+    delete document.documentElement.dataset.toneMotion;
   });
 
   afterEach(() => {
@@ -50,18 +74,21 @@ describe('useToneGlassPill', () => {
     container.remove();
     vi.useRealTimers();
     vi.restoreAllMocks();
+    delete document.documentElement.dataset.toneMotion;
   });
 
-  it('首帧静默就位，同组切换触发弹性滑行与折射并在 240ms 后回落，换组不乱飞', () => {
+  it('首帧静默就位，同组切换触发 250Hz 双弹簧 WAAPI 飞行、::after 焦散扫光与目标文字透镜微放大，换组不乱飞', () => {
     const boxes: Record<string, { left: number; top: number; width: number; height: number }> = {
       hot: { left: 0, top: 2, width: 54, height: 32 },
-      profile: { left: 58, top: 2, width: 54, height: 32 },
+      profile: { left: 58, top: 2, width: 64, height: 32 },
       overview: { left: 0, top: 2, width: 54, height: 32 },
       content: { left: 58, top: 2, width: 54, height: 32 },
     };
 
     let setItemsFn!: (next: readonly string[]) => void;
     let setActiveFn!: (next: string | null) => void;
+    let pillMock!: ReturnType<typeof attachMockAnimate>;
+    const labelMocks = new Map<string, ReturnType<typeof attachMockAnimate>>();
 
     function Demo() {
       const [items, setItems] = useState<readonly string[]>(['hot', 'profile']);
@@ -69,23 +96,27 @@ describe('useToneGlassPill', () => {
       setItemsFn = setItems;
       setActiveFn = setActive;
 
-      const pill = useToneGlassPill({
+      const pill = useToneLiquidPill({
         activeValue: active,
         items,
         onSelect: (next) => setActive(next),
       });
 
       return (
-        <nav
+        <div
+          role="tablist"
           ref={(node) => {
-            if (node) mockLayout(node, { left: 0, top: 0, width: 120, height: 36 });
+            if (node) mockLayout(node, { left: 0, top: 0, width: 140, height: 36 });
             pill.setHostRef(node);
           }}
           {...pill.hostProps}
         >
           <span
             ref={(node) => {
-              if (node) mockLayout(node, boxes[active ?? 'hot']!);
+              if (node && !pillMock) {
+                mockLayout(node, boxes[active ?? 'hot']!);
+                pillMock = attachMockAnimate(node);
+              }
               pill.pillRef.current = node;
             }}
             className="tone-glass-pill-active tone-pill-indicator"
@@ -98,16 +129,26 @@ describe('useToneGlassPill', () => {
                 pill.registerItem(id)(node);
               }}
               type="button"
+              role="tab"
               onPointerDown={(e) => pill.onItemPointerDown(e, id)}
               onClick={() => {
                 if (pill.shouldSuppressClick()) return;
                 setActive(id);
               }}
             >
-              {id}
+              <span
+                data-tone-pill-label=""
+                ref={(node) => {
+                  if (node && !labelMocks.has(id)) {
+                    labelMocks.set(id, attachMockAnimate(node));
+                  }
+                }}
+              >
+                {id}
+              </span>
             </button>
           ))}
-        </nav>
+        </div>
       );
     }
 
@@ -115,47 +156,64 @@ describe('useToneGlassPill', () => {
       root.render(<Demo />);
     });
 
-    const nav = container.querySelector('nav')!;
+    const host = container.querySelector('[role="tablist"]')!;
     const indicator = () => container.querySelector<HTMLSpanElement>('.tone-pill-indicator');
 
-    expect(nav.getAttribute('data-tone-pill-ready')).toBe('true');
+    expect(host.getAttribute('data-tone-pill-ready')).toBe('true');
     expect(indicator()?.style.transform).toBe('translate3d(0px, 2px, 0)');
     expect(indicator()?.style.width).toBe('54px');
     expect(indicator()?.getAttribute('data-animated')).toBeNull();
     expect(indicator()?.getAttribute('data-gliding')).toBeNull();
+    expect(pillMock.calls.length).toBe(0);
 
-    // 同组切换到 profile：触发弹性滑行与折射
+    // 同组切换到 profile：触发双弹簧 WAAPI（37 帧 transform+scale3d）+ ::after 焦散扫光 + 目标文字微放大
     act(() => {
       setActiveFn('profile');
     });
 
     expect(indicator()?.style.transform).toBe('translate3d(58px, 2px, 0)');
+    expect(indicator()?.style.width).toBe('64px');
     expect(indicator()?.getAttribute('data-animated')).toBe('true');
     expect(indicator()?.getAttribute('data-gliding')).toBe('true');
-    expect(nav.getAttribute('data-tone-glass-gliding')).toBe('true');
+    expect(host.getAttribute('data-tone-glass-gliding')).toBe('true');
 
-    // 240ms 后滑行折射自然回落
+    // 第 1 次 animate 是液滴双弹簧飞行（37 帧），第 2 次是 ::after 棱镜焦散扫光
+    expect(pillMock.calls.length).toBe(2);
+    expect(pillMock.calls[0]!.keyframes.length).toBe(37);
+    expect(String(pillMock.calls[0]!.keyframes[8]!.transform)).toContain('scale3d(');
+    expect(pillMock.calls[1]!.options?.pseudoElement).toBe('::after');
+
+    // 目标 tab 文字透镜脉冲
+    expect(labelMocks.get('profile')?.calls.length).toBe(1);
+    expect(labelMocks.get('profile')?.calls[0]!.keyframes[1]).toEqual({
+      transform: 'scale(1.032)',
+    });
+
+    // 飞行结束后滑行态自动归零
     act(() => {
-      vi.advanceTimersByTime(240);
+      vi.advanceTimersByTime(450);
     });
     expect(indicator()?.getAttribute('data-gliding')).toBeNull();
-    expect(nav.getAttribute('data-tone-glass-gliding')).toBeNull();
+    expect(host.getAttribute('data-tone-glass-gliding')).toBeNull();
 
-    // 切换导航分组：直接就位，不从旧位置飞入
+    // 切换导航分组：静默就位，不发起 WAAPI 飞行
+    const prevAnimCount = pillMock.calls.length;
     act(() => {
       setItemsFn(['overview', 'content']);
       setActiveFn('overview');
     });
     expect(indicator()?.style.transform).toBe('translate3d(0px, 2px, 0)');
     expect(indicator()?.getAttribute('data-animated')).toBeNull();
+    expect(pillMock.calls.length).toBe(prevAnimCount);
   });
 
-  it('支持鼠标指针跟随光泽与横向拖拽滑选', () => {
+  it('支持 pointerdown 原位浮起回弹与横向拖拽滑选（含松手抑制 click）', () => {
     const selected: string[] = [];
     const boxes: Record<string, { left: number; top: number; width: number; height: number }> = {
-      hot: { left: 0, top: 2, width: 54, height: 32 },
-      profile: { left: 58, top: 2, width: 54, height: 32 },
+      hot: { left: 10, top: 2, width: 54, height: 32 },
+      profile: { left: 68, top: 2, width: 54, height: 32 },
     };
+    let pillMock!: ReturnType<typeof attachMockAnimate>;
 
     function Demo() {
       const [active, setActive] = useState<'hot' | 'profile'>('hot');
@@ -169,16 +227,20 @@ describe('useToneGlassPill', () => {
       });
 
       return (
-        <nav
+        <div
+          role="tablist"
           ref={(node) => {
-            if (node) mockLayout(node, { left: 10, top: 0, width: 112, height: 36 });
+            if (node) mockLayout(node, { left: 10, top: 0, width: 122, height: 36 });
             pill.setHostRef(node);
           }}
           {...pill.hostProps}
         >
           <span
             ref={(node) => {
-              if (node) mockLayout(node, { left: 10, top: 2, width: 54, height: 32 });
+              if (node && !pillMock) {
+                mockLayout(node, { left: 10, top: 2, width: 54, height: 32 });
+                pillMock = attachMockAnimate(node);
+              }
               pill.pillRef.current = node;
             }}
             className="tone-glass-pill-active tone-pill-indicator"
@@ -191,6 +253,7 @@ describe('useToneGlassPill', () => {
                 pill.registerItem(id)(node);
               }}
               type="button"
+              role="tab"
               onPointerDown={(e) => pill.onItemPointerDown(e, id)}
               onClick={() => {
                 if (pill.shouldSuppressClick()) return;
@@ -201,7 +264,7 @@ describe('useToneGlassPill', () => {
               {id}
             </button>
           ))}
-        </nav>
+        </div>
       );
     }
 
@@ -209,38 +272,10 @@ describe('useToneGlassPill', () => {
       root.render(<Demo />);
     });
 
-    const nav = container.querySelector('nav')!;
     const indicator = container.querySelector<HTMLSpanElement>('.tone-pill-indicator')!;
     const hotBtn = container.querySelectorAll('button')[0]!;
 
-    // 鼠标移入触发跟随光泽
-    act(() => {
-      nav.dispatchEvent(
-        new PointerEvent('pointermove', {
-          bubbles: true,
-          pointerType: 'mouse',
-          clientX: 30,
-          clientY: 16,
-        }),
-      );
-    });
-    expect(indicator.style.getPropertyValue('--tone-glint-x')).toBe('20px');
-    expect(indicator.style.getPropertyValue('--tone-glint-y')).toBe('14px');
-    expect(indicator.style.getPropertyValue('--tone-glint-o')).toBe('0.75');
-
-    // 鼠标移出归零（React 通过 pointerout + 外部 relatedTarget 合成 onPointerLeave）
-    act(() => {
-      nav.dispatchEvent(
-        new PointerEvent('pointerout', {
-          bubbles: true,
-          pointerType: 'mouse',
-          relatedTarget: document.body,
-        }),
-      );
-    });
-    expect(indicator.style.getPropertyValue('--tone-glint-o')).toBe('0');
-
-    // 横向拖拽超过阈值并滑到 profile 中心
+    // 1. 按下当前已激活 tab：立即触发原位浮起（scale3d(1.03, 1.13, 1)）
     act(() => {
       hotBtn.dispatchEvent(
         new PointerEvent('pointerdown', {
@@ -253,6 +288,10 @@ describe('useToneGlassPill', () => {
         }),
       );
     });
+    expect(pillMock.calls.length).toBe(1);
+    expect(String(pillMock.calls[0]!.keyframes[1]!.transform)).toContain('scale3d(1.03, 1.13, 1)');
+
+    // 2. 横向拖拽超过阈值并滑到 profile 中心
     act(() => {
       window.dispatchEvent(
         new PointerEvent('pointermove', {
@@ -267,7 +306,7 @@ describe('useToneGlassPill', () => {
     expect(selected).toEqual(['profile']);
     expect(indicator.getAttribute('data-scrubbing')).toBe('true');
 
-    // 松手后恢复非拖拽态，且紧随的 click 不会误触发
+    // 3. 松手后恢复非拖拽态，且紧随的 click 不会误触发
     act(() => {
       window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, pointerType: 'mouse' }));
     });
@@ -279,7 +318,7 @@ describe('useToneGlassPill', () => {
     expect(selected).toEqual(['profile']);
   });
 
-  it('supports ArrowLeft/ArrowRight/Home/End keyboard navigation and keeps ResizeObserver stable across identical item re-renders', () => {
+  it('键盘方向键自动跳过禁用项、遵循 reduced-motion 退化，且稳定复用 ResizeObserver', () => {
     const selected: string[] = [];
     const boxes: Record<string, { left: number; top: number; width: number; height: number }> = {
       a: { left: 0, top: 0, width: 48, height: 32 },
@@ -300,12 +339,13 @@ describe('useToneGlassPill', () => {
     globalThis.ResizeObserver = CountingRO;
 
     try {
+      let pillMock!: ReturnType<typeof attachMockAnimate>;
       function Demo({ tick }: { tick: number }) {
         const [active, setActive] = useState<'a' | 'b' | 'c'>('a');
-        const pill = useToneGlassPill<'a' | 'b' | 'c'>({
+        const pill = useToneLiquidPill<'a' | 'b' | 'c'>({
           activeValue: active,
-          // 故意每次渲染创建新数组与新函数，验证 hook 不会重复重建 ResizeObserver
           items: ['a', 'b', 'c'],
+          disabledItems: ['b'],
           onSelect: (next) => {
             selected.push(next);
             setActive(next);
@@ -313,57 +353,142 @@ describe('useToneGlassPill', () => {
         });
 
         return (
-          <nav data-tick={tick} ref={pill.setHostRef} {...pill.hostProps}>
-            <span ref={pill.pillRef} className="tone-glass-pill-active tone-pill-indicator" />
+          <div role="tablist" data-tick={tick} ref={pill.setHostRef} {...pill.hostProps}>
+            <span
+              ref={(node) => {
+                if (node && !pillMock) pillMock = attachMockAnimate(node);
+                pill.pillRef.current = node;
+              }}
+              className="tone-glass-pill-active tone-pill-indicator"
+            />
             {(['a', 'b', 'c'] as const).map((id) => (
               <button
                 key={id}
                 ref={pill.registerItem(id)}
                 type="button"
+                role="tab"
+                disabled={id === 'b'}
                 onKeyDown={(e) => pill.onItemKeyDown(e, id)}
               >
                 {id}
               </button>
             ))}
-          </nav>
+          </div>
         );
       }
 
       act(() => root.render(<Demo tick={1} />));
-      const navEl = container.querySelector('nav')!;
-      mockLayout(navEl, { left: 0, top: 0, width: 160, height: 36 });
+      const hostEl = container.querySelector<HTMLElement>('[role="tablist"]')!;
+      mockLayout(hostEl, { left: 0, top: 0, width: 160, height: 36 });
       const buttons = container.querySelectorAll<HTMLButtonElement>('button');
       (['a', 'b', 'c'] as const).forEach((id, idx) => mockLayout(buttons[idx]!, boxes[id]!));
       const initialCount = roConstructions;
       act(() => root.render(<Demo tick={2} />));
       act(() => root.render(<Demo tick={3} />));
       expect(roConstructions).toBe(initialCount);
+
+      // 启用 data-tone-motion="instant" 后，切换跳过 WAAPI 飞行
+      document.documentElement.dataset.toneMotion = 'instant';
+
       act(() => {
         buttons[0]!.focus();
         buttons[0]!.dispatchEvent(
           new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
         );
       });
-      expect(selected).toEqual(['b']);
-      expect(document.activeElement).toBe(buttons[1]);
-
-      act(() => {
-        buttons[1]!.dispatchEvent(
-          new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }),
-        );
-      });
-      expect(selected).toEqual(['b', 'c']);
+      // b 被禁用，直接跳到 c
+      expect(selected).toEqual(['c']);
       expect(document.activeElement).toBe(buttons[2]);
+      expect(pillMock.calls.length).toBe(0);
 
       act(() => {
         buttons[2]!.dispatchEvent(
           new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }),
         );
       });
-      expect(selected).toEqual(['b', 'c', 'a']);
+      expect(selected).toEqual(['c', 'a']);
       expect(document.activeElement).toBe(buttons[0]);
     } finally {
       globalThis.ResizeObserver = OrigRO;
     }
+  });
+
+  it('ToneTabs 渲染 tablist/tab、data-tone-glass-overlay="true" 与 data-tone-pill-label', () => {
+    function Demo() {
+      const [val, setVal] = useState<'a' | 'b'>('a');
+      return (
+        <ToneTabs
+          ariaLabel="示例标签"
+          value={val}
+          onChange={setVal}
+          items={[
+            { value: 'a', label: '甲' },
+            { value: 'b', label: '乙' },
+          ]}
+        />
+      );
+    }
+
+    act(() => {
+      root.render(<Demo />);
+    });
+
+    expect(container.querySelector('[role="tablist"]')).not.toBeNull();
+    const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    expect(tabs.map((el) => el.textContent?.trim())).toEqual(['甲', '乙']);
+    expect(
+      container.querySelector('.tone-pill-indicator')?.getAttribute('data-tone-glass-overlay'),
+    ).toBe('true');
+    expect(container.querySelectorAll('[data-tone-pill-label]').length).toBe(2);
+  });
+
+  it('ToneSegmentedControl 使用 role="radiogroup"/"radio"、roving tabIndex，并支持 floating/track 变体与跳过禁用项', () => {
+    const changes: string[] = [];
+
+    function Demo() {
+      const [val, setVal] = useState<'one' | 'two' | 'three'>('one');
+      return (
+        <ToneSegmentedControl
+          ariaLabel="分段切换"
+          variant="floating"
+          value={val}
+          onChange={(next) => {
+            changes.push(next);
+            setVal(next);
+          }}
+          items={[
+            { value: 'one', label: '第一' },
+            { value: 'two', label: '第二', disabled: true },
+            { value: 'three', label: '第三' },
+          ]}
+        />
+      );
+    }
+
+    act(() => {
+      root.render(<Demo />);
+    });
+
+    const group = container.querySelector('[role="radiogroup"]');
+    expect(group?.getAttribute('data-variant')).toBe('floating');
+    const radios = [...container.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    expect(radios.length).toBe(3);
+    expect(radios[0]?.getAttribute('aria-checked')).toBe('true');
+    expect(radios[0]?.tabIndex).toBe(0);
+    expect(radios[1]?.disabled).toBe(true);
+    expect(radios[2]?.tabIndex).toBe(-1);
+    expect(
+      container.querySelector('.tone-pill-indicator')?.getAttribute('data-tone-glass-overlay'),
+    ).toBe('true');
+
+    act(() => {
+      radios[0]!.focus();
+      radios[0]!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
+      );
+    });
+    expect(changes).toEqual(['three']);
+    expect(radios[2]?.getAttribute('aria-checked')).toBe('true');
+    expect(radios[2]?.tabIndex).toBe(0);
   });
 });

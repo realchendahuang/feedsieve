@@ -117,9 +117,19 @@ function save(patch: Partial<ScheduleSettings>): void {
   void setScheduleSettings(patch);
 }
 
+const END_OF_DAY_MINUTES = 23 * 60 + 59;
+
 function hourOf(value: string): string | null {
   const minutes = parseClock(value);
   return minutes === null ? null : formatClock(Math.floor(minutes / 60) * 60);
+}
+
+/** 结束时间允许保留 23:59（23:00–23:59 时段），不向下取整到 23:00 导致编辑锁死。 */
+function endClockOf(value: string): string | null {
+  const minutes = parseClock(value);
+  if (minutes === null) return null;
+  if (minutes === END_OF_DAY_MINUTES) return '23:59';
+  return formatClock(Math.floor(minutes / 60) * 60);
 }
 
 export default function CadencePage({
@@ -165,15 +175,17 @@ export default function CadencePage({
       if (window.id !== id) return window;
       const merged = { ...window, ...patch };
       const start = hourOf(merged.start);
-      const end = hourOf(merged.end);
+      const end = endClockOf(merged.end);
       if (start === null || end === null) return window;
-      if (end <= start) {
+      const startMinutes = parseClock(start)!;
+      const endMinutes = parseClock(end)!;
+      if (endMinutes <= startMinutes) {
         if (patch.start === undefined) {
           notify(t.invalidWindow);
           return window;
         }
         merged.start = start;
-        merged.end = formatClock(Math.min(parseClock(start)! + 60, 23 * 60 + 59));
+        merged.end = formatClock(Math.min(startMinutes + 60, END_OF_DAY_MINUTES));
         return merged;
       }
       merged.start = start;
@@ -304,7 +316,10 @@ export default function CadencePage({
       {schedule.windows.map((window, index) => {
         const slotName = t.windowSlot(index + 1);
         return (
-          <div className="cadence-window" key={window.id}>
+          <div
+            className="cadence-window !mt-0 !rounded-none !border-0 !border-b !border-[var(--tone-border)] !bg-transparent !px-0 !py-2.5 !shadow-none last:!border-b-0"
+            key={window.id}
+          >
             <div className="cadence-days" role="group" aria-label={`${slotName} · ${t.days}`}>
               {[0, 1, 2, 3, 4, 5, 6].map((day) => {
                 const active = window.days.includes(day);

@@ -282,20 +282,20 @@ export default function YearHeatmapCard({
         </div>
       </div>
 
-      <div className="year-heatmap-stats tone-tabular">
-        <div className="year-heatmap-stat">
+      <div className="year-heatmap-stats tone-tabular grid grid-cols-4 !gap-0 divide-x divide-[var(--tone-border)] border-y border-[var(--tone-border)] py-2">
+        <div className="year-heatmap-stat !rounded-none !border-0 !bg-transparent !px-2 !py-0.5 !shadow-none">
           <strong>{formatCount(heatmap.totalPosts, language) || '0'}</strong>
           <span>{c.posts}</span>
         </div>
-        <div className="year-heatmap-stat">
+        <div className="year-heatmap-stat !rounded-none !border-0 !bg-transparent !px-2 !py-0.5 !shadow-none">
           <strong>{c.days(heatmap.currentStreak)}</strong>
           <span>{c.streak}</span>
         </div>
-        <div className="year-heatmap-stat">
+        <div className="year-heatmap-stat !rounded-none !border-0 !bg-transparent !px-2 !py-0.5 !shadow-none">
           <strong>{c.days(heatmap.longestStreak)}</strong>
           <span>{c.longest}</span>
         </div>
-        <div className="year-heatmap-stat">
+        <div className="year-heatmap-stat !rounded-none !border-0 !bg-transparent !px-2 !py-0.5 !shadow-none">
           <strong>{c.days(heatmap.outlierDays)}</strong>
           <span>{c.outliers}</span>
         </div>

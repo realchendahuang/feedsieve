@@ -400,7 +400,11 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
       {rules === null ? (
         <SkeletonList />
       ) : customCount === 0 ? (
-        <ToneEmptyState illustration="keywords" title={t.noCustomKeywords}>
+        <ToneEmptyState
+          illustration="keywords"
+          title={t.noCustomKeywords}
+          className="!border-0 !bg-transparent !py-4 !shadow-none"
+        >
           <div className="mt-1 grid grid-cols-2 gap-1.5">
             {STARTER_KEYWORDS[language].map((word) => (
               <ToneButton
@@ -422,6 +426,7 @@ export default function KeywordsView({ language, notify }: KeywordsViewProps) {
         <ToneEmptyState
           illustration="search"
           title={extra.noMatch}
+          className="!border-0 !bg-transparent !py-4 !shadow-none"
           action={
             <ToneButton variant="secondary" size="xs" onClick={() => setCustomQuery('')}>
               {extra.clearSearch}

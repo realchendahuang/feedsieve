@@ -1104,8 +1104,20 @@ export async function openXPage(path = '/home'): Promise<void> {
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
+type PopupRouteHandler = (query: string) => void;
+const popupRouteHandlers = new Set<PopupRouteHandler>();
+
+/** 由 App.tsx 注册 SPA 路由回调，拦截 openPopupRoute 实现零刷新跳转。 */
+export function registerPopupRouteHandler(handler: PopupRouteHandler): () => void {
+  popupRouteHandlers.add(handler);
+  return () => {
+    popupRouteHandlers.delete(handler);
+  };
+}
+
 /**
  * 弹窗/侧边栏内部路由跳转（复用 App.tsx 的 ?view=... 入口），自动保留 sidepanel 参数。
+ * 优先走 SPA 回调零刷新切换；仅在未挂载 App 宿主时回退到浏览器导航。
  */
 export function openPopupRoute(query: string): void {
   if (typeof window === 'undefined') return;
@@ -1115,6 +1127,21 @@ export function openPopupRoute(query: string): void {
     params.set('panel', current.get('panel') || '1');
   }
   const nextSearch = `?${params.toString()}`;
+  if (popupRouteHandlers.size > 0) {
+    try {
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${nextSearch}${window.location.hash}`,
+      );
+    } catch {
+      // 受限上下文忽略地址栏同步
+    }
+    for (const handler of popupRouteHandlers) {
+      handler(nextSearch);
+    }
+    return;
+  }
   if (
     window.location.protocol === 'chrome-extension:' ||
     window.location.protocol === 'moz-extension:'

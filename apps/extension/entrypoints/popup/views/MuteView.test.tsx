@@ -132,9 +132,9 @@ function buttonByText(selector: string, text: string): HTMLButtonElement {
 }
 
 function tabByLabel(label: string): HTMLButtonElement {
-  const tab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((item) =>
-    visibleText(item).startsWith(label),
-  );
+  const tab = [
+    ...container.querySelectorAll<HTMLButtonElement>('[role="radio"], [role="tab"]'),
+  ].find((item) => visibleText(item).startsWith(label));
   if (!tab) throw new Error(`找不到分段 Tab：${label}`);
   return tab;
 }
@@ -169,7 +169,7 @@ describe('静音词工作台（双分段 + X 原生静音 + 本地关键词衔�
     expect(container.querySelectorAll('.mute-pack').length).toBeGreaterThan(0);
   });
 
-  it('不在 x.com 页面时给出承接卡提示，不写入 X 静音词镜像', async () => {
+  it('不在 x.com 页面时展示轻提示并隐藏必败表单，切到推荐词包不挂报错横幅', async () => {
     const x = fakeX();
     x.fail = true;
     await render(x);
@@ -177,13 +177,20 @@ describe('静音词工作台（双分段 + X 原生静音 + 本地关键词衔�
     const bridge = container.querySelector('.mute-bridge');
     expect(bridge?.textContent).toContain('先在 x.com 页面打开弹窗');
     expect(bridge?.textContent).toContain('打开 X');
+    expect(bridge?.textContent).toContain('本地关键词');
+    expect(container.querySelector('.mute-add-form')).toBeNull();
     expect(
       container.querySelector('[data-slot="empty-illustration"][data-kind="offline"]'),
     ).not.toBeNull();
-
-    await submitAdd('加微信');
-    expect(notified.some((message) => message?.includes('先在 x.com 页面打开弹窗'))).toBe(true);
     expect(saved().rules).toEqual([]);
+
+    // 切到推荐词包：不再在顶部挂报错横幅，词包照常可用
+    await act(async () => {
+      tabByLabel('推荐词包').click();
+      await flush();
+    });
+    expect(container.querySelector('.mute-bridge')).toBeNull();
+    expect(container.querySelectorAll('.mute-pack').length).toBeGreaterThan(0);
   });
 
   it('首次添加先弹确认，确认后才写入 X', async () => {

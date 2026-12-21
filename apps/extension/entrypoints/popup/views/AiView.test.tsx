@@ -50,8 +50,18 @@ beforeEach(() => {
       },
       onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
       local: {
-        // 持久化拉黑队列（persistentBlockQueueV1）等按 key 读取
-        get: vi.fn(async (key: string) => ({ [key]: localStored[key] })),
+        // 持久化拉黑队列（persistentBlockQueueV1）、安全账本（数组键）等按 key 读取
+        get: vi.fn(async (key?: string | string[]) => {
+          if (Array.isArray(key)) {
+            const out: Record<string, unknown> = {};
+            for (const k of key) {
+              if (k in localStored) out[k] = localStored[k];
+            }
+            return out;
+          }
+          if (typeof key === 'string') return { [key]: localStored[key] };
+          return { ...localStored };
+        }),
         set: vi.fn(async (items: Record<string, unknown>) => Object.assign(localStored, items)),
       },
     },
@@ -69,6 +79,9 @@ async function render(
     aiEligible?: Array<{ handle: string; score: number | null }>;
     aiListCount?: number;
     notify?: (message: string | null) => void;
+    pauseDestructive?: boolean;
+    killSwitchActive?: boolean;
+    killSwitchReason?: string;
   } = {},
 ) {
   const host = document.createElement('div');
@@ -84,6 +97,9 @@ async function render(
         sendToXPage={sendToXPage}
         aiEligible={options.aiEligible ?? []}
         aiListCount={options.aiListCount ?? 1}
+        pauseDestructive={options.pauseDestructive}
+        killSwitchActive={options.killSwitchActive}
+        killSwitchReason={options.killSwitchReason}
       />,
     );
   });
@@ -526,5 +542,111 @@ describe('AiView › 社区 AI 名单', () => {
     expect(browseBtn).toBeDefined();
     await act(async () => browseBtn!.click());
     expect(browserMock.tabs.update).toHaveBeenCalledWith(1, { url: 'https://x.com/home' });
+  });
+
+  it('区分 kill_switch 与 module-disabled 错误并响应 pauseDestructive 禁用拉黑', async () => {
+    const notify = vi.fn();
+    const sendToXPage = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'error', error: 'module-disabled' })
+      .mockResolvedValueOnce({ status: 'error', error: 'kill_switch' });
+
+    const { host } = await render(sendToXPage, {
+      aiEligible: AI_ELIGIBLE,
+      aiListCount: 128,
+      notify,
+      killSwitchReason: '维护暂停',
+    });
+
+    // 第一次触发 module-disabled
+    await act(async () => aiBlockButton(host).click());
+    await flush();
+    await act(async () => {
+      [...host.querySelectorAll<HTMLButtonElement>('.ai-preview-actions button')]
+        .find((b) => b.textContent === '确认屏蔽 2 个')!
+        .click();
+    });
+    await flush();
+    expect(notify).toHaveBeenCalledWith('AI 检测模块已关闭');
+
+    // 第二次触发 kill_switch
+    await act(async () => aiBlockButton(host).click());
+    await flush();
+    await act(async () => {
+      [...host.querySelectorAll<HTMLButtonElement>('.ai-preview-actions button')]
+        .find((b) => b.textContent === '确认屏蔽 2 个')!
+        .click();
+    });
+    await flush();
+    expect(notify).toHaveBeenCalledWith('维护者已暂停拉黑：维护暂停');
+
+    // pauseDestructive=true 时直接禁用一键屏蔽按钮并展示告警
+    const paused = await render(undefined, {
+      aiEligible: AI_ELIGIBLE,
+      aiListCount: 128,
+      pauseDestructive: true,
+      killSwitchActive: true,
+      killSwitchReason: '维护暂停',
+    });
+    expect(aiBlockButton(paused.host).disabled).toBe(true);
+    expect(paused.host.querySelector('.alert')?.textContent).toContain('维护暂停');
+  });
+
+  it('队列因额度用尽暂停时读取真实 safety.budget 而非硬编码 400', async () => {
+    localStored.blockSafetyBudgetV1 = { dailyLimit: 150 };
+    localStored.persistentBlockQueueV1 = {
+      ...aiQueueFixture('ai-batch'),
+      status: 'paused',
+      pauseReason: 'quota_exhausted',
+    };
+    const { host } = await render(undefined, { aiEligible: AI_ELIGIBLE, aiListCount: 128 });
+    await flush();
+    await flush();
+    expect(host.querySelector('.queue-panel')?.textContent).toContain('150');
+  });
+
+  it('AiDisplaySettings 监听 aiCheckSettingsV1 变化实时同步 UI', async () => {
+    let storageListener:
+      | ((changes: Record<string, { newValue?: unknown }>, area: string) => void)
+      | null = null;
+    const browserMock = (
+      globalThis as unknown as {
+        browser: {
+          storage: {
+            onChanged: {
+              addListener: ReturnType<typeof vi.fn>;
+              removeListener: ReturnType<typeof vi.fn>;
+            };
+          };
+        };
+      }
+    ).browser;
+    browserMock.storage.onChanged.addListener = vi.fn((fn) => {
+      storageListener = fn;
+    });
+    localStored.aiCheckSettingsV1 = { mode: 'mark', scope: 'all', markFollowing: false };
+
+    const settingsHost = document.createElement('div');
+    document.body.appendChild(settingsHost);
+    const settingsRoot = ReactDOM.createRoot(settingsHost);
+    mounted.push(settingsRoot);
+    await act(async () => {
+      settingsRoot.render(<AiDisplaySettings language="zh" />);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    const switchEl = () =>
+      settingsHost.querySelector<HTMLElement>('[role="switch"][aria-label="标记已关注账号"]')!;
+    expect(switchEl().getAttribute('aria-checked')).toBe('false');
+
+    await act(async () => {
+      localStored.aiCheckSettingsV1 = { mode: 'fold', scope: 'blue', markFollowing: true };
+      storageListener?.(
+        { aiCheckSettingsV1: { newValue: localStored.aiCheckSettingsV1 } },
+        'local',
+      );
+      await new Promise((r) => setTimeout(r, 15));
+    });
+    expect(switchEl().getAttribute('aria-checked')).toBe('true');
   });
 });

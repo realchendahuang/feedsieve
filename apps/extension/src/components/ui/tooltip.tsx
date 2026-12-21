@@ -114,11 +114,16 @@ export function ToneHelpIcon({
         data-slot="help-icon"
         aria-label={text}
         className={cn(
-          'help-icon tone-focus inline-flex size-4 min-h-0 shrink-0 cursor-help items-center justify-center rounded-full border border-[var(--tone-border-strong)] bg-transparent p-0 text-[12px] leading-none font-medium text-[var(--tone-ink-muted)] transition-[border-color,color,background-color] duration-[var(--tone-dur-micro,120ms)] ease-[var(--tone-ease-out)] motion-reduce:transition-none hover:border-[var(--tone-accent-border)] hover:bg-[var(--tone-accent-soft)] hover:text-[var(--tone-accent-ink)] [corner-shape:round]',
+          'help-icon group tone-focus -m-1.5 inline-flex size-7 min-h-0 shrink-0 cursor-help items-center justify-center rounded-full border-0 bg-transparent p-0 shadow-none hover:border-transparent hover:bg-transparent hover:shadow-none active:bg-transparent active:shadow-none [corner-shape:round]',
           className,
         )}
       >
-        !
+        <span
+          aria-hidden="true"
+          className="inline-flex size-4 items-center justify-center rounded-full border border-[var(--tone-border-strong)] bg-transparent text-[12px] leading-none font-medium text-[var(--tone-ink-muted)] transition-[border-color,color,background-color] duration-[var(--tone-dur-micro,120ms)] ease-[var(--tone-ease-out)] motion-reduce:transition-none group-hover:border-[var(--tone-accent-border)] group-hover:bg-[var(--tone-accent-soft)] group-hover:text-[var(--tone-accent-ink)] [corner-shape:round]"
+        >
+          !
+        </span>
       </button>
     </ToneTooltip>
   );

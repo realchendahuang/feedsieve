@@ -733,32 +733,32 @@ export default function StudioOverviewView({
         }
       }}
     >
-      <div className="view-bar">
-        <span className="view-title">
-          {displayHandle ? `${c.title} · ${displayHandle}` : c.title}
-        </span>
-        {data?.overviewUpdatedAt ? (
-          <span className="view-meta">
-            {c.syncedAt(formatAgo(data.overviewUpdatedAt, language))}
-          </span>
-        ) : null}
-        <div className="view-tools">
-          {hasOverview || mergedYearPosts.length > 0 ? (
-            <IconButton
-              icon="image"
-              label={c.sharePoster}
-              onClick={() => setShareOpen((prev) => !prev)}
-            />
+      {displayHandle || data?.overviewUpdatedAt || hasOverview || mergedYearPosts.length > 0 ? (
+        <div className="view-bar">
+          {displayHandle ? <span className="view-title">{displayHandle}</span> : null}
+          {data?.overviewUpdatedAt ? (
+            <span className="view-meta">
+              {c.syncedAt(formatAgo(data.overviewUpdatedAt, language))}
+            </span>
           ) : null}
-          {hasOverview ? (
-            <IconButton
-              icon="refresh"
-              label={c.refresh}
-              onClick={() => void openXUrl(OVERVIEW_URL)}
-            />
-          ) : null}
+          <div className="view-tools">
+            {hasOverview || mergedYearPosts.length > 0 ? (
+              <IconButton
+                icon="image"
+                label={c.sharePoster}
+                onClick={() => setShareOpen((prev) => !prev)}
+              />
+            ) : null}
+            {hasOverview ? (
+              <IconButton
+                icon="refresh"
+                label={c.refresh}
+                onClick={() => void openXUrl(OVERVIEW_URL)}
+              />
+            ) : null}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {shareOpen ? (
         <ToneCard className="studio-card studio-share-panel" aria-label={c.sharePoster}>
@@ -856,32 +856,49 @@ export default function StudioOverviewView({
       ) : null}
 
       {!hasOverview && !hasContent && !hasRewards ? (
-        <ToneEmptyState
-          illustration="studio"
-          title={c.emptyTitle}
-          hint={c.startGuideHint}
-          action={
-            <ToneButton variant="primary" size="sm" onClick={() => void startThreeStepGuide()}>
-              <span>{c.startGuide}</span>
-            </ToneButton>
-          }
-        />
-      ) : null}
-
-      {!allThreeSynced ? (
+        <ToneCard className="studio-card flex flex-col gap-3">
+          <ToneEmptyState
+            illustration="studio"
+            title={c.emptyTitle}
+            hint={c.startGuideHint}
+            className="!border-0 !bg-transparent !px-1 !py-3 !shadow-none"
+            action={
+              <ToneButton variant="primary" size="sm" onClick={() => void startThreeStepGuide()}>
+                <span>{c.startGuide}</span>
+              </ToneButton>
+            }
+          />
+          <div className="studio-checklist flex flex-col !gap-0 divide-y divide-[var(--tone-border)] border-t border-[var(--tone-border)] pt-1">
+            {STUDIO_SYNC_STEPS.map((step, index) => (
+              <button
+                key={step.id}
+                type="button"
+                className="studio-check-row tone-focus flex w-full items-center justify-between !rounded-none !border-0 !bg-transparent !px-1 !py-2.5 text-left !shadow-none hover:!bg-[var(--tone-bg-hover)]"
+                onClick={() => void openXUrl(step.url)}
+              >
+                <span className="studio-check-left flex items-center gap-2">
+                  <span className="tone-tabular text-[12px] font-medium text-[var(--tone-ink-muted)]">
+                    {index + 1}.
+                  </span>
+                  <span>{language === 'zh' ? step.zh : step.en}</span>
+                </span>
+                <AppIcon name="external" size={14} />
+              </button>
+            ))}
+          </div>
+        </ToneCard>
+      ) : !allThreeSynced ? (
         <ToneCard className="studio-card">
           <div className="studio-card-head">
             <span className="studio-card-title">
               <span>{c.guideTitle}</span>
               <ToneHelpIcon text={c.startGuideHint} />
             </span>
-            {hasOverview || hasContent || hasRewards ? (
-              <ToneButton variant="primary" size="xs" onClick={() => void startThreeStepGuide()}>
-                <span>{c.startGuide}</span>
-              </ToneButton>
-            ) : null}
+            <ToneButton variant="primary" size="xs" onClick={() => void startThreeStepGuide()}>
+              <span>{c.startGuide}</span>
+            </ToneButton>
           </div>
-          <div className="studio-checklist">
+          <div className="studio-checklist flex flex-col !gap-0 divide-y divide-[var(--tone-border)] border-t border-[var(--tone-border)] pt-1">
             {STUDIO_SYNC_STEPS.map((step, index) => {
               const done =
                 step.id === 'overview'
@@ -893,12 +910,14 @@ export default function StudioOverviewView({
                 <button
                   key={step.id}
                   type="button"
-                  className={`studio-check-row tone-focus${done ? ' is-done' : ''}`}
+                  className={`studio-check-row tone-focus flex w-full items-center justify-between !rounded-none !border-0 !bg-transparent !px-1 !py-2.5 text-left !shadow-none hover:!bg-[var(--tone-bg-hover)]${done ? ' is-done' : ''}`}
                   onClick={() => void openXUrl(step.url)}
                 >
-                  <span className="studio-check-left">
-                    <span className="studio-check-badge tone-tabular">
-                      {done ? '✓' : index + 1}
+                  <span className="studio-check-left flex items-center gap-2">
+                    <span
+                      className={`tone-tabular text-[12px] font-medium ${done ? 'text-[var(--tone-success-ink)]' : 'text-[var(--tone-ink-muted)]'}`}
+                    >
+                      {done ? '✓' : `${index + 1}.`}
                     </span>
                     <span>{language === 'zh' ? step.zh : step.en}</span>
                   </span>

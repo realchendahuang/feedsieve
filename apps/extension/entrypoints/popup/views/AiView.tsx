@@ -38,7 +38,13 @@ import {
   subscribePersistentBlockQueue,
   type PersistentBlockQueueState,
 } from '../../../src/lib/queue/block-queue-store';
-import { DEFAULT_PRESET, SAFETY_PRESETS } from '../../../src/lib/queue/block-safety';
+import {
+  DEFAULT_PRESET,
+  loadSafetyLedger,
+  SAFETY_PRESETS,
+  subscribeSafetyLedger,
+  type SafetyLedger,
+} from '../../../src/lib/queue/block-safety';
 import QueuePanel from './QueuePanel';
 import { AppIcon, FAILURE_LABELS, OfficialLinkIcon, SkeletonList } from './shared';
 import { useListPosition } from './use-list-position';
@@ -87,6 +93,7 @@ const COPY = {
     listed: '已进社区 AI 名单',
     started: '已在 X 页面开始检测',
     needXTab: '先在当前窗口打开 X',
+    moduleDisabled: 'AI 检测模块已关闭',
     voteFailed: '投票没成功，稍后再试',
     history: '我测过的',
     historyEmpty: '还没测过账号',
@@ -144,6 +151,7 @@ const COPY = {
     listed: 'On the community AI list',
     started: 'Check started on the X page',
     needXTab: 'Open X in this window first',
+    moduleDisabled: 'AI check module is off',
     voteFailed: 'Vote failed. Try later',
     history: 'My checks',
     historyEmpty: 'No accounts checked yet',
@@ -299,6 +307,9 @@ export function AiView({
   sendToXPage,
   aiEligible,
   aiListCount,
+  pauseDestructive = false,
+  killSwitchActive = false,
+  killSwitchReason,
 }: {
   language: UiLanguage;
   notify: (message: string | null) => void;
@@ -312,6 +323,9 @@ export function AiView({
   aiEligible: Array<{ handle: string; score: number | null }>;
   /** 社区伪人名单总条目数（行内「已收录 N 个」） */
   aiListCount: number;
+  pauseDestructive?: boolean;
+  killSwitchActive?: boolean;
+  killSwitchReason?: string;
 }) {
   const c = COPY[language];
   const t = UI_COPY[language];
@@ -337,6 +351,7 @@ export function AiView({
   /** 本月通过「伪人名单」拉黑的 AI 号数量（只读本机记账，origin === 'ai-batch'） */
   const [blockedThisMonth, setBlockedThisMonth] = useState(0);
   const [syncingAiList, setSyncingAiList] = useState(false);
+  const [safety, setSafety] = useState<SafetyLedger | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -417,7 +432,7 @@ export function AiView({
     browser.storage.onChanged.addListener(onChanged);
     return () => browser.storage.onChanged.removeListener(onChanged);
   }, [handle, loadLookup, loadRecords]);
-  // 社区伪人名单的队列进度：名单同步由 App（数据层）负责，这里只订阅队列状态
+  // 社区伪人名单的队列进度与真实安全额度：名单同步由 App（数据层）负责
   useEffect(() => {
     let active = true;
     void getPersistentBlockQueue()
@@ -425,12 +440,21 @@ export function AiView({
         if (active) setQueue(value);
       })
       .catch(() => undefined);
-    const unsub = subscribePersistentBlockQueue((value) => {
+    void loadSafetyLedger()
+      .then((ledger) => {
+        if (active) setSafety(ledger);
+      })
+      .catch(() => undefined);
+    const unsubQueue = subscribePersistentBlockQueue((value) => {
       if (active) setQueue(value);
+    });
+    const unsubSafety = subscribeSafetyLedger((ledger) => {
+      if (active) setSafety(ledger);
     });
     return () => {
       active = false;
-      unsub();
+      unsubQueue();
+      unsubSafety();
     };
   }, []);
 
@@ -442,7 +466,13 @@ export function AiView({
     if (!target || checking) return;
     setCheckingTarget(kind);
     try {
-      await sendToXPage({ type: 'feedsieve:ai-start', handle: target, force });
+      const res = (await sendToXPage({ type: 'feedsieve:ai-start', handle: target, force })) as
+        | { ok?: boolean; error?: string }
+        | undefined;
+      if (res?.ok === false && res.error === 'module-disabled') {
+        notify(c.moduleDisabled);
+        return;
+      }
       notify(c.started);
     } catch {
       notify(c.needXTab);
@@ -460,7 +490,15 @@ export function AiView({
         notify(c.noSelf);
         return;
       }
-      await sendToXPage({ type: 'feedsieve:ai-start', handle: self, force: false });
+      const res = (await sendToXPage({
+        type: 'feedsieve:ai-start',
+        handle: self,
+        force: false,
+      })) as { ok?: boolean; error?: string } | undefined;
+      if (res?.ok === false && res.error === 'module-disabled') {
+        notify(c.moduleDisabled);
+        return;
+      }
       notify(c.started);
     } catch {
       notify(c.needXTab);
@@ -540,14 +578,24 @@ export function AiView({
   }
 
   async function startAiBlock(): Promise<void> {
-    if (aiEligible.length === 0 || blocking) return;
+    if (aiEligible.length === 0 || blocking || pauseDestructive) return;
     setBlocking(true);
     notify(null);
     try {
       const response = (await sendToXPage({
         type: 'feedsieve:ai-block-start',
         items: aiEligible.map((entry) => ({ handle: entry.handle, category: 'ai_slop' })),
-      })) as { status?: string; count?: number } | undefined;
+      })) as { status?: string; count?: number; error?: string } | undefined;
+      if (response?.status === 'error') {
+        if (response.error === 'kill_switch') {
+          notify(t.killSwitchActive(killSwitchReason));
+        } else if (response.error === 'module-disabled') {
+          notify(c.moduleDisabled);
+        } else {
+          notify(t.failed);
+        }
+        return;
+      }
       if (response?.status !== 'started') throw new Error('ai_queue_not_started');
       setQueue(await getPersistentBlockQueue());
       notify(c.aiBlocked(response.count ?? aiEligible.length));
@@ -592,13 +640,18 @@ export function AiView({
   // 只有额度用尽 / 短窗限流两种暂停需要解释
   const queuePauseNote =
     queue?.status === 'paused' && queue.pauseReason === 'quota_exhausted'
-      ? t.queuePausedQuota(SAFETY_PRESETS[DEFAULT_PRESET].dailyLimit)
+      ? t.queuePausedQuota(safety?.budget ?? SAFETY_PRESETS[DEFAULT_PRESET].dailyLimit)
       : queue?.status === 'paused' && queue.pauseReason === 'rate_limit_storm'
         ? t.queuePausedRateLimit
         : null;
 
   return (
     <div className="view ai-view" ref={rootRef}>
+      {pauseDestructive ? (
+        <p className="alert" role="status">
+          {killSwitchActive ? t.killSwitchActive(killSwitchReason) : t.blockUnavailable}
+        </p>
+      ) : null}
       <section className="block" aria-label={c.current}>
         <div className="block-head">
           <h2>{handle ? `@${handle}` : c.current}</h2>
@@ -714,7 +767,7 @@ export function AiView({
               variant="secondary"
               size="sm"
               className="secondary-button"
-              disabled={blocking || queueActive}
+              disabled={blocking || queueActive || pauseDestructive}
               onClick={() => {
                 notify(null);
                 setPreviewOpen(true);
@@ -754,6 +807,7 @@ export function AiView({
                 size="sm"
                 className="primary-button"
                 loading={blocking}
+                disabled={pauseDestructive}
                 onClick={() => void confirmAiBlock()}
               >
                 {c.aiPreviewConfirm(aiEligible.length)}

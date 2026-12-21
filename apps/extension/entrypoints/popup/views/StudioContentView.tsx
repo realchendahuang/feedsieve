@@ -440,37 +440,38 @@ export default function StudioContentView({ language, notify }: StudioContentVie
 
   return (
     <div className="view studio-view" ref={rootRef}>
-      <div className="view-bar">
-        <span className="view-title">{c.title}</span>
-        {data?.contentUpdatedAt ? (
-          <span className="view-meta">
-            {c.updated(formatAgo(data.contentUpdatedAt, language), data.contentItems.length)}
-          </span>
-        ) : null}
-        <div className="view-tools">
-          {hasContent ? (
-            <>
-              <IconButton
-                icon="download"
-                label={c.exportCsv}
-                disabled={filteredSorted.length === 0}
-                onClick={handleExportCsv}
-              />
-              <IconButton
-                icon="copy"
-                label={c.copyMd}
-                disabled={filteredSorted.length === 0}
-                onClick={() => void handleCopyMarkdown()}
-              />
-              <IconButton
-                icon="refresh"
-                label={c.refresh}
-                onClick={() => void openXUrl(CONTENT_URL)}
-              />
-            </>
+      {hasContent || data?.contentUpdatedAt ? (
+        <div className="view-bar">
+          {data?.contentUpdatedAt ? (
+            <span className="view-meta">
+              {c.updated(formatAgo(data.contentUpdatedAt, language), data.contentItems.length)}
+            </span>
           ) : null}
+          <div className="view-tools">
+            {hasContent ? (
+              <>
+                <IconButton
+                  icon="download"
+                  label={c.exportCsv}
+                  disabled={filteredSorted.length === 0}
+                  onClick={handleExportCsv}
+                />
+                <IconButton
+                  icon="copy"
+                  label={c.copyMd}
+                  disabled={filteredSorted.length === 0}
+                  onClick={() => void handleCopyMarkdown()}
+                />
+                <IconButton
+                  icon="refresh"
+                  label={c.refresh}
+                  onClick={() => void openXUrl(CONTENT_URL)}
+                />
+              </>
+            ) : null}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {!hasContent ? (
         <ToneEmptyState

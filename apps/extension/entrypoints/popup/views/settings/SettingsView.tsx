@@ -1,7 +1,11 @@
 import type { MarkStrength, WhitelistEntry } from '@feedsieve/community-lists';
 import { useEffect, useState } from 'react';
 import { ToneBadge, ToneHelpIcon, ToneSegmentedControl } from '../../../../src/components/ui';
-import { getAiSettings, type AiCheckSettings } from '../../../../src/lib/ai-check/client';
+import {
+  AI_SETTINGS_KEY,
+  getAiSettings,
+  type AiCheckSettings,
+} from '../../../../src/lib/ai-check/client';
 import { BOOKMARK_STATS_MESSAGE } from '../../../../src/lib/bookmarks/bookmark-ingest';
 import type { BookmarkStats } from '../../../../src/lib/bookmarks/bookmark-store';
 import {
@@ -155,8 +159,11 @@ function SettingsMenuCell({
       data-interactive="true"
       onClick={onClick}
     >
-      <span className="settings-ios-cell-leading" aria-hidden="true">
-        <AppIcon name={icon} size={15} />
+      <span
+        className="settings-ios-cell-leading flex h-4 w-4 shrink-0 items-center justify-center !rounded-none !border-0 !bg-transparent text-[var(--tone-ink-secondary)] !shadow-none"
+        aria-hidden="true"
+      >
+        <AppIcon name={icon} size={16} />
       </span>
       <span className="settings-ios-cell-label">{label}</span>
       {value !== null && value !== undefined && value !== '' ? (
@@ -238,7 +245,21 @@ export default function SettingsView({
       })
       .catch(() => undefined);
 
+    const onStorageChanged = (
+      changes: Record<string, { newValue?: unknown }>,
+      area: string,
+    ): void => {
+      if (area !== 'local' || !(AI_SETTINGS_KEY in changes)) return;
+      void getAiSettings()
+        .then((s) => {
+          if (active) setAiMode(s.mode);
+        })
+        .catch(() => undefined);
+    };
+    browser.storage.onChanged.addListener(onStorageChanged);
+
     const unsubs = [
+      () => browser.storage.onChanged.removeListener(onStorageChanged),
       subscribeUiSettings((s) => {
         if (active) setThemeMode(s.themeMode);
       }),

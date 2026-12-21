@@ -414,15 +414,18 @@ function ToggleChip({
 }) {
   return (
     <ToneButton
-      variant={pressed ? 'secondary' : 'ghost'}
+      variant="ghost"
       size="xs"
-      pill
-      className={`chip${pressed ? ' is-on' : ''}`}
+      className={`chip flex w-full items-center justify-between gap-2 rounded-[var(--tone-radius-sm)] border-0 bg-transparent px-2.5 py-1.5 text-[13px] font-normal shadow-none${pressed ? ' is-on font-medium text-[var(--tone-ink)]' : ' text-[var(--tone-ink-secondary)]'}`}
       aria-pressed={pressed}
       onClick={onToggle}
     >
-      {pressed ? <AppIcon name="check" size={12} /> : null}
-      {children}
+      <span className="inline-flex items-center gap-1.5">{children}</span>
+      {pressed ? (
+        <AppIcon name="check" size={14} className="shrink-0 text-[var(--tone-accent)]" />
+      ) : (
+        <span className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      )}
     </ToneButton>
   );
 }
@@ -1053,9 +1056,11 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
     }
   }
 
+  const defaultLangFilter: LangFilter = language === 'zh' ? 'zh' : 'all';
+  // 静默默认筛选（中文用户仅中文 + 隐藏已读）不计入蓝色提示角标；仅偏离默认或主动展开隐藏项时计数
   const activeFilterCount =
-    (langFilter === 'zh' ? 1 : 0) +
-    (activeSort !== 'recent' && hideRead ? 1 : 0) +
+    (langFilter !== defaultLangFilter ? 1 : 0) +
+    (activeSort !== 'recent' && !hideRead ? 1 : 0) +
     (showHidden && hiddenByUser.length > 0 ? 1 : 0);
 
   function resetFilters(): void {
@@ -1077,14 +1082,14 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
         }
       }}
     >
-      <div className="view-toolbar">
+      <div className="view-toolbar flex-wrap gap-y-1.5">
         <ToneSegmentedControl
           items={scopeItems}
           value={scope}
           onChange={changeScope}
           size="sm"
           ariaLabel={t.scopeLabel}
-          className="segmented"
+          className="segmented shrink-0"
         />
         <ToneSelect
           value={activeSort}
@@ -1094,17 +1099,17 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
           options={sortSelectOptions}
           size="sm"
           ariaLabel={t.hotSort}
-          className="sort-select"
+          className="sort-select shrink-0"
         />
         <HelpIcon text={helpText} />
-        <div className="hot-filter-wrap toolbar-end">
+        <div className="hot-filter-wrap toolbar-end shrink-0">
           <TonePopover
             open={filterOpen}
             onOpenChange={setFilterOpen}
             align="end"
             side="bottom"
             ariaLabel={t.hotFilter}
-            className="hot-filter-popover w-auto min-w-[168px] p-2"
+            className="hot-filter-popover w-auto min-w-[164px] p-1"
             trigger={
               <ToneButton
                 variant={activeFilterCount > 0 ? 'secondary' : 'ghost'}
@@ -1128,7 +1133,7 @@ export default function HotView({ language, sendToXPage }: HotViewProps) {
               </ToneButton>
             }
           >
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-col gap-0.5">
               <ToggleChip
                 pressed={langFilter === 'zh'}
                 onToggle={() => changeLangFilter(langFilter === 'zh' ? 'all' : 'zh')}
