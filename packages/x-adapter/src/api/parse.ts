@@ -485,7 +485,9 @@ export function parseTweetResult(result: Json, isPromoted = false): ParsedTweet 
     }
     let isRetweet = false;
     const retweeted =
-      result?.legacy?.retweeted_status_result?.result ?? result?.retweeted_status_results?.result;
+      result?.legacy?.retweeted_status_result?.result ??
+      result?.legacy?.retweeted_status_results?.result ??
+      result?.retweeted_status_results?.result;
     if (retweeted) {
       isRetweet = true;
       result = retweeted;
@@ -863,6 +865,10 @@ function parseUserTimeline(body: Json): ParsedApiData {
   if (profileUser) {
     data.users.push(profileUser);
   }
+  const aboutProfile = parseAboutProfileFromUserResult(result);
+  if (aboutProfile) {
+    data.aboutProfiles = [aboutProfile];
+  }
   return data;
 }
 
@@ -1103,13 +1109,6 @@ function parseGraphqlByShape(body: Json, operationName?: string | null): ParsedA
   if (data.search_by_raw_query?.search_timeline?.timeline?.instructions) {
     return attachScreenNameUser(body, parseSearchTimeline(body));
   }
-  const aboutResult = data.user_result_by_screen_name?.result ?? data.user?.result;
-  if (aboutResult?.about_profile) {
-    if (parseProfileUser(aboutResult)) {
-      return parseUserByScreenName(body);
-    }
-    return parseAboutAccountQuery(body);
-  }
   if (
     data.bookmark_timeline_v2?.timeline?.instructions ||
     data.bookmark_timeline_v2?.instructions ||
@@ -1143,6 +1142,12 @@ function parseGraphqlByShape(body: Json, operationName?: string | null): ParsedA
         return parseUserResult(userResult) ? parseUserByScreenName(body) : emptyData();
       }
       return parseUserTimeline(body);
+    }
+    if (userResult?.about_profile) {
+      if (parseProfileUser(userResult)) {
+        return parseUserByScreenName(body);
+      }
+      return parseAboutAccountQuery(body);
     }
     if (parseUserResult(userResult)) return parseUserByScreenName(body);
   }

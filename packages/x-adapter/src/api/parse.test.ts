@@ -1141,4 +1141,144 @@ describe('parseXApiResponse', () => {
       ['1004', true],
     ]);
   });
+
+  it('2026-12 x-web 转推嵌套在 legacy.retweeted_status_results.result 时解包原帖与浏览量', () => {
+    const home = parseXApiResponse(
+      'https://api.x.com/graphql/sFLKAE3ANfxMeG59Ck3JiQ/HomeLatestTimelineQuery',
+      {
+        data: {
+          home: {
+            home_timeline_urt: {
+              instructions: [
+                {
+                  __typename: 'TimelineAddEntries',
+                  entries: [
+                    {
+                      entry_id: 'tweet-2134859342843432968',
+                      content: {
+                        __typename: 'TimelineTimelineItem',
+                        itemContent: {
+                          tweet_results: {
+                            result: {
+                              __typename: 'Tweet',
+                              rest_id: '2134859342843432968',
+                              core: {
+                                user_results: {
+                                  result: {
+                                    rest_id: '555',
+                                    core: { name: 'Retweeter', screen_name: 'retweeter_user' },
+                                  },
+                                },
+                              },
+                              legacy: {
+                                lang: 'zh',
+                                retweeted_status_results: {
+                                  rest_id: '2134778081307173318',
+                                  result: {
+                                    __typename: 'Tweet',
+                                    rest_id: '2134778081307173318',
+                                    core: {
+                                      user_results: {
+                                        result: {
+                                          rest_id: '3178231',
+                                          core: { name: '宝玉', screen_name: 'dotey' },
+                                          relationship_counts: { followers: 200000 },
+                                        },
+                                      },
+                                    },
+                                    details: {
+                                      full_text: '原帖内容',
+                                      created_at_ms: 1797800000000,
+                                    },
+                                    counts: { favorite_count: 100, retweet_count: 25 },
+                                    views: { count: '15800' },
+                                  },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      },
+    );
+
+    expect(home.matchedEndpoints).toEqual(['HomeTimeline']);
+    expect(home.tweets).toHaveLength(1);
+    expect(home.tweets[0]).toMatchObject({
+      postId: '2134778081307173318',
+      isRetweet: true,
+      author: { handle: 'dotey', displayName: '宝玉', stats: { followers: 200000 } },
+      text: '原帖内容',
+      metrics: { views: 15800, likes: 100, retweets: 25 },
+    });
+  });
+
+  it('裸 /graphql 响应同时带 profile_user_originals_timeline 与 about_profile 时不丢推文并保留属地', () => {
+    const parsed = parseXApiResponse('https://x.com/graphql', {
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            __typename: 'User',
+            rest_id: '1003108045851770881',
+            core: { screen_name: 'edison_aware', name: 'Edison' },
+            about_profile: { account_based_in: 'Japan', is_location_accurate: true },
+            profile_user_originals_timeline: {
+              timeline: {
+                instructions: [
+                  {
+                    __typename: 'TimelineAddEntries',
+                    entries: [
+                      {
+                        entry_id: 'tweet-2134840785338302554',
+                        content: {
+                          __typename: 'TimelineTimelineItem',
+                          itemContent: {
+                            tweet_results: {
+                              result: {
+                                __typename: 'Tweet',
+                                rest_id: '2134840785338302554',
+                                core: {
+                                  user_results: {
+                                    result: {
+                                      rest_id: '1003108045851770881',
+                                      core: { screen_name: 'edison_aware', name: 'Edison' },
+                                    },
+                                  },
+                                },
+                                details: {
+                                  full_text: 'timeline post',
+                                  created_at_ms: 1797820000000,
+                                },
+                                views: { count: '569' },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    });
+
+    expect(parsed.matchedEndpoints).toEqual(['UserTimeline']);
+    expect(parsed.tweets).toHaveLength(1);
+    expect(parsed.tweets[0]?.postId).toBe('2134840785338302554');
+    expect(parsed.tweets[0]?.metrics.views).toBe(569);
+    expect(parsed.aboutProfiles?.[0]).toMatchObject({
+      handle: 'edison_aware',
+      accountBasedIn: 'Japan',
+    });
+  });
 });

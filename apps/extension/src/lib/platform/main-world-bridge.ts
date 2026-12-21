@@ -81,7 +81,9 @@ export interface SsrScriptLike {
 }
 
 export interface SsrMutationRecord {
+  type?: string;
   addedNodes?: ArrayLike<unknown>;
+  removedNodes?: ArrayLike<unknown>;
   target?: unknown;
 }
 
@@ -251,7 +253,7 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
   const recent: string[] = [];
   const recentStudio: string[] = [];
   const recentBookmarks: string[] = [];
-  const ssrPending: string[] = [];
+  const pendingBeforeReplay: string[] = [];
   let replayRequested = false;
   let inflight = 0;
   let detached = false;
@@ -271,13 +273,16 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     }
   };
 
-  const emit = (payload: Record<string, unknown>, fromSsr = false): void => {
+  const emit = (payload: Record<string, unknown>): void => {
     let detail: string;
     try {
       detail = JSON.stringify(payload);
-      if (fromSsr && !replayRequested) {
-        ssrPending.push(detail);
-        if (ssrPending.length > RECENT_MAX) ssrPending.shift();
+      if (!replayRequested) {
+        // 内容脚本在 document_idle 才挂载监听并触发首次 XHR_REPLAY_EVENT：
+        // 在此之前到达的 SSR / fetch / XHR 首屏数据均未被内容脚本消费，先按首达事件暂存，
+        // 避免首屏 HomeLatestTimelineQuery / HomeTimeline 被标成 replay:true 后被 xhr-ingest 丢弃。
+        pendingBeforeReplay.push(detail);
+        if (pendingBeforeReplay.length > RECENT_MAX) pendingBeforeReplay.shift();
       } else {
         recent.push(JSON.stringify({ ...payload, replay: true }));
         if (recent.length > RECENT_MAX) recent.shift();
@@ -296,10 +301,10 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     for (const detail of recent) dispatch(XHR_ITEMS_EVENT, detail);
     for (const detail of recentStudio) dispatch(STUDIO_DATA_EVENT, detail);
     for (const detail of recentBookmarks) dispatch(BOOKMARK_DATA_EVENT, detail);
-    // 内容脚本在 document_idle 才挂上监听：把此前 DOMContentLoaded 阶段提前摘到的 SSR 首屏数据
+    // 内容脚本首次挂上监听：把此前提前到达的 SSR / fetch / XHR 首屏数据
     // 以非 replay 的首达事件补交一次（只交一次，不重复计流速），并再扫一遍新流出的 Suspense 脚本块。
-    while (ssrPending.length > 0) {
-      const detail = ssrPending.shift()!;
+    while (pendingBeforeReplay.length > 0) {
+      const detail = pendingBeforeReplay.shift()!;
       try {
         recent.push(
           JSON.stringify({ ...(JSON.parse(detail) as Record<string, unknown>), replay: true }),
@@ -395,7 +400,7 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
       if (parsed.matchedEndpoints.length === 0) return;
       // 只有真正解析过才 mark，否则节流窗口永不解除
       if (!fromSsr) parseThrottle.mark(url, operation);
-      emit({ ...parsed, sourceUrl: url }, fromSsr);
+      emit({ ...parsed, sourceUrl: url });
     } catch {
       noteError();
     }
@@ -830,13 +835,27 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
         try {
           for (let i = 0; i < records.length; i += 1) {
             const record = records[i];
-            const added = record?.addedNodes;
+            if (!record) continue;
+            if (record.type === 'characterData') {
+              const parent = (record.target as { parentNode?: unknown } | null)?.parentNode;
+              if (parent && isScriptNode(parent)) {
+                inspectSsrNode(parent);
+              }
+              continue;
+            }
+            const added = record.addedNodes;
             if (added) {
               for (let j = 0; j < added.length; j += 1) {
                 inspectSsrNode(added[j]);
               }
             }
-            if (record?.target && isScriptNode(record.target)) {
+            const removed = record.removedNodes;
+            if (removed) {
+              for (let j = 0; j < removed.length; j += 1) {
+                inspectSsrNode(removed[j]);
+              }
+            }
+            if (record.target && isScriptNode(record.target)) {
               inspectSsrNode(record.target);
             }
           }
@@ -844,7 +863,7 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
           noteError();
         }
       });
-      observer.observe(doc, { childList: true, subtree: true });
+      observer.observe(doc, { childList: true, subtree: true, characterData: true });
       ssrObserver = observer;
     }
   } catch {

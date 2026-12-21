@@ -9,9 +9,9 @@
  */
 
 export const tweetSelectors = {
-  /** 旧版 testid；新版用语义动作标记确认 article 是推文，排除长文阅读容器与嵌套引用卡内的 <article>。 */
+  /** 旧版 testid；新版用语义动作标记确认 article 是推文，排除长文阅读容器、嵌套引用卡内 <article> 与转推外层 role="none" 容器。 */
   article:
-    'article:not([data-testid="twitterArticleReadView"]):not([data-slot="embedded-tweet-frame"] *):is([data-testid="tweet"], :has([data-engagement-action="like"], [data-engagement-action="unlike"]))',
+    'article:not([data-testid="twitterArticleReadView"]):not([data-slot="embedded-tweet-frame"] *):not([role="none"]:has(article:not([data-slot="embedded-tweet-frame"] *))):is([data-testid="tweet"], :has([data-engagement-action="like"], [data-engagement-action="unlike"]))',
   /** 时间线格子（article 的外层 cell）。标注边框与折叠打在这层，绝不进 article 内部或引用卡破坏布局。 */
   timelineCell:
     'div[data-testid="cellInnerDiv"], div[data-navigation-stop]:not([data-slot="embedded-tweet-frame"]):has(> article)',

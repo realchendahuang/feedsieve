@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { extractFeedItem, extractTweetIdentity } from './reader';
+import { tweetSelectors } from './selectors/selectors';
 
 /**
  * 结构仿真实 X DOM（data-testid 锚点、User-Name 双行、t.co 外链包装）。
@@ -219,5 +220,30 @@ describe('extractFeedItem postId with quoted media', () => {
       <div role="link"><a href="/q/status/111/photo/1"></a></div>
       <a href="/a/status/222/analytics"></a>`);
     expect(extractTweetIdentity(article)?.postId).toBe('222');
+  });
+
+  it('skips 2026-12 x-web outer retweet wrapper <article role="none"> and matches only inner tweet <article>', () => {
+    const host = document.createElement('div');
+    host.innerHTML = `
+      <article class="flex flex-col gap-1" role="none">
+        <div id="_r_fk_-social">Someone reposted</div>
+        <article>
+          <div class="x-middot-group">
+            <a href="/dotey">宝玉</a>
+            <a href="/dotey">@dotey</a>
+            <a href="/dotey/status/2134778081307173318">1h</a>
+          </div>
+          <div role="group">
+            <div data-engagement-action="like"><button type="button">Like</button></div>
+          </div>
+        </article>
+      </article>`;
+    const matched = [...host.querySelectorAll(tweetSelectors.article)];
+    expect(matched).toHaveLength(1);
+    expect(matched[0]?.getAttribute('role')).toBeNull();
+    expect(extractTweetIdentity(matched[0]!)).toEqual({
+      postId: '2134778081307173318',
+      author: { handle: 'dotey' },
+    });
   });
 });

@@ -315,7 +315,7 @@ describe('installMainWorldBridge', () => {
     expect(bridge.state.errors).toBeGreaterThan(0);
   });
 
-  it('内容脚本启动后请求补发：最近几次结果会重放一次', async () => {
+  it('内容脚本启动后请求补发：首次补发以非 replay 交付首屏 fetch，二次补发转为 replay', async () => {
     const { win, target } = install();
     const details = collect(target, XHR_ITEMS_EVENT);
 
@@ -323,9 +323,15 @@ describe('installMainWorldBridge', () => {
     await flush();
     expect(details).toHaveLength(1);
 
+    // 模拟内容脚本晚于首屏 fetch 挂载后发出的首次 XHR_REPLAY_EVENT：必须按首达交付，避免被 xhr-ingest 丢弃
     target.dispatchEvent(new CustomEvent(XHR_REPLAY_EVENT));
     expect(details).toHaveLength(2);
-    expect(JSON.parse(details[1]!).replay).toBe(true);
+    expect(JSON.parse(details[1]!).replay).toBeUndefined();
+
+    // 再次请求补发（如扩展热重载）：变为 replay: true
+    target.dispatchEvent(new CustomEvent(XHR_REPLAY_EVENT));
+    expect(details).toHaveLength(3);
+    expect(JSON.parse(details[2]!).replay).toBe(true);
   });
 
   it('预排期接口走 SCHEDULED_EVENT，且只 clone 一次', async () => {
@@ -571,7 +577,7 @@ describe('installMainWorldBridge', () => {
     const bridge = installMainWorldBridge({ window: win, document: doc });
     try {
       expect(observedTarget).toBe(doc);
-      expect(observedOptions).toEqual({ childList: true, subtree: true });
+      expect(observedOptions).toEqual({ childList: true, subtree: true, characterData: true });
       expect(disconnected).toBe(0);
 
       // 模拟 HTML 解析期插入带 src 的外部脚本（忽略）与自删内联脚本（捕获）
@@ -1059,6 +1065,166 @@ describe('installMainWorldBridge', () => {
         kind: 'list',
         tweets: [{ postId: '2133184476565901431' }],
       });
+      expect(bridge.state.errors).toBe(0);
+    } finally {
+      bridge.detach();
+    }
+  });
+
+  it('2026-12 x-web 流式大 <script> 走 characterData 续写与 removedNodes 自删：不丢个人主页/搜索/详情首屏推文', () => {
+    const target = new EventTarget();
+    const timelineJson = JSON.stringify({
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            __typename: 'User',
+            rest_id: '1003108045851770881',
+            profile_user_originals_timeline: {
+              timeline: {
+                instructions: [
+                  {
+                    __typename: 'TimelineAddEntries',
+                    entries: [
+                      {
+                        entry_id: 'tweet-2134840785338302554',
+                        content: {
+                          __typename: 'TimelineTimelineItem',
+                          itemContent: {
+                            tweet_results: {
+                              result: {
+                                __typename: 'Tweet',
+                                rest_id: '2134840785338302554',
+                                core: {
+                                  user_results: {
+                                    result: {
+                                      rest_id: '1003108045851770881',
+                                      core: { screen_name: 'edison_aware', name: 'Edison' },
+                                    },
+                                  },
+                                },
+                                details: {
+                                  full_text: 'streamed profile tweet',
+                                  created_at_ms: 1797820000000,
+                                },
+                                counts: { favorite_count: 15 },
+                                views: { count: '569' },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    });
+    const detailJson = JSON.stringify({
+      data: {
+        tweet_result_by_rest_id: {
+          result: {
+            __typename: 'Tweet',
+            rest_id: '2134778081307173318',
+            core: {
+              user_results: {
+                result: {
+                  rest_id: '3178231',
+                  core: { screen_name: 'dotey', name: '宝玉' },
+                },
+              },
+            },
+            details: { full_text: 'removed script fallback tweet', created_at_ms: 1797820000000 },
+            counts: { favorite_count: 42 },
+            views: { count: '1200' },
+          },
+        },
+      },
+    });
+    const fullA = `($R=>$R[45].next($R[46]={kind:1,result:$R[47]={kind:0,value:${JSON.stringify(timelineJson)}}}));document.currentScript.remove()`;
+    const fullB = `($R=>$R[50].next($R[51]={kind:1,result:$R[52]={kind:0,value:${JSON.stringify(detailJson)}}}));document.currentScript.remove()`;
+
+    const observerCallbacks: Array<
+      (
+        records: ReadonlyArray<{
+          type?: string;
+          addedNodes?: ArrayLike<unknown>;
+          removedNodes?: ArrayLike<unknown>;
+          target?: unknown;
+        }>,
+      ) => void
+    > = [];
+    class FakeMutationObserver {
+      constructor(
+        cb: (
+          records: ReadonlyArray<{
+            type?: string;
+            addedNodes?: ArrayLike<unknown>;
+            removedNodes?: ArrayLike<unknown>;
+            target?: unknown;
+          }>,
+        ) => void,
+      ) {
+        observerCallbacks.push(cb);
+      }
+      observe(): void {}
+      disconnect(): void {}
+    }
+
+    const scriptA = {
+      nodeName: 'SCRIPT',
+      textContent: fullA.slice(0, 120),
+      hasAttribute: () => false,
+    };
+    const textNodeA = { nodeType: 3, parentNode: scriptA };
+    const scriptB = {
+      nodeName: 'SCRIPT',
+      textContent: fullB.slice(0, 80),
+      hasAttribute: () => false,
+    };
+
+    const doc: MainWorldBridgeDocument = {
+      readyState: 'loading',
+      nodeType: 9,
+      addEventListener: target.addEventListener.bind(target),
+      removeEventListener: target.removeEventListener.bind(target),
+      dispatchEvent: target.dispatchEvent.bind(target),
+      querySelectorAll: () => [],
+    };
+    const win: MainWorldBridgeWindow = {
+      fetch: async () => jsonResponse({}),
+      XMLHttpRequest: createXhrClass(),
+      MutationObserver: FakeMutationObserver,
+    };
+
+    const bridge = installMainWorldBridge({ window: win, document: doc });
+    try {
+      // 场景 1：首片 addedNodes 未闭合，第二片通过 characterData 追加到同一 Text 节点后闭合
+      observerCallbacks[0]!([{ type: 'childList', addedNodes: [scriptA] }]);
+      scriptA.textContent = fullA;
+      observerCallbacks[0]!([{ type: 'characterData', target: textNodeA }]);
+      observerCallbacks[0]!([{ type: 'childList', removedNodes: [scriptA] }]);
+
+      // 场景 2：即使跳过中间事件、仅在 document.currentScript.remove() 时通过 removedNodes 见到完整文本也能捕获
+      observerCallbacks[0]!([{ type: 'childList', addedNodes: [scriptB] }]);
+      scriptB.textContent = fullB;
+      observerCallbacks[0]!([{ type: 'childList', removedNodes: [scriptB] }]);
+
+      const items = collect(target, XHR_ITEMS_EVENT);
+      target.dispatchEvent(new CustomEvent(XHR_REPLAY_EVENT));
+      expect(items).toHaveLength(2);
+      expect(JSON.parse(items[0]!)).toMatchObject({
+        matchedEndpoints: ['UserTimeline'],
+        tweets: [{ postId: '2134840785338302554', metrics: { views: 569 } }],
+      });
+      expect(JSON.parse(items[0]!).replay).toBeUndefined();
+      expect(JSON.parse(items[1]!)).toMatchObject({
+        matchedEndpoints: ['TweetDetail'],
+        tweets: [{ postId: '2134778081307173318', metrics: { views: 1200 } }],
+      });
+      expect(JSON.parse(items[1]!).replay).toBeUndefined();
       expect(bridge.state.errors).toBe(0);
     } finally {
       bridge.detach();

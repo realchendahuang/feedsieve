@@ -226,7 +226,9 @@ function unwrapTweetNode(result: Json): Json {
     node = node.tweet;
   }
   const retweeted =
-    node?.legacy?.retweeted_status_result?.result ?? node?.retweeted_status_results?.result;
+    node?.legacy?.retweeted_status_result?.result ??
+    node?.legacy?.retweeted_status_results?.result ??
+    node?.retweeted_status_results?.result;
   if (retweeted) {
     node = retweeted;
     if (node?.__typename === 'TweetWithVisibilityResults') {

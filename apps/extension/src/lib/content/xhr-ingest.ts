@@ -66,8 +66,29 @@ export function createXhrIngest(deps: {
         observeGraphqlUrl(sanitized.sourceUrl);
       }
       if (sanitized.tweetStats.length > 0) deps.onTweets?.(sanitized.tweetStats);
-      // 补发的旧数据只给 AI 味检测：流速、热帖、名单缓存都已经处理过或会被重复计
-      if (sanitized.replay) return;
+      // 补发的旧数据（如扩展热重载后新内容脚本挂载）：
+      // 若本标签页内存 store 尚缺对应作者/帖子，仍做只增不覆写的回填以恢复流速与量级显示，
+      // 但不再重复上报后台热帖或改写关注/ID 缓存，避免重复计流速差分。
+      if (sanitized.replay) {
+        if (insightStore && (sanitized.tweetStats.length > 0 || sanitized.authorStats.length > 0)) {
+          const at = now();
+          let hydrated = false;
+          for (const stat of sanitized.authorStats) {
+            if (!insightStore.author(stat.handle)) {
+              insightStore.recordAuthor(stat);
+              hydrated = true;
+            }
+          }
+          for (const stat of sanitized.tweetStats) {
+            if (!insightStore.insight(stat.postId, at)) {
+              insightStore.recordTweet(stat, at);
+              hydrated = true;
+            }
+          }
+          if (hydrated) insight?.scheduleRefresh();
+        }
+        return;
+      }
       if (insightStore && (sanitized.tweetStats.length > 0 || sanitized.authorStats.length > 0)) {
         const at = now();
         for (const stat of sanitized.authorStats) insightStore.recordAuthor(stat);
