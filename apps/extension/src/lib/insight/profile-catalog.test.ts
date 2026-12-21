@@ -315,4 +315,31 @@ describe('createProfileCatalog', () => {
       lastVisitAt: clock,
     });
   });
+
+  it('clear() cancels pending persistTimer and prevents stale data from resurrecting', async () => {
+    vi.useFakeTimers();
+    try {
+      const { storage, data } = memoryStorage();
+      const broadcast = vi.fn();
+      const catalog = createProfileCatalog({
+        storage,
+        broadcast,
+        now: () => NOW,
+        persistDelayMs: 50,
+        broadcastDelayMs: 50,
+      });
+      await catalog.ingest([
+        { at: NOW, profile: 'alice', tweets: [tweet(idAt(NOW - DAY), 'alice')], authors: [] },
+      ]);
+      // 定时器尚在挂起时立即 clear()
+      await catalog.clear();
+      // 推进时间超过 persistDelayMs / broadcastDelayMs：不能回写旧数据也不能广播已清空 handle
+      await vi.advanceTimersByTimeAsync(100);
+      expect(Object.keys(data)).toEqual([]);
+      expect(await catalog.get('alice')).toBeNull();
+      expect(broadcast).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

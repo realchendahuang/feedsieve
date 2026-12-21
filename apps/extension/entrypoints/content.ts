@@ -599,20 +599,19 @@ export default defineContentScript({
       shareSettings = next;
       pushLinkCleanConfig();
     });
-    // 界面净化（过滤 › 过滤设置 › 界面净化）：默认关闭，只改 X 自己的外观
+    // 界面净化（过滤 › 过滤设置 › 界面净化）：默认关闭，只改 X 自己的外观；等待 modulesReady 后按 modules.filter 启停
     const cleanUi = createCleanUi();
-    cleanUi.start();
-    // 账号属地本地缓存 + 自定义过滤规则（仅标黄/温和折叠，绝不自动拉黑）
+    // 账号属地本地缓存 + 自定义过滤规则 / 社区过滤包（仅标黄/温和折叠，绝不自动拉黑）
     void loadAccountOriginCache().then(() => {
       if (contentInvalidated) return;
       ensureProfileOriginChip(profileFromPath(location.pathname)?.handle ?? null, state.uiLanguage);
+      if (modules.filter) customFilterRunner.scanAll();
     });
     const customFilterRunner = createCustomFilterRunner({
       state,
       insightStore,
       isEnabled: () => modules.filter,
     });
-    customFilterRunner.start();
     // 主页补全：用户点工具条图标后才慢慢往下滚，模拟人滑动的节奏。
     // 状态广播给扩展页：面板关掉再打开也能看到进度和「停止」。
     const profileFill = createProfileFill({
@@ -702,6 +701,15 @@ export default defineContentScript({
       onBookmarkEvent: (event) => {
         // 100% 被动写入本机扩展 IndexedDB（零额外请求、零云端上传）
         void send({ type: BOOKMARK_INGEST_MESSAGE, event }).catch(() => undefined);
+      },
+      onAboutProfiles: () => {
+        runSafe(() =>
+          ensureProfileOriginChip(
+            profileFromPath(location.pathname)?.handle ?? null,
+            state.uiLanguage,
+          ),
+        );
+        if (modules.filter) runSafe(() => customFilterRunner.scanAll());
       },
     });
     // 持久队列生命周期（心跳 / resume 双跑防御 / 孤儿降级）收敛到 queue-supervisor：
@@ -1040,11 +1048,11 @@ export default defineContentScript({
           articleHelper?.stop();
         }
       }
-      if (previous.filter !== next.filter) {
+      if (firstLoad || previous.filter !== next.filter) {
         if (next.filter) {
           cleanUi.start();
           customFilterRunner.start();
-          void sync.refreshCommunity().catch(() => undefined);
+          if (!firstLoad) void sync.refreshCommunity().catch(() => undefined);
         } else {
           state.detectionEnabled = false;
           manual.closeDialog();
@@ -1141,6 +1149,7 @@ export default defineContentScript({
         profileFill,
         isFilterEnabled: () => modules.filter,
         isProfileEnabled: () => modules.profile,
+        isAiCheckEnabled: () => modules.aiCheck,
       }),
     );
     // 快照/设置变化（同步、换强度档）实时生效到下一次扫描；只订阅一次

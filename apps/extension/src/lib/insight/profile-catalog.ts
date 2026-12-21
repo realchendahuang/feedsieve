@@ -347,15 +347,20 @@ export function createProfileCatalog(deps: {
     return profile;
   }
 
+  let persistInFlight: Promise<void> | null = null;
+  let clearGeneration = 0;
+
   function loadProfile(handle: string): Promise<LoadedProfile | null> {
     const cached = profiles.get(handle);
     if (cached) return Promise.resolve(cached);
     let pending = profileLoads.get(handle);
     if (!pending) {
+      const gen = clearGeneration;
       // 读失败要抛出去，不能当成「没有帖子库」：visit 会拿一份空库把已有的数据覆盖掉
       pending = deps.storage
         .get([metaKey(handle), PROFILE_KEY_PREFIX + handle])
         .then((stored) => {
+          if (gen !== clearGeneration) return null;
           const existing = profiles.get(handle);
           if (existing) return existing;
           const metaRaw = stored[metaKey(handle)] as CatalogMeta | undefined;
@@ -439,25 +444,38 @@ export function createProfileCatalog(deps: {
   }
 
   async function persist(): Promise<void> {
-    const items: Record<string, unknown> = {};
-    const removals: string[] = [];
-    for (const [handle, profile] of profiles) {
-      if (profile.metaDirty) {
-        items[metaKey(handle)] = profile.meta;
-        profile.metaDirty = false;
+    const prev = persistInFlight;
+    const run = (async () => {
+      if (prev) await prev.catch(() => undefined);
+      const gen = clearGeneration;
+      const items: Record<string, unknown> = {};
+      const removals: string[] = [];
+      for (const [handle, profile] of profiles) {
+        if (profile.metaDirty) {
+          items[metaKey(handle)] = profile.meta;
+          profile.metaDirty = false;
+        }
+        for (const shard of profile.dirtyShards) {
+          const bucket = profile.shards.get(shard) ?? {};
+          items[shardKey(handle, shard)] = bucket;
+        }
+        profile.dirtyShards.clear();
       }
-      for (const shard of profile.dirtyShards) {
-        const bucket = profile.shards.get(shard) ?? {};
-        items[shardKey(handle, shard)] = bucket;
-      }
-      profile.dirtyShards.clear();
+      for (const handle of legacyToRemove) removals.push(PROFILE_KEY_PREFIX + handle);
+      legacyToRemove.clear();
+      if (indexDirty && index) items[PROFILE_INDEX_KEY] = [...index];
+      indexDirty = false;
+      if (gen !== clearGeneration) return;
+      if (Object.keys(items).length > 0) await deps.storage.set(items).catch(() => undefined);
+      if (gen !== clearGeneration) return;
+      if (removals.length > 0) await deps.storage.remove(removals).catch(() => undefined);
+    })();
+    persistInFlight = run;
+    try {
+      await run;
+    } finally {
+      if (persistInFlight === run) persistInFlight = null;
     }
-    for (const handle of legacyToRemove) removals.push(PROFILE_KEY_PREFIX + handle);
-    legacyToRemove.clear();
-    if (indexDirty && index) items[PROFILE_INDEX_KEY] = [...index];
-    indexDirty = false;
-    if (Object.keys(items).length > 0) await deps.storage.set(items).catch(() => undefined);
-    if (removals.length > 0) await deps.storage.remove(removals).catch(() => undefined);
   }
 
   /** 打开了某个博主的主页：没有帖子库就建一份。不淘汰任何博主。 */
@@ -575,6 +593,19 @@ export function createProfileCatalog(deps: {
 
   /** 设置里的「清空主页数据」。 */
   async function clear(): Promise<void> {
+    clearGeneration += 1;
+    if (persistTimer !== undefined) {
+      clearTimeout(persistTimer);
+      persistTimer = undefined;
+    }
+    if (broadcastTimer !== undefined) {
+      clearTimeout(broadcastTimer);
+      broadcastTimer = undefined;
+    }
+    changed.clear();
+    // 等待已发出的 persist / profileLoads 落地后再统一删除，杜绝旧数据在清空后回写复活
+    if (persistInFlight) await persistInFlight.catch(() => undefined);
+    if (profileLoads.size > 0) await Promise.allSettled(profileLoads.values());
     const map = await loadIndex();
     const keys = [PROFILE_INDEX_KEY];
     // 没载入内存的博主也要删它的分片：先把元数据读出来拿分片列表
@@ -593,6 +624,7 @@ export function createProfileCatalog(deps: {
     map.clear();
     profiles.clear();
     legacyToRemove.clear();
+    changed.clear();
     indexDirty = false;
     await deps.storage.remove(keys).catch(() => undefined);
   }

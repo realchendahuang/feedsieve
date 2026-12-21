@@ -5,8 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_COMMUNITY_SETTINGS } from '../../../../src/lib/community/community-settings';
 import type { KeywordPackCatalog } from '../../../../src/lib/detection/keyword-packs';
 import type { KeywordRuleSettings } from '../../../../src/lib/detection/keyword-rules';
+import { COMMUNITY_PACKS_STORAGE_KEY } from '../../../../src/lib/packs/pack-subscriptions';
+import { SAFETY_BUDGET_OVERRIDE_KEY } from '../../../../src/lib/queue/block-safety';
 import type { CustomFilterRule } from '../../../../src/lib/settings/custom-filter-rules';
 import { CUSTOM_FILTER_RULES_KEY } from '../../../../src/lib/settings/custom-filter-rules';
+import { STUDIO_SETTINGS_KEY } from '../../../../src/lib/studio/studio-store';
 import BackupRow from './BackupRow';
 
 const CATALOG: KeywordPackCatalog = {
@@ -225,5 +228,110 @@ describe('BackupRow customFilterRules', () => {
     });
 
     expect(stored[CUSTOM_FILTER_RULES_KEY]).toEqual([]);
+  });
+
+  it('导出与原子导入补齐 studioSettings / blockSafetyBudget / communityPackSubscriptions，且单次 set 落盘', async () => {
+    const samplePack = {
+      schema_version: 1 as const,
+      id: 'zh_promo_pack',
+      kind: 'filter' as const,
+      version: '2026.12.20.1',
+      name: { zh: '测试过滤包', en: 'Test pack' },
+      description: { zh: '测试', en: 'Test' },
+      category: 'traffic_impersonation',
+      maintainer: { name: 'FeedSieve' },
+      license: 'MIT',
+      default_action: 'mark' as const,
+      rules: [{ id: 'r1', name: { zh: '引流词' }, phrase: '加电报群' }],
+    };
+    stored[STUDIO_SETTINGS_KEY] = { homeSidebarCard: true, pageEnhancements: false };
+    stored[SAFETY_BUDGET_OVERRIDE_KEY] = { dailyLimit: 650 };
+    stored[COMMUNITY_PACKS_STORAGE_KEY] = {
+      version: 1,
+      indexCache: null,
+      subscriptions: {
+        zh_promo_pack: {
+          id: 'zh_promo_pack',
+          kind: 'filter',
+          enabled: true,
+          actionOverride: 'fold',
+          pack: samplePack,
+          subscribedAt: 1000,
+          fetchedAt: 1000,
+          sourceUrl: 'https://feedsieve.win/v1/packs/zh_promo_pack.json',
+        },
+      },
+    };
+
+    let exportedBlob: Blob | null = null;
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockImplementation((obj) => {
+      exportedBlob = obj as Blob;
+      return 'blob:backup-full';
+    });
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+
+    const el = await mountRow();
+    const exportBtn = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === '导出',
+    )!;
+    await act(async () => {
+      exportBtn.click();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    const exportedText = await exportedBlob!.text();
+    const exportedJson = JSON.parse(exportedText) as {
+      studioSettings?: { homeSidebarCard: boolean; pageEnhancements: boolean };
+      blockSafetyBudget?: number | null;
+      communityPackSubscriptions?: Record<string, { id: string; actionOverride?: string }>;
+    };
+    expect(exportedJson.studioSettings).toEqual({
+      homeSidebarCard: true,
+      pageEnhancements: false,
+    });
+    expect(exportedJson.blockSafetyBudget).toBe(650);
+    expect(exportedJson.communityPackSubscriptions?.zh_promo_pack?.actionOverride).toBe('fold');
+
+    // 清空当前存储后再导入：验证单次 browser.storage.local.set 原子恢复全部键
+    stored = {};
+    const setMock = vi.mocked(browser.storage.local.set);
+    setMock.mockClear();
+
+    const fileInput = el.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const file = new File([exportedText], 'full-backup.json', { type: 'application/json' });
+    Object.defineProperty(fileInput, 'files', { configurable: true, value: [file] });
+    await act(async () => {
+      fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    const replaceBtn = [...el.querySelectorAll<HTMLButtonElement>('.import-preview button')].find(
+      (b) => b.textContent?.trim() === '替换导入',
+    )!;
+    await act(async () => {
+      replaceBtn.click();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(setMock).toHaveBeenCalledTimes(1);
+    expect(stored[STUDIO_SETTINGS_KEY]).toEqual({
+      homeSidebarCard: true,
+      pageEnhancements: false,
+    });
+    expect(stored[SAFETY_BUDGET_OVERRIDE_KEY]).toEqual({ dailyLimit: 650 });
+    expect(
+      (
+        stored[COMMUNITY_PACKS_STORAGE_KEY] as {
+          subscriptions: Record<string, { actionOverride?: string }>;
+        }
+      ).subscriptions.zh_promo_pack?.actionOverride,
+    ).toBe('fold');
+
+    createObjectURL.mockRestore();
+    revokeObjectURL.mockRestore();
+    clickSpy.mockRestore();
   });
 });

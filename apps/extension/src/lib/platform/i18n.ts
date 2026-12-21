@@ -476,7 +476,10 @@ export const UI_COPY = {
         | 'aiDisplay'
         | 'shareSettings'
         | 'shareCardPrefs'
-        | 'customFilterRules',
+        | 'customFilterRules'
+        | 'studioSettings'
+        | 'blockSafetyBudget'
+        | 'communityPackSubscriptions',
       count: number,
     ) => {
       switch (section) {
@@ -500,6 +503,12 @@ export const UI_COPY = {
           return `推文卡片偏好（${count} 项）`;
         case 'customFilterRules':
           return `自定义过滤规则（${count} 条）`;
+        case 'studioSettings':
+          return `创作者工作室偏好（${count} 项）`;
+        case 'blockSafetyBudget':
+          return `每日拉黑额度（${count} 项）`;
+        case 'communityPackSubscriptions':
+          return `社区过滤包订阅（${count} 项）`;
       }
     },
     personalConfigIgnored: (categories: number, rules: number) =>
@@ -1152,7 +1161,10 @@ export const UI_COPY = {
         | 'aiDisplay'
         | 'shareSettings'
         | 'shareCardPrefs'
-        | 'customFilterRules',
+        | 'customFilterRules'
+        | 'studioSettings'
+        | 'blockSafetyBudget'
+        | 'communityPackSubscriptions',
       count: number,
     ) => {
       switch (section) {
@@ -1176,6 +1188,12 @@ export const UI_COPY = {
           return `Tweet card preferences (${count})`;
         case 'customFilterRules':
           return `Custom filter rules (${count})`;
+        case 'studioSettings':
+          return `Creator Studio preferences (${count})`;
+        case 'blockSafetyBudget':
+          return `Daily block budget (${count})`;
+        case 'communityPackSubscriptions':
+          return `Community filter packs (${count})`;
       }
     },
     personalConfigIgnored: (categories: number, rules: number) =>

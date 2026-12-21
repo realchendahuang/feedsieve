@@ -39,7 +39,7 @@ export interface QueueSession<T extends TaskRunRecord> {
 }
 
 export type QueueRunOutcome =
-  | { ok: true }
+  | { ok: true; skipped?: boolean }
   | { ok: false; code: string; httpStatus?: number; retryAfterMs?: number };
 
 /** 最小结构化 AbortSignal 契约（不引入 DOM / Node 类型依赖）。 */
@@ -419,14 +419,14 @@ export async function runQueuedBlocks<T extends TaskRunRecord>(
         }
         return;
       }
-      if (options.onSuccess) {
+      if (!outcome.skipped && options.onSuccess) {
         try {
           await options.onSuccess(task);
         } catch {
           // 收尾副作用失败不影响已成功的任务状态
         }
       }
-      if (!(await waitFor(successPaceMs()))) {
+      if (!outcome.skipped && !(await waitFor(successPaceMs()))) {
         return;
       }
       continue;

@@ -8,6 +8,7 @@
 import {
   defaultGraphqlQueryRegistry,
   parseAboutAccountQuery,
+  X_WEB_BEARER,
   type ParsedAboutProfile,
 } from '@feedsieve/x-adapter';
 import type { UiLanguage } from '../platform/i18n';
@@ -128,6 +129,7 @@ function tempOriginLabel(
 
 let memoryCache = new Map<string, CachedAccountOrigin>();
 let loaded = false;
+let loadPromise: Promise<Map<string, CachedAccountOrigin>> | null = null;
 let cooldownUntil = 0;
 type FetchOriginResult =
   | { ok: true; origin: CachedAccountOrigin }
@@ -302,26 +304,50 @@ function pruneAndTrim(
   return next;
 }
 
+function parseStoredOriginMap(raw: unknown): Map<string, CachedAccountOrigin> {
+  const temp = new Map<string, CachedAccountOrigin>();
+  if (!raw || typeof raw !== 'object') return temp;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!v || typeof v !== 'object') continue;
+    const entry = v as Partial<CachedAccountOrigin>;
+    if (typeof entry.handle !== 'string' || typeof entry.fetchedAt !== 'number') continue;
+    temp.set(k.toLowerCase(), entry as CachedAccountOrigin);
+  }
+  return temp;
+}
+
+function mergeOriginMaps(
+  base: Map<string, CachedAccountOrigin>,
+  incoming: Map<string, CachedAccountOrigin>,
+  now = Date.now(),
+): Map<string, CachedAccountOrigin> {
+  const merged = new Map<string, CachedAccountOrigin>(base);
+  for (const [key, entry] of incoming.entries()) {
+    const prev = merged.get(key);
+    if (!prev || entry.fetchedAt >= prev.fetchedAt) {
+      merged.set(key, entry);
+    }
+  }
+  return pruneAndTrim(merged, now);
+}
+
 export async function loadAccountOriginCache(): Promise<Map<string, CachedAccountOrigin>> {
   if (loaded) return memoryCache;
-  try {
-    const data = await browser.storage.local.get(ACCOUNT_ORIGIN_CACHE_KEY);
-    const raw = data[ACCOUNT_ORIGIN_CACHE_KEY];
-    if (raw && typeof raw === 'object') {
-      const temp = new Map<string, CachedAccountOrigin>();
-      for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-        if (!v || typeof v !== 'object') continue;
-        const entry = v as Partial<CachedAccountOrigin>;
-        if (typeof entry.handle !== 'string' || typeof entry.fetchedAt !== 'number') continue;
-        temp.set(k.toLowerCase(), entry as CachedAccountOrigin);
-      }
-      memoryCache = pruneAndTrim(temp);
+  loadPromise ??= (async () => {
+    try {
+      const data = await browser.storage.local.get(ACCOUNT_ORIGIN_CACHE_KEY);
+      const fromDisk = parseStoredOriginMap(data[ACCOUNT_ORIGIN_CACHE_KEY]);
+      // 保留 load 完成前通过 XHR 捕获进内存的较新条目，避免首屏竞态覆盖
+      memoryCache = mergeOriginMaps(fromDisk, memoryCache);
+    } catch {
+      // 读取失败时保持当前内存缓存，不阻塞页面
     }
-  } catch {
-    // 读取失败时保持空缓存，不阻塞页面
-  }
-  loaded = true;
-  return memoryCache;
+    loaded = true;
+    return memoryCache;
+  })().finally(() => {
+    loadPromise = null;
+  });
+  return loadPromise;
 }
 
 export function getCachedAccountOrigin(handle: string): CachedAccountOrigin | undefined {
@@ -333,10 +359,11 @@ export function recordAboutProfiles(
   now = Date.now(),
 ): void {
   if (profiles.length === 0) return;
+  const incoming = new Map<string, CachedAccountOrigin>();
   for (const p of profiles) {
     const key = p.handle.trim().replace(/^@+/, '').toLowerCase();
     if (!key) continue;
-    memoryCache.set(key, {
+    const entry: CachedAccountOrigin = {
       handle: key,
       ...(p.accountBasedIn ? { accountBasedIn: p.accountBasedIn } : {}),
       ...(p.isLocationAccurate !== undefined ? { isLocationAccurate: p.isLocationAccurate } : {}),
@@ -346,12 +373,23 @@ export function recordAboutProfiles(
         ? { usernameChangesCount: p.usernameChangesCount }
         : {}),
       fetchedAt: now,
-    });
+    };
+    incoming.set(key, entry);
+    memoryCache.set(key, entry);
   }
+  if (incoming.size === 0) return;
   memoryCache = pruneAndTrim(memoryCache, now);
   void enqueueStorageWrite(async () => {
+    // 读盘合并后再写回：防止首屏 load 未完成或双标签页并发覆写清空 3,000 条存量缓存
+    const data = await browser.storage.local
+      .get(ACCOUNT_ORIGIN_CACHE_KEY)
+      .catch((): Record<string, unknown> => ({}));
+    const fromDisk = parseStoredOriginMap(data[ACCOUNT_ORIGIN_CACHE_KEY]);
+    const merged = mergeOriginMaps(fromDisk, mergeOriginMaps(memoryCache, incoming, now), now);
+    memoryCache = merged;
+    loaded = true;
     await browser.storage.local.set({
-      [ACCOUNT_ORIGIN_CACHE_KEY]: Object.fromEntries(memoryCache.entries()),
+      [ACCOUNT_ORIGIN_CACHE_KEY]: Object.fromEntries(merged.entries()),
     });
   }).catch(() => undefined);
 }
@@ -389,10 +427,12 @@ export async function fetchAboutProfileOnce(handle: string): Promise<FetchOrigin
       const res = await fetch(url, {
         credentials: 'include',
         headers: {
+          Authorization: X_WEB_BEARER,
           'x-csrf-token': csrf,
           'x-twitter-active-user': 'yes',
           'x-twitter-auth-type': 'OAuth2Session',
         },
+        signal: AbortSignal.timeout(15_000),
       });
       if (res.status === 429) {
         cooldownUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;

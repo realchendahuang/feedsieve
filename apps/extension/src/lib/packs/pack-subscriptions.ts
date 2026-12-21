@@ -22,6 +22,7 @@ import {
   type PacksIndex,
 } from '@feedsieve/community-lists';
 import { normalizeKeywordPhrase } from '../detection/keyword-rules';
+import { enqueueStorageWrite } from '../platform/storage-mutex';
 
 export const COMMUNITY_PACKS_STORAGE_KEY = 'communityPackSubscriptionsV1';
 export const OFFICIAL_PACKS_BASE_URL = 'https://feedsieve.win/v1/packs';
@@ -262,6 +263,20 @@ async function savePackSubscriptionsState(
   await storage.set({ [COMMUNITY_PACKS_STORAGE_KEY]: state });
 }
 
+async function mutatePackSubscriptionsState<T>(
+  storage: PackStorageArea,
+  mutator: (current: PackSubscriptionsState) => { next?: PackSubscriptionsState; result: T },
+): Promise<T> {
+  return enqueueStorageWrite(async () => {
+    const current = await getPackSubscriptionsState({ storage });
+    const { next, result } = mutator(current);
+    if (next) {
+      await savePackSubscriptionsState(next, storage);
+    }
+    return result;
+  });
+}
+
 export function subscribePackSubscriptions(
   listener: (state: PackSubscriptionsState) => void,
 ): () => void {
@@ -317,7 +332,10 @@ export async function fetchPacksIndex(
         fetchedAt: ts,
         ttlMs,
       };
-      await savePackSubscriptionsState({ ...state, indexCache: refreshed }, storage);
+      await mutatePackSubscriptionsState(storage, (latest) => ({
+        next: { ...latest, indexCache: refreshed },
+        result: undefined,
+      }));
       return {
         status: 'unchanged',
         index: cache.index,
@@ -350,7 +368,10 @@ export async function fetchPacksIndex(
       fetchedAt: ts,
       ttlMs,
     };
-    await savePackSubscriptionsState({ ...state, indexCache: nextCache }, storage);
+    await mutatePackSubscriptionsState(storage, (latest) => ({
+      next: { ...latest, indexCache: nextCache },
+      result: undefined,
+    }));
     return {
       status: 'updated',
       index: parsed.value,
@@ -406,19 +427,22 @@ export async function subscribeCommunityPack(
     });
 
     if (response.status === 304 && existing) {
-      const updatedRecord: SubscribedPackRecord = {
-        ...existing,
-        enabled: true,
-        ...(actionOverride ? { actionOverride } : {}),
-        fetchedAt: ts,
-      };
-      await savePackSubscriptionsState(
-        {
-          ...state,
-          subscriptions: { ...state.subscriptions, [packId]: updatedRecord },
-        },
-        storage,
-      );
+      const updatedRecord = await mutatePackSubscriptionsState(storage, (latest) => {
+        const base = latest.subscriptions[packId] ?? existing;
+        const updated: SubscribedPackRecord = {
+          ...base,
+          enabled: true,
+          ...(actionOverride ? { actionOverride } : {}),
+          fetchedAt: ts,
+        };
+        return {
+          next: {
+            ...latest,
+            subscriptions: { ...latest.subscriptions, [packId]: updated },
+          },
+          result: updated,
+        };
+      });
       return { ok: true, record: updatedRecord };
     }
 
@@ -436,31 +460,33 @@ export async function subscribeCommunityPack(
     }
 
     const etag = response.headers.get('etag')?.trim() || undefined;
-    const indexMeta = state.indexCache?.index.packs.find((item) => item.id === packId);
-    const record: SubscribedPackRecord = {
-      id: parsed.value.id,
-      kind: parsed.value.kind,
-      enabled: true,
-      ...(actionOverride
-        ? { actionOverride }
-        : existing?.actionOverride
-          ? { actionOverride: existing.actionOverride }
-          : {}),
-      pack: parsed.value,
-      ...(etag ? { etag } : {}),
-      ...(indexMeta?.sha256 ? { sha256: indexMeta.sha256 } : {}),
-      subscribedAt: existing?.subscribedAt ?? ts,
-      fetchedAt: ts,
-      sourceUrl,
-    };
-
-    await savePackSubscriptionsState(
-      {
-        ...state,
-        subscriptions: { ...state.subscriptions, [packId]: record },
-      },
-      storage,
-    );
+    const record = await mutatePackSubscriptionsState(storage, (latest) => {
+      const prev = latest.subscriptions[packId] ?? existing;
+      const indexMeta = latest.indexCache?.index.packs.find((item) => item.id === packId);
+      const nextRecord: SubscribedPackRecord = {
+        id: parsed.value.id,
+        kind: parsed.value.kind,
+        enabled: true,
+        ...(actionOverride
+          ? { actionOverride }
+          : prev?.actionOverride
+            ? { actionOverride: prev.actionOverride }
+            : {}),
+        pack: parsed.value,
+        ...(etag ? { etag } : {}),
+        ...(indexMeta?.sha256 ? { sha256: indexMeta.sha256 } : {}),
+        subscribedAt: prev?.subscribedAt ?? ts,
+        fetchedAt: ts,
+        sourceUrl,
+      };
+      return {
+        next: {
+          ...latest,
+          subscriptions: { ...latest.subscriptions, [packId]: nextRecord },
+        },
+        result: nextRecord,
+      };
+    });
     return { ok: true, record };
   } catch (err) {
     return {
@@ -475,12 +501,12 @@ export async function unsubscribeCommunityPack(
   deps: Pick<PackClientDeps, 'storage'> = {},
 ): Promise<boolean> {
   const storage = deps.storage ?? getDefaultStorage();
-  const state = await getPackSubscriptionsState({ storage });
-  if (!(packId in state.subscriptions)) return false;
-  const nextSubs = { ...state.subscriptions };
-  delete nextSubs[packId];
-  await savePackSubscriptionsState({ ...state, subscriptions: nextSubs }, storage);
-  return true;
+  return mutatePackSubscriptionsState(storage, (state) => {
+    if (!(packId in state.subscriptions)) return { result: false };
+    const nextSubs = { ...state.subscriptions };
+    delete nextSubs[packId];
+    return { next: { ...state, subscriptions: nextSubs }, result: true };
+  });
 }
 
 export async function setCommunityPackEnabled(
@@ -489,15 +515,15 @@ export async function setCommunityPackEnabled(
   deps: Pick<PackClientDeps, 'storage'> = {},
 ): Promise<SubscribedPackRecord | null> {
   const storage = deps.storage ?? getDefaultStorage();
-  const state = await getPackSubscriptionsState({ storage });
-  const existing = state.subscriptions[packId];
-  if (!existing) return null;
-  const next: SubscribedPackRecord = { ...existing, enabled };
-  await savePackSubscriptionsState(
-    { ...state, subscriptions: { ...state.subscriptions, [packId]: next } },
-    storage,
-  );
-  return next;
+  return mutatePackSubscriptionsState(storage, (state) => {
+    const existing = state.subscriptions[packId];
+    if (!existing) return { result: null };
+    const next: SubscribedPackRecord = { ...existing, enabled };
+    return {
+      next: { ...state, subscriptions: { ...state.subscriptions, [packId]: next } },
+      result: next,
+    };
+  });
 }
 
 export async function setCommunityPackAction(
@@ -508,15 +534,15 @@ export async function setCommunityPackAction(
   const safeAction = normalizePackAction(action);
   if (!safeAction) return null;
   const storage = deps.storage ?? getDefaultStorage();
-  const state = await getPackSubscriptionsState({ storage });
-  const existing = state.subscriptions[packId];
-  if (!existing || existing.kind !== 'filter') return null;
-  const next: SubscribedPackRecord = { ...existing, actionOverride: safeAction };
-  await savePackSubscriptionsState(
-    { ...state, subscriptions: { ...state.subscriptions, [packId]: next } },
-    storage,
-  );
-  return next;
+  return mutatePackSubscriptionsState(storage, (state) => {
+    const existing = state.subscriptions[packId];
+    if (!existing || existing.kind !== 'filter') return { result: null };
+    const next: SubscribedPackRecord = { ...existing, actionOverride: safeAction };
+    return {
+      next: { ...state, subscriptions: { ...state.subscriptions, [packId]: next } },
+      result: next,
+    };
+  });
 }
 
 /**

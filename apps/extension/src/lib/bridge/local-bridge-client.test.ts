@@ -236,4 +236,25 @@ describe('local-bridge-client (strict separation, loopback HTTP, offline fallbac
     expect(md.markdown).toContain('Local-first X bookmarks with Obsidian export.');
     expect(md.markdown).toContain('<!-- feedsieve:end -->');
   });
+
+  it('serializes concurrent setLocalBridgeScope toggles without dropping updates', async () => {
+    const store: Record<string, unknown> = {};
+    const slowStorage = {
+      async get(key: string): Promise<Record<string, unknown>> {
+        await new Promise((r) => setTimeout(r, 5));
+        return key in store ? { [key]: structuredClone(store[key]) } : {};
+      },
+      async set(items: Record<string, unknown>): Promise<void> {
+        await new Promise((r) => setTimeout(r, 5));
+        Object.assign(store, structuredClone(items));
+      },
+    };
+    await Promise.all([
+      setLocalBridgeScope('hot', true, { storage: slowStorage }),
+      setLocalBridgeScope('bookmarks', true, { storage: slowStorage }),
+      setLocalBridgeScope('crm', true, { storage: slowStorage }),
+    ]);
+    const finalCfg = await getLocalBridgeConfig({ storage: slowStorage });
+    expect(finalCfg.scopes).toEqual(['hot', 'bookmarks', 'crm']);
+  });
 });

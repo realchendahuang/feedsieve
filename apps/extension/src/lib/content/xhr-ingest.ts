@@ -7,6 +7,7 @@
 import {
   observeGraphqlRequest,
   profileFromPath,
+  type ParsedAboutProfile,
   type ParsedBookmarkEvent,
 } from '@feedsieve/x-adapter';
 import { sanitizeBookmarkEvent } from '../bookmarks/bookmark-ingest';
@@ -42,6 +43,8 @@ export function createXhrIngest(deps: {
   onGraphqlUrl?: (url: string) => void;
   /** 被动观测到的书签 / 串推事件回调（经消毒后转交后台写入本地 IndexedDB，零上传）。 */
   onBookmarkEvent?: (event: ParsedBookmarkEvent) => void;
+  /** 被动观测到 AboutAccountQuery 账号属地后回调（用于实时刷新属地微徽章与自定义过滤规则）。 */
+  onAboutProfiles?: (profiles: readonly ParsedAboutProfile[]) => void;
   now?: () => number;
 }) {
   const { state, controller, followingSync, resetPageDecorationsForHandles } = deps;
@@ -138,6 +141,7 @@ export function createXhrIngest(deps: {
       }
       if (sanitized.aboutProfiles && sanitized.aboutProfiles.length > 0) {
         recordAboutProfiles(sanitized.aboutProfiles);
+        deps.onAboutProfiles?.(sanitized.aboutProfiles);
       }
       if (sanitized.idEntries.length > 0) {
         void saveUserIds(sanitized.idEntries).catch(() => {

@@ -299,12 +299,16 @@ export async function createLocalBridgeServer(
         sendJson(res, 403, { ok: false, error: 'forbidden_origin' });
         return;
       }
+      const wantsPna =
+        String(req.headers['access-control-request-private-network'] ?? '').toLowerCase() ===
+        'true';
       res.writeHead(204, {
         'Access-Control-Allow-Origin': allowedOrigin,
         'Access-Control-Allow-Headers': 'Authorization, Content-Type',
         'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
         'Access-Control-Max-Age': '600',
-        Vary: 'Origin',
+        ...(wantsPna ? { 'Access-Control-Allow-Private-Network': 'true' } : {}),
+        Vary: wantsPna ? 'Origin, Access-Control-Request-Private-Network' : 'Origin',
       });
       res.end();
       return;

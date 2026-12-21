@@ -4,7 +4,35 @@ import { COMMUNITY_API_BASE, getCommunitySettings } from './community-settings';
 import { getInstallationId } from './contribute';
 
 const PREFIX = 'trainingSamplePending:';
+const REJECTED_PREFIX = 'trainingSampleRejected:';
+const MAX_REJECTED_SAMPLES = 50;
 let running: Promise<void> | null = null;
+
+async function listKeysByPrefix(prefix: string): Promise<string[]> {
+  const area = browser.storage.local as typeof browser.storage.local & {
+    getKeys?: () => Promise<string[]>;
+  };
+  if (typeof area.getKeys === 'function') {
+    const allKeys = await area.getKeys();
+    return allKeys.filter((key) => key.startsWith(prefix));
+  }
+  const stored = await browser.storage.local.get(null);
+  return Object.keys(stored).filter((key) => key.startsWith(prefix));
+}
+
+async function readEntriesByPrefix(prefix: string): Promise<Array<[string, unknown]>> {
+  const area = browser.storage.local as typeof browser.storage.local & {
+    getKeys?: () => Promise<string[]>;
+  };
+  if (typeof area.getKeys === 'function') {
+    const keys = (await area.getKeys()).filter((key) => key.startsWith(prefix));
+    if (keys.length === 0) return [];
+    const stored = await browser.storage.local.get(keys);
+    return keys.filter((key) => key in stored).map((key): [string, unknown] => [key, stored[key]]);
+  }
+  const stored = await browser.storage.local.get(null);
+  return Object.entries(stored).filter(([key]) => key.startsWith(prefix));
+}
 
 /** Capture bounded public evidence, with explicit truncation and independent human action. */
 export function createTrainingSample(
@@ -72,8 +100,7 @@ export function flushTrainingSamples(): Promise<void> {
 }
 async function flush(): Promise<void> {
   if (!(await getCommunitySettings()).autoContribute) return;
-  const stored = await browser.storage.local.get(null);
-  const entries = Object.entries(stored).filter(([key]) => key.startsWith(PREFIX));
+  const entries = await readEntriesByPrefix(PREFIX);
   if (!entries.length) return;
   const installationId = await getInstallationId();
   for (let offset = 0; offset < entries.length; offset += 20) {
@@ -99,13 +126,19 @@ async function flush(): Promise<void> {
           .map(([, raw]) => {
             const sample = raw as TrainingSample;
             return [
-              `trainingSampleRejected:${sample.eventId}`,
+              `${REJECTED_PREFIX}${sample.eventId}`,
               { sample, error: rejected.get(sample.eventId) },
             ];
           }),
       );
       if (Object.keys(quarantine).length) {
         await browser.storage.local.set(quarantine);
+        // 限制拒收样本上限，避免长期累积撑大 storage.local
+        const rejectedKeys = await listKeysByPrefix(REJECTED_PREFIX);
+        if (rejectedKeys.length > MAX_REJECTED_SAMPLES) {
+          const overflow = rejectedKeys.slice(0, rejectedKeys.length - MAX_REJECTED_SAMPLES);
+          await browser.storage.local.remove(overflow).catch(() => undefined);
+        }
         console.error(
           '[FeedSieve] invalid feedback preserved locally for inspection',
           Object.keys(quarantine).length,

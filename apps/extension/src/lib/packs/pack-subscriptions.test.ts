@@ -329,4 +329,33 @@ describe('matchSubscribedPacks pure matcher', () => {
     expect(hit?.action).toBe('fold');
     expect(hit?.autoBlockAllowed).toBe(false);
   });
+
+  it('serializes concurrent pack state mutations without dropping updates', async () => {
+    const store: Record<string, unknown> = {
+      [COMMUNITY_PACKS_STORAGE_KEY]: {
+        version: 1,
+        indexCache: null,
+        subscriptions: {
+          [enabledSub.id]: enabledSub,
+        },
+      },
+    };
+    const slowStorage = {
+      async get(key: string): Promise<Record<string, unknown>> {
+        await new Promise((r) => setTimeout(r, 5));
+        return key in store ? { [key]: structuredClone(store[key]) } : {};
+      },
+      async set(items: Record<string, unknown>): Promise<void> {
+        await new Promise((r) => setTimeout(r, 5));
+        Object.assign(store, structuredClone(items));
+      },
+    };
+    await Promise.all([
+      setCommunityPackEnabled(enabledSub.id, false, { storage: slowStorage }),
+      setCommunityPackAction(enabledSub.id, 'fold', { storage: slowStorage }),
+    ]);
+    const finalState = await getPackSubscriptionsState({ storage: slowStorage });
+    expect(finalState.subscriptions[enabledSub.id]?.enabled).toBe(false);
+    expect(finalState.subscriptions[enabledSub.id]?.actionOverride).toBe('fold');
+  });
 });

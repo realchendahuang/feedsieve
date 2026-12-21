@@ -53,6 +53,7 @@ import {
 } from '../src/lib/insight/shared-insight';
 import { isHotSort } from '../src/lib/insight/tweet-stats';
 import { getMuteSettings } from '../src/lib/mute/mute-store';
+import { refreshSubscribedPacks } from '../src/lib/packs/pack-subscriptions';
 import { wrapMessageListener } from '../src/lib/platform/extension-browser';
 import { handleMediaDownloadMessage } from '../src/lib/platform/media-download-bridge';
 import { PANEL_VIEW_REQUEST_KEY } from '../src/lib/platform/panel-route';
@@ -579,9 +580,10 @@ export default defineBackground(() => {
 
   browser.runtime.onInstalled.addListener((details) => {
     console.info(`[FeedSieve] installed (${details.reason})`);
-    // 安装/更新后立即拉一次社区快照和关键词包。
+    // 安装/更新后立即拉一次社区快照、关键词包与已订阅过滤包（遵循单包 TTL / ETag）。
     void sync(true);
     void syncKeywordPacks(true);
+    void refreshSubscribedPacks().catch(() => undefined);
     // 升级后补传历史黑名单/白名单；同步状态会防止重复上传。
     void flushContributionsWithUpgrade();
     void flushTrainingSamples();
@@ -596,6 +598,7 @@ export default defineBackground(() => {
     // 社区名单与关键词包各自控制节流；关键词包当前每 15 分钟可检查一次 manifest。
     void sync(false);
     void syncKeywordPacks(false);
+    void refreshSubscribedPacks().catch(() => undefined);
     // 补交上次网络失败时积压的社区贡献
     void flushContributionsWithUpgrade();
     void flushTrainingSamples();
@@ -610,6 +613,7 @@ export default defineBackground(() => {
         return flushTrainingSamples().then(() => ({ ok: true }));
       if (msg?.type === 'feedsieve:community-sync') {
         void flushTrainingSamples();
+        void refreshSubscribedPacks().catch(() => undefined);
         return sync(msg.force === true).then((outcome) => ({
           type: 'feedsieve:community-sync',
           outcome,

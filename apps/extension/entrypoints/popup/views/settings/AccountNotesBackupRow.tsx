@@ -42,7 +42,7 @@ function triggerDownload(content: string, filename: string, mime: string): void 
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  window.setTimeout(() => URL.revokeObjectURL(url), 5_000);
 }
 
 export default function AccountNotesBackupRow({

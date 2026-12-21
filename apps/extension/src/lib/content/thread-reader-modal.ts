@@ -164,8 +164,7 @@ export function createThreadReaderModal(): ThreadReaderModalController {
         alignItems: 'center',
         justifyContent: 'center',
         padding: '20px',
-        background: 'rgba(0,0,0,0.52)',
-        backdropFilter: 'blur(4px)',
+        background: 'var(--fs-tone-backdrop, rgba(0,0,0,0.52))',
       });
 
       const dialog = document.createElement('div');
@@ -197,7 +196,7 @@ export function createThreadReaderModal(): ThreadReaderModalController {
       title.textContent = copy.headerTitle;
       Object.assign(title.style, {
         fontSize: '14px',
-        fontWeight: '700',
+        fontWeight: '600',
         whiteSpace: 'nowrap',
         overflow: 'hidden',
         textOverflow: 'ellipsis',
@@ -273,7 +272,7 @@ export function createThreadReaderModal(): ThreadReaderModalController {
           const meta = document.createElement('div');
           meta.textContent = `${index + 1}/${items.length}`;
           Object.assign(meta.style, {
-            fontSize: '11px',
+            fontSize: '12px',
             color: 'var(--fs-tone-ink-muted, #9ca3af)',
             marginBottom: '4px',
           });
@@ -336,7 +335,7 @@ export function createThreadReaderModal(): ThreadReaderModalController {
         document.body.appendChild(a);
         a.click();
         a.remove();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        window.setTimeout(() => URL.revokeObjectURL(url), 5_000);
         flashButton(downloadBtn, copy.downloaded, copy.downloadMd);
       });
 
@@ -384,7 +383,7 @@ export function createThreadReaderModal(): ThreadReaderModalController {
                 marginTop: '8px',
                 paddingLeft: '10px',
                 borderLeft: '2px solid var(--fs-tone-accent)',
-                opacity: '0.9',
+                color: 'var(--fs-tone-ink-secondary, var(--fs-tone-ink))',
                 whiteSpace: 'pre-wrap',
                 fontSize: '14px',
               });

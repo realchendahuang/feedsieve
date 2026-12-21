@@ -16,6 +16,7 @@ import {
   renderObsidianBookmarkNote,
   type RenderObsidianOptions,
 } from '../bookmarks/markdown-export';
+import { enqueueStorageWrite } from '../platform/storage-mutex';
 
 export const LOCAL_BRIDGE_HOST = '127.0.0.1';
 export const LOCAL_BRIDGE_DEFAULT_PORT = 41973;
@@ -253,7 +254,7 @@ export async function getLocalBridgeConfig(
   return normalizeStoredConfig(data[LOCAL_BRIDGE_CONFIG_KEY]);
 }
 
-export async function setLocalBridgeConfig(
+async function applyLocalBridgeConfigPatch(
   patch: Partial<Omit<LocalBridgeConfig, 'version'>>,
   deps: Pick<LocalBridgeClientDeps, 'storage' | 'getRandomValues'> = {},
 ): Promise<LocalBridgeConfig> {
@@ -296,16 +297,25 @@ export async function setLocalBridgeConfig(
   return next;
 }
 
+export async function setLocalBridgeConfig(
+  patch: Partial<Omit<LocalBridgeConfig, 'version'>>,
+  deps: Pick<LocalBridgeClientDeps, 'storage' | 'getRandomValues'> = {},
+): Promise<LocalBridgeConfig> {
+  return enqueueStorageWrite(() => applyLocalBridgeConfigPatch(patch, deps));
+}
+
 export async function rotateLocalBridgeCredentials(
   deps: Pick<LocalBridgeClientDeps, 'storage' | 'getRandomValues'> = {},
 ): Promise<LocalBridgeConfig> {
-  return setLocalBridgeConfig(
-    {
-      pairCode: generatePairCode(deps.getRandomValues),
-      token: generateBridgeToken(deps.getRandomValues),
-      pairedAt: null,
-    },
-    deps,
+  return enqueueStorageWrite(() =>
+    applyLocalBridgeConfigPatch(
+      {
+        pairCode: generatePairCode(deps.getRandomValues),
+        token: generateBridgeToken(deps.getRandomValues),
+        pairedAt: null,
+      },
+      deps,
+    ),
   );
 }
 
@@ -314,11 +324,13 @@ export async function setLocalBridgeScope(
   checked: boolean,
   deps: Pick<LocalBridgeClientDeps, 'storage'> = {},
 ): Promise<LocalBridgeConfig> {
-  const current = await getLocalBridgeConfig(deps);
-  const nextSet = new Set(current.scopes);
-  if (checked) nextSet.add(scope);
-  else nextSet.delete(scope);
-  return setLocalBridgeConfig({ scopes: [...nextSet] }, deps);
+  return enqueueStorageWrite(async () => {
+    const current = await getLocalBridgeConfig(deps);
+    const nextSet = new Set(current.scopes);
+    if (checked) nextSet.add(scope);
+    else nextSet.delete(scope);
+    return applyLocalBridgeConfigPatch({ scopes: [...nextSet] }, deps);
+  });
 }
 
 export function subscribeLocalBridgeConfig(

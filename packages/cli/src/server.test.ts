@@ -399,4 +399,24 @@ describe('Local Bridge HTTP server (127.0.0.1)', () => {
     expect(locked.status).toBe(429);
     expect(locked.body.error).toBe('too_many_pair_attempts');
   });
+
+  it('OPTIONS 预检带 Access-Control-Request-Private-Network 时返回 PNA 允许头', async () => {
+    const dataDir = makeTempDir();
+    const server = await createLocalBridgeServer({ port: 0, dataDir });
+    handles.push(server);
+
+    const origin = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
+    const withPna = await requestRaw(server.port, {
+      method: 'OPTIONS',
+      path: '/v1/snapshot',
+      headers: {
+        Origin: origin,
+        'Access-Control-Request-Private-Network': 'true',
+      },
+    });
+    expect(withPna.status).toBe(204);
+    expect(withPna.headers['access-control-allow-origin']).toBe(origin);
+    expect(withPna.headers['access-control-allow-private-network']).toBe('true');
+    expect(withPna.headers.vary).toContain('Access-Control-Request-Private-Network');
+  });
 });

@@ -167,6 +167,65 @@ describe('feedsieve:ai-block-start', () => {
     expect(items[1]?.xUserId).toBe('1234567890');
     expect(result).toMatchObject({ status: 'started', count: 2 });
   });
+
+  it('isAiCheckEnabled 独立控制 feedsieve:ai-block-start（即使 filter 关闭也能执行）', async () => {
+    const localListeners: Array<(message: unknown, sender?: { id?: string }) => unknown> = [];
+    vi.stubGlobal('browser', {
+      runtime: {
+        id: 'own-ext-id',
+        onMessage: {
+          addListener: vi.fn((cb: (m: unknown, s?: { id?: string }) => unknown) =>
+            localListeners.push(cb),
+          ),
+          removeListener: vi.fn(),
+        },
+        sendMessage: vi.fn(async () => undefined),
+        getManifest: () => ({ version: '0.0.0' }),
+      },
+      storage: {
+        local: { get: vi.fn(async () => ({})), set: vi.fn(async () => undefined) },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    });
+    let aiEnabled = true;
+    const localQueue = vi.fn(async (source: string, items: unknown[]) => ({
+      status: 'started',
+      id: 'q-ai',
+      count: items.length,
+      source,
+    }));
+    registerContentMessageHandlers({
+      state: createContentState(),
+      queueSupervisor: {} as never,
+      followingSync: {} as never,
+      startPersistentQueue: localQueue as never,
+      runManualSpamBlock: vi.fn() as never,
+      profileFill: profileFill as never,
+      isFilterEnabled: () => false,
+      isAiCheckEnabled: () => aiEnabled,
+    });
+    const dispatch = async (msg: unknown) => {
+      for (const cb of localListeners) {
+        const res = await cb(msg);
+        if (res !== undefined) return res;
+      }
+      return undefined;
+    };
+    const allowed = await dispatch({
+      type: 'feedsieve:ai-block-start',
+      items: [{ handle: 'ai_only_bot', category: 'ai_slop' }],
+    });
+    expect(allowed).toMatchObject({ status: 'started', count: 1 });
+    expect(localQueue).toHaveBeenCalledTimes(1);
+
+    aiEnabled = false;
+    const blocked = await dispatch({
+      type: 'feedsieve:ai-block-start',
+      items: [{ handle: 'ai_only_bot', category: 'ai_slop' }],
+    });
+    expect(blocked).toEqual({ status: 'error', error: 'module-disabled', id: '', count: 0 });
+    expect(localQueue).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('消息监听注销与发送方校验', () => {

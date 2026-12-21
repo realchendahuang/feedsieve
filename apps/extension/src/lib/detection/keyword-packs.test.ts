@@ -307,6 +307,36 @@ describe('关键字词库同步与发布者签名', () => {
     });
     expect(outcome).toEqual({ status: 'error', error: 'unknown_key' });
   });
+
+  it('远端版本未变（up_to_date）时刷新 synced_at，防止 15 分钟后节流永久失效', async () => {
+    const key = await testKey();
+    const body = catalogBody(VERSION);
+    storage['keywordPacksSnapshotV2'] = {
+      pack_version: VERSION,
+      body,
+      synced_at: 1_000, // 远超 15 分钟前
+    };
+    const fetchImpl = await setup(key, body);
+
+    const first = await syncKeywordPackCatalog({
+      force: false,
+      fetchImpl,
+      trustedKeys: key.trustedKeys,
+    });
+    expect(first).toEqual({ status: 'up_to_date', version: VERSION });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const updatedStored = storage['keywordPacksSnapshotV2'] as { synced_at: number };
+    expect(updatedStored.synced_at).toBeGreaterThan(1_000);
+
+    // 紧接着再次非强制同步：应命中 15 分钟节流，0 次网络请求
+    const second = await syncKeywordPackCatalog({
+      force: false,
+      fetchImpl,
+      trustedKeys: key.trustedKeys,
+    });
+    expect(second).toEqual({ status: 'up_to_date', version: VERSION });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('detector_config 覆写契约', () => {

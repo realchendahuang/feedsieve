@@ -1,4 +1,9 @@
-import { isMarkStrength, type MarkStrength } from '@feedsieve/community-lists';
+import {
+  isMarkStrength,
+  validateCommunityPack,
+  type FilterPackAction,
+  type MarkStrength,
+} from '@feedsieve/community-lists';
 import { DEFAULT_AI_SETTINGS, normalizeAiSettings, type AiCheckSettings } from '../ai-check/client';
 import type { CommunitySettings } from '../community/community-settings';
 import {
@@ -26,6 +31,7 @@ import {
   type ShareSettings,
 } from '../insight/share-settings';
 import { isNativeLinkCleanMode, isSharePreviewProvider } from '../insight/tweet-link';
+import type { SubscribedPackRecord } from '../packs/pack-subscriptions';
 import type { UiLanguage } from '../platform/i18n';
 import {
   DEFAULT_SHARE_CARD_PREFS,
@@ -34,6 +40,11 @@ import {
   normalizeShareCardPrefs,
   type ShareCardPrefs,
 } from '../share/tweet-card-prefs';
+import {
+  DEFAULT_STUDIO_SETTINGS,
+  normalizeStudioSettings,
+  type StudioSettings,
+} from '../studio/studio-store';
 import {
   MAX_CUSTOM_FILTER_RULES,
   normalizeCustomFilterRule,
@@ -157,7 +168,10 @@ export type PersonalConfigExtraSection =
   | 'aiDisplay'
   | 'shareSettings'
   | 'shareCardPrefs'
-  | 'customFilterRules';
+  | 'customFilterRules'
+  | 'studioSettings'
+  | 'blockSafetyBudget'
+  | 'communityPackSubscriptions';
 
 export interface PersonalConfigSectionChange {
   section: PersonalConfigExtraSection;
@@ -190,6 +204,9 @@ export interface PersonalConfigDocument {
   shareSettings?: ShareSettings;
   shareCardPrefs?: ShareCardPrefs;
   customFilterRules?: CustomFilterRule[];
+  studioSettings?: StudioSettings;
+  blockSafetyBudget?: number | null;
+  communityPackSubscriptions?: Record<string, SubscribedPackRecord>;
 }
 
 export interface PersonalConfigContext {
@@ -207,6 +224,9 @@ export interface PersonalConfigContext {
   shareSettings?: ShareSettings;
   shareCardPrefs?: ShareCardPrefs;
   customFilterRules?: CustomFilterRule[];
+  studioSettings?: StudioSettings;
+  blockSafetyBudget?: number | null;
+  communityPackSubscriptions?: Record<string, SubscribedPackRecord>;
 }
 
 export type PersonalConfigParseError =
@@ -266,6 +286,9 @@ export interface PersonalConfigImportResult {
     shareSettings?: ShareSettings;
     shareCardPrefs?: ShareCardPrefs;
     customFilterRules?: CustomFilterRule[];
+    studioSettings?: StudioSettings;
+    blockSafetyBudget?: number | null;
+    communityPackSubscriptions?: Record<string, SubscribedPackRecord>;
   } | null;
 }
 
@@ -522,6 +545,86 @@ function parseShareCardPrefs(raw: unknown): ShareCardPrefs | null {
   return normalizeShareCardPrefs(raw);
 }
 
+function parseStudioSettings(raw: unknown): StudioSettings | null {
+  if (!isRecord(raw)) return null;
+  if (raw.homeSidebarCard !== undefined && typeof raw.homeSidebarCard !== 'boolean') return null;
+  if (raw.pageEnhancements !== undefined && typeof raw.pageEnhancements !== 'boolean') return null;
+  return normalizeStudioSettings(raw);
+}
+
+function parseBlockSafetyBudget(raw: unknown): { value: number | null } | null {
+  if (raw === null) return { value: null };
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 1) return null;
+  return { value: Math.max(1, Math.round(raw)) };
+}
+
+function parseCommunityPackSubscriptions(
+  raw: unknown,
+): Record<string, SubscribedPackRecord> | null {
+  if (!isRecord(raw)) return null;
+  const entries = Object.entries(raw);
+  if (entries.length > 50) return null;
+  const out: Record<string, SubscribedPackRecord> = {};
+  for (const [id, entry] of entries) {
+    if (!isRecord(entry) || !OFFICIAL_ID_RE.test(id)) return null;
+    const validated = validateCommunityPack(entry.pack);
+    if (!validated.ok || validated.value.id !== id) return null;
+    if (typeof entry.enabled !== 'boolean') return null;
+    let actionOverride: FilterPackAction | undefined;
+    if (entry.actionOverride !== undefined) {
+      if (entry.actionOverride !== 'mark' && entry.actionOverride !== 'fold') return null;
+      actionOverride = entry.actionOverride;
+    }
+    const sourceUrl =
+      typeof entry.sourceUrl === 'string' && entry.sourceUrl.startsWith('https://')
+        ? entry.sourceUrl
+        : `https://feedsieve.win/v1/packs/${encodeURIComponent(id)}.json`;
+    out[id] = {
+      id,
+      kind: validated.value.kind,
+      enabled: entry.enabled,
+      ...(actionOverride ? { actionOverride } : {}),
+      pack: validated.value,
+      ...(typeof entry.etag === 'string' && entry.etag.trim() ? { etag: entry.etag.trim() } : {}),
+      ...(typeof entry.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(entry.sha256)
+        ? { sha256: entry.sha256.toLowerCase() }
+        : {}),
+      subscribedAt:
+        typeof entry.subscribedAt === 'number' && Number.isFinite(entry.subscribedAt)
+          ? entry.subscribedAt
+          : Date.now(),
+      fetchedAt:
+        typeof entry.fetchedAt === 'number' && Number.isFinite(entry.fetchedAt)
+          ? entry.fetchedAt
+          : 0,
+      sourceUrl,
+    };
+  }
+  return out;
+}
+
+function countPackSubDiffs(
+  current: Record<string, SubscribedPackRecord>,
+  next: Record<string, SubscribedPackRecord>,
+): number {
+  let changed = 0;
+  for (const [id, rec] of Object.entries(next)) {
+    const prev = current[id];
+    if (
+      !prev ||
+      prev.enabled !== rec.enabled ||
+      prev.actionOverride !== rec.actionOverride ||
+      prev.pack.version !== rec.pack.version
+    ) {
+      changed += 1;
+    }
+  }
+  for (const id of Object.keys(current)) {
+    if (!(id in next)) changed += 1;
+  }
+  return changed;
+}
+
 function cloneSchedule(settings: ScheduleSettings): ScheduleSettings {
   return {
     ...settings,
@@ -680,6 +783,23 @@ export function createPersonalConfigDocument(
     ...(context.customFilterRules !== undefined
       ? { customFilterRules: normalizeCustomFilterRules(context.customFilterRules) }
       : {}),
+    ...(context.studioSettings
+      ? { studioSettings: normalizeStudioSettings(context.studioSettings) }
+      : {}),
+    ...(context.blockSafetyBudget !== undefined
+      ? {
+          blockSafetyBudget:
+            context.blockSafetyBudget === null
+              ? null
+              : Math.max(1, Math.round(context.blockSafetyBudget)),
+        }
+      : {}),
+    ...(context.communityPackSubscriptions !== undefined
+      ? {
+          communityPackSubscriptions:
+            parseCommunityPackSubscriptions(context.communityPackSubscriptions) ?? {},
+        }
+      : {}),
   };
 }
 
@@ -757,6 +877,14 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
     raw.shareCardPrefs !== undefined ? parseShareCardPrefs(raw.shareCardPrefs) : undefined;
   const customFilterRules =
     raw.customFilterRules !== undefined ? parseCustomFilterRules(raw.customFilterRules) : undefined;
+  const studioSettings =
+    raw.studioSettings !== undefined ? parseStudioSettings(raw.studioSettings) : undefined;
+  const blockSafetyBudgetParsed =
+    raw.blockSafetyBudget !== undefined ? parseBlockSafetyBudget(raw.blockSafetyBudget) : undefined;
+  const communityPackSubscriptions =
+    raw.communityPackSubscriptions !== undefined
+      ? parseCommunityPackSubscriptions(raw.communityPackSubscriptions)
+      : undefined;
 
   if (
     uiSettings === null ||
@@ -768,7 +896,10 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
     aiDisplay === null ||
     shareSettings === null ||
     shareCardPrefs === null ||
-    customFilterRules === null
+    customFilterRules === null ||
+    studioSettings === null ||
+    blockSafetyBudgetParsed === null ||
+    communityPackSubscriptions === null
   ) {
     return { ok: false, error: 'invalid_payload' };
   }
@@ -800,6 +931,11 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
       ...(shareSettings ? { shareSettings } : {}),
       ...(shareCardPrefs ? { shareCardPrefs } : {}),
       ...(customFilterRules !== undefined ? { customFilterRules } : {}),
+      ...(studioSettings ? { studioSettings } : {}),
+      ...(blockSafetyBudgetParsed !== undefined
+        ? { blockSafetyBudget: blockSafetyBudgetParsed.value }
+        : {}),
+      ...(communityPackSubscriptions !== undefined ? { communityPackSubscriptions } : {}),
     },
   };
 }
@@ -988,6 +1124,33 @@ export function preparePersonalConfigImport(
     const changedCount = countCustomFilterRuleDiffs(currentFilterRules, nextCustomFilterRules);
     if (changedCount > 0) sectionChanges.push({ section: 'customFilterRules', changedCount });
   }
+  if (document.studioSettings) {
+    const currentStudio = normalizeStudioSettings(
+      context.studioSettings ?? DEFAULT_STUDIO_SETTINGS,
+    );
+    const changedCount =
+      (currentStudio.homeSidebarCard !== document.studioSettings.homeSidebarCard ? 1 : 0) +
+      (currentStudio.pageEnhancements !== document.studioSettings.pageEnhancements ? 1 : 0);
+    if (changedCount > 0) sectionChanges.push({ section: 'studioSettings', changedCount });
+  }
+  if (document.blockSafetyBudget !== undefined) {
+    const currentBudget = context.blockSafetyBudget ?? null;
+    if (currentBudget !== document.blockSafetyBudget) {
+      sectionChanges.push({ section: 'blockSafetyBudget', changedCount: 1 });
+    }
+  }
+  let nextCommunityPackSubscriptions: Record<string, SubscribedPackRecord> | undefined;
+  if (document.communityPackSubscriptions !== undefined) {
+    const currentPacks = context.communityPackSubscriptions ?? {};
+    nextCommunityPackSubscriptions =
+      mode === 'merge'
+        ? { ...currentPacks, ...document.communityPackSubscriptions }
+        : { ...document.communityPackSubscriptions };
+    const changedCount = countPackSubDiffs(currentPacks, nextCommunityPackSubscriptions);
+    if (changedCount > 0) {
+      sectionChanges.push({ section: 'communityPackSubscriptions', changedCount });
+    }
+  }
 
   const preview: PersonalConfigImportPreview = {
     mode,
@@ -1058,6 +1221,13 @@ export function preparePersonalConfigImport(
       ...(document.shareSettings ? { shareSettings: { ...document.shareSettings } } : {}),
       ...(document.shareCardPrefs ? { shareCardPrefs: { ...document.shareCardPrefs } } : {}),
       ...(nextCustomFilterRules !== undefined ? { customFilterRules: nextCustomFilterRules } : {}),
+      ...(document.studioSettings ? { studioSettings: { ...document.studioSettings } } : {}),
+      ...(document.blockSafetyBudget !== undefined
+        ? { blockSafetyBudget: document.blockSafetyBudget }
+        : {}),
+      ...(nextCommunityPackSubscriptions !== undefined
+        ? { communityPackSubscriptions: nextCommunityPackSubscriptions }
+        : {}),
     },
   };
 }

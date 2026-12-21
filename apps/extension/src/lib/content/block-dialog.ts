@@ -6,6 +6,7 @@
  * 挂在 body 上并用遮罩隔绝底层推文，避免被 X 虚拟列表裁剪或误点底层卡片。
  */
 import {
+  isManualReportReason,
   MANUAL_REPORT_REASONS,
   manualReasonLabel,
   type ManualReportReason,
@@ -13,6 +14,7 @@ import {
 import type { UiLanguage } from '../platform/i18n';
 
 export const BLOCK_DIALOG_BACKDROP_CLASS = 'fs-block-backdrop';
+export const LAST_MANUAL_BLOCK_REASON_KEY = 'lastManualBlockReasonV1';
 const BLOCK_DIALOG_BACKDROP_EXIT_CLASS = 'fs-block-backdrop-exiting';
 const BLOCK_DIALOG_EXIT_CLASS = 'fs-block-dialog-exiting';
 const EXIT_ANIM_MS = 135;
@@ -73,8 +75,34 @@ export interface BlockDialogOptions {
   target: BlockDialogTarget;
   /** 社区贡献总开关：决定选具体分类时是否会同步上报社区 */
   autoContribute: boolean;
+  /** 预选上次使用的拉黑原因（传 undefined 则保持未选，需用户手动点选）。 */
+  defaultReason?: ManualReportReason | null;
   onConfirm: (reason: ManualReportReason | null) => void;
   onClose?: () => void;
+}
+
+/** 读取上次确认的手动拉黑原因（null = 「仅拉黑」，undefined = 尚未记住）。 */
+export async function getLastManualBlockReason(): Promise<ManualReportReason | null | undefined> {
+  try {
+    const stored = await browser.storage.local.get(LAST_MANUAL_BLOCK_REASON_KEY);
+    const raw = stored[LAST_MANUAL_BLOCK_REASON_KEY];
+    if (raw === 'personal') return null;
+    if (isManualReportReason(raw)) return raw;
+  } catch {
+    // 忽略存储读取失败
+  }
+  return undefined;
+}
+
+/** 记住本次确认的手动拉黑原因，供下次弹窗预选。 */
+export async function saveLastManualBlockReason(reason: ManualReportReason | null): Promise<void> {
+  try {
+    await browser.storage.local.set({
+      [LAST_MANUAL_BLOCK_REASON_KEY]: reason === null ? 'personal' : reason,
+    });
+  } catch {
+    // 忽略存储写入失败
+  }
 }
 
 function normalizeSnippet(text: string | undefined): string | null {
@@ -242,6 +270,14 @@ export function openBlockDialog(
   });
   optionButtons.push(personal);
   reasonsGroup.appendChild(personal);
+
+  if (options.defaultReason !== undefined) {
+    const targetKey = options.defaultReason === null ? 'personal' : options.defaultReason;
+    const matchBtn = optionButtons.find((btn) => btn.dataset.fsReason === targetKey);
+    if (matchBtn) {
+      selectOption(matchBtn, options.defaultReason);
+    }
+  }
 
   body.appendChild(reasonsGroup);
   dialog.append(header, body, footer);

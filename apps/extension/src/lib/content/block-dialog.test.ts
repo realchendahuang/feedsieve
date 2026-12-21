@@ -213,3 +213,25 @@ it('连续快速开关弹窗时立即清理上一份退场节点，不会命中�
     vi.useRealTimers();
   }
 });
+
+it('传入 defaultReason 时预选上次原因并启用确认按钮，但焦点仍留在弹窗容器上防误触', () => {
+  const onConfirm = vi.fn();
+  openBlockDialog(anchor(), {
+    language: 'zh',
+    target: { handle: 'repeat_spam' },
+    autoContribute: true,
+    defaultReason: 'scam_phishing',
+    onConfirm,
+  });
+
+  const dialog = document.querySelector<HTMLElement>('.fs-block-dialog')!;
+  const scamBtn = document.querySelector<HTMLButtonElement>('[data-fs-reason="scam_phishing"]')!;
+  const confirmBtn = document.querySelector<HTMLButtonElement>('.fs-block-confirm')!;
+  expect(scamBtn.getAttribute('aria-checked')).toBe('true');
+  expect(confirmBtn.disabled).toBe(false);
+  expect(confirmBtn.textContent).toBe('拉黑并上报');
+  expect(document.activeElement).toBe(dialog);
+
+  confirmBtn.click();
+  expect(onConfirm).toHaveBeenCalledWith('scam_phishing');
+});

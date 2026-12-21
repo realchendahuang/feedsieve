@@ -45,7 +45,8 @@ export const DEFAULT_PRESET: SafetyPreset = 'balanced';
  */
 export const HARD_LIMIT_MAX = 800;
 /** 用户自定义预算的 storage 键（全局偏好，不分账号；账本本身分账号）。 */
-const BUDGET_OVERRIDE_KEY = 'blockSafetyBudgetV1';
+export const SAFETY_BUDGET_OVERRIDE_KEY = 'blockSafetyBudgetV1';
+const BUDGET_OVERRIDE_KEY = SAFETY_BUDGET_OVERRIDE_KEY;
 /** 滚动窗口：24 小时（不用本地日历日，避免 23:50 打满、00:10 再打一轮的连续爆发）。 */
 export const SAFETY_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** 连续无风控信号达到该自然日后，预算开始逐日回补。 */

@@ -1,33 +1,38 @@
 import type { MarkStrength } from '@feedsieve/community-lists';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { ToneButton, ToneHelpIcon } from '../../../../src/components/ui';
-import { getAiSettings, setAiSettings } from '../../../../src/lib/ai-check/client';
+import { AI_SETTINGS_KEY, getAiSettings } from '../../../../src/lib/ai-check/client';
 import type { CommunitySettings } from '../../../../src/lib/community/community-settings';
 import {
   getScheduleSettings,
-  setScheduleSettings,
+  SCHEDULE_SETTINGS_KEY,
 } from '../../../../src/lib/compose/schedule-store';
-import { getCrmSettings, replaceCrmSettings } from '../../../../src/lib/crm/crm-settings';
+import { CRM_SETTINGS_KEY, getCrmSettings } from '../../../../src/lib/crm/crm-settings';
 import type { KeywordPackCatalog } from '../../../../src/lib/detection/keyword-packs';
 import type { KeywordRuleSettings } from '../../../../src/lib/detection/keyword-rules';
-import { replaceKeywordRuleSettings } from '../../../../src/lib/detection/keyword-rules';
 import {
   getInsightBadgesEnabled,
   getProfileLineEnabled,
   getTimelineViewsEnabled,
-  setInsightBadgesEnabled,
-  setProfileLineEnabled,
-  setTimelineViewsEnabled,
 } from '../../../../src/lib/insight/insight-settings';
-import { getShareSettings, setShareSettings } from '../../../../src/lib/insight/share-settings';
-import { setUiLanguage, UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
+import { getShareSettings, SHARE_SETTINGS_KEY } from '../../../../src/lib/insight/share-settings';
 import {
+  COMMUNITY_PACKS_STORAGE_KEY,
+  getPackSubscriptionsState,
+} from '../../../../src/lib/packs/pack-subscriptions';
+import { UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
+import { enqueueStorageWrite } from '../../../../src/lib/platform/storage-mutex';
+import {
+  getSafetyBudgetOverride,
+  SAFETY_BUDGET_OVERRIDE_KEY,
+} from '../../../../src/lib/queue/block-safety';
+import {
+  CUSTOM_FILTER_RULES_KEY,
   getCustomFilterRules,
-  saveCustomFilterRules,
 } from '../../../../src/lib/settings/custom-filter-rules';
 import {
   getModuleSettings,
-  setModuleSettings,
+  MODULE_SETTINGS_KEY,
   type ModuleSettings,
 } from '../../../../src/lib/settings/module-settings';
 import {
@@ -43,18 +48,24 @@ import {
 } from '../../../../src/lib/settings/personal-config';
 import {
   getSavedSearchChannels,
-  replaceSavedSearchChannels,
+  normalizeSavedSearchStore,
+  SAVED_SEARCHES_KEY,
 } from '../../../../src/lib/settings/saved-searches';
 import {
   getSearchAssistEnabled,
   getSearchAssistPrefs,
   getSearchSidebarChannelsEnabled,
-  setSearchAssistEnabled,
-  setSearchAssistPrefs,
-  setSearchSidebarChannelsEnabled,
 } from '../../../../src/lib/settings/search-assist';
-import { getUiSettings, setUiSettings } from '../../../../src/lib/settings/ui-settings';
-import { getShareCardPrefs, setShareCardPrefs } from '../../../../src/lib/share/tweet-card-prefs';
+import {
+  getUiSettings,
+  UI_SETTINGS_KEY,
+  UI_SETTINGS_VERSION,
+} from '../../../../src/lib/settings/ui-settings';
+import {
+  getShareCardPrefs,
+  SHARE_CARD_PREFS_KEY,
+} from '../../../../src/lib/share/tweet-card-prefs';
+import { getStudioSettings, STUDIO_SETTINGS_KEY } from '../../../../src/lib/studio/studio-store';
 import { STRENGTH_LABELS } from '../shared';
 
 interface PreviewState {
@@ -125,6 +136,9 @@ export default function BackupRow({
       | 'shareSettings'
       | 'shareCardPrefs'
       | 'customFilterRules'
+      | 'studioSettings'
+      | 'blockSafetyBudget'
+      | 'communityPackSubscriptions'
     >
   > {
     const [
@@ -143,6 +157,9 @@ export default function BackupRow({
       shareSettings,
       shareCardPrefs,
       customFilterRules,
+      studioSettings,
+      blockSafetyBudget,
+      packState,
     ] = await Promise.all([
       getUiSettings(),
       getScheduleSettings(),
@@ -159,6 +176,9 @@ export default function BackupRow({
       getShareSettings(),
       getShareCardPrefs(),
       getCustomFilterRules(),
+      getStudioSettings(),
+      getSafetyBudgetOverride(),
+      getPackSubscriptionsState(),
     ]);
     return {
       uiSettings,
@@ -176,6 +196,9 @@ export default function BackupRow({
       shareSettings,
       shareCardPrefs,
       customFilterRules,
+      studioSettings,
+      blockSafetyBudget,
+      communityPackSubscriptions: packState.subscriptions,
     };
   }
 
@@ -197,7 +220,7 @@ export default function BackupRow({
       document.body.append(anchor);
       anchor.click();
       anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 5_000);
       flash(t.personalConfigExported);
     } catch {
       setError(t.personalConfigExportFailed);
@@ -242,7 +265,10 @@ export default function BackupRow({
         doc.aiDisplay ||
         doc.shareSettings ||
         doc.shareCardPrefs ||
-        doc.customFilterRules !== undefined,
+        doc.customFilterRules !== undefined ||
+        doc.studioSettings ||
+        doc.blockSafetyBudget !== undefined ||
+        doc.communityPackSubscriptions !== undefined,
       );
       const extras = hasExtras ? await loadLocalExtras() : {};
       const context: PersonalConfigContext = {
@@ -268,50 +294,85 @@ export default function BackupRow({
     setBusy(true);
     setError(null);
     try {
-      const [nextKeywordRules] = await Promise.all([
-        replaceKeywordRuleSettings(next.keywordRules),
-        onUpdateCommunity({
-          enabled: next.preferences.communityEnabled,
-          strength: next.preferences.markStrength,
-        }),
-        next.uiSettings ? setUiSettings(next.uiSettings) : Promise.resolve(),
-        next.composeSchedule ? setScheduleSettings(next.composeSchedule) : Promise.resolve(),
-        next.modules
-          ? onUpdateModule
-            ? Promise.resolve(onUpdateModule(next.modules))
-            : setModuleSettings(next.modules)
-          : Promise.resolve(),
-        next.searchAssist
-          ? Promise.all([
-              setSearchAssistEnabled(next.searchAssist.enabled),
-              setSearchAssistPrefs(next.searchAssist.prefs),
-              next.searchAssist.sidebarChannels !== undefined
-                ? setSearchSidebarChannelsEnabled(next.searchAssist.sidebarChannels)
-                : Promise.resolve(),
-              next.searchAssist.savedChannels !== undefined
-                ? replaceSavedSearchChannels(next.searchAssist.savedChannels)
-                : Promise.resolve(),
-            ])
-          : Promise.resolve(),
-        next.insight
-          ? Promise.all([
-              setInsightBadgesEnabled(next.insight.badges),
-              setProfileLineEnabled(next.insight.profileLine),
-              next.insight.timelineViews !== undefined
-                ? setTimelineViewsEnabled(next.insight.timelineViews)
-                : Promise.resolve(),
-            ])
-          : Promise.resolve(),
-        next.crmSettings ? replaceCrmSettings(next.crmSettings) : Promise.resolve(),
-        next.aiDisplay ? setAiSettings(next.aiDisplay) : Promise.resolve(),
-        next.shareSettings ? setShareSettings(next.shareSettings) : Promise.resolve(),
-        next.shareCardPrefs ? setShareCardPrefs(next.shareCardPrefs) : Promise.resolve(),
-        next.customFilterRules !== undefined
-          ? saveCustomFilterRules(next.customFilterRules)
-          : Promise.resolve(),
-      ]);
-      await setUiLanguage(next.preferences.uiLanguage);
-      setKeywordRules(nextKeywordRules);
+      // 合并为单次 browser.storage.local.set 事务写入，避免中途失败留下半恢复状态
+      await enqueueStorageWrite(async () => {
+        const mergedPatch: Record<string, unknown> = {
+          keywordRulesV1: next.keywordRules,
+          uiLanguage: next.preferences.uiLanguage,
+        };
+        if (next.uiSettings) {
+          mergedPatch[UI_SETTINGS_KEY] = { ...next.uiSettings, v: UI_SETTINGS_VERSION };
+        }
+        if (next.composeSchedule) {
+          mergedPatch[SCHEDULE_SETTINGS_KEY] = next.composeSchedule;
+        }
+        if (next.modules) {
+          mergedPatch[MODULE_SETTINGS_KEY] = next.modules;
+        }
+        if (next.searchAssist) {
+          mergedPatch.searchAssist = next.searchAssist.enabled;
+          mergedPatch.searchAssistPrefsV1 = next.searchAssist.prefs;
+          if (next.searchAssist.sidebarChannels !== undefined) {
+            mergedPatch.searchAssistSidebarChannels = next.searchAssist.sidebarChannels;
+          }
+          if (next.searchAssist.savedChannels !== undefined) {
+            mergedPatch[SAVED_SEARCHES_KEY] = normalizeSavedSearchStore({
+              v: 1,
+              channels: next.searchAssist.savedChannels,
+            });
+          }
+        }
+        if (next.insight) {
+          mergedPatch.insightBadges = next.insight.badges;
+          mergedPatch.profileLine = next.insight.profileLine;
+          if (next.insight.timelineViews !== undefined) {
+            mergedPatch.timelineViews = next.insight.timelineViews;
+          }
+        }
+        if (next.crmSettings) {
+          mergedPatch[CRM_SETTINGS_KEY] = next.crmSettings;
+        }
+        if (next.aiDisplay) {
+          mergedPatch[AI_SETTINGS_KEY] = next.aiDisplay;
+        }
+        if (next.shareSettings) {
+          mergedPatch[SHARE_SETTINGS_KEY] = next.shareSettings;
+        }
+        if (next.shareCardPrefs) {
+          mergedPatch[SHARE_CARD_PREFS_KEY] = next.shareCardPrefs;
+        }
+        if (next.customFilterRules !== undefined) {
+          mergedPatch[CUSTOM_FILTER_RULES_KEY] = next.customFilterRules;
+        }
+        if (next.studioSettings) {
+          mergedPatch[STUDIO_SETTINGS_KEY] = next.studioSettings;
+        }
+        if (next.blockSafetyBudget !== undefined && next.blockSafetyBudget !== null) {
+          mergedPatch[SAFETY_BUDGET_OVERRIDE_KEY] = {
+            dailyLimit: Math.max(1, Math.round(next.blockSafetyBudget)),
+          };
+        }
+        if (next.communityPackSubscriptions !== undefined) {
+          const currentPacks = await getPackSubscriptionsState();
+          mergedPatch[COMMUNITY_PACKS_STORAGE_KEY] = {
+            ...currentPacks,
+            version: 1,
+            subscriptions: next.communityPackSubscriptions,
+          };
+        }
+        await browser.storage.local.set(mergedPatch);
+        if (next.blockSafetyBudget === null && typeof browser.storage.local.remove === 'function') {
+          await browser.storage.local.remove(SAFETY_BUDGET_OVERRIDE_KEY);
+        }
+      });
+      await onUpdateCommunity({
+        enabled: next.preferences.communityEnabled,
+        strength: next.preferences.markStrength,
+      });
+      if (next.modules && onUpdateModule) {
+        await onUpdateModule(next.modules);
+      }
+      setKeywordRules(next.keywordRules);
       onLanguageChange(next.preferences.uiLanguage);
       setPreview(null);
       flash(UI_COPY[next.preferences.uiLanguage].personalConfigImported);

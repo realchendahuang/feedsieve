@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import { join, resolve } from 'node:path';
 import {
   buildSigningMessage,
   compareManifestVersions,
@@ -212,22 +210,49 @@ let bundledLoad: Promise<KeywordPackCatalog> | null = null;
  * 用 cwd 定位（import.meta.url 在 vitest 里可能是非 file 协议）：
  * 仓库根跑 vitest → cwd/apps/extension；应用目录直接跑 → cwd。
  */
+interface NodeFsLike {
+  existsSync(path: string): boolean;
+  readFileSync(path: string, encoding: 'utf8'): string;
+}
+interface NodePathLike {
+  join(...paths: string[]): string;
+  resolve(...paths: string[]): string;
+}
+interface NodeProcessLike {
+  cwd?: () => string;
+  getBuiltinModule?: (id: string) => unknown;
+}
+function loadNodeBuiltins(): { fs: NodeFsLike; path: NodePathLike; cwd: string } | null {
+  const proc = (globalThis as { process?: NodeProcessLike }).process;
+  if (!proc || typeof proc.cwd !== 'function' || typeof proc.getBuiltinModule !== 'function') {
+    return null;
+  }
+  const fsMod = proc.getBuiltinModule('node:fs') as NodeFsLike | undefined;
+  const pathMod = proc.getBuiltinModule('node:path') as NodePathLike | undefined;
+  if (
+    typeof fsMod?.existsSync !== 'function' ||
+    typeof fsMod?.readFileSync !== 'function' ||
+    typeof pathMod?.join !== 'function' ||
+    typeof pathMod?.resolve !== 'function'
+  ) {
+    return null;
+  }
+  return { fs: fsMod, path: pathMod, cwd: proc.cwd() };
+}
 function canReadNodeSource(): boolean {
-  return (
-    typeof process !== 'undefined' &&
-    typeof process.cwd === 'function' &&
-    typeof fs?.existsSync === 'function' &&
-    typeof fs?.readFileSync === 'function'
-  );
+  return loadNodeBuiltins() !== null;
 }
 function readBundledCatalogFromSource(): KeywordPackCatalog {
-  if (!canReadNodeSource()) return BUNDLED_KEYWORD_PACK_CATALOG;
-  const candidates = [resolve(process.cwd(), 'apps/extension'), process.cwd()];
+  const node = loadNodeBuiltins();
+  if (!node) return BUNDLED_KEYWORD_PACK_CATALOG;
+  const candidates = [node.path.resolve(node.cwd, 'apps/extension'), node.cwd];
   const found = candidates
-    .map((base) => join(base, 'community/keyword-packs/official.json'))
-    .find((p) => fs.existsSync(p));
+    .map((base) => node.path.join(base, 'community/keyword-packs/official.json'))
+    .find((p) => node.fs.existsSync(p));
   if (!found) throw new Error('bundled keyword packs source not found');
-  const parsed = parseKeywordPackCatalog(JSON.parse(fs.readFileSync(found, 'utf8')) as unknown);
+  const parsed = parseKeywordPackCatalog(
+    JSON.parse(node.fs.readFileSync(found, 'utf8')) as unknown,
+  );
   if (!parsed) throw new Error('invalid bundled keyword packs');
   return installBundledCatalog(parsed);
 }
@@ -393,8 +418,15 @@ export async function syncKeywordPackCatalog(
   // 防回滚：远程版本必须不早于已接受的版本
   if (stored && compareManifestVersions(manifest.pack_version, stored.pack_version) < 0)
     return { status: 'error', error: 'rollback_rejected' };
-  if (stored?.pack_version === manifest.pack_version)
+  if (stored?.pack_version === manifest.pack_version) {
+    await browser.storage.local.set({
+      [STORAGE_KEY]: {
+        ...stored,
+        synced_at: Date.now(),
+      } satisfies StoredKeywordPackCatalog,
+    });
     return { status: 'up_to_date', version: manifest.pack_version };
+  }
   let bodyResponse: Response;
   try {
     bodyResponse = await fetchImpl(

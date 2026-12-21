@@ -526,4 +526,32 @@ describe('runQueuedBlocks（持久化队列 runner）', () => {
       vi.useRealTimers();
     }
   });
+
+  it('perform 返回 skipped: true 时不触发 onSuccess 也不等待 successPaceMs', async () => {
+    const session: QueueSession<FakeTask> = {
+      status: 'running',
+      tasks: [task('protected_friend'), task('spammer')],
+    };
+    const onSuccess = vi.fn();
+    const successPaceMs = vi.fn(() => 100);
+    const sleep = vi.fn(async () => undefined);
+    const perform = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, skipped: true })
+      .mockResolvedValueOnce({ ok: true });
+
+    await runQueuedBlocks({
+      load: async () => session,
+      save: async () => undefined,
+      perform,
+      onSuccess,
+      successPaceMs,
+      sleep,
+    });
+
+    expect(session.status).toBe('completed');
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+    expect(onSuccess).toHaveBeenCalledWith(expect.objectContaining({ handle: 'spammer' }));
+    expect(successPaceMs).toHaveBeenCalledTimes(1);
+  });
 });

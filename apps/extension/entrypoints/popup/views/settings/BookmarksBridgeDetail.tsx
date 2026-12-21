@@ -141,7 +141,7 @@ function triggerTextDownload(filename: string, content: string, mimeType: string
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 5_000);
 }
 
 async function fetchActiveBookmarks(): Promise<BookmarkRecord[]> {

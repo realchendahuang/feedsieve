@@ -71,6 +71,7 @@ export function createBlockQueueRunner(deps: {
     const filtered = items.filter((item) => {
       const handle = item.handle.toLowerCase();
       return (
+        !(state.selfHandle !== null && handle === state.selfHandle) &&
         !state.allowCache.has(handle) &&
         !state.followingCache.has(handle) &&
         !state.blockedCache.has(handle)
@@ -105,7 +106,7 @@ export function createBlockQueueRunner(deps: {
           state.blockedCache.has(lcHandle) ||
           (state.selfHandle !== null && lcHandle === state.selfHandle)
         ) {
-          return { ok: true };
+          return { ok: true, skipped: true };
         }
         // 恢复/换源后 source 可能变化：每次执行按当前队列状态取 origin 与贡献策略
         const current = await getPersistentBlockQueue();
@@ -157,6 +158,14 @@ export function createBlockQueueRunner(deps: {
       // 成功后相邻间隔按安全档位「base + 抖动」，避免固定节拍器
       successPaceMs: () => paceForPreset(safetyPresetCache, Math.random),
       onSuccess: (task) => {
+        const lcHandle = task.handle.toLowerCase();
+        if (
+          state.allowCache.has(lcHandle) ||
+          state.followingCache.has(lcHandle) ||
+          (state.selfHandle !== null && lcHandle === state.selfHandle)
+        ) {
+          return;
+        }
         // 队列侧页面副作用：移除黄框并隐藏该账号推文（对齐 X 原生拉黑行为；
         // 被拉黑者本人主页豁免，见 shouldFoldBlockedTweets）
         state.blockedCache.add(task.handle);

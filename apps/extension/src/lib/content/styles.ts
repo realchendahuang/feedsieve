@@ -234,8 +234,8 @@ export function ensureStyles(): void {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 24px;
-      height: 24px;
+      width: 28px;
+      height: 28px;
       margin-right: 4px;
       padding: 0;
       border: 0;
@@ -311,7 +311,7 @@ export function ensureStyles(): void {
     .fs-views-btn {
       display: inline-flex;
       align-items: center;
-      min-height: 22px;
+      min-height: 28px;
       padding: 0;
       border: 0;
       border-radius: 999px;
@@ -427,7 +427,8 @@ export function ensureStyles(): void {
       --fs-views-hover-bg: transparent;
     }
     .fs-views[data-fs-views-tier='mega'] .fs-views-btn {
-      height: 22px;
+      min-height: 28px;
+      height: 28px;
       margin-left: -6px;
       padding: 0 8px 0 6px;
       border: 1px solid var(--fs-tone-blaze-border);

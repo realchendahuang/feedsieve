@@ -41,6 +41,8 @@ export function registerContentMessageHandlers(deps: {
   isFilterEnabled?: () => boolean;
   /** 主页模块关闭后，补全入口直接拒绝 */
   isProfileEnabled?: () => boolean;
+  /** AI 号检测模块关闭后，AI 批量屏蔽入口直接拒绝 */
+  isAiCheckEnabled?: () => boolean;
 }): () => void {
   const {
     state,
@@ -52,6 +54,7 @@ export function registerContentMessageHandlers(deps: {
   } = deps;
   const filterOn = (): boolean => deps.isFilterEnabled?.() ?? true;
   const profileOn = (): boolean => deps.isProfileEnabled?.() ?? true;
+  const aiCheckOn = (): boolean => deps.isAiCheckEnabled?.() ?? filterOn();
 
   /**
    * popup「一键拉黑 / 一键撤销」入口：这里执行需要页面会话的原生操作，
@@ -137,22 +140,22 @@ export function registerContentMessageHandlers(deps: {
     }
     if (type === 'feedsieve:community-block-start' && Array.isArray(msg?.items)) {
       if (!filterOn()) {
-        return { status: 'error', error: 'module-disabled', id: '', count: 0 };
+        return Promise.resolve({ status: 'error', error: 'module-disabled', id: '', count: 0 });
       }
       // 消息通道可跨上下文伪造/携带畸形条目（review F1/F6）：逐条严格校验后才入队
       const items = (msg.items as unknown[])
         .map(sanitizeQueueItem)
         .filter((item): item is NonNullable<typeof item> => item !== null);
       if (items.length === 0) {
-        return { status: 'error', error: 'invalid-items', id: '', count: 0 };
+        return Promise.resolve({ status: 'error', error: 'invalid-items', id: '', count: 0 });
       }
       return startPersistentQueue('community-batch', items, msg.targetTabId);
     }
     // 伪人页「一键屏蔽 AI 号」：与社区黑名单共用同一套入队 / 执行 / 额度链路，只换队列 source，
     // 这样进度、暂停、取消、失败重试都不用另写一套。
     if (type === 'feedsieve:ai-block-start' && Array.isArray(msg?.items)) {
-      if (!filterOn()) {
-        return { status: 'error', error: 'module-disabled', id: '', count: 0 };
+      if (!aiCheckOn()) {
+        return Promise.resolve({ status: 'error', error: 'module-disabled', id: '', count: 0 });
       }
       const items = (msg.items as unknown[])
         .map(sanitizeQueueItem)
@@ -160,7 +163,7 @@ export function registerContentMessageHandlers(deps: {
         // 拉黑 AI 号不是「给黑名单投票」：这批不写 communityVote，避免污染黑名单票数与训练样本
         .map((item) => ({ ...item, communityVote: false }));
       if (items.length === 0) {
-        return { status: 'error', error: 'invalid-items', id: '', count: 0 };
+        return Promise.resolve({ status: 'error', error: 'invalid-items', id: '', count: 0 });
       }
       return startPersistentQueue('ai-batch', items, msg.targetTabId);
     }

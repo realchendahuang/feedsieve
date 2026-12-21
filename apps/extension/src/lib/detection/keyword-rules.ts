@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import { join, resolve } from 'node:path';
 import type { HeuristicRule } from '@feedsieve/detector';
 import { resolveExtensionBrowser } from '../platform/extension-browser';
 import { loadRuntimeData } from '../platform/runtime-data';
@@ -118,21 +116,41 @@ const VARIANT_BY_CODEPOINT = new Map<number, string>();
 // Node 工具链态（vitest / lint）没有 browser.runtime：从源文件同步装入，保证
 // normalizeKeywordPhrase 在测试里用的就是全量变体表；扩展运行时改走
 // ensureVariantTables()（随包 runtime 资源）。
+interface NodeFsLike {
+  existsSync(path: string): boolean;
+  readFileSync(path: string, encoding: 'utf8'): string;
+}
+interface NodePathLike {
+  join(...paths: string[]): string;
+  resolve(...paths: string[]): string;
+}
+interface NodeProcessLike {
+  cwd?: () => string;
+  getBuiltinModule?: (id: string) => unknown;
+}
 if (
   typeof resolveExtensionBrowser<{ runtime?: { getURL?: unknown } }>()?.runtime?.getURL !==
-    'function' &&
-  typeof process !== 'undefined' &&
-  typeof process.cwd === 'function' &&
-  typeof fs?.existsSync === 'function' &&
-  typeof fs?.readFileSync === 'function'
+  'function'
 ) {
-  const candidates = [resolve(process.cwd(), 'apps/extension'), process.cwd()];
-  const found = candidates
-    .map((base) => join(base, 'src/lib/detection/variant-tables.json'))
-    .find((p) => fs.existsSync(p));
-  if (!found) throw new Error('variant tables source not found');
-  VARIANT_TABLES = JSON.parse(fs.readFileSync(found, 'utf8'));
-  buildVariantIndex();
+  const proc = (globalThis as { process?: NodeProcessLike }).process;
+  const fsMod = proc?.getBuiltinModule?.('node:fs') as NodeFsLike | undefined;
+  const pathMod = proc?.getBuiltinModule?.('node:path') as NodePathLike | undefined;
+  if (
+    typeof proc?.cwd === 'function' &&
+    typeof fsMod?.existsSync === 'function' &&
+    typeof fsMod?.readFileSync === 'function' &&
+    typeof pathMod?.join === 'function' &&
+    typeof pathMod?.resolve === 'function'
+  ) {
+    const cwd = proc.cwd();
+    const candidates = [pathMod.resolve(cwd, 'apps/extension'), cwd];
+    const found = candidates
+      .map((base) => pathMod.join(base, 'src/lib/detection/variant-tables.json'))
+      .find((p) => fsMod.existsSync(p));
+    if (!found) throw new Error('variant tables source not found');
+    VARIANT_TABLES = JSON.parse(fsMod.readFileSync(found, 'utf8'));
+    buildVariantIndex();
+  }
 }
 function applyVariantMaps(value: string): string {
   let previous = value;

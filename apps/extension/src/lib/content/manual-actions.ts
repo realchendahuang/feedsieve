@@ -14,7 +14,11 @@ import type { BlockEvidence } from '../detection/detection-pipeline';
 import { hideCellsSoon } from '../platform/remove-tweets';
 import { actionIcon, alignActionSlot, createActionSlot, type ActionSlot } from './action-slot';
 import type { BlockCore } from './block-core';
-import { openBlockDialog } from './block-dialog';
+import {
+  getLastManualBlockReason,
+  openBlockDialog,
+  saveLastManualBlockReason,
+} from './block-dialog';
 import type { BlockedFold } from './blocked-fold';
 import type { ContentState } from './page-state';
 
@@ -64,6 +68,12 @@ export function createManualActions(deps: {
   >();
   /** 同一时间只开一个确认弹窗；弹窗自己在关闭时清空。 */
   let closeActiveDialog: (() => void) | null = null;
+  let lastManualReason: ManualReportReason | null | undefined;
+  void getLastManualBlockReason().then((saved) => {
+    if (lastManualReason === undefined && saved !== undefined) {
+      lastManualReason = saved;
+    }
+  });
 
   function closeDialog(): void {
     const active = closeActiveDialog;
@@ -109,9 +119,12 @@ export function createManualActions(deps: {
           tweetText: current.evidence.tweetText,
         },
         autoContribute: state.autoContribute,
+        ...(lastManualReason !== undefined ? { defaultReason: lastManualReason } : {}),
         onConfirm: (reason) => {
           closeActiveDialog = null;
           button.removeAttribute('data-fs-menu');
+          lastManualReason = reason;
+          void saveLastManualBlockReason(reason);
           // 弹窗打开期间 X 可能补充同一账号的证据，或把 article 复用给别的账号：
           // 只有仍指向同一 handle 才取最新证据，绝不因为 DOM 复用拉错人。
           const latest = manualEvidence.get(button);
