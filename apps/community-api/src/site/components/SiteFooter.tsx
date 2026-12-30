@@ -73,9 +73,6 @@ export function SiteFooter() {
           <Link to="/packs" className={LINK_CLS}>
             规则包
           </Link>
-          <Link to="/ai" className={LINK_CLS}>
-            AI 广场
-          </Link>
           <Link to="/lists/blacklist" className={LINK_CLS}>
             名单公示
           </Link>

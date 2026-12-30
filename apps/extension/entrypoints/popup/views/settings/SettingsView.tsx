@@ -1,28 +1,16 @@
 import type { MarkStrength, WhitelistEntry } from '@feedsieve/community-lists';
 import { useEffect, useState } from 'react';
 import { ToneBadge, ToneHelpIcon, ToneSegmentedControl } from '../../../../src/components/ui';
-import {
-  AI_SETTINGS_KEY,
-  getAiSettings,
-  type AiCheckSettings,
-} from '../../../../src/lib/ai-check/client';
 import type { CommunitySettings } from '../../../../src/lib/community/community-store';
 import {
   getScheduleSettings,
   subscribeScheduleSettings,
 } from '../../../../src/lib/compose/schedule-store';
 import {
-  BUNDLED_KEYWORD_PACK_CATALOG,
-  getKeywordPackCatalog,
-  subscribeKeywordPackCatalog,
-  type KeywordPackCatalog,
-} from '../../../../src/lib/detection/keyword-packs';
-import {
-  getKeywordRuleSettings,
-  isOfficialKeywordCategorySubscribed,
-  subscribeKeywordRules,
-  type KeywordRuleSettings,
-} from '../../../../src/lib/detection/keyword-rules';
+  loadUnifiedFilterSnapshot,
+  subscribeUnifiedFilterSnapshot,
+  type UnifiedFilterCounts,
+} from '../../../../src/lib/detection/unified-filter-engine';
 import { UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
 import type { ModuleSettings } from '../../../../src/lib/settings/module-settings';
 import {
@@ -36,17 +24,15 @@ import {
   subscribeUiSettings,
   type UiThemeMode,
 } from '../../../../src/lib/settings/ui-settings';
-import { useAccountNotesIndex } from '../ProfileCrmSection';
 import { AppIcon, SkeletonList, STRENGTH_LABELS, type AppIconName } from '../shared';
 import type { SettingsListTab, SettingsSection } from './pages';
 import {
   AboutDetail,
-  AiDetail,
   DataDetail,
   FilterDetail,
+  FilterRulesDetail,
   GeneralDetail,
   HotDetail,
-  KeywordsDetail,
   ListsDetail,
   ProfileDetail,
   SettingsGroupCard,
@@ -95,11 +81,6 @@ interface MenuGroupDef {
   items: MenuCellDef[];
 }
 
-const AI_MODE_LABELS = {
-  zh: { off: '不处理', mark: '标记', fold: '折叠' },
-  en: { off: 'Ignore', mark: 'Mark', fold: 'Fold' },
-} as const;
-
 const THEME_MODE_LABELS = {
   zh: { system: '跟随系统', light: '浅色', dark: '深色' },
   en: { system: 'System', light: 'Light', dark: 'Dark' },
@@ -108,7 +89,7 @@ const THEME_MODE_LABELS = {
 const ROLE_PRESET_COPY = {
   zh: {
     title: '角色预设',
-    hint: '纯净阅读：仅屏蔽、AI 识别与分享净化\n情报猎手：叠加发现（热帖与博主）\n创作者全能：开启全部模块',
+    hint: '纯净阅读：仅屏蔽与分享净化\n情报猎手：叠加发现（热帖与博主）\n创作者全能：开启全部模块',
     custom: '自定义',
     labels: {
       reader: '纯净阅读',
@@ -119,7 +100,7 @@ const ROLE_PRESET_COPY = {
   },
   en: {
     title: 'Role preset',
-    hint: 'Reader: shield, AI check & clean share\nHunter: adds Hot & Profile insights\nCreator: all modules enabled',
+    hint: 'Reader: shield & clean share\nHunter: adds Hot & Profile insights\nCreator: all modules enabled',
     custom: 'Custom',
     labels: {
       reader: 'Reader',
@@ -191,11 +172,8 @@ export default function SettingsView({
   recommendList,
 }: SettingsViewProps) {
   const t = UI_COPY[language];
-  const notesIndex = useAccountNotesIndex();
   const [windowCount, setWindowCount] = useState<number | null>(null);
-  const [aiMode, setAiMode] = useState<AiCheckSettings['mode'] | null>(null);
-  const [keywordRules, setKeywordRules] = useState<KeywordRuleSettings | null>(null);
-  const [catalog, setCatalog] = useState<KeywordPackCatalog>(BUNDLED_KEYWORD_PACK_CATALOG);
+  const [filterCounts, setFilterCounts] = useState<UnifiedFilterCounts | null>(null);
   const [themeMode, setThemeMode] = useState<UiThemeMode>('system');
 
   useEffect(() => {
@@ -208,46 +186,21 @@ export default function SettingsView({
     void getScheduleSettings().then((s) => {
       if (active) setWindowCount(s.windows.length);
     });
-    void getAiSettings()
-      .then((s) => {
-        if (active) setAiMode(s.mode);
+    void loadUnifiedFilterSnapshot()
+      .then((snapshot) => {
+        if (active) setFilterCounts(snapshot.counts);
       })
       .catch(() => undefined);
-    void getKeywordRuleSettings().then((rules) => {
-      if (active) setKeywordRules(rules);
-    });
-    void getKeywordPackCatalog()
-      .then((next) => {
-        if (active) setCatalog(next);
-      })
-      .catch(() => undefined);
-
-    const onStorageChanged = (
-      changes: Record<string, { newValue?: unknown }>,
-      area: string,
-    ): void => {
-      if (area !== 'local' || !(AI_SETTINGS_KEY in changes)) return;
-      void getAiSettings()
-        .then((s) => {
-          if (active) setAiMode(s.mode);
-        })
-        .catch(() => undefined);
-    };
-    browser.storage.onChanged.addListener(onStorageChanged);
 
     const unsubs = [
-      () => browser.storage.onChanged.removeListener(onStorageChanged),
       subscribeUiSettings((s) => {
         if (active) setThemeMode(s.themeMode);
       }),
       subscribeScheduleSettings((s) => {
         if (active) setWindowCount(s.windows.length);
       }),
-      subscribeKeywordRules((rules) => {
-        if (active) setKeywordRules(rules);
-      }),
-      subscribeKeywordPackCatalog((next) => {
-        if (active) setCatalog(next);
+      subscribeUnifiedFilterSnapshot((snapshot) => {
+        if (active) setFilterCounts(snapshot.counts);
       }),
     ];
     return () => {
@@ -270,12 +223,8 @@ export default function SettingsView({
     const offLabel = t.settingsStateOff;
     const isOn = (key: keyof ModuleSettings): boolean => (modules ? modules[key] : true);
 
-    const keywordSummary = keywordRules
-      ? t.settingsKeywordsShort(
-          keywordRules.customRules.length,
-          catalog.packs.filter((pack) => isOfficialKeywordCategorySubscribed(keywordRules, pack.id))
-            .length,
-        )
+    const filterRulesSummary = filterCounts
+      ? t.settingsFilterRulesShort(filterCounts.myRulesActive, filterCounts.packsActive)
       : null;
 
     const listsTotal =
@@ -311,11 +260,7 @@ export default function SettingsView({
             id: 'profile',
             label: t.settingsNavProfile,
             icon: 'user',
-            value: !isOn('profile')
-              ? offLabel
-              : notesIndex.list.length > 0
-                ? t.crmNotesCount(notesIndex.list.length)
-                : onLabel,
+            value: isOn('profile') ? onLabel : offLabel,
             dimmed: !isOn('profile'),
           },
           {
@@ -343,21 +288,10 @@ export default function SettingsView({
             dimmed: !isOn('filter'),
           },
           {
-            id: 'ai',
-            label: t.settingsNavAi,
-            icon: 'cpu',
-            value: !isOn('aiCheck')
-              ? offLabel
-              : aiMode
-                ? AI_MODE_LABELS[language][aiMode]
-                : onLabel,
-            dimmed: !isOn('aiCheck'),
-          },
-          {
-            id: 'keywords',
-            label: t.keywords,
+            id: 'rules',
+            label: t.filterRules,
             icon: 'tag',
-            value: keywordSummary,
+            value: filterRulesSummary,
           },
           {
             id: 'lists',
@@ -464,12 +398,7 @@ export default function SettingsView({
         <HotDetail language={language} modules={modules} onUpdateModule={onUpdateModule} />
       ) : null}
       {section === 'profile' ? (
-        <ProfileDetail
-          language={language}
-          notify={notify}
-          modules={modules}
-          onUpdateModule={onUpdateModule}
-        />
+        <ProfileDetail language={language} modules={modules} onUpdateModule={onUpdateModule} />
       ) : null}
       {section === 'write' ? (
         <WriteDetail
@@ -489,10 +418,7 @@ export default function SettingsView({
           onUpdateCommunity={onUpdateCommunity}
         />
       ) : null}
-      {section === 'ai' ? (
-        <AiDetail language={language} modules={modules} onUpdateModule={onUpdateModule} />
-      ) : null}
-      {section === 'keywords' ? <KeywordsDetail language={language} notify={notify} /> : null}
+      {section === 'rules' ? <FilterRulesDetail language={language} notify={notify} /> : null}
       {section === 'lists' ? (
         <ListsDetail
           language={language}

@@ -16,7 +16,7 @@
 ## 简短描述
 
 ```text
-开源的 X (Twitter) 信息流净化与创作工具：识别标注垃圾与 AI 账号、一键原生拉黑；提供热帖榜、博主洞察与排行、无损推文长截图及定时发帖辅助。
+开源的 X (Twitter) 信息流净化与创作工具：识别标注垃圾账号、一键原生拉黑；提供热帖榜、博主洞察与排行、无损推文长截图及定时发帖辅助。
 ```
 
 ## 详细描述
@@ -28,19 +28,17 @@ FeedSieve（福滤娃）是一款开源的 X（Twitter）信息流净化与创�
 · 推文实时指标：在推文右上角展示曝光流速、作者量级与破圈倍数，点击可展开单帖实时洞察浮层，查看详细互动构成与传播指标；同时支持在时间线原位恢复曝光量显示。
 · 热帖榜：汇总你浏览过的高速升温帖子与社区全站热榜，支持按热度、回复机会、收藏数等维度排序与语言筛选。
 · 博主排行榜与主页洞察：未停留在具体主页时展示「全站 / 我看过的」博主排行榜，支持按中位浏览、破圈、爆款率、收藏率与粉丝排序；点击任意博主即可在侧边栏预览其中位基线、爆款倍率、内容形式与时段规律，并支持导出 CSV、Markdown 完整报告与复制 Top 20 给 AI。
-· 本地私密备注与历史对话：支持为任意账号添加仅存本机的备注名与标签，并一键直达 X 原生搜索查看双方历史对话。
 
 【创作：排期与写作辅助】
 · 定时排期与长文辅助：提供周视图与日时间线排期台，支持按主页数据推荐发帖窗口，发帖框一键填入下一空档（Alt+N）；X 文章编辑器粘贴 Markdown 自动排版并附带字数、阅读时长与大纲。
 
-【屏蔽：垃圾账号与 AI 回复识别】
+【屏蔽：垃圾账号与界面净化】
 · 垃圾账号识别与原生拉黑：对疑似垃圾及引流账号标注醒目提示与判定理由，正文原样保留；支持一键或批量调用 X 原生拉黑，跨设备同步生效，自动保护已关注账号，误标可随时撤销。社区黑名单、官方词库与白名单均公开公示并带数字签名。
-· AI 回复识别：点击回复旁的检测图标即可基于近期公开回复评估 AI 特征并查看社区投票共识，支持在评论区标记或折叠。
-· 界面净化与实用工具：提供高级搜索常驻频道、分享链接去追踪、无损推文长截图、一键原图/最高码率 MP4/GIF 下载、本地自定义过滤规则及「静心模式（隐藏全站计数）」等工具。
+· 统一过滤规则与界面净化：在一处管理个人关键词、自定义条件过滤规则、官方词库包与社区订阅包；提供高级搜索常驻频道、分享链接去追踪、无损推文长截图、一键原图/最高码率 MP4/GIF 下载及「静心模式（隐藏全站计数）」等工具。
 
 【隐私与开源】
-· 仅处理浏览器页面已加载的公开数据，私密备注与本地数据严格保存在本机，绝不上传。
-· 社区热榜、博主众包与 AI 识别均可单独关闭；开启「仅本地运行」后不向任何服务器发送或拉取数据。
+· 仅处理浏览器页面已加载的公开数据，本地偏好与规则严格保存在本机，绝不上传。
+· 社区热榜与博主众包均可单独关闭；开启「仅本地运行」后不向任何服务器发送或拉取数据。
 · 完整隐私政策：https://github.com/realchendahuang/feedsieve/blob/main/PRIVACY.md
 · MIT 协议开源，全部代码与治理规则公开：https://github.com/realchendahuang/feedsieve
 
@@ -87,13 +85,11 @@ Build output matches the submitted zip byte-for-byte.
   chunks loaded on demand via browser.runtime.getURL('/chunks/<file>') in
   apps/extension/src/lib/content/lazy-chunk.ts, enforced by a strict closed
   allowlist:
-    1. chunks/lazy-ai-check.js
-    2. chunks/lazy-article-editor.js
-    3. chunks/lazy-media-download.js
-    4. chunks/lazy-note-editor.js
-    5. chunks/lazy-post-insight.js
-    6. chunks/lazy-search-assist.js
-    7. chunks/lazy-tweet-shot.js
+    1. chunks/lazy-article-editor.js
+    2. chunks/lazy-media-download.js
+    3. chunks/lazy-post-insight.js
+    4. chunks/lazy-search-assist.js
+    5. chunks/lazy-tweet-shot.js
   web_accessible_resources is narrowed strictly to ["chunks/lazy-*.js"] for
   https://x.com/* only; popup and unrelated chunks are not exposed.
 - The `downloads` permission is used solely when the user explicitly clicks the
@@ -109,13 +105,10 @@ Build output matches the submitted zip byte-for-byte.
   metrics and author metadata via read-only DOM observation and JSON.parse only
   (skipping non-JSON plain values) — it never executes scripts, mutates page
   runtime state, or sends extra requests.
-- AI-flavor check runs only after an explicit click, sends up to 20 public
-  replies of one account to the project API, which forwards the text once to a
-  third-party language-model service for scoring. Details are in PRIVACY.md.
 - Scheduling, article editing, lossless native tweet screenshots (local
-  visible-tab capture, stitch, framing, and optional slicing), saved search
-  channels, private account notes, and passive interaction memory are strictly
-  local; the extension never confirms, posts, or publishes on the user's behalf.
+  visible-tab capture, stitch, framing, and optional slicing), and saved search
+  channels are strictly local; the extension never confirms, posts, or
+  publishes on the user's behalf.
 - This is the official listing published by the project author
   (feedsieve-official@feedsieve.win). The older FeedSieve 0.8.2 listing under
   another account (feedsieve@feedsieve.local) is a third-party redistribution

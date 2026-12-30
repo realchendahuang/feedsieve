@@ -6,7 +6,7 @@
  */
 import type { ModuleSettings } from './module-settings';
 
-export type ModuleId = 'hot' | 'profile' | 'write' | 'filter' | 'ai';
+export type ModuleId = 'hot' | 'profile' | 'write' | 'filter';
 
 export type ModuleGroupId = 'discover' | 'creator' | 'noise';
 
@@ -15,29 +15,23 @@ export type ModuleSettingsPage =
   | 'hotSettings'
   | 'profileSettings'
   | 'writeSettings'
-  | 'filterSettings'
-  | 'aiSettings';
+  | 'filterSettings';
 
 export interface ModuleDef {
   id: ModuleId;
   /** 模块名（用于二级 tab 与全局模块开关列表） */
-  labelKey: 'hot' | 'profileNav' | 'writeNav' | 'aiNav' | 'filterNav';
+  labelKey: 'hot' | 'profileNav' | 'writeNav' | 'filterNav';
   /** 悬浮提示 */
   titleKey?: 'hotTabTitle' | 'profileTabTitle' | 'writeTabTitle';
   /** 齿轮页标题的 i18n key */
-  settingsKey:
-    | 'hotSettings'
-    | 'profileSettings'
-    | 'writeSettings'
-    | 'filterSettings'
-    | 'aiSettings';
+  settingsKey: 'hotSettings' | 'profileSettings' | 'writeSettings' | 'filterSettings';
   settingsPage: ModuleSettingsPage;
-  /** 模块总开关在 ModuleSettings 里的字段名（ai 是 aiCheck，避免与 tab 名混用） */
+  /** 模块总开关在 ModuleSettings 里的字段名 */
   settingKey: keyof ModuleSettings;
   enabled: (settings: ModuleSettings) => boolean;
 }
 
-/** 固定顺序：热帖 → 博主 → 排期 → 黑名单 → AI 号。
+/** 固定顺序：热帖 → 博主 → 排期 → 黑名单。
  *  顺序与 MODULE_GROUPS 三个场景分组一致，保证「设置 › 模块开关」与顶栏层次对齐。 */
 export const MODULES: readonly ModuleDef[] = [
   {
@@ -75,21 +69,13 @@ export const MODULES: readonly ModuleDef[] = [
     settingsPage: 'filterSettings',
     enabled: (settings) => settings.filter,
   },
-  {
-    id: 'ai',
-    settingKey: 'aiCheck',
-    labelKey: 'aiNav',
-    settingsKey: 'aiSettings',
-    settingsPage: 'aiSettings',
-    enabled: (settings) => settings.aiCheck,
-  },
 ];
 
 /**
  * 顶栏 3 格场景分组：
  * - discover（发现）：热帖 + 博主
  * - creator（创作）：排期
- * - noise（屏蔽）：黑名单 + AI 号
+ * - noise（屏蔽）：黑名单
  */
 export interface ModuleGroupDef {
   id: ModuleGroupId;
@@ -117,7 +103,7 @@ export const MODULE_GROUPS: readonly ModuleGroupDef[] = [
     id: 'noise',
     labelKey: 'noiseNav',
     titleKey: 'noiseTabTitle',
-    moduleIds: ['filter', 'ai'],
+    moduleIds: ['filter'],
   },
 ];
 

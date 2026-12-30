@@ -47,7 +47,6 @@ export const UI_COPY = {
     hot: '热帖',
     profileNav: '博主',
     writeNav: '排期',
-    aiNav: 'AI 号',
     filterNav: '黑名单',
     discoverNav: '发现',
     creatorNav: '创作',
@@ -57,7 +56,7 @@ export const UI_COPY = {
     hotTabTitle: '正在火的帖子',
     profileTabTitle: '博主的数据画像',
     writeTabTitle: '发帖时间与辅助',
-    noiseTabTitle: '黑名单与 AI 号',
+    noiseTabTitle: '黑名单与过滤规则',
     globalTabTitle: '模块开关、语言与数据',
     profileNotOnProfile: '打开一个博主的主页',
     profileNotOnProfileHint:
@@ -241,80 +240,6 @@ export const UI_COPY = {
     profileLineHint:
       '在 X 主页资料卡下显示一行人气数据：量级、粉丝、关注比、中位浏览、爆款率和已收条数；点这一行打开主页洞察。',
     profileLineEnabled: '已开启主页人气行',
-    crmProfileBar: '主页关系与备注条',
-    crmProfileBarHint:
-      '在 X 博主主页资料卡下方显示「+ 记备注 / 历史对话」入口。历史对话直接跳转 X 原生搜索，零风控；备注仅保存在本机，绝不上传。',
-    crmTimelineChips: '时间线已备注标签',
-    crmTimelineChipsHint:
-      '仅在已有备注的账号推文旁显示轻量彩色备注胶囊；未备注账号不注入任何节点。点击胶囊可原地编辑。',
-    crmDisplayMode: '时间线标签优先显示',
-    crmDisplayModeHint:
-      '在时间线已备注胶囊中，优先显示微信式短备注名，或优先显示彩色标签名；窄卡片会自动收为彩色小圆点。',
-    crmDisplayModes: { alias_first: '备注名', tag_first: '标签' },
-    crmAddNote: '+ 记备注',
-    crmEditNote: '编辑备注',
-    crmConversations: '历史对话',
-    crmConversationsCount: (n: number) => `对话 ${n} 次`,
-    crmConversationsMentions: '含 @ 提及',
-    crmConversationsHint:
-      '跳转 X 原生最新搜索查看我和 TA 的来往回复（不额外请求接口）；结果页内容会自动沉淀进本机互动记忆。',
-    crmInteractionCounts: (me: number, them: number) => `我回 TA ${me} · TA 回我 ${them}`,
-    crmInteractionDirMe: '我',
-    crmInteractionDirThem: 'TA',
-    crmSelfUnknown: '请先在 X 登录并浏览任意页面以识别当前账号',
-    crmWas: (handles: string[]) => `曾用 ${handles.map((h) => `@${h}`).join('、')}`,
-    crmAliasLabel: '备注名',
-    crmAliasPlaceholder: '短备注，如：王总·出海',
-    crmTagsLabel: '标签',
-    crmNewTagPlaceholder: '新标签名',
-    crmAddTag: '添加',
-    crmMetFromLabel: '认识来源',
-    crmMetFromPlaceholder: '从哪关注的 / 怎么认识的',
-    crmMetFromLink: '来源链接',
-    crmClearLink: '清除',
-    crmNoteLabel: '备注正文',
-    crmNotePlaceholder: '仅保存在本机，绝不上传（⌘/Ctrl + Enter 保存）',
-    crmSave: '保存',
-    crmDelete: '删除',
-    crmConfirmDelete: '确认删除',
-    crmNoteSaved: '备注已保存',
-    crmNoteDeleted: '备注已删除',
-    crmAllNotes: '全部备注',
-    crmNotesCount: (n: number) => `${n} 人`,
-    crmSearchNotesPlaceholder: '搜备注名、@用户名、标签、来源…',
-    crmAllTags: '全部',
-    crmNoNotes: '还没有账号备注',
-    crmNoMatchNotes: '没有匹配的备注',
-    crmOpenProfile: '打开主页',
-    crmBackupTitle: '私密账号备注',
-    crmBackupHint:
-      '账号备注与标签属于私密关系数据，与个人配置严格分离，仅存本机绝不上传。支持导出为 JSON（可迁移导入）、CSV 或 Obsidian Markdown。',
-    crmBackupMeta: (count: number) => `已记 ${count} 人`,
-    crmBackupStale: (days: number) => `已 ${days} 天未备份`,
-    crmBackupNever: '建议备份',
-    crmExportJson: 'JSON',
-    crmExportCsv: 'CSV',
-    crmExportMd: 'MD',
-    crmImportJson: '导入',
-    crmExported: '备注已导出',
-    crmExportFailed: '导出失败',
-    crmImportReadFailed: '无法读取备注文件',
-    crmImportInvalid: '这不是可导入的福滤娃备注备份',
-    crmImportUnsupportedVersion: '该备注备份版本暂不支持',
-    crmImportTooLarge: '备注备份不能超过 10 MB',
-    crmImportPreviewTitle: '备注导入预览',
-    crmImportMergeLine: (backup: number, added: number, updated: number, tags: number) =>
-      `合并：备份 ${backup} 人（新增 ${added}，更新 ${updated}，新增标签 ${tags}）`,
-    crmImportReplaceLine: (result: number, removed: number) =>
-      `替换：保留备份 ${result} 人，移除本机独有 ${removed} 人`,
-    crmImportDone: (count: number) => `已导入 ${count} 条备注`,
-    crmImportApplyFailed: '备注导入失败，请重试',
-    crmInteractionClear: '本地互动记忆',
-    crmInteractionClearHint:
-      '仅本机被动记录「我 ↔ TA」回复次数与最近 5 条摘录，按登录账号隔离，绝不上传。清空不影响私密备注。',
-    crmInteractionClearAction: '清空',
-    crmInteractionClearConfirm: '确认清空',
-    crmInteractionCleared: '已清空本地互动记忆',
     searchAssist: '搜索框高级搜索',
     searchAssistHint:
       '默认开启。在 X 搜索框右侧加一个入口，点开是完整的高级搜索弹窗：搜索词、博主、时间、互动、筛选、位置都能单独填，也能直接写 X 运算符，并支持将常用条件保存为常驻频道或转到 Google 搜索。不想用时在这里关闭，页面上就不再出现。',
@@ -462,8 +387,6 @@ export const UI_COPY = {
         | 'modules'
         | 'searchAssist'
         | 'insight'
-        | 'crmSettings'
-        | 'aiDisplay'
         | 'shareSettings'
         | 'tweetShotPrefs'
         | 'customFilterRules'
@@ -482,10 +405,6 @@ export const UI_COPY = {
           return `高级搜索与常驻频道（${count} 项）`;
         case 'insight':
           return `主页显示开关（${count} 项）`;
-        case 'crmSettings':
-          return `账号备注显示偏好（${count} 项）`;
-        case 'aiDisplay':
-          return `AI 味显示偏好（${count} 项）`;
         case 'shareSettings':
           return `分享链接偏好（${count} 项）`;
         case 'tweetShotPrefs':
@@ -520,27 +439,24 @@ export const UI_COPY = {
     settingsGroupDiscover: '发现与创作',
     settingsGroupShield: '屏蔽与净化',
     settingsGroupSystem: '系统',
-    settingsNavProfile: '博主与备注',
+    settingsNavProfile: '博主洞察',
     settingsNavWrite: '发帖与排期',
     settingsNavFilter: '过滤与净化',
-    settingsNavAi: 'AI 号检测',
     settingsNavLists: '名单管理',
     settingsStateOn: '开',
     settingsStateOff: '已关闭',
     settingsStateLocal: '仅本地',
     settingsStateCloud: '云同步',
     settingsWindowsShort: (n: number) => `${n} 时段`,
-    settingsKeywordsShort: (custom: number, packs: number) => `${custom} 词 · ${packs} 包`,
+    settingsFilterRulesShort: (rules: number, packs: number) => `${rules} 条 · ${packs} 包`,
     settingsShareSection: '分享与链接',
     settingsSearchSection: '搜索增强',
     settingsPrivacySection: '隐私与社区',
     settingsLocalCacheSection: '本地缓存',
     settingsBackupSection: '配置与备份',
-    settingsNotesBackupSection: '备注与文章',
     settingsArticleBackupsSection: '文章备份',
     settingsDisplaySection: '页面展示',
     settingsComposeAssistSection: '写作辅助',
-    settingsAiDisplaySection: '识别与显示',
     groupModules: '功能',
     moduleSwitches: '模块开关',
     moduleSettingsGroup: '模块设置',
@@ -548,13 +464,9 @@ export const UI_COPY = {
     moduleSwitchesHint:
       '关掉后对应 tab 消失，页面上的功能和注入一起停用；本地数据保留，重新打开即恢复。',
     moduleHotHint: '页面上的流速/量级标注、单帖实时数据浮层、热帖采集和已读记录。',
-    moduleProfileHint: '资料卡下的人气行、账号备注与历史对话，以及主页帖子库采集与补全。',
+    moduleProfileHint: '资料卡下的人气行，以及主页帖子库采集与补全。',
     moduleWriteHint: '发帖框排期、发帖节奏和文章编辑增强。',
-    moduleAiModuleHint: '评论区里的 AI 标签、折叠条，以及回复旁的检测按钮。',
     moduleFilterHint: '自动标黄、界面净化、过滤规则与名单。',
-    moduleAi: 'AI 标注',
-    moduleAiHint:
-      '评论区里的 AI 标签、折叠条，以及回复旁的检测按钮。关闭后 X 页面上不再出现；弹窗「AI 号」页仍可手动检测。',
     moduleClean: '界面净化',
     moduleCleanHint:
       '隐藏「为你推荐」、趋势、推荐关注、付费推广、帖子上的「推广」按钮、Grok 与全站数字（静心模式），并把字体换成中文更清楚的系统字体。总开关和下面的细项默认全部关闭，打开总开关后还要按需勾选；只改外观，不动内容。',
@@ -579,7 +491,7 @@ export const UI_COPY = {
       '评论区里蓝标作者、正文很短的回复降低不透明度，减少「只为回复位买蓝 V」的干扰。',
     cleanMetrics: '隐藏全站数字（静心模式）',
     cleanMetricsHint:
-      '隐藏 X 的浏览量、点赞/转发/回复数、粉丝数、通知红点，以及福滤娃的流速与量级标签；水军标黄、AI 味检测与拉黑等功能照常保留。',
+      '隐藏 X 的浏览量、点赞/转发/回复数、粉丝数、通知红点，以及福滤娃的流速与量级标签；水军标黄与拉黑等功能照常保留。',
     cleanFont: '系统字体',
     cleanFontHint: 'X 的 Chirp / XVF 字体不含中文字形，开启后中文改用 PingFang SC 等系统字体。',
     postActionsTitle: '分享菜单扩展',
@@ -610,7 +522,6 @@ export const UI_COPY = {
     hotSettings: '热帖设置',
     profileSettings: '博主设置',
     writeSettings: '排期设置',
-    aiSettings: 'AI 号设置',
     filterSettings: '黑名单设置',
     filterRules: '过滤规则',
     autoMark: '自动标黄',
@@ -696,7 +607,6 @@ export const UI_COPY = {
     hot: 'Hot',
     profileNav: 'Profile',
     writeNav: 'Schedule',
-    aiNav: 'AI',
     filterNav: 'Spam',
     discoverNav: 'Discover',
     creatorNav: 'Write',
@@ -706,7 +616,7 @@ export const UI_COPY = {
     hotTabTitle: 'Posts taking off right now',
     profileTabTitle: "A creator's numbers",
     writeTabTitle: 'Posting times and helpers',
-    noiseTabTitle: 'Spam accounts and AI replies',
+    noiseTabTitle: 'Spam accounts and filter rules',
     globalTabTitle: 'Modules, language and data',
     profileNotOnProfile: 'Open a creator’s profile',
     profileNotOnProfileHint:
@@ -893,80 +803,6 @@ export const UI_COPY = {
     profileLineHint:
       'Shows a popularity line under the profile card on X: tier, followers, follow ratio, median views, outlier rate and posts collected. Click the line to open profile insight.',
     profileLineEnabled: 'Profile popularity line enabled',
-    crmProfileBar: 'Profile notes & conversations bar',
-    crmProfileBarHint:
-      'Shows "+ Note" and "Conversations" under the profile card on X. Conversations opens native X search with zero extra requests; notes stay local and are never uploaded.',
-    crmTimelineChips: 'Timeline note pills',
-    crmTimelineChipsHint:
-      'Shows a compact colored pill only on posts from accounts you noted; zero DOM injection for unnoted accounts. Click a pill to edit in place.',
-    crmDisplayMode: 'Timeline pill label',
-    crmDisplayModeHint:
-      'Show your short alias or primary tag first on timeline pills; narrow cards collapse to a colored dot.',
-    crmDisplayModes: { alias_first: 'Alias', tag_first: 'Tag' },
-    crmAddNote: '+ Note',
-    crmEditNote: 'Edit note',
-    crmConversations: 'Conversations',
-    crmConversationsCount: (n: number) => `${n} chats`,
-    crmConversationsMentions: 'Include @mentions',
-    crmConversationsHint:
-      'Opens native X Latest search for replies between you and this account (no extra API calls); seen replies are remembered locally.',
-    crmInteractionCounts: (me: number, them: number) => `You ${me} · Them ${them}`,
-    crmInteractionDirMe: 'Me',
-    crmInteractionDirThem: 'Them',
-    crmSelfUnknown: 'Sign in and browse x.com once so FeedSieve detects your handle',
-    crmWas: (handles: string[]) => `was ${handles.map((h) => `@${h}`).join(', ')}`,
-    crmAliasLabel: 'Alias',
-    crmAliasPlaceholder: 'Short nickname, e.g. Alex · SaaS',
-    crmTagsLabel: 'Tags',
-    crmNewTagPlaceholder: 'New tag',
-    crmAddTag: 'Add',
-    crmMetFromLabel: 'Met from',
-    crmMetFromPlaceholder: 'Where you found or met them',
-    crmMetFromLink: 'Source link',
-    crmClearLink: 'Clear',
-    crmNoteLabel: 'Note',
-    crmNotePlaceholder: 'Stored locally only, never uploaded (⌘/Ctrl + Enter to save)',
-    crmSave: 'Save',
-    crmDelete: 'Delete',
-    crmConfirmDelete: 'Confirm delete',
-    crmNoteSaved: 'Note saved',
-    crmNoteDeleted: 'Note deleted',
-    crmAllNotes: 'All notes',
-    crmNotesCount: (n: number) => `${n}`,
-    crmSearchNotesPlaceholder: 'Search alias, @handle, tags, source…',
-    crmAllTags: 'All',
-    crmNoNotes: 'No account notes yet',
-    crmNoMatchNotes: 'No matching notes',
-    crmOpenProfile: 'Open profile',
-    crmBackupTitle: 'Private account notes',
-    crmBackupHint:
-      'Notes and tags are private relationship data kept separate from personal config and stored locally only. Export as JSON (re-importable), CSV, or Obsidian Markdown.',
-    crmBackupMeta: (count: number) => `${count} noted`,
-    crmBackupStale: (days: number) => `${days}d since backup`,
-    crmBackupNever: 'Back up soon',
-    crmExportJson: 'JSON',
-    crmExportCsv: 'CSV',
-    crmExportMd: 'MD',
-    crmImportJson: 'Import',
-    crmExported: 'Notes exported',
-    crmExportFailed: 'Export failed',
-    crmImportReadFailed: 'Could not read notes file',
-    crmImportInvalid: 'Not a valid FeedSieve account notes backup',
-    crmImportUnsupportedVersion: 'This notes backup version is not supported',
-    crmImportTooLarge: 'Notes backup must be 10 MB or smaller',
-    crmImportPreviewTitle: 'Notes import preview',
-    crmImportMergeLine: (backup: number, added: number, updated: number, tags: number) =>
-      `Merge: ${backup} in backup (+${added} new, ${updated} updated, +${tags} tags)`,
-    crmImportReplaceLine: (result: number, removed: number) =>
-      `Replace: keep ${result} from backup, remove ${removed} local-only`,
-    crmImportDone: (count: number) => `Imported ${count} notes`,
-    crmImportApplyFailed: 'Import failed; please retry',
-    crmInteractionClear: 'Local interaction memory',
-    crmInteractionClearHint:
-      'Passively remembers reply counts and latest 5 snippets between you and each account on this device, partitioned by signed-in handle and never uploaded. Clearing keeps your notes.',
-    crmInteractionClearAction: 'Clear',
-    crmInteractionClearConfirm: 'Confirm clear',
-    crmInteractionCleared: 'Local interaction memory cleared',
     searchAssist: 'Advanced search under the search box',
     searchAssistHint:
       "On by default. Adds an entry to the right of X's search box that opens a full advanced-search dialog: keywords, people, dates, engagement, filters and location each have their own field, X operators can be typed directly, and filters can be saved as reusable channels or handed to Google. Turn it off here and it disappears from the page.",
@@ -1114,8 +950,6 @@ export const UI_COPY = {
         | 'modules'
         | 'searchAssist'
         | 'insight'
-        | 'crmSettings'
-        | 'aiDisplay'
         | 'shareSettings'
         | 'tweetShotPrefs'
         | 'customFilterRules'
@@ -1134,10 +968,6 @@ export const UI_COPY = {
           return `Advanced search & channels (${count})`;
         case 'insight':
           return `Insight display switches (${count})`;
-        case 'crmSettings':
-          return `Account note display preferences (${count})`;
-        case 'aiDisplay':
-          return `AI check display preferences (${count})`;
         case 'shareSettings':
           return `Share link preferences (${count})`;
         case 'tweetShotPrefs':
@@ -1172,27 +1002,24 @@ export const UI_COPY = {
     settingsGroupDiscover: 'Discover & Create',
     settingsGroupShield: 'Filter & Shield',
     settingsGroupSystem: 'System',
-    settingsNavProfile: 'Profile & notes',
+    settingsNavProfile: 'Profile insights',
     settingsNavWrite: 'Schedule & compose',
     settingsNavFilter: 'Filter & cleaner UI',
-    settingsNavAi: 'AI detection',
     settingsNavLists: 'Lists',
     settingsStateOn: 'On',
     settingsStateOff: 'Off',
     settingsStateLocal: 'Local',
     settingsStateCloud: 'Sync',
     settingsWindowsShort: (n: number) => `${n}w`,
-    settingsKeywordsShort: (custom: number, packs: number) => `${custom} · ${packs} packs`,
+    settingsFilterRulesShort: (rules: number, packs: number) => `${rules} · ${packs} packs`,
     settingsShareSection: 'Share & links',
     settingsSearchSection: 'Search assist',
     settingsPrivacySection: 'Privacy & sync',
     settingsLocalCacheSection: 'Local cache',
     settingsBackupSection: 'Config & backups',
-    settingsNotesBackupSection: 'Notes & articles',
     settingsArticleBackupsSection: 'Article backups',
     settingsDisplaySection: 'Display',
     settingsComposeAssistSection: 'Composer helpers',
-    settingsAiDisplaySection: 'Detection & display',
     groupModules: 'Features',
     moduleSwitches: 'Modules',
     moduleSettingsGroup: 'Module settings',
@@ -1201,14 +1028,9 @@ export const UI_COPY = {
       'Turning a module off hides its tab and stops its page features and injection. Local data is kept and comes back when you turn it on again.',
     moduleHotHint:
       'Velocity and tier labels, live on-post data insights, hot-post collection, and read tracking.',
-    moduleProfileHint:
-      'Profile popularity line, private notes & conversations, and profile post collection and filling.',
+    moduleProfileHint: 'Profile popularity line, and profile post collection and filling.',
     moduleWriteHint: 'Composer scheduling, posting cadence, and article editor helpers.',
-    moduleAiModuleHint: 'AI pills, fold bars, and the check button next to replies.',
-    moduleFilterHint: 'Auto-highlight, UI cleanup, spam rules and lists.',
-    moduleAi: 'AI labels',
-    moduleAiHint:
-      'AI pills, fold bars, and the check button next to replies on X. Turning this off removes them from the page; the AI tab in the popup still runs manual checks.',
+    moduleFilterHint: 'Auto-highlight, UI cleanup, filter rules and lists.',
     moduleClean: 'Cleaner UI',
     moduleCleanHint:
       'Hides For You, trends, who to follow, promoted posts, the Promote button on your own posts, Grok and all metrics (Calm mode), and switches to a system font that renders Chinese properly. Everything is off by default; turn this on, then pick the items you want below. Appearance only.',
@@ -1234,7 +1056,7 @@ export const UI_COPY = {
       'Reduces opacity of short replies by verified accounts, so “bought a blue check for the reply slot” accounts stand out less.',
     cleanMetrics: 'Hide all metrics (Calm mode)',
     cleanMetricsHint:
-      'Hides view, like, repost, reply and follower counts, notification badges, plus FeedSieve velocity and tier badges. Spam highlights, AI checks and blocking stay active.',
+      'Hides view, like, repost, reply and follower counts, notification badges, plus FeedSieve velocity and tier badges. Spam highlights and blocking stay active.',
     cleanFont: 'System font',
     cleanFontHint:
       'Chirp and XVF have no Chinese glyphs. Use PingFang SC and other system fonts for Chinese text.',
@@ -1268,9 +1090,8 @@ export const UI_COPY = {
     hotSettings: 'Hot settings',
     profileSettings: 'Profile settings',
     writeSettings: 'Schedule settings',
-    aiSettings: 'AI settings',
     filterSettings: 'Spam settings',
-    filterRules: 'Spam rules',
+    filterRules: 'Filter rules',
     autoMark: 'Auto-highlight',
     autoMarkHint:
       'Put a yellow box with the reason on suspicious accounts in replies, timelines and notifications.',

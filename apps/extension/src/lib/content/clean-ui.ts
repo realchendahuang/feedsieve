@@ -237,7 +237,7 @@ const CLEAN_UI_CSS = `
   html[data-fs-clean-metrics] [data-fs-clean="metric-dot"] {
     display: none !important;
   }
-  /* 联动隐藏福滤娃自家流量/粉丝数字装饰（保留水军黄框 .fs-badge、AI 味 .fs-ai-mark 与 [data-fs-action]） */
+  /* 联动隐藏福滤娃自家流量/粉丝数字装饰（保留水军黄框 .fs-badge 与 [data-fs-action]） */
   html[data-fs-clean-metrics] .fs-velocity,
   html[data-fs-clean-metrics] .fs-insight-trigger,
   html[data-fs-clean-metrics] .fs-views,

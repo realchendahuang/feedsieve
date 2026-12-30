@@ -17,13 +17,6 @@ import {
   subscribeScheduleSettings,
 } from '../../../../src/lib/compose/schedule-store';
 import {
-  getCrmSettings,
-  setCrmSettings,
-  subscribeCrmSettings,
-  type CrmSettings,
-  type NoteDisplayMode,
-} from '../../../../src/lib/crm/crm-settings';
-import {
   BUNDLED_KEYWORD_PACK_CATALOG,
   getKeywordPackCatalog,
   type KeywordPackCatalog,
@@ -81,17 +74,13 @@ import {
   type UiSettings,
   type UiThemeMode,
 } from '../../../../src/lib/settings/ui-settings';
-import KeywordsView from '../KeywordsView';
-import { AllNotesDirectory, useAccountNotesIndex } from '../ProfileCrmSection';
+import FilterRulesView from '../FilterRulesView';
 import { STRENGTH_HINTS, STRENGTH_LABELS } from '../shared';
-import AccountNotesBackupRow from './AccountNotesBackupRow';
-import { AiDisplaySettings } from './AiDisplaySettings';
 import AllowlistPage from './AllowlistPage';
 import ArticleBackups from './ArticleBackups';
 import BackupRow from './BackupRow';
 import BlockedPage from './BlockedPage';
 import CadencePage from './CadencePage';
-import CommunityPacksSection from './CommunityPacksSection';
 import FollowingPage from './FollowingPage';
 import type { SettingsListTab } from './pages';
 import { ClearProfilesButton, extensionVersion, Row } from './shared';
@@ -120,19 +109,6 @@ export function SettingsGroupCard({
       <ToneCard className={`settings-ios-card${padded ? ' is-padded' : ''}`}>{children}</ToneCard>
     </section>
   );
-}
-
-async function openTab(url: string): Promise<void> {
-  try {
-    const [current] = await browser.tabs.query({ active: true, currentWindow: true });
-    await browser.tabs.create({
-      url,
-      active: true,
-      ...(current?.index !== undefined ? { index: current.index + 1 } : {}),
-    });
-  } catch {
-    window.open(url, '_blank', 'noopener');
-  }
 }
 
 const APPEARANCE_COPY = {
@@ -422,28 +398,19 @@ export function HotDetail({
 
 export function ProfileDetail({
   language,
-  notify,
   modules,
   onUpdateModule,
 }: {
   language: UiLanguage;
-  notify: (message: string | null) => void;
   modules: ModuleSettings | null;
   onUpdateModule: (patch: Partial<ModuleSettings>) => void;
 }) {
   const t = UI_COPY[language];
   const [profileLine, setProfileLine] = useState<boolean | null>(null);
-  const [crmSettings, setCrmSettingsState] = useState<CrmSettings | null>(null);
-  const notesIndex = useAccountNotesIndex();
 
   useEffect(() => {
     void getProfileLineEnabled().then(setProfileLine);
-    void getCrmSettings().then(setCrmSettingsState);
-    const unsubs = [
-      subscribeProfileLineEnabled(setProfileLine),
-      subscribeCrmSettings(setCrmSettingsState),
-    ];
-    return () => unsubs.forEach((unsub) => unsub());
+    return subscribeProfileLineEnabled(setProfileLine);
   }, []);
 
   return (
@@ -471,53 +438,6 @@ export function ProfileDetail({
             }}
           />
         </Row>
-        <Row label={t.crmProfileBar} hint={t.crmProfileBarHint}>
-          <ToneSwitch
-            checked={crmSettings?.profileCrmBar ?? true}
-            disabled={crmSettings === null}
-            label={t.crmProfileBar}
-            onCheckedChange={(profileCrmBar) => {
-              setCrmSettingsState((prev) => (prev ? { ...prev, profileCrmBar } : prev));
-              void setCrmSettings({ profileCrmBar });
-            }}
-          />
-        </Row>
-        <Row label={t.crmTimelineChips} hint={t.crmTimelineChipsHint}>
-          <ToneSwitch
-            checked={crmSettings?.timelineNoteChips ?? true}
-            disabled={crmSettings === null}
-            label={t.crmTimelineChips}
-            onCheckedChange={(timelineNoteChips) => {
-              setCrmSettingsState((prev) => (prev ? { ...prev, timelineNoteChips } : prev));
-              void setCrmSettings({ timelineNoteChips });
-            }}
-          />
-        </Row>
-        <Row label={t.crmDisplayMode} hint={t.crmDisplayModeHint}>
-          <ToneSegmentedControl
-            ariaLabel={t.crmDisplayMode}
-            size="sm"
-            value={crmSettings?.noteDisplayMode}
-            onChange={(mode: NoteDisplayMode) => {
-              setCrmSettingsState((prev) => (prev ? { ...prev, noteDisplayMode: mode } : prev));
-              void setCrmSettings({ noteDisplayMode: mode });
-            }}
-            items={(['alias_first', 'tag_first'] as const satisfies readonly NoteDisplayMode[]).map(
-              (mode) => ({
-                value: mode,
-                label: t.crmDisplayModes[mode],
-                disabled: crmSettings === null || !crmSettings.timelineNoteChips,
-              }),
-            )}
-          />
-        </Row>
-      </SettingsGroupCard>
-
-      <SettingsGroupCard
-        title={`${t.crmAllNotes} · ${t.crmNotesCount(notesIndex.list.length)}`}
-        padded
-      >
-        <AllNotesDirectory language={language} notify={notify} openTab={openTab} />
       </SettingsGroupCard>
     </div>
   );
@@ -714,8 +634,6 @@ export function FilterDetail({
         </Row>
       </SettingsGroupCard>
 
-      <CommunityPacksSection language={language} notify={notify} />
-
       <SettingsGroupCard>
         <Row label={t.moduleClean} hint={t.moduleCleanHint}>
           <ToneSwitch
@@ -822,37 +740,7 @@ export function FilterDetail({
   );
 }
 
-export function AiDetail({
-  language,
-  modules,
-  onUpdateModule,
-}: {
-  language: UiLanguage;
-  modules: ModuleSettings | null;
-  onUpdateModule: (patch: Partial<ModuleSettings>) => void;
-}) {
-  const t = UI_COPY[language];
-  return (
-    <div className="settings-ios-stack">
-      <SettingsGroupCard>
-        <Row label={t.moduleAi} hint={t.moduleAiHint}>
-          <ToneSwitch
-            checked={modules?.aiCheck ?? true}
-            disabled={modules === null}
-            label={t.moduleAi}
-            onCheckedChange={(enabled) => onUpdateModule({ aiCheck: enabled })}
-          />
-        </Row>
-      </SettingsGroupCard>
-
-      <SettingsGroupCard title={t.settingsAiDisplaySection}>
-        <AiDisplaySettings language={language} />
-      </SettingsGroupCard>
-    </div>
-  );
-}
-
-export function KeywordsDetail({
+export function FilterRulesDetail({
   language,
   notify,
 }: {
@@ -862,7 +750,7 @@ export function KeywordsDetail({
   return (
     <div className="settings-ios-stack">
       <SettingsGroupCard padded>
-        <KeywordsView language={language} notify={notify} />
+        <FilterRulesView language={language} notify={notify} />
       </SettingsGroupCard>
     </div>
   );
@@ -1079,10 +967,6 @@ export function DataDetail({
           modules={modules}
           onUpdateModule={onUpdateModule}
         />
-      </SettingsGroupCard>
-
-      <SettingsGroupCard title={t.settingsNotesBackupSection}>
-        <AccountNotesBackupRow language={language} notify={notify} />
       </SettingsGroupCard>
 
       <SettingsGroupCard title={t.settingsArticleBackupsSection}>

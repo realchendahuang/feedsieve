@@ -37,20 +37,18 @@ configuration are not included.
 ## Runtime notes for reviewers
 
 - Zero remote code: all JavaScript is built from this source archive and bundled
-  inside the submitted zip. Heavy content-script UI modules are split into 7
+  inside the submitted zip. Heavy content-script UI modules are split into 5
   self-contained local ES module chunks loaded on demand via
   `browser.runtime.getURL('/chunks/<file>')` in
   `apps/extension/src/lib/content/lazy-chunk.ts`, enforced by a strict closed
-  7-file allowlist (unknown filenames are rejected):
-  - `chunks/lazy-ai-check.js`
+  5-file allowlist (unknown filenames are rejected):
   - `chunks/lazy-article-editor.js`
   - `chunks/lazy-media-download.js`
-  - `chunks/lazy-note-editor.js`
   - `chunks/lazy-post-insight.js`
   - `chunks/lazy-search-assist.js`
   - `chunks/lazy-tweet-shot.js`
 - `web_accessible_resources` is narrowed strictly to `["chunks/lazy-*.js"]` for
-  `https://x.com/*` only, solely to allow those 7 bundled chunks to be
+  `https://x.com/*` only, solely to allow those 5 bundled chunks to be
   dynamically imported by the content script. Popup bundles and unrelated chunks
   are not exposed.
 - The extension only runs on `x.com` (host permission `https://x.com/*`). It
@@ -62,15 +60,11 @@ configuration are not included.
   mutates page runtime state, or makes extra requests to X.
 - It talks to the project's own API at `https://api.feedsieve.win` with ordinary
   CORS requests; no host permission is requested for it.
-- The AI-flavor check (only after an explicit click) sends up to 20 public
-  replies of one account to the project's API, which forwards the text once to a
-  third-party language-model service for scoring. Full details are in
-  `PRIVACY.md`.
 - Scheduling (supporting both legacy dropdowns and 2026-12 `x-web` schedule
   popovers), article editing (Draft.js and Lexical), lossless native tweet
   screenshots (local visible-tab capture, stitch, framing, and optional slicing),
-  one-shot copy-link tracking cleanup, saved search channels, local private
-  account notes, and passive interaction memory all run locally; the extension
-  never confirms, posts, or publishes on the user's behalf.
+  one-shot copy-link tracking cleanup, and saved search channels all run
+  locally; the extension never confirms, posts, or publishes on the user's
+  behalf.
 
 Contact: https://github.com/realchendahuang/feedsieve/issues

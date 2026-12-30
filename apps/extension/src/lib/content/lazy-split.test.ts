@@ -1,15 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAiCheckCore } from '../ai-check/ai-check-core';
-import { buildAccountNoteIndex } from '../crm/account-notes';
 import { createInsightDecorations } from '../insight/decorations';
 import { createLazyPostInsight } from '../insight/post-insight-loader';
 import { createShareMenu, SHARE_ITEM_ATTRIBUTE } from '../insight/share-menu';
 import { createTweetStatsStore } from '../insight/tweet-stats';
 import { DEFAULT_SAVED_SEARCH_QUERY } from '../settings/saved-searches';
 import { DEFAULT_SEARCH_ASSIST_PREFS } from '../settings/search-assist';
-import { createLazyNoteEditor } from './author-notes';
-import { createProfileCrm } from './profile-crm';
 import { createSearchAssistTrigger } from './search-assist-trigger';
 
 describe('content script 按需拆包轻入口', () => {
@@ -158,52 +154,6 @@ describe('content script 按需拆包轻入口', () => {
     assist.stop();
   });
 
-  it('ai-check-core 在仅渲染回复入口/主页 Tab 时不加载重型检测面板，触发后按需装配', async () => {
-    const openFromTab = vi.fn();
-    const factory = vi.fn(() => ({
-      openFromTab,
-      showKnown: vi.fn(),
-      startFromPanel: vi.fn(),
-      run: vi.fn(async () => undefined),
-      onApiTweets: vi.fn(),
-      tick: vi.fn(),
-      hasPendingFor: () => false,
-      closePanel: vi.fn(),
-      stop: vi.fn(),
-    }));
-    const loadRunner = vi.fn(async () => factory);
-
-    history.replaceState(null, '', '/target_user');
-    document.body.innerHTML = [
-      '<div data-testid="primaryColumn">',
-      '  <div role="tablist">',
-      '    <div role="presentation"><a role="tab" href="/target_user" aria-selected="true"><span>帖子</span></a></div>',
-      '    <div role="presentation"><a role="tab" href="/target_user/with_replies" aria-selected="false"><span>回复</span></a></div>',
-      '  </div>',
-      '</div>',
-    ].join('');
-
-    const core = createAiCheckCore({
-      getLanguage: () => 'zh',
-      getSelfHandle: () => null,
-      isEnabled: () => true,
-      send: async () => ({ remote: null, mine: null, myVote: null }),
-      loadRunner,
-    });
-    core.start();
-
-    const aiTab = document.querySelector<HTMLElement>('[data-fs-ai-tab="target_user"]');
-    expect(aiTab).not.toBeNull();
-    expect(loadRunner).not.toHaveBeenCalled();
-
-    aiTab!.click();
-    await new Promise((r) => setTimeout(r, 0));
-
-    expect(loadRunner).toHaveBeenCalledTimes(1);
-    expect(openFromTab).toHaveBeenCalledWith('target_user');
-    core.stop();
-  });
-
   it('share-menu 在仅展开分享菜单时不加载 lazy-tweet-shot 块，点击「推文截图」才按需加载', async () => {
     const run = vi.fn(async () => undefined);
     const loadTweetShot = vi.fn(async () => () => ({
@@ -244,50 +194,6 @@ describe('content script 按需拆包轻入口', () => {
     expect(loadTweetShot).toHaveBeenCalledTimes(1);
     expect(run).toHaveBeenCalledTimes(1);
     menu.dispose();
-  });
-
-  it('profile-crm 渲染备注入口时不加载 lazy-note-editor，点击「+ 记备注」后才按需装载', async () => {
-    document.body.innerHTML = [
-      '<div data-testid="primaryColumn">',
-      '  <div data-testid="UserName"><span>Alice</span><span>@alice</span></div>',
-      '  <div data-testid="UserProfileHeader_Items"><span>Joined 2021</span></div>',
-      '</div>',
-    ].join('');
-
-    const open = vi.fn(async () => undefined);
-    const loadFactory = vi.fn(async () => () => ({
-      open,
-      close: vi.fn(),
-      isOpen: () => true,
-      dispose: vi.fn(),
-    }));
-    const lazyEditor = createLazyNoteEditor({
-      getLanguage: () => 'zh',
-      loadFactory,
-    });
-    const crm = createProfileCrm({
-      getLanguage: () => 'zh',
-      isEnabled: () => true,
-      getSelfHandle: () => 'me',
-      getNoteIndex: () => buildAccountNoteIndex({ notes: {}, tags: {} }),
-      requestInteraction: async () => null,
-      onEditRequest: (req) => {
-        void lazyEditor.open(req);
-      },
-      getPath: () => '/alice',
-    });
-
-    crm.tick();
-    expect(document.querySelector('.fs-profile-crm')).not.toBeNull();
-    expect(loadFactory).not.toHaveBeenCalled();
-
-    document.querySelector<HTMLButtonElement>('.fs-crm-note-btn')!.click();
-    await new Promise((r) => setTimeout(r, 0));
-
-    expect(loadFactory).toHaveBeenCalledTimes(1);
-    expect(open).toHaveBeenCalledTimes(1);
-    crm.stop();
-    lazyEditor.dispose();
   });
 
   it('推文装饰渲染数据入口时不加载 lazy-post-insight，点击后才按需装载并打开', async () => {

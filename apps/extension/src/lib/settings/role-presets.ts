@@ -16,18 +16,16 @@ const MODULE_KEYS: readonly (keyof ModuleSettings)[] = [
   'hot',
   'profile',
   'write',
-  'aiCheck',
   'filter',
   'shareMenu',
 ];
 
 export const ROLE_PRESET_MODULES: Readonly<Record<RolePresetId, Readonly<ModuleSettings>>> = {
-  /** 纯净阅读：专注屏蔽水军与 AI 味，保留分享链接净化；关闭热帖、博主与发帖排期。 */
+  /** 纯净阅读：专注屏蔽水军与界面净化，保留分享链接净化；关闭热帖、博主与发帖排期。 */
   reader: {
     hot: false,
     profile: false,
     write: false,
-    aiCheck: true,
     filter: true,
     shareMenu: true,
   },
@@ -36,7 +34,6 @@ export const ROLE_PRESET_MODULES: Readonly<Record<RolePresetId, Readonly<ModuleS
     hot: true,
     profile: true,
     write: false,
-    aiCheck: true,
     filter: true,
     shareMenu: true,
   },
@@ -45,7 +42,6 @@ export const ROLE_PRESET_MODULES: Readonly<Record<RolePresetId, Readonly<ModuleS
     hot: true,
     profile: true,
     write: true,
-    aiCheck: true,
     filter: true,
     shareMenu: true,
   },

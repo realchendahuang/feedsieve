@@ -4,11 +4,11 @@ import ReactDOM from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_COMMUNITY_SETTINGS } from '../../../../src/lib/community/community-settings';
 import { DEFAULT_SCHEDULE_SETTINGS } from '../../../../src/lib/compose/schedule-slots';
-import { UI_COPY } from '../../../../src/lib/platform/i18n';
 import { resetToastForTest } from '../../../../src/lib/platform/toast';
+import { CUSTOM_FILTER_RULES_KEY } from '../../../../src/lib/settings/custom-filter-rules';
 import { DEFAULT_MODULE_SETTINGS } from '../../../../src/lib/settings/module-settings';
 import { getRolePresetModules } from '../../../../src/lib/settings/role-presets';
-import { AllNotesDirectory } from '../ProfileCrmSection';
+import FilterRulesView from '../FilterRulesView';
 import ToastHost from '../ToastHost';
 import AllowlistPage from './AllowlistPage';
 import ArticleBackups from './ArticleBackups';
@@ -237,39 +237,27 @@ describe('Settings subpages Tone UI alignment & empty states', () => {
     expect(tabsCreate).toHaveBeenCalledWith({ url: 'https://x.com/compose/articles' });
   });
 
-  it('renders AllNotesDirectory inbox empty state and supports inline note creation flow', async () => {
+  it('FilterRulesView 统一收口「我的规则」与「词库与订阅包」两个分段标签', async () => {
     const notify = vi.fn();
-    const openTab = vi.fn().mockResolvedValue(undefined);
     const el = await mount(
-      React.createElement(AllNotesDirectory, {
+      React.createElement(FilterRulesView, {
         language: 'zh',
         notify,
-        openTab,
       }),
     );
 
-    expect(el.querySelector('[data-slot="empty-illustration"][data-kind="inbox"]')).not.toBeNull();
-    const addNoteBtn = [
-      ...el.querySelectorAll<HTMLButtonElement>('[data-slot="empty-actions"] button'),
-    ].find((btn) => btn.textContent?.trim() === UI_COPY.zh.crmAddNote);
-    expect(addNoteBtn).toBeTruthy();
+    expect(el.textContent).toContain('我的关键词');
+    expect(el.textContent).toContain('自定义过滤规则');
+    expect(el.textContent).not.toContain('社区规则包');
+
+    const packsTab = el.querySelector<HTMLButtonElement>('[data-testid="filter-rules-tab-packs"]')!;
     await act(async () => {
-      addNoteBtn!.click();
+      packsTab.click();
+      await new Promise((resolve) => setTimeout(resolve, 10));
     });
 
-    const handleInput = el.querySelector<HTMLInputElement>('input[type="text"]')!;
-    expect(handleInput).not.toBeNull();
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-    await act(async () => {
-      setter.call(handleInput, '@new_friend');
-      handleInput.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await act(async () => {
-      el.querySelector('form')!.dispatchEvent(
-        new Event('submit', { bubbles: true, cancelable: true }),
-      );
-    });
-    expect(el.querySelector('.crm-editor')).not.toBeNull();
+    expect(el.textContent).toContain('官方预置词库');
+    expect(el.textContent).toContain('社区规则包');
   });
 
   it('renders 3-tier role presets at top of SettingsView, applies batch module patches, and detects custom state', async () => {
@@ -437,8 +425,17 @@ describe('Settings subpages Tone UI alignment & empty states', () => {
     expect(el.querySelector('[role="switch"][aria-label="隐藏「为你推荐」"]')).not.toBeNull();
   });
 
-  it('SettingsView 监听 aiCheckSettingsV1 变化实时更新摘要', async () => {
-    localStore.aiCheckSettingsV1 = { mode: 'mark', scope: 'all', markFollowing: false };
+  it('SettingsView 监听统一过滤规则存储变化实时更新「过滤规则」摘要', async () => {
+    localStore[CUSTOM_FILTER_RULES_KEY] = [
+      {
+        id: 'cr_1',
+        name: '规则一',
+        enabled: true,
+        action: 'fold',
+        applyOn: 'all',
+        bioContains: 'x',
+      },
+    ];
     const el = await mount(
       React.createElement(SettingsView, {
         language: 'zh',
@@ -461,20 +458,33 @@ describe('Settings subpages Tone UI alignment & empty states', () => {
       }),
     );
 
-    const aiCell = () =>
+    const rulesCell = () =>
       [...el.querySelectorAll<HTMLButtonElement>('.settings-ios-cell')].find((b) =>
-        b.textContent?.includes('AI 号检测'),
+        b.textContent?.includes('过滤规则'),
       )!;
-    expect(aiCell().textContent).toContain('标记');
+    expect(rulesCell().textContent).toContain('1 条');
 
     await act(async () => {
-      localStore.aiCheckSettingsV1 = { mode: 'fold', scope: 'all', markFollowing: false };
+      localStore[CUSTOM_FILTER_RULES_KEY] = [
+        ...(localStore[CUSTOM_FILTER_RULES_KEY] as unknown[]),
+        {
+          id: 'cr_2',
+          name: '规则二',
+          enabled: true,
+          action: 'mark',
+          applyOn: 'all',
+          bioContains: 'y',
+        },
+      ];
       for (const fn of storageListeners) {
-        fn({ aiCheckSettingsV1: { newValue: localStore.aiCheckSettingsV1 } }, 'local');
+        fn(
+          { [CUSTOM_FILTER_RULES_KEY]: { newValue: localStore[CUSTOM_FILTER_RULES_KEY] } },
+          'local',
+        );
       }
-      await new Promise((resolve) => setTimeout(resolve, 15));
+      await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    expect(aiCell().textContent).toContain('折叠');
+    expect(rulesCell().textContent).toContain('2 条');
   });
 
   it('AllowlistPage 移除单项后弹出带「撤销」的瞬时 Toast，点撤销恢复账号', async () => {

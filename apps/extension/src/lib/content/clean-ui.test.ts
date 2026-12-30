@@ -870,14 +870,13 @@ describe('clean-ui 选择器', () => {
       // 导航角标双代规则
       expect(cssRulesOnly).toContain('[data-testid="xchat-drawer-unread-badge"]');
       expect(cssRulesOnly).toContain('span.bg-btn-brand:is([aria-label], [aria-hidden="true"])');
-      // 联动隐藏福滤娃流量数字装饰，绝不隐藏水军黄框/理由徽章/AI 标签与自家动作按钮
+      // 联动隐藏福滤娃流量数字装饰，绝不隐藏水军黄框/理由徽章与自家动作按钮
       expect(cssRulesOnly).toContain('html[data-fs-clean-metrics] .fs-velocity');
       expect(cssRulesOnly).toContain('html[data-fs-clean-metrics] .fs-multiple');
       expect(cssRulesOnly).toContain('html[data-fs-clean-metrics] .fs-tier');
       expect(cssRulesOnly).toContain('html[data-fs-clean-metrics] .fs-profile-line');
       expect(cssRulesOnly).toContain('html[data-fs-clean-metrics] .fs-hovercard');
       expect(cssRulesOnly).not.toContain('.fs-badge');
-      expect(cssRulesOnly).not.toContain('.fs-ai-mark');
       expect(cssRulesOnly).not.toContain('[data-fs-action]');
 
       // 仅关掉 hideMetrics：根属性与 metric 标记立即清除，样式总开关仍保留

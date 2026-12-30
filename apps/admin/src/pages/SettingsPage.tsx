@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
-import { ArrowUpRight, Monitor, Moon, Sun } from 'lucide-react';
+import { Monitor, Moon, Sun } from 'lucide-react';
 import React from 'react';
 import { InlineCopyButton } from '@/components/admin-primitives';
 import { LoadError, Loading, PageHeader } from '@/components/layout';
@@ -70,16 +69,6 @@ export function SettingsPage() {
               icon: <Icon className="size-3.5" strokeWidth={1.5} />,
             }))}
           />
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-          <span className="text-[length:var(--tone-text-sm)] font-medium text-[var(--tone-ink-muted)]">
-            紧急工具
-          </span>
-          <Button variant="outline" size="sm" render={<Link to="/ai-reviews" />}>
-            AI 号人工复核
-            <ArrowUpRight className="size-3.5" strokeWidth={1.5} />
-          </Button>
         </div>
       </div>
     </section>

@@ -160,28 +160,6 @@ function rawRulesToPhrases(raw: Array<Record<string, unknown>>): Array<{ phrase:
     .map((phrase) => ({ phrase }));
 }
 
-/** AI 回复检测公开结果页（/ai/:handle）：只给可公开的结论，单人未确认的显示「待复核」（见 ai-accounts/public-page.ts） */
-export const getAiPublicData = createServerFn({ method: 'GET' })
-  .validator((data: { handle: string }) => ({ handle: (data?.handle ?? '').slice(0, 32) }))
-  .handler(async ({ data }) => {
-    const { getAiPublic } = await import('../ai-accounts/public-page');
-    return getAiPublic(env, data.handle);
-  });
-
-/** AI 广场（/ai）：可公示的 AI / 疑似账号聚合，含主页画像与最近回复样本（见 ai-accounts/square.ts） */
-export const getAiSquareData = createServerFn({ method: 'GET' }).handler(async () => {
-  const { listAiSquare } = await import('../ai-accounts/square');
-  return listAiSquare(env);
-});
-
-/** AI 广场单人详情（/ai/:handle）：广场口径的完整条目；不可公示返回 null */
-export const getAiSquareDetail = createServerFn({ method: 'GET' })
-  .validator((data: { handle: string }) => ({ handle: (data?.handle ?? '').slice(0, 32) }))
-  .handler(async ({ data }) => {
-    const { getAiSquareDetail: load } = await import('../ai-accounts/square');
-    return load(env, data.handle);
-  });
-
 /** 全站 X 热榜（/hot）：实时飙升与 24 小时热帖，与 GET /v1/hot 同源（见 hot.ts） */
 export const getHotBoardsData = createServerFn({ method: 'GET' }).handler(
   async (): Promise<HotBoards | null> => {

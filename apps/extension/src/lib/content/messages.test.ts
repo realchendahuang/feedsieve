@@ -1,9 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * content 侧消息路由回归：伪人页「一键屏蔽 AI 号」（feedsieve:ai-block-start）。
- *
- * 只测入队前的拒绝 / 净化口径与队列 source——执行、额度、暂停恢复全部复用
- * 社区批量队列，不在这一层重复覆盖。
+ * content 侧消息路由回归：主页补全、批量拉黑入队门控与注销校验。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerContentMessageHandlers } from './messages';
@@ -103,17 +100,7 @@ describe('feedsieve:profile-fill', () => {
   });
 });
 
-describe('feedsieve:ai-block-start', () => {
-  it('降噪模块全关时拒绝入队（module-disabled）', async () => {
-    filterEnabled = false;
-    const result = await send({
-      type: 'feedsieve:ai-block-start',
-      items: [{ handle: 'ai_bot', category: 'ai_slop' }],
-    });
-    expect(result).toEqual({ status: 'error', error: 'module-disabled', id: '', count: 0 });
-    expect(startPersistentQueue).not.toHaveBeenCalled();
-  });
-
+describe('feedsieve:run-page-block & feedsieve:community-block-start', () => {
   it('returns module-disabled for feedsieve:run-page-block when filter is off', async () => {
     filterEnabled = false;
     const result = await send({
@@ -124,107 +111,42 @@ describe('feedsieve:ai-block-start', () => {
     expect(startPersistentQueue).not.toHaveBeenCalled();
   });
 
-  it('items 全部非法时返回 invalid-items，不入队', async () => {
-    const result = await send({
-      type: 'feedsieve:ai-block-start',
+  it('community-block-start 净化非法 items 并按 community-batch 入队', async () => {
+    const invalid = await send({
+      type: 'feedsieve:community-block-start',
       items: [
-        { handle: 'not a handle', category: 'ai_slop' },
-        { handle: 'ok_bot' }, // 缺 category
-        { handle: '@@@', category: 'ai_slop' }, // 净化后为空
+        { handle: 'not a handle', category: 'spam' },
+        { handle: 'ok_bot' },
+        { handle: '@@@', category: 'spam' },
         null,
-        'garbage',
       ],
     });
-    expect(result).toEqual({ status: 'error', error: 'invalid-items', id: '', count: 0 });
+    expect(invalid).toEqual({ status: 'error', error: 'invalid-items', id: '', count: 0 });
     expect(startPersistentQueue).not.toHaveBeenCalled();
-  });
 
-  it('合法 items 净化后以 ai-batch 入队，条数与净化结果一致', async () => {
     const result = await send({
-      type: 'feedsieve:ai-block-start',
+      type: 'feedsieve:community-block-start',
       items: [
-        { handle: '@BotOne', category: 'ai_slop' },
-        { handle: 'invalid handle', category: 'ai_slop' },
-        { handle: 'second_bot', category: 'ai_slop', xUserId: '1234567890' },
-        { handle: 'missing_category' },
+        { handle: '@BotOne', category: 'spam' },
+        { handle: 'invalid handle', category: 'spam' },
+        { handle: 'second_bot', category: 'spam', xUserId: '1234567890' },
       ],
       targetTabId: 42,
     });
-
     expect(startPersistentQueue).toHaveBeenCalledTimes(1);
     const [source, items, targetTabId] = startPersistentQueue.mock.calls[0] as [
       string,
       Array<{ handle: string; category: string; xUserId?: string }>,
       number | undefined,
     ];
-    expect(source).toBe('ai-batch');
+    expect(source).toBe('community-batch');
     expect(targetTabId).toBe(42);
-    // 非法 handle / 缺 category 的被丢弃；合法 handle 统一小写去 @
     expect(items.map((item) => [item.handle, item.category])).toEqual([
-      ['botone', 'ai_slop'],
-      ['second_bot', 'ai_slop'],
+      ['botone', 'spam'],
+      ['second_bot', 'spam'],
     ]);
     expect(items[1]?.xUserId).toBe('1234567890');
     expect(result).toMatchObject({ status: 'started', count: 2 });
-  });
-
-  it('isAiCheckEnabled 独立控制 feedsieve:ai-block-start（即使 filter 关闭也能执行）', async () => {
-    const localListeners: Array<(message: unknown, sender?: { id?: string }) => unknown> = [];
-    vi.stubGlobal('browser', {
-      runtime: {
-        id: 'own-ext-id',
-        onMessage: {
-          addListener: vi.fn((cb: (m: unknown, s?: { id?: string }) => unknown) =>
-            localListeners.push(cb),
-          ),
-          removeListener: vi.fn(),
-        },
-        sendMessage: vi.fn(async () => undefined),
-        getManifest: () => ({ version: '0.0.0' }),
-      },
-      storage: {
-        local: { get: vi.fn(async () => ({})), set: vi.fn(async () => undefined) },
-        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
-      },
-    });
-    let aiEnabled = true;
-    const localQueue = vi.fn(async (source: string, items: unknown[]) => ({
-      status: 'started',
-      id: 'q-ai',
-      count: items.length,
-      source,
-    }));
-    registerContentMessageHandlers({
-      state: createContentState(),
-      queueSupervisor: {} as never,
-      followingSync: {} as never,
-      startPersistentQueue: localQueue as never,
-      runManualSpamBlock: vi.fn() as never,
-      profileFill: profileFill as never,
-      isFilterEnabled: () => false,
-      isAiCheckEnabled: () => aiEnabled,
-    });
-    const dispatch = async (msg: unknown) => {
-      for (const cb of localListeners) {
-        const res = await cb(msg);
-        if (res !== undefined) return res;
-      }
-      return undefined;
-    };
-    const allowed = await dispatch({
-      type: 'feedsieve:ai-block-start',
-      items: [{ handle: 'ai_only_bot', category: 'ai_slop' }],
-    });
-    expect(allowed).toMatchObject({ status: 'started', count: 1 });
-    expect(localQueue).toHaveBeenCalledTimes(1);
-
-    aiEnabled = false;
-    const blocked = await dispatch({
-      type: 'feedsieve:ai-block-start',
-      items: [{ handle: 'ai_only_bot', category: 'ai_slop' }],
-    });
-    expect(blocked).toEqual({ status: 'error', error: 'module-disabled', id: '', count: 0 });
-    expect(localQueue).toHaveBeenCalledTimes(1);
   });
 });
 

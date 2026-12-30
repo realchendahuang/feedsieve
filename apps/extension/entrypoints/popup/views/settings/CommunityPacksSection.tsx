@@ -67,15 +67,17 @@ function packLabel(item: { name: { zh: string; en?: string } }, language: UiLang
 }
 
 /**
- * 极简社区规则包管理卡片（挂载在「过滤与净化」设置页内）：
+ * 极简社区规则包管理区块（收口于统一「过滤规则 › 词库与订阅包」页）：
  * 无副标题废话，说明全部收纳进 `!` 悬浮图标；仅支持 `mark` / `fold`。
  */
 export default function CommunityPacksSection({
   language,
   notify,
+  embedded = false,
 }: {
   language: UiLanguage;
   notify: (message: string | null) => void;
+  embedded?: boolean;
 }) {
   const copy = PACKS_UI_COPY[language];
   const [state, setState] = useState<PackSubscriptionsState | null>(null);
@@ -183,97 +185,111 @@ export default function CommunityPacksSection({
     }));
   const packs = [...indexPacks, ...subscribedOnlyPacks];
 
+  const content = (
+    <>
+      <Row label={copy.catalogRow}>
+        <ToneButton
+          variant="ghost"
+          size="xs"
+          className="text-button"
+          loading={loadingIndex}
+          data-testid="packs-refresh-btn"
+          onClick={() => void refreshIndex(true)}
+        >
+          {loadingIndex ? copy.refreshing : copy.refresh}
+        </ToneButton>
+        <ToneButton
+          variant="link"
+          size="xs"
+          render={
+            <a href="https://feedsieve.win/packs" target="_blank" rel="noreferrer noopener" />
+          }
+        >
+          {copy.browseSite}
+        </ToneButton>
+      </Row>
+
+      {error ? (
+        <div className="alert" role="alert">
+          {error}
+        </div>
+      ) : null}
+
+      {packs.length === 0 ? (
+        <Row label={copy.empty}>
+          <span className="row-meta">—</span>
+        </Row>
+      ) : (
+        packs.map((item) => {
+          const sub = state?.subscriptions[item.id];
+          const enabled = Boolean(sub?.enabled);
+          const action: FilterPackAction = sub?.actionOverride ?? item.default_action ?? 'mark';
+          const name = packLabel(item, language);
+          const hint =
+            language === 'en' ? (item.description.en ?? item.description.zh) : item.description.zh;
+
+          return (
+            <div key={item.id} data-testid={`pack-item-${item.id}`}>
+              <Row label={name} hint={hint}>
+                <ToneBadge tone="neutral" size="sm">
+                  {action === 'fold' ? copy.fold : copy.mark}
+                </ToneBadge>
+                <ToneSwitch
+                  checked={enabled}
+                  disabled={busyPackId === item.id}
+                  label={name}
+                  onCheckedChange={(checked) => void togglePack(item, checked)}
+                />
+              </Row>
+              {sub ? (
+                <Row label={copy.actionRow}>
+                  <ToneSegmentedControl
+                    ariaLabel={`${name} action`}
+                    size="sm"
+                    value={action}
+                    onChange={(next: FilterPackAction) => void updateAction(item.id, next)}
+                    items={[
+                      { value: 'mark', label: copy.mark },
+                      { value: 'fold', label: copy.fold },
+                    ]}
+                  />
+                  <ToneButton
+                    variant="ghost"
+                    size="xs"
+                    className="text-button"
+                    disabled={busyPackId === item.id}
+                    onClick={() => void removePack(item.id, name)}
+                  >
+                    {copy.remove}
+                  </ToneButton>
+                </Row>
+              ) : null}
+            </div>
+          );
+        })
+      )}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <section className="group border-t border-[var(--tone-border)] pt-3">
+        <div className="group-head">
+          <h3 className="group-title">{copy.title}</h3>
+          <ToneHelpIcon text={copy.hint} />
+        </div>
+        {content}
+      </section>
+    );
+  }
+
   return (
     <section className="settings-ios-group">
       <div className="settings-ios-group-head">
         <h3 className="settings-ios-group-title">{copy.title}</h3>
         <ToneHelpIcon text={copy.hint} />
       </div>
-      <ToneCard className="settings-ios-card">
-        <Row label={copy.catalogRow}>
-          <ToneButton
-            variant="ghost"
-            size="xs"
-            className="text-button"
-            loading={loadingIndex}
-            data-testid="packs-refresh-btn"
-            onClick={() => void refreshIndex(true)}
-          >
-            {loadingIndex ? copy.refreshing : copy.refresh}
-          </ToneButton>
-          <ToneButton
-            variant="link"
-            size="xs"
-            render={
-              <a href="https://feedsieve.win/packs" target="_blank" rel="noreferrer noopener" />
-            }
-          >
-            {copy.browseSite}
-          </ToneButton>
-        </Row>
-
-        {error ? (
-          <div className="alert" role="alert">
-            {error}
-          </div>
-        ) : null}
-
-        {packs.length === 0 ? (
-          <Row label={copy.empty}>
-            <span className="row-meta">—</span>
-          </Row>
-        ) : (
-          packs.map((item) => {
-            const sub = state?.subscriptions[item.id];
-            const enabled = Boolean(sub?.enabled);
-            const action: FilterPackAction = sub?.actionOverride ?? item.default_action ?? 'mark';
-            const name = packLabel(item, language);
-            const hint =
-              language === 'en'
-                ? (item.description.en ?? item.description.zh)
-                : item.description.zh;
-
-            return (
-              <div key={item.id} data-testid={`pack-item-${item.id}`}>
-                <Row label={name} hint={hint}>
-                  <ToneBadge tone="neutral" size="sm">
-                    {action === 'fold' ? copy.fold : copy.mark}
-                  </ToneBadge>
-                  <ToneSwitch
-                    checked={enabled}
-                    disabled={busyPackId === item.id}
-                    label={name}
-                    onCheckedChange={(checked) => void togglePack(item, checked)}
-                  />
-                </Row>
-                {sub ? (
-                  <Row label={copy.actionRow}>
-                    <ToneSegmentedControl
-                      ariaLabel={`${name} action`}
-                      size="sm"
-                      value={action}
-                      onChange={(next: FilterPackAction) => void updateAction(item.id, next)}
-                      items={[
-                        { value: 'mark', label: copy.mark },
-                        { value: 'fold', label: copy.fold },
-                      ]}
-                    />
-                    <ToneButton
-                      variant="ghost"
-                      size="xs"
-                      className="text-button"
-                      disabled={busyPackId === item.id}
-                      onClick={() => void removePack(item.id, name)}
-                    >
-                      {copy.remove}
-                    </ToneButton>
-                  </Row>
-                ) : null}
-              </div>
-            );
-          })
-        )}
-      </ToneCard>
+      <ToneCard className="settings-ios-card">{content}</ToneCard>
     </section>
   );
 }

@@ -78,12 +78,11 @@ describe('正向 SEO：sitemap.xml 与 robots.txt 红线守卫', () => {
     expect(xml).toContain('<loc>https://feedsieve.win/creators</loc>');
     expect(xml).toContain('<loc>https://feedsieve.win/packs</loc>');
     expect(xml).toContain('<loc>https://feedsieve.win/guide</loc>');
-    expect(xml).toContain('<loc>https://feedsieve.win/ai</loc>');
     expect(xml).toContain('<loc>https://feedsieve.win/lists/whitelist</loc>');
 
-    // 严守红线：不收录个案账号页、未确认 AI 详情、管理后台或 API 端点
+    // 严守红线：不收录已下线的 /ai 路径、个案账号页、管理后台或 API 端点
     const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!);
-    expect(locs.every((loc) => !/\/ai\/[^/]+/.test(loc))).toBe(true);
+    expect(locs.every((loc) => !/\/ai(\/|$)/.test(loc))).toBe(true);
     expect(locs.every((loc) => !/\/lists\/blacklist\/.+/.test(loc))).toBe(true);
     expect(locs.every((loc) => !/\/(api|v1|admin|maintainer)(\/|$)/.test(loc))).toBe(true);
   });

@@ -4,8 +4,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { getDb } from '../src/db/client';
 import {
   accounts,
-  aiAccountAudits,
-  aiAccountVerdicts,
   maintainerBlocklist,
   maintainerWhitelist,
   meta,
@@ -102,8 +100,6 @@ beforeEach(async () => {
     db.delete(profilePosts),
     db.delete(profileAccounts),
     db.delete(accounts),
-    db.delete(aiAccountVerdicts),
-    db.delete(aiAccountAudits),
     db.delete(maintainerBlocklist),
     db.delete(maintainerWhitelist),
     db.delete(ruleHits),
@@ -188,7 +184,7 @@ describe('GET /v1/profile-leaderboard', () => {
     });
   });
 
-  it('filters out listed blocklist, reported suspects, rule hits, AI, NSFW, low-engagement accounts, and follow farms while honoring whitelist', async () => {
+  it('filters out listed blocklist, reported suspects, rule hits, NSFW, low-engagement accounts, and follow farms while honoring whitelist', async () => {
     const basePosts = (
       handle: string,
       seqBase: number,
@@ -219,14 +215,6 @@ describe('GET /v1/profile-leaderboard', () => {
     await seedCreator(
       { handle: 'rule_hit_spam', followers: 10_000, following_count: 400 },
       basePosts('rule_hit_spam', 260),
-    );
-    await seedCreator(
-      { handle: 'ai_bot', followers: 10_000, following_count: 400 },
-      basePosts('ai_bot', 300),
-    );
-    await seedCreator(
-      { handle: 'audited_ai', followers: 10_000, following_count: 400 },
-      basePosts('audited_ai', 400),
     );
     // 互关农场：关注 5000、粉丝 5200（关注比 ~0.96）
     await seedCreator(
@@ -297,22 +285,6 @@ describe('GET /v1/profile-leaderboard', () => {
       reporter: 'r1',
       source: 'heuristic',
       createdAt: nowSec,
-    });
-    await db.insert(aiAccountVerdicts).values({
-      handle: 'ai_bot',
-      verdict: 'ai',
-      confirmed: 1,
-      questionVersion: 1,
-      judgedAt: nowSec,
-      expiresAt: nowSec + 86_400,
-    });
-    await db.insert(aiAccountAudits).values({
-      handle: 'audited_ai',
-      category: 'ai_slop',
-      note: '人工审计确认的 AI 回复机器人账号',
-      active: 1,
-      createdAt: nowSec,
-      updatedAt: nowSec,
     });
 
     const board = await computeProfileLeaderboard(env, NOW);

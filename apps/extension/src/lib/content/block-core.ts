@@ -39,8 +39,7 @@ export function createBlockOne(state: ContentState) {
         | 'manual-personal'
         | 'single-detection'
         | 'page-batch'
-        | 'community-batch'
-        | 'ai-batch';
+        | 'community-batch';
       communityVote?: boolean;
       batchId?: string;
       deferContribution?: boolean;
@@ -107,10 +106,7 @@ export function createBlockOne(state: ContentState) {
 
     // Freeze before the network action; the page may change while X responds.
     const sample =
-      options.origin === 'manual-personal' ||
-      options.origin === 'community-batch' ||
-      // AI 号广场的一键屏蔽不是黑名单标注，不产拉黑训练样本
-      options.origin === 'ai-batch'
+      options.origin === 'manual-personal' || options.origin === 'community-batch'
         ? null
         : createTrainingSample(
             handle,

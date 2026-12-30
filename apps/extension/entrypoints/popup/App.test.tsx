@@ -314,9 +314,7 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     // 全屏严格只有一颗设置齿轮（顶栏右上角），彻底消灭业务页重复齿轮
     expect(rootEl.querySelectorAll('button[aria-label="设置"]')).toHaveLength(1);
     expect(rootEl.querySelectorAll('button[aria-label$="设置"]')).toHaveLength(1);
-    expect(
-      [...rootEl.querySelectorAll('.section-subnav button')].map((button) => button.textContent),
-    ).toEqual(['黑名单', 'AI 号']);
+    expect(rootEl.querySelector('.masthead-title')?.textContent).toBe('黑名单');
 
     // 点顶栏唯一齿轮先进入一级分组目录（iOS 设置页范式）
     await openSettingsRoot(rootEl);
@@ -329,11 +327,10 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     ).toEqual([
       '通用',
       '热帖',
-      '博主与备注',
+      '博主洞察',
       '发帖与排期',
       '过滤与净化',
-      'AI 号检测',
-      '关键词',
+      '过滤规则',
       '名单管理',
       '数据与隐私',
       '关于',
@@ -393,18 +390,7 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
       await new Promise((r) => setTimeout(r, 0));
     });
 
-    // 二级页：AI 号检测与发帖与排期
-    await openSettingsSection(rootEl, 'AI 号检测');
-    const aiToggle = findSwitch(rootEl, 'AI 标注');
-    expect(isSwitchChecked(aiToggle)).toBe(true);
-    await act(async () => {
-      aiToggle?.click();
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    expect(storageSet).toHaveBeenCalledWith({
-      moduleSettingsV1: expect.objectContaining({ aiCheck: false }),
-    });
-
+    // 二级页：发帖与排期
     await openSettingsSection(rootEl, '发帖与排期');
     const composeToggle = findSwitch(rootEl, '发帖辅助');
     expect(isSwitchChecked(composeToggle)).toBe(true);
@@ -424,8 +410,10 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     expect(rootEl.textContent).toContain('Cleaner UI');
   });
 
-  it('屏蔽二级 tab：黑名单 / AI 号，切走再切回停在原处', async () => {
+  it('发现二级 tab：热帖 / 博主，切走再切回停在原处', async () => {
     const rootEl = renderApp();
+    await waitForLazy(() => rootEl.querySelector('.floating-dock button') !== null);
+    await act(async () => buttonWithText(rootEl, '发现').click());
     await waitForLazy(() => rootEl.querySelector('.section-subnav button') !== null);
 
     const subnavLabels = (): (string | null)[] =>
@@ -433,20 +421,20 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     const activeSubtab = (): string | null | undefined =>
       rootEl.querySelector('.section-subnav .is-active')?.textContent;
 
-    expect(subnavLabels()).toEqual(['黑名单', 'AI 号']);
-    expect(activeSubtab()).toBe('黑名单');
+    expect(subnavLabels()).toEqual(['热帖', '博主']);
+    expect(activeSubtab()).toBe('热帖');
 
-    // 切到 AI 号：底部浮岛仍停在「屏蔽」
-    await act(async () => buttonWithText(rootEl, 'AI 号').click());
-    await waitForLazy(() => activeSubtab() === 'AI 号');
-    expect(rootEl.querySelector('.floating-dock .is-active')?.textContent).toBe('屏蔽');
+    // 切到博主：底部浮岛仍停在「发现」
+    await act(async () => buttonWithText(rootEl, '博主').click());
+    await waitForLazy(() => activeSubtab() === '博主');
+    expect(rootEl.querySelector('.floating-dock .is-active')?.textContent).toBe('发现');
 
-    // 切到别的栏目再回「屏蔽」：停在刚才的 AI 号
-    await act(async () => buttonWithText(rootEl, '发现').click());
-    await waitForLazy(() => activeSubtab() === '热帖');
+    // 切到别的栏目再回「发现」：停在刚才的博主
     await act(async () => buttonWithText(rootEl, '屏蔽').click());
-    await waitForLazy(() => activeSubtab() === 'AI 号');
-    expect(activeSubtab()).toBe('AI 号');
+    await waitForLazy(() => rootEl.querySelector('.masthead-title')?.textContent === '黑名单');
+    await act(async () => buttonWithText(rootEl, '发现').click());
+    await waitForLazy(() => activeSubtab() === '博主');
+    expect(activeSubtab()).toBe('博主');
   });
 
   it('在二级设置页关闭模块后对应子 tab 立即消失，整组关闭时底部浮岛分组消失', async () => {
@@ -470,7 +458,7 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     });
     expect(rootEl.querySelector('.masthead .nav-settings')).toBeNull();
 
-    await openSettingsSection(rootEl, '博主与备注');
+    await openSettingsSection(rootEl, '博主洞察');
     const profileSwitch = findSwitch(rootEl, '博主')!;
     await act(async () => {
       profileSwitch.click();
@@ -535,7 +523,7 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     expect(rootEl.querySelector('.settings-ios-root')).toBeNull();
   });
 
-  it('关键词与名单管理二级页：支持词库开关、悬停说明、白名单添加与推荐白名单展开', async () => {
+  it('过滤规则与名单管理二级页：支持词库开关、悬停说明、白名单添加与推荐白名单展开', async () => {
     (browser.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue({
       uiLanguage: 'zh',
       communitySnapshotV2: whitelistSnapshot({
@@ -545,7 +533,13 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     });
 
     const rootEl = renderApp();
-    await openSettingsSection(rootEl, '关键词');
+    await openSettingsSection(rootEl, '过滤规则');
+    await waitForLazy(
+      () => rootEl.querySelector('[data-testid="filter-rules-tab-packs"]') !== null,
+    );
+    await act(async () => {
+      rootEl.querySelector<HTMLButtonElement>('[data-testid="filter-rules-tab-packs"]')!.click();
+    });
     await waitForLazy(() => rootEl.textContent?.includes('官方预置词库') ?? false);
     expect(rootEl.textContent).toContain('黄推 / 成人引流');
 
@@ -668,7 +662,6 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
             hot: true,
             profile: false,
             write: true,
-            aiCheck: true,
             filter: true,
             shareMenu: true,
           },
@@ -1378,6 +1371,8 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     });
 
     const rootEl = renderApp();
+    await waitForLazy(() => rootEl.querySelector('.floating-dock button') !== null);
+    await act(async () => buttonWithText(rootEl, '发现').click());
     await waitForLazy(() => rootEl.querySelector('.section-subnav [role="tab"]') !== null);
 
     // 顶栏不再重复放置主题切换按钮（主题统一收纳于设置→通用），且同步读取存储中的 dark 主题
@@ -1415,14 +1410,14 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
         ?.getAttribute('data-tone-glass-overlay'),
     ).toBe('true');
 
-    // openPopupRoute 直接走 SPA 回调切到设置→关键词，零整页刷新
+    // openPopupRoute 直接走 SPA 回调切到设置→过滤规则（兼容旧 ?view=keywords 参数），零整页刷新
     const { openPopupRoute } = await import('./views/shared');
     await act(async () => {
       openPopupRoute('?view=keywords');
       await new Promise((r) => setTimeout(r, 0));
     });
     await waitForLazy(() => rootEl.querySelector('.masthead-settings-title') !== null);
-    expect(rootEl.querySelector('.masthead-settings-title')?.textContent).toBe('关键词');
+    expect(rootEl.querySelector('.masthead-settings-title')?.textContent).toBe('过滤规则');
     expect(rootEl.querySelector('.floating-dock')).toBeNull();
   });
 });

@@ -33,7 +33,7 @@ import {
 } from './helpers/mv3-harness.mjs';
 import { buildXHomeHtml } from './helpers/x-fixtures.mjs';
 
-const POPUP_VIEWS = ['hot', 'profile', 'write', 'filter', 'ai'];
+const POPUP_VIEWS = ['hot', 'profile', 'write', 'filter'];
 
 const FORBIDDEN_POPUP_FILLER_PHRASES = [
   '以后在 X 发帖框点时钟',
@@ -254,7 +254,7 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
         if (view === 'filter') {
           await assertCleanViewActionBarIntegrity(popup, label);
         }
-        if (['hot', 'profile', 'write', 'filter', 'ai'].includes(view)) {
+        if (['hot', 'profile', 'write', 'filter'].includes(view)) {
           const shot = await captureScreenshot(
             popup,
             screenshotsDir,
@@ -295,8 +295,8 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
 
       const sectionCount = await popup.locator('.popup-content button.settings-ios-cell').count();
       assert(
-        sectionCount >= 8,
-        `[${dirLabel}] Expected >=8 settings sections, got ${sectionCount}`,
+        sectionCount >= 7,
+        `[${dirLabel}] Expected >=7 settings sections, got ${sectionCount}`,
       );
 
       for (let i = 0; i < sectionCount; i += 1) {

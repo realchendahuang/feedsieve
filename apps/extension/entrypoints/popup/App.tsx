@@ -15,7 +15,6 @@ import {
   useState,
 } from 'react';
 import { ToneBadge, ToneButton, ToneTooltip, ToneTooltipProvider } from '../../src/components/ui';
-import { AI_LIST_KEY, syncAiList, type AiListEntry } from '../../src/lib/ai-check/client';
 import { getAllowlist, subscribeAllowlist } from '../../src/lib/community/allowlist';
 import { getBlockedAccounts, subscribeBlocked } from '../../src/lib/community/blocked-accounts';
 import {
@@ -85,7 +84,6 @@ import { useToneLiquidPill } from './views/use-tone-glass-pill';
 
 // 其余视图按需加载：打开弹窗只要热帖这一屏，没理由先把所有界面全部解析一遍。
 const ProfileView = lazy(() => import('./views/ProfileView'));
-const AiView = lazy(() => import('./views/AiView').then((module) => ({ default: module.AiView })));
 const WriteView = lazy(() =>
   import('./views/WriteView').then((module) => ({ default: module.WriteView })),
 );
@@ -98,7 +96,7 @@ const SettingsView = lazy(() => import('./views/settings/SettingsView'));
  * - 顶部单层栏：左侧当前场景二级液态胶囊，右侧唯一设置齿轮；
  * - 设置采用 iOS 设置页严格两层范式：点齿轮先进入一级分组目录，点某项进二级详情，左上角「< 设置」回一级目录。
  */
-type PopupView = 'hot' | 'profile' | 'write' | 'filter' | 'ai';
+type PopupView = 'hot' | 'profile' | 'write' | 'filter';
 
 function groupIcon(groupId: ModuleGroupId): AppIconName {
   switch (groupId) {
@@ -123,7 +121,6 @@ function groupOfView(view: PopupView): ModuleGroupId {
     case 'write':
       return 'creator';
     case 'filter':
-    case 'ai':
       return 'noise';
   }
 }
@@ -144,10 +141,7 @@ function subViewsForGroup(groupId: ModuleGroupId, settings: ModuleSettings | nul
     case 'creator':
       return isOn('write') ? (['write'] as const) : [];
     case 'noise':
-      return [
-        ...(isOn('filter') ? (['filter'] as const) : []),
-        ...(isOn('ai') ? (['ai'] as const) : []),
-      ];
+      return isOn('filter') ? (['filter'] as const) : [];
   }
 }
 
@@ -169,7 +163,6 @@ function parsePanelViewRequest(value: string | null): PopupView | null {
     case 'write':
     case 'hot':
     case 'filter':
-    case 'ai':
       return value;
     default:
       return null;
@@ -193,8 +186,6 @@ function parseRouteFromSearch(search: string): InitialRoute {
       return { view: 'filter', settings: null };
     case 'profile':
       return { view: 'profile', settings: null };
-    case 'ai':
-      return { view: 'ai', settings: null };
     case 'write':
       return { view: 'write', settings: null };
     case 'weekly':
@@ -207,7 +198,8 @@ function parseRouteFromSearch(search: string): InitialRoute {
       return { view: 'filter', settings: null };
     case 'keywords':
     case 'detection':
-      return { view: 'filter', settings: { section: 'keywords', listTab: 'blocked' } };
+    case 'rules':
+      return { view: 'filter', settings: { section: 'rules', listTab: 'blocked' } };
     case 'settings':
       return { view: 'hot', settings: { section: null, listTab: 'blocked' } };
     default:
@@ -291,7 +283,6 @@ export default function App() {
   const [blocked, setBlocked] = useState<Array<{ handle: string }> | null>(null);
   const [allowlist, setAllowlist] = useState<Array<{ handle: string }> | null>(null);
   const [following, setFollowing] = useState<Array<{ handle: string }> | null>(null);
-  const [aiEntries, setAiEntries] = useState<AiListEntry[]>([]);
 
   const t = UI_COPY[language];
 
@@ -522,20 +513,6 @@ export default function App() {
       }
     };
     browser.runtime.onMessage.addListener(onPageMarkedUpdated);
-    void syncAiList(false)
-      .then((state) => {
-        if (active && state) setAiEntries(state.entries);
-      })
-      .catch(() => undefined);
-    const onAiListChanged = (
-      changes: Record<string, { newValue?: unknown }>,
-      area: string,
-    ): void => {
-      if (!active || area !== 'local' || !changes[AI_LIST_KEY]) return;
-      const next = changes[AI_LIST_KEY].newValue as { entries?: AiListEntry[] } | undefined;
-      setAiEntries(Array.isArray(next?.entries) ? next.entries : []);
-    };
-    browser.storage.onChanged.addListener(onAiListChanged);
     let communityTimer: ReturnType<typeof setTimeout> | undefined;
     const unsubs = [
       subscribeUiLanguage((value) => {
@@ -586,7 +563,6 @@ export default function App() {
       active = false;
       if (communityTimer !== undefined) clearTimeout(communityTimer);
       browser.runtime.onMessage.removeListener(onPageMarkedUpdated);
-      browser.storage.onChanged.removeListener(onAiListChanged);
       unsubs.forEach((unsub) => unsub());
     };
   }, [applyCommunitySnapshotState, refreshPageMarked, sendToXPage]);
@@ -666,18 +642,6 @@ export default function App() {
       );
     });
   }, [communityEntries, blocked, allowlist, following]);
-
-  const aiEligible = useMemo(() => {
-    const protectedHandles = new Set([
-      ...(allowlist ?? []).map((item) => item.handle.toLowerCase()),
-      ...(following ?? []).map((item) => item.handle.toLowerCase()),
-      ...(blocked ?? []).map((item) => item.handle.toLowerCase()),
-    ]);
-    return aiEntries
-      .filter((entry) => entry[2] === 1)
-      .map((entry) => ({ handle: entry[0], score: entry[1] }))
-      .filter((entry) => !protectedHandles.has(entry.handle));
-  }, [aiEntries, allowlist, following, blocked]);
 
   const updateModules = useCallback(
     async (patch: Partial<ModuleSettings>): Promise<void> => {
@@ -765,8 +729,6 @@ export default function App() {
         return t.writeNav;
       case 'filter':
         return t.filterNav;
-      case 'ai':
-        return t.aiNav;
     }
   };
 
@@ -987,18 +949,6 @@ export default function App() {
                 notify={notify}
                 sendToXPage={sendToXPage}
                 onAdjustCadence={() => openSettingsSection('write')}
-              />
-            ) : null}
-            {viewReady && !settingsOpen && effectiveView === 'ai' ? (
-              <AiView
-                language={language}
-                notify={notify}
-                sendToXPage={sendToXPage}
-                aiEligible={aiEligible}
-                aiListCount={aiEntries.length}
-                pauseDestructive={pauseDestructive}
-                killSwitchActive={killSwitchActive}
-                killSwitchReason={killSwitch?.reason}
               />
             ) : null}
             {viewReady && !settingsOpen && effectiveView === 'filter' ? (

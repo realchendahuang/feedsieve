@@ -1,7 +1,6 @@
 import { createRoute, createRootRoute, createRouter } from '@tanstack/react-router';
 import { Layout, NotFoundView, RouteErrorView } from './components/layout';
 import { AccountsPage } from './pages/AccountsPage';
-import { AiReviewsPage } from './pages/AiReviewsPage';
 import { ApplicationsPage } from './pages/ApplicationsPage';
 import { CommunityAccountsPage } from './pages/CommunityAccountsPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -146,13 +145,6 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
-// 紧急人工入口（不在主导航展示，可直达或从设置页进入）
-const aiReviewsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: 'ai-reviews',
-  component: AiReviewsPage,
-});
-
 const routeTree = rootRoute.addChildren([
   indexRoute,
   accountsRoute,
@@ -163,7 +155,6 @@ const routeTree = rootRoute.addChildren([
   feedbackRoute,
   releasesRoute,
   settingsRoute,
-  aiReviewsRoute,
 ]);
 
 export const router = createRouter({

@@ -78,7 +78,6 @@ import {
   type ProfileSort,
   type RemoteProfilePage,
 } from './profile-model';
-import { AllNotesDirectory, ProfileCrmBar } from './ProfileCrmSection';
 import ProfileLeaderboard from './ProfileLeaderboard';
 import { AppIcon, HelpIcon, IconButton, SkeletonList, Toggle } from './shared';
 import { useListPosition } from './use-list-position';
@@ -976,7 +975,6 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
           openTab={openTab}
         />
         {profileLinePrompt}
-        <AllNotesDirectory language={language} notify={notify} openTab={openTab} hideWhenEmpty />
       </div>
     );
   }
@@ -1136,18 +1134,6 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
     </form>
   ) : null;
 
-  const crmBar = (
-    <ProfileCrmBar
-      handle={handle}
-      displayName={entry?.account.displayName}
-      avatarUrl={entry?.account.avatarUrl}
-      language={language}
-      notify={notify}
-      openTab={openTab}
-      now={now}
-    />
-  );
-
   if (!entry || !hasPosts) {
     return (
       <div className="view profile-view" ref={rootRef}>
@@ -1161,7 +1147,6 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
           </div>
         )}
         {googlePanel}
-        {crmBar}
         {profileLinePrompt}
         <ToneEmptyState
           illustration={isRemotePreview ? 'offline' : 'profile'}
@@ -1194,7 +1179,6 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
       {navBar}
       <AccountCard entry={entry} now={now} language={language} tools={tools} />
       {googlePanel}
-      {crmBar}
       <BaselineLine analysis={analysis} entry={entry} now={now} language={language} />
       {profileLinePrompt}
 

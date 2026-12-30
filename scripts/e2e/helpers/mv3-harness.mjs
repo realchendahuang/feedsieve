@@ -219,7 +219,6 @@ export function buildRealisticStorageFixture(nowMs = Date.now(), options = {}) {
       profile: true,
       write: true,
       filter: true,
-      ai: true,
     },
     communitySettings: {
       enabled: true,
@@ -278,16 +277,6 @@ export function buildRealisticStorageFixture(nowMs = Date.now(), options = {}) {
       posts: profilePosts,
       firstVisitAt: nowMs - 9 * dayMs,
       lastVisitAt: nowMs,
-    },
-    accountNotesV1: {
-      demo_creator: {
-        handle: 'demo_creator',
-        alias: '技术博主·Demo',
-        tags: [{ name: '前端', color: 'blue' }],
-        source: '时间线发现',
-        note: '写过很扎实的性能文章',
-        updatedAt: nowMs - 3600_000,
-      },
     },
     composeScheduleV1: {
       composeHelper: true,

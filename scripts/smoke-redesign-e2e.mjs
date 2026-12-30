@@ -8,10 +8,10 @@ import { join, resolve } from 'node:path';
  * 覆盖：
  * 1. 自毁式流式 SSR 内联 <script>（kind:"Result.Ok",value:"..." + document.currentScript.remove()）与新版 api.x.com/graphql（含裸 POST /graphql、counts / details.created_at_ms / media_entities2 / user_result_by_screen_name / UserRepliesTimeline / followingQuery）；
  * 2. 2026-12 真机推文卡（div[data-navigation-stop]、.x-middot-group 内头像 + data-post-avatar="true" 占位、data-engagement-action="generic" 浏览量、<button> 回复、<use href="#icon-verified-premium-color">、零互动省略 role="group"）+ 嵌套 data-slot="embedded-tweet-frame" > article 引用帖隔离 + 无 <time> Snowflake 时间还原；
- * 3. 首页/主页双 <span> <button role="tab">（首页「隐藏为你推荐」先切后藏；主页「AI 味」Tab 无双份文案、无 chevron SVG / aria-haspopup 残留）；
+ * 3. 首页双 <span> <button role="tab">（首页「隐藏为你推荐」先切后藏）；
  * 4. 静心模式（generic 浏览量、span.font-semibold 粉丝数、吸顶帖数、流速/量级/人气行全隐，黄框与拉黑入口不受影响）+ 侧栏「你可能喜欢 / 今日新闻」精准隐藏且不误藏搜索框与常驻频道条；
- * 5. 分享菜单三链路（XDS <svg fill="none"> 图标重置为 fill="currentColor"、无 data-engagement-action="share" 兜底按钮、link-clean-bridge 单次清洗 ?s=&t= 后撤防、chunks/lazy-tweet-shot.js 懒加载出预览弹层）与轻 CRM 自账号兜底 / chunks/lazy-note-editor.js / 首页备注胶囊；
- * 6. 详情页原生 <textarea aria-multiline="true"> 回复框（弹窗态 + 折叠占位展开内联态）与 /compose/articles/edit/* Lexical 长文编辑器基础挂载（chunks/lazy-article-editor.js）；
+ * 5. 分享菜单三链路（XDS <svg fill="none"> 图标重置为 fill="currentColor"、无 data-engagement-action="share" 兜底按钮、link-clean-bridge 单次清洗 ?s=&t= 后撤防、chunks/lazy-tweet-shot.js 懒加载出预览弹层）；
+ * 6. 详情页干净度（蓝 V 短回复淡化、主帖豁免、广告隐藏）与 /compose/articles/edit/* Lexical 长文编辑器基础挂载（chunks/lazy-article-editor.js）；
  * 7. 扩展弹窗（popup.html）全视图切换无报错。
  *
  * 运行：node scripts/smoke-redesign-e2e.mjs（需先 pnpm build:extension）
@@ -993,8 +993,6 @@ try {
     (await page.locator('#card-spam').getAttribute('data-fs-marked')) ?? '',
     /2130300000000000011/,
   );
-  // 未备注账号零注入
-  assert.equal(await page.locator('#card-alice .fs-note-chip').count(), 0);
 
   // 1c. 新版裸 POST https://api.x.com/graphql（new Request 克隆请求体提取 operationName + 2026-12 Relay counts/details.created_at_ms/media_entities2）
   await page.evaluate(() =>
@@ -1239,25 +1237,10 @@ try {
     { timeout: 10_000 },
   );
 
-  // === 2. 2026-12 帖子详情页全链路 + 原生 <textarea aria-multiline="true"> 回复框 ===
+  // === 2. 2026-12 帖子详情页全链路 ===
   await page.goto('https://x.com/focal_op/status/2130400000000000001');
-  await page.waitForSelector('#reply-thin .fs-ai-entry', { timeout: 15_000 });
   await page.waitForSelector('#focal-post .fs-manual-mark', { timeout: 10_000 });
   assert.equal(await page.locator('#focal-post .fs-badge').count(), 0);
-  assert.equal(await page.locator('#focal-post .fs-ai-entry').count(), 0);
-  assert.equal(await page.locator('#reply-op-self .fs-ai-entry').count(), 0);
-  assert.equal(
-    await page.evaluate(() => {
-      // eslint-disable-next-line no-undef
-      const entry = document.querySelector('#reply-thin .fs-ai-entry');
-      // eslint-disable-next-line no-undef
-      const timeSpan = document.querySelector(
-        '#reply-thin article a[href$="/status/2130400000000000003"]',
-      )?.parentElement;
-      return Boolean(entry && timeSpan && !timeSpan.contains(entry));
-    }),
-    true,
-  );
   // 2026-12 SVG sprite 认证标蓝 V 短回复被淡化；主帖豁免；前置与评论广告隐藏
   await page.waitForFunction(
     () =>
@@ -1270,74 +1253,9 @@ try {
     await page.locator('#reply-ad-mention article').getAttribute('data-fs-clean'),
     'promoted',
   );
-  // 已知 AI 回复在 2026-12 div[data-navigation-stop] 壳上折叠，展开不触发外层点击
-  await page.waitForSelector('#reply-ai[data-fs-ai-fold="1"] > .fs-ai-foldbar');
-  await page.locator('#reply-ai .fs-ai-foldbar button').click();
-  assert.equal(await page.locator('#reply-ai').getAttribute('data-fs-ai-fold'), null);
-  assert.deepEqual(
-    // eslint-disable-next-line no-undef
-    await page.evaluate(() => window.__detailClicks),
-    [],
-  );
 
-  // 打开 AI 报告卡 → 点「填入回复框」：2026-12 <button> 回复触发原生 <textarea aria-multiline="true"> 弹窗
-  await page.locator('#reply-ai .fs-ai-mark').click();
-  const panel = page.locator('#fs-ai-panel');
-  await panel.locator('.fs-ai-level').waitFor();
-  await panel.getByRole('button', { name: '填入回复框' }).click();
-  await page.waitForSelector('[role="dialog"] textarea[aria-multiline="true"]', {
-    timeout: 10_000,
-  });
-  await page.waitForSelector('[role="dialog"] .preview-zone img[src^="blob:"]', {
-    timeout: 15_000,
-  });
-  assert.equal(await page.locator('#send-reply').textContent(), '回复');
-  assert.match((await panel.locator('.fs-ai-toast').textContent()) ?? '', /已填入回复框/);
-
-  // === 2b. 2026-12 详情页折叠态占位（<span>Post your reply</span>）自动展开为原生 <textarea> 内联框 ===
-  await page.goto('https://x.com/ai_bot/status/2130400000000000099');
-  await page.waitForSelector('#focal-ai-reply .fs-ai-mark', { timeout: 15_000 });
-  await page.locator('#focal-ai-reply .fs-ai-mark').click();
-  await panel.locator('.fs-ai-level').waitFor();
-  await panel.getByRole('button', { name: '填入回复框' }).click();
-  await page.waitForSelector('.inline-composer-shell #inline-textarea', { timeout: 10_000 });
-  await page.waitForSelector('.inline-composer-shell .preview-zone img[src^="blob:"]', {
-    timeout: 15_000,
-  });
-  assert.equal(
-    // eslint-disable-next-line no-undef
-    await page.evaluate(() => window.__placeholderExpanded),
-    true,
-  );
-  assert.equal(await page.locator('#send-inline-reply').textContent(), '回复');
-  assert.equal(
-    // eslint-disable-next-line no-undef
-    await page.evaluate(() => window.__sidebarTouched),
-    false,
-  );
-
-  // === 3. 2026-12 个人主页全链路：双 span 菜单 Tab + api.x.com UserRepliesTimeline + followingQuery + 轻 CRM/备注 + 静心模式 ===
+  // === 3. 2026-12 个人主页全链路：api.x.com UserRepliesTimeline + followingQuery + 静心模式 ===
   await page.goto('https://x.com/alice');
-  await page.waitForSelector('[data-fs-ai-tab]', { timeout: 15_000 });
-  // 验证克隆的「AI 味」Tab 无双份文案、无 chevron SVG、无 aria-haspopup 残留
-  const aiTabInfo = await page.evaluate(() => {
-    // eslint-disable-next-line no-undef
-    const tab = document.querySelector('[data-fs-ai-tab]');
-    return {
-      svgCount: tab?.querySelectorAll('svg').length ?? -1,
-      hasPopup: tab?.hasAttribute('aria-haspopup') ?? true,
-      hasExpanded: tab?.hasAttribute('aria-expanded') ?? true,
-      hasControls: tab?.hasAttribute('aria-controls') ?? true,
-      invisibleText: tab?.querySelector('.invisible')?.textContent?.trim() ?? '',
-      visibleText: tab?.querySelector('.visible-label')?.textContent?.trim() ?? '',
-    };
-  });
-  assert.equal(aiTabInfo.svgCount, 0);
-  assert.equal(aiTabInfo.hasPopup, false);
-  assert.equal(aiTabInfo.hasExpanded, false);
-  assert.equal(aiTabInfo.hasControls, false);
-  assert.equal(aiTabInfo.invisibleText, 'AI 味');
-  assert.equal(aiTabInfo.visibleText, 'AI 味');
 
   // 新版 api.x.com/graphql/<id>/UserRepliesTimeline + user_result_by_screen_name 驱动主页人气行
   await page.evaluate(() => fetch('https://api.x.com/graphql/mockHash/UserRepliesTimeline'));
@@ -1391,31 +1309,6 @@ try {
   assert.equal(afterPage2.followingAllowlistSyncStateV1?.collected, 2);
   assert(afterPage2.followingAllowlistV1?.some((item) => item.handle === 'followed_pal_2'));
 
-  // 轻 CRM（无 AppTabBar_Profile_Link，靠左下角切换按钮兜底识别自账号 @self_reader，且绝不污染 xSelfHandleV1）
-  await page.waitForSelector('.fs-profile-crm .fs-crm-conv-link', { timeout: 10_000 });
-  const convHref = (await page.locator('.fs-crm-conv-link').getAttribute('href')) ?? '';
-  assert(convHref.includes('from%3Aself_reader'), `Expected self_reader fallback in ${convHref}`);
-  assert(convHref.includes('to%3Aalice'), `Expected to:alice in ${convHref}`);
-  const storedSelf = await worker.evaluate(async () => {
-    // eslint-disable-next-line no-undef
-    const res = await chrome.storage.local.get('xSelfHandleV1');
-    return res.xSelfHandleV1 ?? null;
-  });
-  assert.equal(storedSelf, null);
-
-  // 点击「+ 记备注」加载 chunks/lazy-note-editor.js，保存备注并在主页与首页时间线同步渲染胶囊
-  await page.locator('.fs-crm-note-btn').click();
-  await page.waitForSelector('.fs-note-popover', { timeout: 10_000 });
-  await page.locator('.fs-note-popover input[type="text"]').first().fill('技术博主·Alice');
-  await page.locator('.fs-note-popover .fs-np-primary-btn').click();
-  await page.waitForSelector('.fs-note-popover', { state: 'detached' });
-  assert.match((await page.locator('.fs-crm-note-btn').textContent()) ?? '', /技术博主·Alice/);
-  await page.waitForSelector('#alice-post-1 .fs-note-chip', { timeout: 10_000 });
-  assert.match(
-    (await page.locator('#alice-post-1 .fs-note-chip').textContent()) ?? '',
-    /技术博主·Alice/,
-  );
-
   // 静心模式（个人主页）：吸顶帖数、吸顶 Grok、span.font-semibold 粉丝数、主页人气行全隐，关注者链接保持可见
   await worker.evaluate(async (ui) => {
     // eslint-disable-next-line no-undef
@@ -1452,14 +1345,6 @@ try {
     // eslint-disable-next-line no-undef
     await chrome.storage.local.set({ uiSettingsV1: ui });
   }, baseUiSettings);
-
-  // 回到首页：验证 Alice 备注胶囊在首页时间线自动渲染
-  await page.goto('https://x.com/home');
-  await page.waitForSelector('#card-alice .fs-note-chip', { timeout: 15_000 });
-  assert.match(
-    (await page.locator('#card-alice .fs-note-chip').textContent()) ?? '',
-    /技术博主·Alice/,
-  );
 
   // === 4. 2026-12 Lexical 长文编辑器基础挂载（chunks/lazy-article-editor.js） ===
   await page.goto('https://x.com/compose/articles/edit/2130500000000000001');
@@ -1515,13 +1400,11 @@ try {
         'bare-post-api-x-com-graphql-relay-2026-12',
         'embedded-tweet-frame-quote-isolation',
         'snowflake-time-without-time-tag',
-        'double-span-button-tabs-home-and-profile',
+        'double-span-button-tabs-home',
         'calm-mode-generic-views-semibold-followers-sticky-count',
         'sidebar-clean-you-might-like-todays-news-and-channels',
         'share-menu-xds-svg-fill-link-clean-bridge-lazy-tweet-shot',
-        'light-crm-dom-self-fallback-and-lazy-note-editor',
         'following-query-passive-sync-degradation',
-        'native-textarea-reply-dialog-and-collapsed-inline',
         'lexical-article-editor-lazy-chunk',
       ],
       navTabsChecked: navCount,

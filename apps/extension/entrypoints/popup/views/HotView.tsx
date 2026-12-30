@@ -141,43 +141,7 @@ const PRE_VIRAL_EN_LABELS: Record<string, string> = {
   蓄势升温: 'Warming',
 };
 
-const CRM_FACTOR_EN_LABELS: Record<string, string> = {
-  核心互关: 'Core mutual',
-  '核心互关 · 蓝V': 'Core mutual · Blue',
-  目标人脉: 'Key contact',
-  '目标人脉 · 蓝V': 'Key contact · Blue',
-  熟人互动: 'Acquaintance',
-  '熟人互动 · 蓝V': 'Acquaintance · Blue',
-  蓝V认证: 'Blue verified',
-  近期互动冷却: 'Recent cooldown',
-  久未联系加权: 'Reconnect boost',
-};
-
-function crmSignalOf(
-  opportunity: NonNullable<HotPostItem['opportunity']>,
-  language: UiLanguage,
-): { label: string; tip: string } | null {
-  const crmFactors = (opportunity.factors ?? []).filter(
-    (f) => (f.key === 'crm_tier' || f.key === 'crm_cooldown') && Math.abs(f.multiplier - 1) >= 0.01,
-  );
-  if (crmFactors.length === 0) return null;
-  const primary = crmFactors.find((f) => f.key === 'crm_tier') ?? crmFactors[0]!;
-  const localize = (text: string) =>
-    language === 'en' ? (CRM_FACTOR_EN_LABELS[text] ?? text) : text;
-  const mult = opportunity.crmMultiplier;
-  const detail = crmFactors
-    .map((f) => `${localize(f.label)} ×${f.multiplier.toFixed(2).replace(/\.?0+$/, '')}`)
-    .join(' · ');
-  return {
-    label: localize(primary.label),
-    tip:
-      mult !== undefined
-        ? `${language === 'zh' ? 'CRM 加权' : 'CRM boost'} ×${mult.toFixed(2).replace(/\.?0+$/, '')}（${detail}）`
-        : detail,
-  };
-}
-
-/** 回复机会排序时多一行理由：还能涨多少浏览、已有几条回复、窗口还剩多久（有 CRM 加权时附极简标）。 */
+/** 回复机会排序时多一行理由：还能涨多少浏览、已有几条回复、窗口还剩多久。 */
 function HotInsight({
   item,
   sort,
@@ -190,7 +154,6 @@ function HotInsight({
   const t = UI_COPY[language];
   if (sort === 'opportunity' && item.opportunity) {
     const { remainingViews, competition, hoursLeft } = item.opportunity;
-    const crmSignal = crmSignalOf(item.opportunity, language);
     return (
       <div className="hot-insight">
         <span className="metric-lead">
@@ -198,13 +161,6 @@ function HotInsight({
         </span>
         <span>{t.opportunityCompetition(competition)}</span>
         <span>{t.opportunityHoursLeft(Math.max(1, Math.round(hoursLeft)))}</span>
-        {crmSignal ? (
-          <ToneTooltip content={crmSignal.tip} side="bottom" delay={140}>
-            <span className="crm-reply-tag" tabIndex={0}>
-              {crmSignal.label}
-            </span>
-          </ToneTooltip>
-        ) : null}
       </div>
     );
   }

@@ -1,20 +1,16 @@
 import { outlierMultiple } from '@feedsieve/metrics';
 import { noteTimelineHealth, tweetSelectors } from '@feedsieve/x-adapter';
-import { createAiCheckCore } from '../src/lib/ai-check/ai-check-core';
 import { subscribeCommunity } from '../src/lib/community/community-settings';
 import { createFollowingSync } from '../src/lib/community/following-sync';
 import { createRuleHitQueue, RULE_HIT_MESSAGE } from '../src/lib/community/rule-hit-uplink';
-import { getUserIds } from '../src/lib/community/user-ids';
 import type { createArticleHelper } from '../src/lib/compose/article-editor';
 import { createComposeSchedule } from '../src/lib/compose/compose-schedule';
 import { getScheduleSettings, subscribeScheduleSettings } from '../src/lib/compose/schedule-store';
-import { createAuthorNotes, createLazyNoteEditor } from '../src/lib/content/author-notes';
 import { createBadges } from '../src/lib/content/badges';
 import { createBlockOne } from '../src/lib/content/block-core';
 import { createBlockQueueRunner } from '../src/lib/content/block-queue';
 import { createBlockedFold } from '../src/lib/content/blocked-fold';
 import { createCleanUi } from '../src/lib/content/clean-ui';
-import { createCustomFilterRunner } from '../src/lib/content/custom-filter-runner';
 import { createGraphqlQueryBridge } from '../src/lib/content/graphql-query-store';
 import { loadLazyModule } from '../src/lib/content/lazy-chunk';
 import { createManualActions } from '../src/lib/content/manual-actions';
@@ -22,7 +18,6 @@ import { createMediaDownloadController } from '../src/lib/content/media-download
 import { registerContentMessageHandlers } from '../src/lib/content/messages';
 import { createContentState, MARK_ATTRIBUTE } from '../src/lib/content/page-state';
 import { createPageTicker } from '../src/lib/content/page-ticker';
-import { createProfileCrm } from '../src/lib/content/profile-crm';
 import { createProfileFill, PROFILE_FILL_UPDATED_MESSAGE } from '../src/lib/content/profile-fill';
 import { createScan } from '../src/lib/content/scan';
 import { createSearchAssistTrigger } from '../src/lib/content/search-assist-trigger';
@@ -30,26 +25,9 @@ import { createStateSync } from '../src/lib/content/state-sync';
 import { ensureStyles, unwatchPageTheme } from '../src/lib/content/styles';
 import { detectContentTheme } from '../src/lib/content/tone-tokens';
 import { createXhrIngest } from '../src/lib/content/xhr-ingest';
-import {
-  buildAccountNoteIndex,
-  getAccountNotesStore,
-  reconcileAccountNoteIdentities,
-  subscribeAccountNotes,
-  type AccountNoteIndex,
-} from '../src/lib/crm/account-notes';
-import {
-  DEFAULT_CRM_SETTINGS,
-  getCrmSettings,
-  subscribeCrmSettings,
-  type CrmSettings,
-} from '../src/lib/crm/crm-settings';
-import { INTERACTION_GET_MESSAGE, INTERACTION_MEMORY_KEY } from '../src/lib/crm/interaction-memory';
-import {
-  KEYWORD_PACK_SYNC_MAX_AGE_MS,
-  subscribeKeywordPackCatalog,
-} from '../src/lib/detection/keyword-packs';
-import { createKeywordHeuristics, subscribeKeywordRules } from '../src/lib/detection/keyword-rules';
+import { KEYWORD_PACK_SYNC_MAX_AGE_MS } from '../src/lib/detection/keyword-packs';
 import { PageScanController, type ScanCallbacks } from '../src/lib/detection/page-scan-controller';
+import { createUnifiedFilterController } from '../src/lib/detection/unified-filter-engine';
 import { createInsightDecorations } from '../src/lib/insight/decorations';
 import {
   getInsightBadgesEnabled,
@@ -165,7 +143,7 @@ export default defineContentScript({
       disposers.push(disposer);
     };
     const state = createContentState({ send });
-    // 模块总开关（默认全开，设置页可关）：hot / profile / write / aiCheck / filter / shareMenu
+    // 模块总开关（默认全开，设置页可关）：hot / profile / write / filter / shareMenu
     let modules: ModuleSettings = DEFAULT_MODULE_SETTINGS;
     // 扫描调度 / 节点索引 / revision 快照 / MutationObserver 全部收敛到 PageScanController；
     // 检测与标注通过 callbacks 注入。scanOne / flushPendingBadges 依赖 controller，
@@ -219,38 +197,6 @@ export default defineContentScript({
       },
       onBaselineChange: () => insight.scheduleRefresh(),
     });
-    // 本地私密备注与关系记忆：仅存本机，按需懒加载编辑浮层 chunks/lazy-note-editor.js
-    let noteIndex: AccountNoteIndex = buildAccountNoteIndex({ notes: {}, tags: {} });
-    let crmSettings: CrmSettings = { ...DEFAULT_CRM_SETTINGS };
-    const userIdMap = new Map<string, string>();
-    const lazyNoteEditor = createLazyNoteEditor({
-      getLanguage: () => state.uiLanguage,
-      loadFactory: () => loadLazyModule('lazy-note-editor.js'),
-    });
-    const openNoteEditor = (request: Parameters<typeof lazyNoteEditor.open>[0]): void => {
-      if (contentInvalidated) return;
-      void lazyNoteEditor.open(request).catch((error) => {
-        console.error('[FeedSieve] 备注编辑器加载失败:', error);
-      });
-    };
-    const profileCrm = createProfileCrm({
-      getLanguage: () => state.uiLanguage,
-      isEnabled: () => modules.profile && crmSettings.profileCrmBar,
-      getSelfHandle: () => state.selfHandle ?? null,
-      getNoteIndex: () => noteIndex,
-      getUserId: (handle) => userIdMap.get(handle),
-      requestInteraction: (handle) => send({ type: INTERACTION_GET_MESSAGE, handle }),
-      onEditRequest: openNoteEditor,
-    });
-    const authorNotes = createAuthorNotes({
-      getLanguage: () => state.uiLanguage,
-      isModuleEnabled: () => modules.profile,
-      getNoteIndex: () => noteIndex,
-      getInteraction: (handle) => profileCrm.getInteraction(handle),
-      getUserId: (handle) => userIdMap.get(handle),
-      onEditRequest: openNoteEditor,
-    });
-    authorNotes.listenHover();
     // 跨标签页实测观测轨迹复用 + 已建档博主常态基线查询（均只问后台本地库，零额外 X 请求）
     const knownBaselines = createKnownBaselines({
       request: (handles) => send({ type: PROFILE_BASELINES_MESSAGE, handles }),
@@ -330,18 +276,6 @@ export default defineContentScript({
       loadDialog: () => loadLazyModule('lazy-search-assist.js'),
     });
     // 主页洞察由页面巡检驱动（tick），模块关闭时巡检不再调用它
-    // AI 味检测：详情页回复上的「AI?」按钮 + 回复页的检测卡（重面板与收集器按需加载）
-    const aiCheck = createAiCheckCore({
-      getLanguage: () => state.uiLanguage,
-      getSelfHandle: () => state.selfHandle,
-      isProtected: (handle) => state.allowCache.has(handle) || state.followingCache.has(handle),
-      isAllowlisted: (handle) => state.allowCache.has(handle),
-      isFollowing: (handle) => state.followingCache.has(handle),
-      isEnabled: () => modules.aiCheck,
-      send,
-      loadRunner: () => loadLazyModule('lazy-ai-check.js'),
-    });
-    aiCheck.start();
     // 发帖：发帖框「下一个空档」、安排表快捷时间、预排期列表顺带记下（只在本机）
     // 等模块开关读取完成后，仅在 modules.write 开启时才挂载全页观察器与捕获监听
     let modulesReady = false;
@@ -400,8 +334,6 @@ export default defineContentScript({
     const resetPageLedger = (): void => {
       manual.closeDialog();
       lazyPostInsight.close();
-      lazyNoteEditor.close();
-      authorNotes.hideHover();
       insight.hideHover();
       shareMenu.closeShot();
       if (state.pageMarked.size === 0) return;
@@ -409,7 +341,7 @@ export default defineContentScript({
       state.notifyPageMarkedChanged();
       controller.reset();
     };
-    // 全页统一巡检：地址轮询、AI 味面板巡检、主页洞察那一行、文章编辑器挂载检测
+    // 全页统一巡检：地址轮询、主页洞察那一行、搜索助手、文章编辑器挂载检测
     // 共用一只每秒定时器；页面隐藏时整个停掉，切回来立即补一次（page-ticker.ts）。
     const ticker = createPageTicker();
     // X 是单页应用：地址变化没有事件，借巡检与 popstate/hashchange 共用同一处理函数
@@ -425,12 +357,8 @@ export default defineContentScript({
       handleRouteChange(location.pathname);
     });
     ticker.add(() => {
-      if (modules.aiCheck) aiCheck.tick();
-    });
-    ticker.add(() => {
       if (modules.profile) {
         profileInsight.tick();
-        profileCrm.tick();
       }
     });
     ticker.add(() => {
@@ -451,7 +379,6 @@ export default defineContentScript({
       badges,
       manual,
       insight,
-      authorNotes,
       authorFacts: (handle) => {
         const facts = insightStore.author(handle);
         if (!facts) return undefined;
@@ -537,12 +464,6 @@ export default defineContentScript({
     });
     // 界面净化（过滤 › 过滤设置 › 界面净化）：默认关闭，只改 X 自己的外观；等待 modulesReady 后按 modules.filter 启停
     const cleanUi = createCleanUi();
-    // 自定义过滤规则 / 社区过滤包（仅标黄/温和折叠，绝不自动拉黑）
-    const customFilterRunner = createCustomFilterRunner({
-      state,
-      insightStore,
-      isEnabled: () => modules.filter,
-    });
     // 主页补全：用户点工具条图标后才慢慢往下滚，模拟人滑动的节奏。
     // 状态广播给扩展页：面板关掉再打开也能看到进度和「停止」。
     const profileFill = createProfileFill({
@@ -554,13 +475,6 @@ export default defineContentScript({
     insight.listenHover();
     scanWiring.processOne = scan.scanOne;
     scanWiring.flushBadges = badges.flushPendingBadges;
-    // AI 标签 / 折叠 / 入口按整页顺序判断，等这一轮脏节点扫完再画一次，并同步刷新已打开的单帖洞察浮层
-    scanWiring.scanDone = () => {
-      aiCheck.decorate();
-      lazyPostInsight.refresh();
-      const articles = [...document.querySelectorAll<HTMLElement>(tweetSelectors.article)];
-      runSafe(() => customFilterRunner.scanAll(articles));
-    };
     scanWiring.rebuildForEnrichment = scan.rebuildForEnrichment;
     const sync = createStateSync({
       state,
@@ -570,6 +484,26 @@ export default defineContentScript({
       onCommunityEnriched: (handles) => scanWiring.rebuildForEnrichment(handles),
       isFilterEnabled: () => modules.filter,
     });
+    const requestKeywordPackSync = (): void => {
+      void send({ type: 'feedsieve:keyword-packs-sync' }).catch(() => {
+        // 词库远程同步失败时，继续用最后一次校验通过的版本或内置版本。
+      });
+    };
+    // 统一内容过滤控制器：单一入口驱动关键词/官方词库包、自定义条件规则与社区订阅过滤包
+    const unifiedFilter = createUnifiedFilterController({
+      state,
+      insightStore,
+      resetPageDecorations: sync.resetPageDecorations,
+      refreshKeywordHeuristics: sync.refreshKeywordHeuristics,
+      requestRemoteSync: requestKeywordPackSync,
+      isEnabled: () => modules.filter,
+    });
+    // 本轮脏节点扫完后同步刷新已打开的单帖洞察浮层，并由统一过滤控制器执行自定义规则/社区包二级过滤
+    scanWiring.scanDone = () => {
+      lazyPostInsight.refresh();
+      const articles = [...document.querySelectorAll<HTMLElement>(tweetSelectors.article)];
+      runSafe(() => unifiedFilter.scanSecondary(articles));
+    };
     // Following 全量同步（分页循环 / draft 原子替换）收敛到 following-sync。
     const followingSync = createFollowingSync();
     // 热帖：本标签页的观测每 2 秒批量交给后台，和其他 X 标签页的合并（见 shared-insight.ts）
@@ -587,7 +521,7 @@ export default defineContentScript({
       resetPageDecorationsForHandles: sync.resetPageDecorationsForHandles,
       insightStore,
       insight,
-      // 关掉热帖和主页后不再把观测交给后台；AI 模块关闭后也不再喂检测材料
+      // 关掉热帖和主页后不再把观测交给后台
       onInsightObserved: (observation) => {
         if (modules.hot || modules.profile) insightUplink.push(observation);
         if (modules.hot && observation.tweets.length > 0) {
@@ -601,25 +535,7 @@ export default defineContentScript({
       },
       onTweets: (tweets) => {
         mediaDownload.recordTweets(tweets);
-        customFilterRunner.recordTweets(tweets);
-        if (!modules.aiCheck) return;
-        aiCheck.ingest(
-          tweets.map((tweet) => ({
-            postId: tweet.postId,
-            handle: tweet.handle,
-            text: tweet.snippet,
-            inReplyToId: tweet.inReplyToId,
-            inReplyToHandle: tweet.inReplyToHandle,
-          })),
-        );
-      },
-      onIdentityObserved: (entries) => {
-        for (const entry of entries) {
-          if (entry.xUserId) userIdMap.set(entry.handle, entry.xUserId);
-        }
-        if (noteIndex.list.length > 0) {
-          void reconcileAccountNoteIdentities(entries, noteIndex).catch(() => undefined);
-        }
+        unifiedFilter.recordTweets(tweets);
       },
     });
     // 持久队列生命周期（心跳 / resume 双跑防御 / 孤儿降级）收敛到 queue-supervisor：
@@ -669,16 +585,7 @@ export default defineContentScript({
         element.remove();
       }
       insight.clearAll();
-      authorNotes.clearAll();
-      lazyNoteEditor.close();
       lazyPostInsight.close();
-    };
-    const onInteractionStorageChange = (
-      changes: Record<string, { newValue?: unknown }>,
-      area: string,
-    ): void => {
-      if (area !== 'local' || !(INTERACTION_MEMORY_KEY in changes)) return;
-      profileCrm.refreshInteractionFor();
     };
     const onRuntimeMessage = (message: unknown): void => {
       const msg = message as { type?: string; handles?: unknown } | null;
@@ -691,9 +598,6 @@ export default defineContentScript({
       }
     };
     browser.runtime.onMessage.addListener(onRuntimeMessage);
-    browser.storage.onChanged.addListener(onInteractionStorageChange);
-    let unsubAccountNotes: (() => void) | null = null;
-    let unsubCrmSettings: (() => void) | null = null;
     ctx.onInvalidated(() => {
       contentInvalidated = true;
       for (const dispose of disposers) {
@@ -709,18 +613,11 @@ export default defineContentScript({
       sync.dispose();
       state.dispose();
       profileInsight.stop();
-      profileCrm.stop();
-      authorNotes.dispose();
-      lazyNoteEditor.dispose();
       lazyPostInsight.dispose();
       historySync.stop();
       knownBaselines.stop();
-      unsubAccountNotes?.();
-      unsubCrmSettings?.();
       browser.runtime.onMessage.removeListener(onRuntimeMessage);
-      browser.storage.onChanged.removeListener(onInteractionStorageChange);
       searchAssist.stop();
-      aiCheck.stop();
       unsubShareSettings();
       pushLinkCleanConfig(true);
       shareMenu.dispose();
@@ -728,7 +625,7 @@ export default defineContentScript({
       articleHelper?.stop();
       cleanUi.stop();
       mediaDownload.dispose();
-      customFilterRunner.stop();
+      unifiedFilter.dispose();
       // 扩展被重载/停用后别再继续滚页面
       profileFill.stop();
       insight.dispose();
@@ -745,49 +642,13 @@ export default defineContentScript({
     sync.refreshFollowingCache();
     sync.refreshBlockedCache();
     sync.refreshSelfCache();
-    void getUserIds()
-      .then((ids) => {
-        if (contentInvalidated) return;
-        for (const [handle, xUserId] of Object.entries(ids)) {
-          userIdMap.set(handle, xUserId);
-        }
-        profileCrm.ensureBar();
-        authorNotes.refreshAll();
-      })
-      .catch(() => undefined);
-    void getAccountNotesStore()
-      .then((store) => {
-        if (contentInvalidated) return;
-        noteIndex = buildAccountNoteIndex(store);
-        profileCrm.ensureBar();
-        authorNotes.refreshAll();
-      })
-      .catch(() => undefined);
-    unsubAccountNotes = subscribeAccountNotes((store) => {
-      if (contentInvalidated) return;
-      noteIndex = buildAccountNoteIndex(store);
-      profileCrm.ensureBar();
-      authorNotes.refreshAll();
-    });
-    const applyCrmSettings = (next: CrmSettings): void => {
-      if (contentInvalidated) return;
-      crmSettings = next;
-      authorNotes.setSettings(next);
-      profileCrm.ensureBar();
-    };
-    void getCrmSettings()
-      .then(applyCrmSettings)
-      .catch(() => undefined);
-    unsubCrmSettings = subscribeCrmSettings(applyCrmSettings);
     void sync
       .refreshCommunity()
       .catch((error) => console.error('[FeedSieve] 社区名单加载失败:', error));
-    void sync.refreshKeywordHeuristics();
     void getUiLanguage().then((language) => {
       if (contentInvalidated) return;
       state.uiLanguage = language;
-      profileCrm.ensureBar();
-      customFilterRunner.scanAll();
+      unifiedFilter.onLanguageChange();
     });
     track(
       subscribeUiLanguage((language) => {
@@ -796,9 +657,7 @@ export default defineContentScript({
         sync.resetPageDecorations();
         insight.refreshAll();
         profileInsight.ensureLine();
-        profileCrm.ensureBar();
-        authorNotes.refreshAll();
-        customFilterRunner.scanAll();
+        unifiedFilter.onLanguageChange();
         controller.fullRescan();
       }),
     );
@@ -831,7 +690,6 @@ export default defineContentScript({
       if (contentInvalidated) return;
       profileLineEnabled = enabled;
       profileInsight.ensureLine();
-      profileCrm.ensureBar();
     };
     void getProfileLineEnabled().then(setProfileLineEnabled);
     track(subscribeProfileLineEnabled(setProfileLineEnabled));
@@ -874,13 +732,8 @@ export default defineContentScript({
       if (previous.profile !== next.profile) {
         if (next.profile) {
           profileInsight.tick();
-          profileCrm.tick();
-          authorNotes.refreshAll();
         } else {
           profileInsight.stop();
-          profileCrm.stop();
-          authorNotes.clearAll();
-          lazyNoteEditor.close();
           profileFill.stop();
         }
       }
@@ -896,7 +749,7 @@ export default defineContentScript({
       if (firstLoad || previous.filter !== next.filter) {
         if (next.filter) {
           cleanUi.start();
-          customFilterRunner.start();
+          unifiedFilter.start();
           if (!firstLoad) void sync.refreshCommunity().catch(() => undefined);
         } else {
           state.detectionEnabled = false;
@@ -906,13 +759,9 @@ export default defineContentScript({
           for (const cell of document.querySelectorAll(`[${HIDDEN_TWEET_CELL_ATTRIBUTE}]`)) {
             cell.removeAttribute(HIDDEN_TWEET_CELL_ATTRIBUTE);
           }
-          customFilterRunner.stop();
+          unifiedFilter.stop();
           cleanUi.stop();
         }
-      }
-      if (previous.aiCheck !== next.aiCheck) {
-        // aiCheck.tick 内部按 isEnabled 决定补画还是清掉页面上的 AI 标签
-        aiCheck.tick();
       }
       if (previous.shareMenu !== next.shareMenu && !next.shareMenu) {
         shareMenu.closeShot();
@@ -935,39 +784,17 @@ export default defineContentScript({
     ctx.setInterval(() => {
       if (modules.hot && document.visibilityState === 'visible') insight.refreshAll();
     }, 60_000);
-    track(
-      subscribeKeywordRules((settings) => {
-        if (contentInvalidated) return;
-        state.keywordHeuristics = createKeywordHeuristics(settings, state.keywordCatalog);
-        sync.resetPageDecorations();
-      }),
-    );
-    track(
-      subscribeKeywordPackCatalog((catalog) => {
-        if (contentInvalidated) return;
-        state.keywordCatalog = catalog;
-        void sync.refreshKeywordHeuristics().then(() => {
-          if (!contentInvalidated) sync.resetPageDecorations();
-        });
-      }),
-    );
     xhrIngest.listenXhrBridge(ctx.signal);
     // 请 background SW 同步社区快照（社区名单仍按自己的节流策略更新）。
     void send({ type: 'feedsieve:community-sync' }).catch(() => {
       // SW 暂不可达（开发热重载等）：下次页面加载再试
     });
-    const requestKeywordPackSync = (): void => {
-      void send({ type: 'feedsieve:keyword-packs-sync' }).catch(() => {
-        // 词库远程同步失败时，继续用最后一次校验通过的版本或内置版本。
-      });
-    };
     requestKeywordPackSync();
     ctx.setInterval(requestKeywordPackSync, KEYWORD_PACK_SYNC_MAX_AGE_MS);
     ctx.addEventListener(document, 'visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         if (modules.hot) insight.refreshAll();
-        requestKeywordPackSync();
-        void sync.refreshKeywordHeuristics();
+        unifiedFilter.syncOnVisible();
         void sync
           .refreshCommunity()
           .then(() => controller.fullRescan())
@@ -985,7 +812,6 @@ export default defineContentScript({
         profileFill,
         isFilterEnabled: () => modules.filter,
         isProfileEnabled: () => modules.profile,
-        isAiCheckEnabled: () => modules.aiCheck,
       }),
     );
     // 快照/设置变化（同步、换强度档）实时生效到下一次扫描；只订阅一次

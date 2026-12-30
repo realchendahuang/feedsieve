@@ -21,12 +21,11 @@ describe('role-presets (3 档角色预设映射)', () => {
     }
   });
 
-  it('纯净阅读仅开启屏蔽/AI/分享增强，情报猎手叠加发现模块', () => {
+  it('纯净阅读仅开启屏蔽/分享增强，情报猎手叠加发现模块', () => {
     expect(getRolePresetModules('reader')).toEqual({
       hot: false,
       profile: false,
       write: false,
-      aiCheck: true,
       filter: true,
       shareMenu: true,
     });
@@ -34,7 +33,6 @@ describe('role-presets (3 档角色预设映射)', () => {
       hot: true,
       profile: true,
       write: false,
-      aiCheck: true,
       filter: true,
       shareMenu: true,
     });

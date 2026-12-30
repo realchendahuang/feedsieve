@@ -287,7 +287,6 @@ describe('个人配置备份与迁移', () => {
         hot: true,
         profile: false,
         write: true,
-        aiCheck: false,
         filter: true,
         shareMenu: false,
       },
@@ -358,7 +357,6 @@ describe('个人配置备份与迁移', () => {
         ],
       },
       insight: { badges: false, profileLine: true },
-      aiDisplay: { mode: 'fold', scope: 'blue', markFollowing: true },
       shareSettings: { nativeLinkClean: 'preview', previewProvider: 'fxtwitter' },
       tweetShotPrefs: {
         frame: 'dark',
@@ -383,11 +381,10 @@ describe('个人配置备份与迁移', () => {
     const prepared = preparePersonalConfigImport(parsed.document, context(), 'merge');
     expect(prepared.preview.sectionChanges).toEqual([
       { section: 'uiSettings', changedCount: 6 },
-      { section: 'modules', changedCount: 3 },
+      { section: 'modules', changedCount: 2 },
       { section: 'composeSchedule', changedCount: 5 },
       { section: 'searchAssist', changedCount: 13 },
       { section: 'insight', changedCount: 2 },
-      { section: 'aiDisplay', changedCount: 3 },
       { section: 'shareSettings', changedCount: 2 },
       { section: 'tweetShotPrefs', changedCount: 6 },
     ]);
@@ -396,7 +393,6 @@ describe('个人配置备份与迁移', () => {
     expect(prepared.next?.modules).toEqual(fullCtx.modules);
     expect(prepared.next?.searchAssist).toEqual(fullCtx.searchAssist);
     expect(prepared.next?.insight).toEqual(fullCtx.insight);
-    expect(prepared.next?.aiDisplay).toEqual(fullCtx.aiDisplay);
     expect(prepared.next?.shareSettings).toEqual(fullCtx.shareSettings);
     expect(prepared.next?.tweetShotPrefs).toEqual(fullCtx.tweetShotPrefs);
 
@@ -412,13 +408,19 @@ describe('个人配置备份与迁移', () => {
     expect(v1Prepared.next?.shareSettings).toBeUndefined();
     expect(v1Prepared.next?.tweetShotPrefs).toBeUndefined();
 
-    // 导入含废弃 shareCardPrefs / studioSettings / modules.studio / actionThreadUnroll / actionInlineTranslate 的旧版 v2 备份时静默忽略不报错
+    // 导入含废弃 shareCardPrefs / studioSettings / crmSettings / aiDisplay / modules.{studio,aiCheck} / actionThreadUnroll / actionInlineTranslate 的旧版 v2 备份时静默忽略不报错
     const legacyShareCardBackup = parsePersonalConfigDocument(
       JSON.stringify({
         ...document(),
         schemaVersion: 2,
         shareCardPrefs: { backdrop: 'grad-dusk', ratio: '3:4', hideMetrics: true },
         studioSettings: { homeSidebarCard: true, pageEnhancements: false },
+        crmSettings: {
+          profileCrmBar: false,
+          timelineNoteChips: true,
+          noteDisplayMode: 'tag_first',
+        },
+        aiDisplay: { mode: 'fold', scope: 'blue', markFollowing: true },
         modules: {
           hot: true,
           profile: true,
@@ -440,6 +442,9 @@ describe('个人配置备份与迁移', () => {
       expect(legacyShareCardBackup.document.tweetShotPrefs).toBeUndefined();
       expect('shareCardPrefs' in legacyShareCardBackup.document).toBe(false);
       expect('studioSettings' in legacyShareCardBackup.document).toBe(false);
+      expect('crmSettings' in legacyShareCardBackup.document).toBe(false);
+      expect('aiDisplay' in legacyShareCardBackup.document).toBe(false);
+      expect('aiCheck' in (legacyShareCardBackup.document.modules ?? {})).toBe(false);
       expect(legacyShareCardBackup.document.uiSettings?.cleanUi).toBe(true);
     }
 
@@ -465,14 +470,6 @@ describe('个人配置备份与迁移', () => {
     ).toEqual({ ok: false, error: 'invalid_payload' });
     expect(
       parsePersonalConfigDocument(JSON.stringify({ ...exported, modules: { hot: 1 } })),
-    ).toEqual({ ok: false, error: 'invalid_payload' });
-    expect(
-      parsePersonalConfigDocument(
-        JSON.stringify({
-          ...exported,
-          aiDisplay: { mode: 'bad', scope: 'all', markFollowing: false },
-        }),
-      ),
     ).toEqual({ ok: false, error: 'invalid_payload' });
     expect(
       parsePersonalConfigDocument(
@@ -633,50 +630,19 @@ describe('个人配置备份与迁移', () => {
     ]);
   });
 
-  it('支持账号备注纯显示偏好（crmSettings）导入导出，且不包含任何私密备注数据', () => {
-    const exported = createPersonalConfigDocument(
-      context({
-        crmSettings: {
-          profileCrmBar: false,
-          timelineNoteChips: true,
-          noteDisplayMode: 'tag_first',
-        },
+  it('旧备份包含废弃 crmSettings 与 accountNotes 字段时静默忽略不报错', () => {
+    const legacy = parsePersonalConfigDocument(
+      JSON.stringify({
+        ...document(),
+        schemaVersion: 2,
+        crmSettings: { profileCrmBar: false, timelineNoteChips: true, noteDisplayMode: 'bad' },
+        accountNotes: { 'h:alice': { alias: '旧备注' } },
       }),
-      '2026-11-24T00:00:00.000Z',
     );
-    expect(exported.crmSettings).toEqual({
-      profileCrmBar: false,
-      timelineNoteChips: true,
-      noteDisplayMode: 'tag_first',
-    });
-
-    const parsed = parsePersonalConfigDocument(serializePersonalConfigDocument(exported));
-    expect(parsed.ok).toBe(true);
-    if (!parsed.ok) return;
-
-    const prepared = preparePersonalConfigImport(
-      parsed.document,
-      context({
-        crmSettings: {
-          profileCrmBar: true,
-          timelineNoteChips: true,
-          noteDisplayMode: 'alias_first',
-        },
-      }),
-      'merge',
-    );
-    expect(prepared.preview.sectionChanges).toEqual([{ section: 'crmSettings', changedCount: 2 }]);
-    expect(prepared.next?.crmSettings).toEqual(exported.crmSettings);
-
-    // 非法枚举值必须被拒绝
-    expect(
-      parsePersonalConfigDocument(
-        JSON.stringify({
-          ...exported,
-          crmSettings: { profileCrmBar: true, timelineNoteChips: true, noteDisplayMode: 'bad' },
-        }),
-      ),
-    ).toEqual({ ok: false, error: 'invalid_payload' });
+    expect(legacy.ok).toBe(true);
+    if (!legacy.ok) return;
+    expect('crmSettings' in legacy.document).toBe(false);
+    expect('accountNotes' in legacy.document).toBe(false);
   });
 
   it('uiSettings.themeMode 支持导入导出、旧备份缺省兼容并拒绝非法值', () => {

@@ -260,56 +260,14 @@ export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
       await page.keyboard.press('Escape');
       await page.waitForSelector('[data-fs-tweet-shot]', { state: 'detached', timeout: 5_000 });
 
-      // === 2. Post Detail: AI foldbar + report panel + fill-reply ===
-      await page.goto(`https://x.com/focal_op/status/2130400000000000001?theme=${themeKey}`);
-      await page.waitForSelector('#reply-ai[data-fs-ai-fold="1"] > .fs-ai-foldbar', {
-        timeout: 15_000,
-      });
-      await page.locator('#reply-ai .fs-ai-foldbar button').click();
-      await page.waitForSelector('#reply-ai .fs-ai-mark', { timeout: 10_000 });
-      await page.locator('#reply-ai .fs-ai-mark').click();
-      await page.waitForSelector('#fs-ai-panel .fs-ai-level', { timeout: 10_000 });
-      await page.waitForTimeout(450); // allow score count-up animation to settle
-      const aiColors = await readElementColors(page, '#fs-ai-panel');
-      assertReadableContrast(aiColors.fg, aiColors.bg, 4.5, `ai-panel:${themeKey}`, theme.bg);
-      await assertOverlayInViewport(page, '#fs-ai-panel', `ai-panel:${themeKey}`);
-      if (themeKey === 'dark' || themeKey === 'dim') {
-        const s = await captureScreenshot(page, screenshotsDir, `e2e-overlay-ai-${themeKey}.png`);
-        if (s) screenshots.push(s);
-      }
-      await page.keyboard.press('Escape');
-      await page.waitForSelector('#fs-ai-panel', { state: 'detached', timeout: 5_000 });
-
-      // === 3. Profile: AI tab + Profile line + CRM + Note Popover ===
+      // === 2. Profile: Profile insight line ===
       await page.goto(`https://x.com/alice?theme=${themeKey}`);
-      await page.waitForSelector('[data-fs-ai-tab]', { timeout: 15_000 });
       await page.evaluate(() =>
         globalThis.fetch('https://api.x.com/graphql/mockHash/UserRepliesTimeline'),
       );
       await page.waitForSelector('.fs-profile-line', { timeout: 15_000 });
-      await page.waitForSelector('.fs-crm-note-btn', { timeout: 10_000 });
-      await page.locator('.fs-crm-note-btn').click();
-      await page.waitForSelector('.fs-note-popover', { timeout: 10_000 });
-      const noteColors = await readElementColors(page, '.fs-note-popover');
-      assertReadableContrast(
-        noteColors.fg,
-        noteColors.bg,
-        4.5,
-        `note-popover:${themeKey}`,
-        theme.bg,
-      );
-      await assertOverlayInViewport(page, '.fs-note-popover', `note-popover:${themeKey}`);
-      if (themeKey === 'light') {
-        await page.locator('.fs-note-popover input[type="text"]').first().fill('核心技术博主');
-        await page.locator('.fs-note-popover .fs-np-primary-btn').click();
-        await page.waitForSelector('.fs-note-popover', { state: 'detached', timeout: 5_000 });
-        await page.waitForSelector('#alice-post-1 .fs-note-chip', { timeout: 10_000 });
-      } else {
-        await page.keyboard.press('Escape');
-        await page.waitForSelector('.fs-note-popover', { state: 'detached', timeout: 5_000 });
-      }
 
-      // === 4. Article Editor: outline + non-truncated stats header ===
+      // === 3. Article Editor: outline + non-truncated stats header ===
       await page.goto(`https://x.com/compose/articles/edit/2130500000000000001?theme=${themeKey}`);
       await page.waitForSelector('#feedsieve-article-panel', { timeout: 15_000 });
       const articleCheck = await page.evaluate(() => {
@@ -379,15 +337,17 @@ export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
     });
 
     // === 8. SPA route navigation dismisses open overlays cleanly without leaking ===
-    await page.goto('https://x.com/alice?theme=light');
-    await page.waitForSelector('.fs-crm-note-btn', { timeout: 10_000 });
-    await page.locator('.fs-crm-note-btn').click();
-    await page.waitForSelector('.fs-note-popover', { timeout: 10_000 });
+    await page.goto('https://x.com/home?theme=light');
+    await page.waitForSelector(`#card-ssr .fs-velocity[data-fs-velocity="${SSR_POST_ID}"]`, {
+      timeout: 15_000,
+    });
+    await page.locator('#card-ssr .fs-velocity').click();
+    await page.waitForSelector('.fs-post-insight', { timeout: 10_000 });
     await page.evaluate(() => {
-      globalThis.history.pushState({}, '', '/home');
+      globalThis.history.pushState({}, '', '/alice');
       globalThis.window.dispatchEvent(new globalThis.PopStateEvent('popstate'));
     });
-    await page.waitForSelector('.fs-note-popover', { state: 'detached', timeout: 5_000 });
+    await page.waitForSelector('.fs-post-insight', { state: 'detached', timeout: 5_000 });
 
     assertZeroConsoleErrors(collector, 'content-overlays-suite', {
       allowOfflineNetworkErrors: true,

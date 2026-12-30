@@ -35,7 +35,7 @@ it('ignores injected .fs-views slots when cloning a native action button templat
       </div>
     </div>`;
   const group = document.querySelector('[role="group"]')!;
-  const slot = createActionSlot(group, 'ai', 'Check AI');
+  const slot = createActionSlot(group, 'block', 'Block account');
   expect(slot.root.classList.contains('fs-views')).toBe(false);
   expect(slot.root.hasAttribute('data-fs-views')).toBe(false);
   expect(slot.button.classList.contains('fs-views-btn')).toBe(false);

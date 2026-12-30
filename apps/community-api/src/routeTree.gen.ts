@@ -15,8 +15,6 @@ import { Route as ShellCreatorsRouteImport } from './routes/_shell/creators'
 import { Route as ShellGuideRouteImport } from './routes/_shell/guide'
 import { Route as ShellHotRouteImport } from './routes/_shell/hot'
 import { Route as ShellPacksRouteImport } from './routes/_shell/packs'
-import { Route as ShellAiIndexRouteImport } from './routes/_shell/ai.index'
-import { Route as ShellAiHandleRouteImport } from './routes/_shell/ai.$handle'
 import { Route as ShellListsIndexRouteImport } from './routes/_shell/lists.index'
 import { Route as ShellListsApplyRouteImport } from './routes/_shell/lists/apply'
 import { Route as ShellListsBlacklistRouteImport } from './routes/_shell/lists/blacklist'
@@ -51,16 +49,6 @@ const ShellHotRoute = ShellHotRouteImport.update({
 const ShellPacksRoute = ShellPacksRouteImport.update({
   id: '/packs',
   path: '/packs',
-  getParentRoute: () => ShellRoute,
-} as any)
-const ShellAiIndexRoute = ShellAiIndexRouteImport.update({
-  id: '/ai/',
-  path: '/ai/',
-  getParentRoute: () => ShellRoute,
-} as any)
-const ShellAiHandleRoute = ShellAiHandleRouteImport.update({
-  id: '/ai/$handle',
-  path: '/ai/$handle',
   getParentRoute: () => ShellRoute,
 } as any)
 const ShellListsIndexRoute = ShellListsIndexRouteImport.update({
@@ -100,13 +88,11 @@ export interface FileRoutesByFullPath {
   '/guide': typeof ShellGuideRoute
   '/hot': typeof ShellHotRoute
   '/packs': typeof ShellPacksRoute
-  '/ai/$handle': typeof ShellAiHandleRoute
   '/lists/apply': typeof ShellListsApplyRoute
   '/lists/blacklist': typeof ShellListsBlacklistRoute
   '/lists/keywords': typeof ShellListsKeywordsRoute
   '/lists/rescue': typeof ShellListsRescueRoute
   '/lists/whitelist': typeof ShellListsWhitelistRoute
-  '/ai/': typeof ShellAiIndexRoute
   '/lists/': typeof ShellListsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -115,13 +101,11 @@ export interface FileRoutesByTo {
   '/hot': typeof ShellHotRoute
   '/packs': typeof ShellPacksRoute
   '/': typeof ShellIndexRoute
-  '/ai/$handle': typeof ShellAiHandleRoute
   '/lists/apply': typeof ShellListsApplyRoute
   '/lists/blacklist': typeof ShellListsBlacklistRoute
   '/lists/keywords': typeof ShellListsKeywordsRoute
   '/lists/rescue': typeof ShellListsRescueRoute
   '/lists/whitelist': typeof ShellListsWhitelistRoute
-  '/ai': typeof ShellAiIndexRoute
   '/lists': typeof ShellListsIndexRoute
 }
 export interface FileRoutesById {
@@ -132,13 +116,11 @@ export interface FileRoutesById {
   '/_shell/hot': typeof ShellHotRoute
   '/_shell/packs': typeof ShellPacksRoute
   '/_shell/': typeof ShellIndexRoute
-  '/_shell/ai/$handle': typeof ShellAiHandleRoute
   '/_shell/lists/apply': typeof ShellListsApplyRoute
   '/_shell/lists/blacklist': typeof ShellListsBlacklistRoute
   '/_shell/lists/keywords': typeof ShellListsKeywordsRoute
   '/_shell/lists/rescue': typeof ShellListsRescueRoute
   '/_shell/lists/whitelist': typeof ShellListsWhitelistRoute
-  '/_shell/ai/': typeof ShellAiIndexRoute
   '/_shell/lists/': typeof ShellListsIndexRoute
 }
 export interface FileRouteTypes {
@@ -149,13 +131,11 @@ export interface FileRouteTypes {
     | '/guide'
     | '/hot'
     | '/packs'
-    | '/ai/$handle'
     | '/lists/apply'
     | '/lists/blacklist'
     | '/lists/keywords'
     | '/lists/rescue'
     | '/lists/whitelist'
-    | '/ai/'
     | '/lists/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -164,13 +144,11 @@ export interface FileRouteTypes {
     | '/hot'
     | '/packs'
     | '/'
-    | '/ai/$handle'
     | '/lists/apply'
     | '/lists/blacklist'
     | '/lists/keywords'
     | '/lists/rescue'
     | '/lists/whitelist'
-    | '/ai'
     | '/lists'
   id:
     | '__root__'
@@ -180,13 +158,11 @@ export interface FileRouteTypes {
     | '/_shell/hot'
     | '/_shell/packs'
     | '/_shell/'
-    | '/_shell/ai/$handle'
     | '/_shell/lists/apply'
     | '/_shell/lists/blacklist'
     | '/_shell/lists/keywords'
     | '/_shell/lists/rescue'
     | '/_shell/lists/whitelist'
-    | '/_shell/ai/'
     | '/_shell/lists/'
   fileRoutesById: FileRoutesById
 }
@@ -236,20 +212,6 @@ declare module '@tanstack/react-router' {
       path: '/packs'
       fullPath: '/packs'
       preLoaderRoute: typeof ShellPacksRouteImport
-      parentRoute: typeof ShellRoute
-    }
-    '/_shell/ai/': {
-      id: '/_shell/ai/'
-      path: '/ai'
-      fullPath: '/ai/'
-      preLoaderRoute: typeof ShellAiIndexRouteImport
-      parentRoute: typeof ShellRoute
-    }
-    '/_shell/ai/$handle': {
-      id: '/_shell/ai/$handle'
-      path: '/ai/$handle'
-      fullPath: '/ai/$handle'
-      preLoaderRoute: typeof ShellAiHandleRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/lists/': {
@@ -303,13 +265,11 @@ interface ShellRouteChildren {
   ShellHotRoute: typeof ShellHotRoute
   ShellPacksRoute: typeof ShellPacksRoute
   ShellIndexRoute: typeof ShellIndexRoute
-  ShellAiHandleRoute: typeof ShellAiHandleRoute
   ShellListsApplyRoute: typeof ShellListsApplyRoute
   ShellListsBlacklistRoute: typeof ShellListsBlacklistRoute
   ShellListsKeywordsRoute: typeof ShellListsKeywordsRoute
   ShellListsRescueRoute: typeof ShellListsRescueRoute
   ShellListsWhitelistRoute: typeof ShellListsWhitelistRoute
-  ShellAiIndexRoute: typeof ShellAiIndexRoute
   ShellListsIndexRoute: typeof ShellListsIndexRoute
 }
 
@@ -319,13 +279,11 @@ const ShellRouteChildren: ShellRouteChildren = {
   ShellHotRoute: ShellHotRoute,
   ShellPacksRoute: ShellPacksRoute,
   ShellIndexRoute: ShellIndexRoute,
-  ShellAiHandleRoute: ShellAiHandleRoute,
   ShellListsApplyRoute: ShellListsApplyRoute,
   ShellListsBlacklistRoute: ShellListsBlacklistRoute,
   ShellListsKeywordsRoute: ShellListsKeywordsRoute,
   ShellListsRescueRoute: ShellListsRescueRoute,
   ShellListsWhitelistRoute: ShellListsWhitelistRoute,
-  ShellAiIndexRoute: ShellAiIndexRoute,
   ShellListsIndexRoute: ShellListsIndexRoute,
 }
 

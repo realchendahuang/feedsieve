@@ -36,9 +36,6 @@ export function NotFound({ title, description }: { title: string; description?: 
         <ToneButton variant="secondary" size="md" render={<Link to="/lists/blacklist" />}>
           名单公示
         </ToneButton>
-        <ToneButton variant="ghost" size="md" render={<Link to="/ai" />}>
-          AI 广场
-        </ToneButton>
       </div>
     </main>
   );

@@ -5,7 +5,7 @@ import ReactDOM from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToneInput } from '../../../src/components/ui';
 import { dismissToast, showToast } from '../../../src/lib/platform/toast';
-import KeywordsView from './KeywordsView';
+import FilterRulesView from './FilterRulesView';
 import { Avatar } from './post-parts';
 import { EmptyState, placeTip, useTip } from './shared';
 import ToastHost from './ToastHost';
@@ -224,7 +224,7 @@ describe('KeywordsView 空态与搜索衔接', () => {
     const notified: Array<string | null> = [];
 
     await act(async () => {
-      root.render(<KeywordsView language="zh" notify={(m) => notified.push(m)} />);
+      root.render(<FilterRulesView language="zh" notify={(m) => notified.push(m)} />);
       await new Promise((r) => setTimeout(r, 0));
     });
 
@@ -285,7 +285,7 @@ describe('KeywordsView 空态与搜索衔接', () => {
     const root = ReactDOM.createRoot(host);
 
     await act(async () => {
-      root.render(<KeywordsView language="zh" notify={() => undefined} />);
+      root.render(<FilterRulesView language="zh" notify={() => undefined} />);
       await new Promise((r) => setTimeout(r, 0));
     });
 

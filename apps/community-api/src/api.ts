@@ -43,7 +43,6 @@ const SITE_PAGES = [
   { path: '/creators', title: '创作者发现' },
   { path: '/packs', title: '社区规则包与关注清单' },
   { path: '/guide', title: '使用指南' },
-  { path: '/ai', title: 'AI 广场' },
   { path: '/lists/blacklist', title: '黑名单公示' },
   { path: '/lists/whitelist', title: '推荐白名单' },
   { path: '/lists/rescue', title: '社区抢救名单' },

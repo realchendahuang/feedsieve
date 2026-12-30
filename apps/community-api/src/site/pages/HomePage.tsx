@@ -2,7 +2,6 @@ import { Link } from '@tanstack/react-router';
 import {
   AlertTriangle,
   ArrowRight,
-  Bot,
   CalendarDays,
   CheckCircle2,
   Flame,
@@ -19,18 +18,16 @@ import { ToneCard } from '../components/ui/card';
 import { ToneHairlineList, ToneHairlineRow } from '../components/ui/table';
 import { ToneSegmentedControl, type ToneSegmentedOption } from '../components/ui/tabs';
 
-type PreviewTab = 'frame' | 'ai' | 'insight' | 'block';
+type PreviewTab = 'frame' | 'insight' | 'block';
 
 const PREVIEW_LABELS: Record<PreviewTab, string> = {
   frame: '标注',
-  ai: 'AI 检测',
   insight: '热帖洞察',
   block: '原生拉黑',
 };
 
 const PREVIEW_OPTIONS: ReadonlyArray<ToneSegmentedOption<PreviewTab>> = [
   { value: 'frame', label: PREVIEW_LABELS.frame },
-  { value: 'ai', label: PREVIEW_LABELS.ai },
   { value: 'insight', label: PREVIEW_LABELS.insight },
   { value: 'block', label: PREVIEW_LABELS.block },
 ];
@@ -70,7 +67,6 @@ const CAPABILITIES: ReadonlyArray<{
       | '/hot'
       | '/creators'
       | '/packs'
-      | '/ai'
       | '/lists/blacklist'
       | '/lists/whitelist'
       | '/lists/rescue'
@@ -88,19 +84,6 @@ const CAPABILITIES: ReadonlyArray<{
     ),
     title: '只标注不隐藏',
     desc: '命中规则仅加边框与依据，确认后调用 X 原生拉黑，全端同步生效。',
-  },
-  {
-    icon: (
-      <Bot
-        className="size-4 shrink-0 text-[var(--tone-ink-muted)]"
-        strokeWidth={1.5}
-        absoluteStrokeWidth
-        aria-hidden="true"
-      />
-    ),
-    title: 'AI 回复检测',
-    desc: '评估账号近期公开回复的 AI 倾向，经多人复核后公开，支持评论区折叠。',
-    links: [{ label: 'AI 广场', to: '/ai' }],
   },
   {
     icon: (
@@ -169,7 +152,7 @@ export default function HomePage() {
         </h1>
 
         <p className="mx-auto mt-4 max-w-[580px] text-[length:var(--tone-text-base)] leading-relaxed text-balance text-[var(--tone-ink-secondary)]">
-          开源的 X 浏览器扩展：标注垃圾账号与 AI 回复，本地完成热帖与主页分析。
+          开源的 X 浏览器扩展：标注垃圾账号与引流噪音，本地完成热帖、主页分析与推文长截图。
         </p>
 
         <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
@@ -404,41 +387,6 @@ function HeroShowcase() {
                 </div>
               </>
             )}
-          </div>
-        )}
-
-        {activeTab === 'ai' && (
-          <div key="ai" className="tab-in">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[length:var(--tone-text-sm)]">
-                <span className="font-medium text-[var(--tone-ink)]">@reply_pattern_demo</span>
-                <span className="text-[var(--tone-ink-faint)]">·</span>
-                <span className="text-[var(--tone-ink-muted)]">近期 16 条公开回复</span>
-              </div>
-              <ToneBadge tone="ai" size="sm">
-                AI 倾向 84% · 疑似 AI
-              </ToneBadge>
-            </div>
-
-            <p className="mt-2.5 text-[length:var(--tone-text-caption)] leading-relaxed text-[var(--tone-ink-secondary)]">
-              「这是一个非常值得深入探讨的观点！从本质上讲，它不仅体现了长期主义的价值，也为行业带来了全新的思考维度。」
-            </p>
-
-            <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--tone-border-subtle)] pt-3 text-[length:var(--tone-text-xs)] text-[var(--tone-ink-muted)]">
-              <span>单人检测仅本人可见，多人复核一致后公开</span>
-              <Link
-                to="/ai"
-                className="tone-focus inline-flex items-center gap-1 rounded-[var(--tone-radius-sm)] font-medium whitespace-nowrap text-[var(--tone-ink)] no-underline underline-offset-4 hover:underline"
-              >
-                <span>查看 AI 广场</span>
-                <ArrowRight
-                  className="size-3.5"
-                  strokeWidth={1.5}
-                  absoluteStrokeWidth
-                  aria-hidden="true"
-                />
-              </Link>
-            </div>
           </div>
         )}
 

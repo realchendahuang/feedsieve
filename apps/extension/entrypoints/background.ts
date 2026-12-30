@@ -1,6 +1,5 @@
 import { syncCommunitySnapshot } from '@feedsieve/community-lists';
 import { profileBaseline, type ProfileBaseline } from '@feedsieve/metrics';
-import { handleAiCheckMessage } from '../src/lib/ai-check/client';
 import { createBaselineCache, createModuleGate } from '../src/lib/background/sw-helpers';
 import { upgradeBlockedCategories } from '../src/lib/community/category-upgrade';
 import {
@@ -16,14 +15,7 @@ import { flushContributions } from '../src/lib/community/contribute';
 import { getSelfHandle } from '../src/lib/community/following-allowlist';
 import { createRuleHitUplink, RULE_HIT_MESSAGE } from '../src/lib/community/rule-hit-uplink';
 import { flushTrainingSamples } from '../src/lib/community/training-samples';
-import {
-  createInteractionMemory,
-  INTERACTION_CLEAR_MESSAGE,
-  INTERACTION_GET_MESSAGE,
-  INTERACTION_UPDATED_MESSAGE,
-} from '../src/lib/crm/interaction-memory';
 import { syncKeywordPackCatalog } from '../src/lib/detection/keyword-packs';
-import { loadCrmReplyLookup } from '../src/lib/insight/crm-reply-context';
 import { createHotUplink } from '../src/lib/insight/hot-uplink';
 import { PROFILE_BASELINES_MESSAGE } from '../src/lib/insight/insight-sync';
 import { createProfileCatalog, PROFILE_UPDATED_MESSAGE } from '../src/lib/insight/profile-catalog';
@@ -141,22 +133,6 @@ export default defineBackground(() => {
       });
     },
   });
-  // 被动互动记忆：只消费 X 已返回的回复字段（按当前登录账号严格分桶），仅存本机绝不上传
-  const interactionMemory = createInteractionMemory({
-    storage: {
-      get: (keys) => browser.storage.local.get(keys),
-      set: (items) => browser.storage.local.set(items),
-      remove: (keys) => browser.storage.local.remove(keys),
-    },
-    getSelfHandle: () => getSelfHandle(),
-    broadcast: (selfHandle, handles) => {
-      void browser.runtime
-        .sendMessage({ type: INTERACTION_UPDATED_MESSAGE, selfHandle, handles })
-        .catch(() => {
-          // 没有打开的弹窗 / 侧边栏 / 标签页监听
-        });
-    },
-  });
 
   // 全站热榜上报：只用 X 已经返回的数据，直接从后台发往福滤娃服务器，不经过 x.com 页面
   const hotUplink = createHotUplink({
@@ -272,8 +248,6 @@ export default defineBackground(() => {
                 .ingest(msg.observations)
                 .then(() => profileSync.observe(msg.observations))
                 .catch(() => undefined);
-              // 仅本机被动沉淀「我 ↔ TA」回复交集，绝不随 profileSync 上传
-              void interactionMemory.ingest(msg.observations).catch(() => undefined);
             }
             return { recorded: count };
           });
@@ -364,20 +338,6 @@ export default defineBackground(() => {
       if (msg?.type === 'feedsieve:profile-count') {
         return profileCatalog.size();
       }
-      if (msg?.type === INTERACTION_GET_MESSAGE) {
-        if (typeof handle !== 'string') return Promise.resolve(null);
-        const selfOverride = (message as { selfHandle?: unknown }).selfHandle;
-        return withModules((modules) => {
-          if (!modules.profile) return null;
-          return interactionMemory.get(
-            handle.toLowerCase(),
-            typeof selfOverride === 'string' ? selfOverride : undefined,
-          );
-        });
-      }
-      if (msg?.type === INTERACTION_CLEAR_MESSAGE) {
-        return interactionMemory.clear().then(() => ({ cleared: true }));
-      }
       if (msg?.type === 'feedsieve:open-profile-panel') {
         return withModules((modules) => {
           if (!modules.profile) return { opened: false, via: null };
@@ -402,31 +362,14 @@ export default defineBackground(() => {
           });
         });
       }
-      if (msg?.type === 'feedsieve:open-tab') {
-        // 内容脚本请求新开标签（例如 AI 味检测去回复页，不跳走当前页）。
-        // 只允许 x.com 的回复页，避免变成任意 URL 跳板。
-        const url = (msg as { url?: unknown }).url;
-        if (
-          typeof url !== 'string' ||
-          !/^https:\/\/x\.com\/[a-z0-9_]+\/with_replies(?:\?[^#]*)?$/i.test(url)
-        ) {
-          return Promise.resolve({ ok: false });
-        }
-        return browser.tabs.create({ url, active: true }).then(
-          () => ({ ok: true }),
-          () => ({ ok: false }),
-        );
-      }
       if (msg?.type === 'feedsieve:hot-posts') {
         const sort = isHotSort(msg.sort) ? msg.sort : 'heat';
         return withModules((modules) => {
           if (!modules.hot) return [];
-          return Promise.all([loadCrmReplyLookup(), baselineCache.ensureWarmed()]).then(
-            ([getCrmContext]) =>
-              sharedInsight.hotList(sort, {
-                getCrmContext,
-                getAuthorMedianViews: (authorHandle) => baselineCache.getMedianViews(authorHandle),
-              }),
+          return baselineCache.ensureWarmed().then(() =>
+            sharedInsight.hotList(sort, {
+              getAuthorMedianViews: (authorHandle) => baselineCache.getMedianViews(authorHandle),
+            }),
           );
         });
       }
@@ -458,8 +401,7 @@ export default defineBackground(() => {
       if (msg?.type === 'feedsieve:hot-read-ids') {
         return withModules((modules) => (modules.hot ? sharedInsight.readIds() : []));
       }
-      // AI 味检测：判定 / 投票转发到福滤娃服务器（见 ai-check/client.ts）
-      return handleAiCheckMessage(message);
+      return undefined;
     }),
   );
   // MV3 service worker 随时可能被回收：这里只做事件入口。

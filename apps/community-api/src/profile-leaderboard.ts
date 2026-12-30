@@ -6,7 +6,7 @@ import { accountFlags, OUTLIER_MULTIPLE, PROFILE_MIN_SAMPLE } from '@feedsieve/m
  *   算中位浏览、中位点赞、爆款率（≥3×）、破圈力与中位收藏率。
  * - 三段式极速查询（1-pass 聚合，避免大表窗口排序与全表风控联查）：
  *   1. 单趟扫描近 30 天 profile_posts（走 post_id 主键范围索引）+ MODE() / percentile_cont / unnest 算出全部数值指标；
- *   2. 对 JS 初筛后的 Top 候选池（≤ 600 个 handle）并行按主键精确点查黑名单、未抵消举报、规则命中、AI 号与白名单；
+ *   2. 对 JS 初筛后的 Top 候选池（≤ 600 个 handle）并行按主键精确点查黑名单、未抵消举报、规则命中与白名单；
  *   3. 对通过风控的非白名单候选池按 idx_profile_posts_creator 精确抽样最近 8 条正文，过 @feedsieve/detector、官方词库与推荐榜 NSFW 净化过滤。
  */
 import { and, eq, inArray, or, sql } from 'drizzle-orm';
@@ -15,8 +15,6 @@ import {
   accounts as communityAccounts,
   adminKeywordPacks,
   adminKeywordRules,
-  aiAccountAudits,
-  aiAccountVerdicts,
   maintainerBlocklist,
   maintainerWhitelist,
   meta,
@@ -416,15 +414,8 @@ export async function computeProfileLeaderboard(
 
   const candidateHandles = auditPool.map((entry) => entry.item.handle);
 
-  // 第二段：并行按主键精确点查 6 张风控/白名单表（全走索引，毫秒级）
-  const [
-    whitelistedRows,
-    blocklistedRows,
-    communityBadRows,
-    ruleHitRows,
-    aiVerdictRows,
-    aiAuditRows,
-  ] = await Promise.all([
+  // 第二段：并行按主键精确点查 4 张风控/白名单表（全走索引，毫秒级）
+  const [whitelistedRows, blocklistedRows, communityBadRows, ruleHitRows] = await Promise.all([
     db
       .select({ handle: maintainerWhitelist.handle })
       .from(maintainerWhitelist)
@@ -459,28 +450,10 @@ export async function computeProfileLeaderboard(
       .selectDistinct({ handle: ruleHits.handle })
       .from(ruleHits)
       .where(inArray(ruleHits.handle, candidateHandles)),
-    db
-      .select({ handle: aiAccountVerdicts.handle })
-      .from(aiAccountVerdicts)
-      .where(
-        and(
-          inArray(aiAccountVerdicts.handle, candidateHandles),
-          eq(aiAccountVerdicts.confirmed, 1),
-          inArray(aiAccountVerdicts.verdict, ['ai', 'suspect']),
-        ),
-      ),
-    db
-      .select({ handle: aiAccountAudits.handle })
-      .from(aiAccountAudits)
-      .where(and(inArray(aiAccountAudits.handle, candidateHandles), eq(aiAccountAudits.active, 1))),
   ]);
 
   const whitelistedSet = new Set(whitelistedRows.map((r) => r.handle));
-  const hardBlockedSet = new Set([
-    ...blocklistedRows.map((r) => r.handle),
-    ...aiVerdictRows.map((r) => r.handle),
-    ...aiAuditRows.map((r) => r.handle),
-  ]);
+  const hardBlockedSet = new Set(blocklistedRows.map((r) => r.handle));
   const softBlockedSet = new Set([
     ...communityBadRows.map((r) => r.handle),
     ...ruleHitRows.map((r) => r.handle),

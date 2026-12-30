@@ -575,22 +575,6 @@ describe('reply page layout guards', () => {
     decorations.dispose();
   });
 
-  it('keeps fs-tier before fs-ai-mark even when ai-check mounts first', () => {
-    const { store, decorations } = setup();
-    store.recordAuthor({ handle: 'alice', followers: 900 });
-    const article = tweetArticle('alice', '11');
-    const row2 = article.querySelector('.handle-row')!;
-    const mark = document.createElement('button');
-    mark.className = 'fs-ai-mark';
-    mark.textContent = 'AI 味 92%';
-    row2.appendChild(mark);
-
-    decorations.decorate(article, { postId: '11', author: { handle: 'alice' } });
-    const tier = row2.querySelector('.fs-tier')!;
-    expect(tier.nextElementSibling).toBe(mark);
-    decorations.dispose();
-  });
-
   it('does not append fs-tier inside the leaf promoted label span in .x-middot-group', () => {
     const { store, decorations } = setup();
     document.body.innerHTML = REDESIGN_TWEET_HTML.replace(

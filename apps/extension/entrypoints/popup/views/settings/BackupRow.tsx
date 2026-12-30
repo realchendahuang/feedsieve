@@ -1,13 +1,11 @@
 import type { MarkStrength } from '@feedsieve/community-lists';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { ToneButton, ToneHelpIcon } from '../../../../src/components/ui';
-import { AI_SETTINGS_KEY, getAiSettings } from '../../../../src/lib/ai-check/client';
 import type { CommunitySettings } from '../../../../src/lib/community/community-settings';
 import {
   getScheduleSettings,
   SCHEDULE_SETTINGS_KEY,
 } from '../../../../src/lib/compose/schedule-store';
-import { CRM_SETTINGS_KEY, getCrmSettings } from '../../../../src/lib/crm/crm-settings';
 import type { KeywordPackCatalog } from '../../../../src/lib/detection/keyword-packs';
 import type { KeywordRuleSettings } from '../../../../src/lib/detection/keyword-rules';
 import {
@@ -127,8 +125,6 @@ export default function BackupRow({
       | 'modules'
       | 'searchAssist'
       | 'insight'
-      | 'crmSettings'
-      | 'aiDisplay'
       | 'shareSettings'
       | 'tweetShotPrefs'
       | 'customFilterRules'
@@ -147,8 +143,6 @@ export default function BackupRow({
       badges,
       timelineViews,
       profileLine,
-      crmSettings,
-      aiDisplay,
       shareSettings,
       tweetShotPrefs,
       customFilterRules,
@@ -165,8 +159,6 @@ export default function BackupRow({
       getInsightBadgesEnabled(),
       getTimelineViewsEnabled(),
       getProfileLineEnabled(),
-      getCrmSettings(),
-      getAiSettings(),
       getShareSettings(),
       getTweetShotPrefs(),
       getCustomFilterRules(),
@@ -184,8 +176,6 @@ export default function BackupRow({
         savedChannels,
       },
       insight: { badges, profileLine, timelineViews },
-      crmSettings,
-      aiDisplay,
       shareSettings,
       tweetShotPrefs,
       customFilterRules,
@@ -253,8 +243,6 @@ export default function BackupRow({
         doc.modules ||
         doc.searchAssist ||
         doc.insight ||
-        doc.crmSettings ||
-        doc.aiDisplay ||
         doc.shareSettings ||
         doc.tweetShotPrefs ||
         doc.customFilterRules !== undefined ||
@@ -319,12 +307,6 @@ export default function BackupRow({
           if (next.insight.timelineViews !== undefined) {
             mergedPatch.timelineViews = next.insight.timelineViews;
           }
-        }
-        if (next.crmSettings) {
-          mergedPatch[CRM_SETTINGS_KEY] = next.crmSettings;
-        }
-        if (next.aiDisplay) {
-          mergedPatch[AI_SETTINGS_KEY] = next.aiDisplay;
         }
         if (next.shareSettings) {
           mergedPatch[SHARE_SETTINGS_KEY] = next.shareSettings;

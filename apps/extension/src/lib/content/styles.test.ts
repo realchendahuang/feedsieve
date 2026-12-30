@@ -174,7 +174,6 @@ describe('ensureStyles hovercard layout', () => {
       /\.fs-adv-foot\s+\.fs-adv-go:disabled\s*\{([^}]+)\}/,
       /\.fs-adv-save-bar\s+button\.fs-adv-save-confirm:disabled\s*\{([^}]+)\}/,
       /\.fs-block-confirm:disabled\s*\{([^}]+)\}/,
-      /\.fs-np-primary-btn:disabled\s*\{([^}]+)\}/,
     ]) {
       const block = selector.exec(css)?.[1] ?? '';
       expect(block).toContain('background: var(--fs-tone-subtle);');

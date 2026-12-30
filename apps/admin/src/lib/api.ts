@@ -566,31 +566,6 @@ export const reviewSample = (id: number, review: import('@feedsieve/shared').Sam
     body: JSON.stringify(review),
   });
 
-// ---------- AI 号复核 ----------
-const aiReviewItemSchema = z.object({
-  handle: z.string(),
-  verdict: z.string().nullable(),
-  score: z.number().nullable(),
-  confirmed: z.boolean(),
-  judged_at: z.number().nullable(),
-  ai_count: z.number(),
-  human_count: z.number(),
-  appeals: z.array(z.object({ id: z.number(), statement: z.string(), created_at: z.number() })),
-});
-const aiReviewsSchema = z.object({
-  items: z.array(aiReviewItemSchema),
-  outcomes: z.record(z.string(), z.number()),
-});
-export type AiReviewItem = z.infer<typeof aiReviewItemSchema>;
-export type AiReviews = z.infer<typeof aiReviewsSchema>;
-export const getAiReviews = (signal?: AbortSignal) =>
-  request<AiReviews>('/ai-reviews', { signal }, aiReviewsSchema);
-export const decideAiReview = (handle: string, decision: 'human' | 'keep') =>
-  request<{ ok: true }>(`/ai-reviews/${encodeURIComponent(handle)}`, {
-    method: 'POST',
-    body: JSON.stringify({ decision }),
-  });
-
 // 规则误伤（规则命中众包，见 community-api src/rule-hits.ts）
 const ruleFeedbackSchema = z.object({
   rules: z.array(

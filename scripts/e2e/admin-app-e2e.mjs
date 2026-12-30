@@ -4,7 +4,7 @@
  * Covers:
  * - All core routes: /, /accounts, /community, /verified, /applications,
  *   /keywords, /feedback (incl. SamplesPanel & RuleFeedbackPanel), /releases, /settings,
- *   plus /ai-reviews (if routed) and 404 handling
+ *   plus 404 handling
  * - Stateful mocked /api/admin/* endpoints exercising CRUD, ConfirmDialog, approve/reject,
  *   rule mute toggle, search/filter, and error + 401 recovery flows
  * - Light & Dark mode switching + WCAG heading contrast
@@ -256,32 +256,6 @@ function buildAdminMockState() {
         created_at: now - 86400 * 2,
       },
     ],
-    aiReviews: {
-      items: [
-        {
-          handle: 'ai_reply_bot_01',
-          verdict: 'ai',
-          score: 0.92,
-          confirmed: true,
-          judged_at: now - 5400,
-          ai_count: 14,
-          human_count: 1,
-          appeals: [
-            {
-              id: 301,
-              statement: '这是人工运营账号，请复核。',
-              created_at: now - 1200,
-            },
-          ],
-        },
-      ],
-      outcomes: {
-        judged: 28,
-        confirmed: 14,
-        cached: 120,
-        insufficient: 9,
-      },
-    },
     me: { email: 'admin@feedsieve.win' },
     calls: [],
   };
@@ -472,13 +446,6 @@ async function installAdminApiMock(page, state) {
       return json({ version: '2026.12.18.rollback', snapshot_version: '2026.12.18.rollback' });
     }
 
-    if (path === '/ai-reviews' && method === 'GET') {
-      return json(state.aiReviews);
-    }
-    if (path.startsWith('/ai-reviews/') && method === 'POST') {
-      return json({ ok: true });
-    }
-
     return json({ error: `unmocked:${method}:${path}` }, 404);
   });
 }
@@ -550,7 +517,6 @@ export async function runAdminAppSuite({ screenshotsDir = null, baseUrl = null }
       { path: '/feedback', expectedTitle: '反馈' },
       { path: '/releases', expectedTitle: '发布' },
       { path: '/settings', expectedTitle: '设置' },
-      { path: '/ai-reviews', expectedTitle: null }, // optional route (may be mounted or 404)
     ];
 
     // === 1. Desktop traversal across Light & Dark ===

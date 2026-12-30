@@ -1,5 +1,5 @@
 /**
- * 个人主页资料卡锚点定位（供 profile-insight.ts 与 profile-crm.ts 共用）。
+ * 个人主页资料卡锚点定位（供 profile-insight.ts 使用）。
  *
  * 优先旧版 data-testid（UserProfileHeader_Items → UserDescription → UserName）；
  * 新版无 testid 时回退到资料卡底部的关注/粉丝链接共同父容器。

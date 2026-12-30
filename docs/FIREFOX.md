@@ -13,7 +13,7 @@ pnpm check:extension:firefox
 
 产物在 `apps/extension/.output/firefox-mv3/`。校验脚本会检查 MV3、Gecko ID、权限、`sidebar_action`、`background.scripts`、MAIN world 网络桥和入口文件。
 
-> 懒加载模块说明：自 0.20.0 起，内容脚本将重模块拆分为独立随包 ESM 块，由 `lazy-chunk.ts` 经固定闭集白名单按需调用本地 `import(browser.runtime.getURL(...))` 加载（共 7 个固定文件，含 `chunks/lazy-post-insight.js`、`chunks/lazy-media-download.js` 与 `chunks/lazy-tweet-shot.js`），零远程代码；`web_accessible_resources` 同步收窄至 `['chunks/lazy-*.js']`（仅 `https://x.com/*`），不暴露弹窗或其他无关 chunk。
+> 懒加载模块说明：自 0.20.0 起，内容脚本将重模块拆分为独立随包 ESM 块，由 `lazy-chunk.ts` 经固定闭集白名单按需调用本地 `import(browser.runtime.getURL(...))` 加载（共 5 个固定文件：`chunks/lazy-article-editor.js`、`chunks/lazy-media-download.js`、`chunks/lazy-post-insight.js`、`chunks/lazy-search-assist.js`、`chunks/lazy-tweet-shot.js`），零远程代码；`web_accessible_resources` 同步收窄至 `['chunks/lazy-*.js']`（仅 `https://x.com/*`），不暴露弹窗或其他无关 chunk。
 
 发版打包（含 `web-ext lint`、zip 审计和 AMO 审核用完整源码包）：
 
@@ -77,7 +77,7 @@ AMO 上的 <https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve/>（0.8.2�
 
 上架文案、字段、数据收集勾选和审核员说明见 [`AMO-LISTING.md`](AMO-LISTING.md)。
 
-提交记录：2026-11-02 提交 0.13.2；0.15.0 通过审核上线；2026-11-08 提交 0.18.0；2026-12-09 提交 0.20.0；2026-12-16 更新至 0.22.1；2026-12-20 准备提交 0.24.0（附源码包，同步 `downloads` 权限、2026-12-20 `x-web` `kind:0,value` SSR 流式载荷兼容、0.24.0 新功能与 7 个 `chunks/lazy-*.js` 审核说明）。条目 <https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve-fuluwa/>，审核通过后 AMO 自动发布，已装 0.8.2 的第三方条目用户不会自动迁移到官方条目。
+提交记录：2026-11-02 提交 0.13.2；0.15.0 通过审核上线；2026-11-08 提交 0.18.0；2026-12-09 提交 0.20.0；2026-12-16 更新至 0.22.1；2026-12-20 准备提交 0.24.0（附源码包，同步 `downloads` 权限、2026-12-20 `x-web` `kind:0,value` SSR 流式载荷兼容、0.24.0 新功能与 5 个 `chunks/lazy-*.js` 审核说明）。条目 <https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve-fuluwa/>，审核通过后 AMO 自动发布，已装 0.8.2 的第三方条目用户不会自动迁移到官方条目。
 
 发版前：
 
@@ -90,7 +90,7 @@ AMO 上的 <https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve/>（0.8.2�
 
 1. 在 [AMO 开发者中心](https://addons.mozilla.org/developers/) 新建条目（官方 ID `feedsieve-official@feedsieve.win`），上传 Firefox zip
 2. 附完整 monorepo 源码 zip（WXT 默认 sources.zip 只含扩展子目录，不含 `packages/*`）和构建说明
-3. 审核说明里写清：零远程代码（`chunks/lazy-*.js` 仅固定随包白名单文件按需本地动态导入，`web_accessible_resources` 收窄为 `['chunks/lazy-*.js']`）；`downloads` 权限仅用于用户点击下载时直拉 `pbs.twimg.com` / `video.twimg.com` 保存至 `FeedSieve/`（严格域名白名单与文件名消毒，无额外主机权限）；2026-12 `x-web` 流式 SSR 内联 `<script>` 只做只读 DOM 观察与文本解析（含 2026-12-20 `kind:0,value` 流式 JSON 载荷，跳过非 JSON 普通值；不执行脚本、不改运行时、不发额外请求）；AI 味检测会把公开回复交给第三方语言模型判定一次；`browser.storage` 与 `https://x.com/*` 主机权限的用途（不申请 `api.x.com` 或 `api.feedsieve.win` 主机权限）；并说明官方发布（`feedsieve-official@feedsieve.win`）与转载条目的区别
+3. 审核说明里写清：零远程代码（`chunks/lazy-*.js` 仅固定随包白名单文件按需本地动态导入，`web_accessible_resources` 收窄为 `['chunks/lazy-*.js']`）；`downloads` 权限仅用于用户点击下载时直拉 `pbs.twimg.com` / `video.twimg.com` 保存至 `FeedSieve/`（严格域名白名单与文件名消毒，无额外主机权限）；2026-12 `x-web` 流式 SSR 内联 `<script>` 只做只读 DOM 观察与文本解析（含 2026-12-20 `kind:0,value` 流式 JSON 载荷，跳过非 JSON 普通值；不执行脚本、不改运行时、不发额外请求）；`browser.storage` 与 `https://x.com/*` 主机权限的用途（不申请 `api.x.com` 或 `api.feedsieve.win` 主机权限）；并说明官方发布（`feedsieve-official@feedsieve.win`）与转载条目的区别
 4. listing：MIT 许可证、隐私政策 URL、主页 `https://feedsieve.win/`、截图、当前功能描述；数据收集选网站内容 / 用户活动 / 唯一标识 / 认证信息四类
 5. 只勾桌面 Firefox；Android 等真机验收后再开
 
@@ -101,7 +101,7 @@ AMO 上的 <https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve/>（0.8.2�
 已在 macOS + Firefox 159 验证：
 
 - 临时加载、扩展 ID 识别
-- 侧边栏渲染，热帖 / 主页 / 发帖 / AI 味 / 清理 / 设置六个视图切换
+- 侧边栏渲染，热帖 / 主页 / 发帖 / 清理 / 设置视图切换
 - background 事件页按需唤醒（about:debugging 显示「运行中」）
 - `check-firefox.mjs` 全项通过
 - `web-ext lint`：0 errors（0.20.0 起文章编辑器静态 SVG 改用 DOM API 创建消除 4 条告警；剩余良性警告为 React DOM、Android `strict_min_version` 提示，以及 `lazy-chunk.ts` 本地白名单 `import()` 提示）
@@ -109,6 +109,6 @@ AMO 上的 <https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve/>（0.8.2�
 尚未验证（需要真实 X 登录态）：
 
 - x.com（含 2026-12 新版 `x-web` 流式 SSR 首屏）上的内容脚本标注、MAIN world 网络桥与 `link-clean-bridge`
-- Firefox 140+ 内容脚本按需动态加载 `chunks/lazy-*.js`（`lazy-ai-check.js` / `lazy-article-editor.js` / `lazy-media-download.js` / `lazy-note-editor.js` / `lazy-post-insight.js` / `lazy-search-assist.js` / `lazy-tweet-shot.js`）
+- Firefox 140+ 内容脚本按需动态加载 `chunks/lazy-*.js`（`lazy-article-editor.js` / `lazy-media-download.js` / `lazy-post-insight.js` / `lazy-search-assist.js` / `lazy-tweet-shot.js`）
 - 拉黑 / 撤销、关注保护、名单上传开关
 - Firefox for Android

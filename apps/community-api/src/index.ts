@@ -7,7 +7,7 @@ import { describeDbError, getDb, withDb } from './db/client';
 import { accounts, activeLabels, meta } from './db/schema';
 import { getHotBoards, ingestObservations } from './hot';
 import { buildKillSwitch } from './kill-switch';
-import { hashInstallationId, sha256Hex } from './lib/hash';
+import { hashInstallationId } from './lib/hash';
 import { isAdminHost } from './lib/hosts';
 import { msUntilUtcMidnight } from './lib/time';
 import { chargeProfileRead, getProfile, ingestProfileObservations } from './profiles';
@@ -42,11 +42,6 @@ const loadReports = lazy(() => import('./reports'));
 const loadRescues = lazy(() => import('./rescues'));
 const loadSnapshot = lazy(() => import('./snapshot'));
 const loadRoster = lazy(() => import('./roster'));
-const loadAiCheck = lazy(() => import('./ai-accounts/check'));
-const loadAiJudge = lazy(() => import('./ai-accounts/judge'));
-const loadAiVote = lazy(() => import('./ai-accounts/vote'));
-const loadAiLookup = lazy(() => import('./ai-accounts/lookup'));
-const loadAiReview = lazy(() => import('./ai-accounts/review'));
 const loadLabels = lazy(() => import('./labels'));
 const loadApplications = lazy(() => import('./applications'));
 const loadTrainingSamples = lazy(() => import('./training-samples'));
@@ -161,92 +156,6 @@ export function createApp() {
     async (c) => {
       c.header('Cache-Control', 'no-store');
       const result = await ingestRuleHits(
-        c.env,
-        await c.req.json().catch(() => null),
-        c.req.header('cf-connecting-ip'),
-      );
-      return c.json(result.body, result.status);
-    },
-  );
-
-  // AI 号账号级判定：扩展只上报 handle；判一次全体共享（见 ai-accounts/check.ts）
-  app.post(
-    '/v1/ai-accounts/check',
-    bodyLimit({ maxSize: 2_000, onError: (c) => c.json({ error: 'request_too_large' }, 413) }),
-    async (c) => {
-      c.header('Cache-Control', 'no-store');
-      const result = await (
-        await loadAiCheck()
-      ).checkAiAccount(
-        c.env,
-        await c.req.json().catch(() => null),
-        c.req.header('cf-connecting-ip'),
-      );
-      return c.json(result.body, result.status);
-    },
-  );
-
-  // AI 号判定（证据直传）：扩展在本地从 with_replies 页抓回复后直接上报，服务端不经过 TikHub
-  // （见 ai-accounts/judge.ts）。判一次全体共享；进公共名单需投票共识（见 ai-accounts/vote.ts）。
-  app.post(
-    '/v1/ai-accounts/judge',
-    bodyLimit({ maxSize: 120_000, onError: (c) => c.json({ error: 'request_too_large' }, 413) }),
-    async (c) => {
-      c.header('Cache-Control', 'no-store');
-      const result = await (
-        await loadAiJudge()
-      ).judgeAiAccount(
-        c.env,
-        await c.req.json().catch(() => null),
-        c.req.header('cf-connecting-ip'),
-      );
-      return c.json(result.body, result.status);
-    },
-  );
-
-  // AI 号名单：可公开的 AI / 疑似账号，扩展同步到本机，在评论区标记 / 折叠（必须注册在 :handle 前面）
-  app.get('/v1/ai-accounts/list', async (c) => {
-    const body = JSON.stringify({ entries: await (await loadAiLookup()).listAiAccounts(c.env) });
-    const etag = `"${(await sha256Hex(body)).slice(0, 32)}"`;
-    c.header('Cache-Control', 'public, max-age=300, s-maxage=600');
-    c.header('ETag', etag);
-    if (c.req.header('if-none-match') === etag) return c.body(null, 304);
-    return c.body(body, 200, { 'content-type': 'application/json' });
-  });
-
-  // AI 味检测在扩展里失败的次数（证据不足 / 太集中 / 用户停止 / 页面没数据）：只计数
-  app.post(
-    '/v1/ai-accounts/outcome',
-    bodyLimit({ maxSize: 200, onError: (c) => c.json({ error: 'request_too_large' }, 413) }),
-    async (c) => {
-      c.header('Cache-Control', 'no-store');
-      const ok = await (
-        await loadAiReview()
-      ).recordClientOutcome(c.env, await c.req.json().catch(() => null));
-      return ok ? c.body(null, 204) : c.json({ error: 'invalid_outcome' }, 400);
-    },
-  );
-
-  // AI 号只读查询：主页「AI 味」Tab 直接显示已有结论和票数，不调第三方、不计额度
-  app.get('/v1/ai-accounts/:handle', async (c) => {
-    const result = await (await loadAiLookup()).lookupAiAccount(c.env, c.req.param('handle'));
-    if (!result) {
-      c.header('Cache-Control', 'no-store');
-      return c.json({ error: 'invalid_handle' }, 400);
-    }
-    c.header('Cache-Control', 'public, max-age=30, s-maxage=60');
-    return c.json(result);
-  });
-
-  // AI 号投票：是 AI / 是真人。≥3 独立安装且满足多网段独立性、ai 票过半才进公共名单（见 ai-accounts/vote.ts）。
-  app.post(
-    '/v1/ai-accounts/vote',
-    bodyLimit({ maxSize: 2_000, onError: (c) => c.json({ error: 'request_too_large' }, 413) }),
-    async (c) => {
-      c.header('Cache-Control', 'no-store');
-      const result = await (
-        await loadAiVote()
-      ).voteAiAccount(
         c.env,
         await c.req.json().catch(() => null),
         c.req.header('cf-connecting-ip'),

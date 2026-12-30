@@ -160,7 +160,7 @@ export function ListPageHeader({
 const FALLBACK_LINKS = [
   { label: '推荐白名单', to: '/lists/whitelist' },
   { label: '开源词库', to: '/lists/keywords' },
-  { label: 'AI 广场', to: '/ai' },
+  { label: '规则包', to: '/packs' },
 ] as const;
 
 function ListEmptyRecovery({ message }: { message: string }) {

@@ -26,7 +26,6 @@ import {
   type BreakoutDetail,
   type MetricsConfig,
   type PreViralScoreBreakdown,
-  type ReplyCrmContext,
   type ReplyOpportunityV2,
   type VelocityDetail,
   type ViewObservation,
@@ -107,9 +106,8 @@ export interface AuthorEntry {
   createdAt?: number;
 }
 
-/** 可选本地上下文：CRM 关系加权 + 已建档作者常态中位浏览（全部纯本地只读）。 */
+/** 可选本地上下文：已建档作者常态中位浏览（纯本地只读）。 */
 export interface TweetInsightContext {
-  getCrmContext?: (handle: string, verified?: boolean) => ReplyCrmContext | undefined;
   getAuthorMedianViews?: (handle: string) => number | undefined;
 }
 
@@ -158,7 +156,7 @@ export interface TweetInsight {
   viral: number | null;
   /** 事前爆款 2.0 领先分与信号拆解；无法计算时为 null。 */
   preViral?: PreViralScoreBreakdown | null;
-  /** 回复机会 2.0（含热评垄断度与本地 CRM 加权）；窗口已过为 null。 */
+  /** 回复机会 2.0（含热评垄断度）；窗口已过为 null。 */
   opportunity: ReplyOpportunityV2 | null;
 }
 
@@ -507,7 +505,6 @@ export function createTweetStatsStore(
       },
       config,
     );
-    const crm = context?.getCrmContext?.(stat.handle, stat.verified);
     return {
       postId,
       handle: stat.handle,
@@ -544,7 +541,6 @@ export function createTweetStatsStore(
           ageHours: age,
           ...(stat.replies !== undefined ? { replies: stat.replies } : {}),
           ...(stat.likes !== undefined ? { postLikes: stat.likes } : {}),
-          ...(crm ? { crm } : {}),
         },
         config,
       ),

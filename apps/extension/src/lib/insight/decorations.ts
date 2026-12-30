@@ -837,7 +837,6 @@ export function createInsightDecorations(deps: {
       existing?.remove();
       return;
     }
-    const aiMark = row.querySelector(':scope > .fs-ai-mark');
     let element = existing;
     if (!element || element.parentElement !== row) {
       element?.remove();
@@ -846,13 +845,7 @@ export function createInsightDecorations(deps: {
       const count = document.createElement('span');
       count.className = 'fs-tier-count';
       element.append(count);
-      if (aiMark) row.insertBefore(element, aiMark);
-      else row.appendChild(element);
-    } else if (
-      aiMark &&
-      aiMark.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING
-    ) {
-      row.insertBefore(element, aiMark);
+      row.appendChild(element);
     }
     setAttr(element, TIER_ATTR, handle);
     setAttr(element, TIER_LEVEL_ATTR, String(tier));

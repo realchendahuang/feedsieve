@@ -3,7 +3,7 @@
  *
  * Covers:
  * - Full public SSR routes in Light & Dark modes:
- *   /, /guide, /ai, /ai/<handle>, /lists (redirect -> /lists/blacklist),
+ *   /, /guide, /lists (redirect -> /lists/blacklist),
  *   /lists/blacklist, /lists/whitelist, /lists/keywords, /lists/rescue,
  *   /lists/apply (+ ?kind=appeal&handle=... prefill), 404 NotFound
  * - ApplyPage interactive 2-step form validation, 429 error state, dev_code verify & success state
@@ -121,8 +121,6 @@ export async function runCommunitySiteSuite({ screenshotsDir = null, baseUrl = n
     const PUBLIC_ROUTES = [
       '/',
       '/guide',
-      '/ai',
-      '/ai/nonexistent_e2e_user_999',
       '/lists/blacklist',
       '/lists/whitelist',
       '/lists/keywords',
@@ -168,7 +166,6 @@ export async function runCommunitySiteSuite({ screenshotsDir = null, baseUrl = n
 
         if (
           (routePath === '/' && (theme === 'light' || theme === 'dark')) ||
-          (routePath === '/ai' && theme === 'light') ||
           (routePath === '/lists/blacklist' && theme === 'light') ||
           (routePath === '/lists/apply' && theme === 'light')
         ) {
@@ -253,21 +250,6 @@ export async function runCommunitySiteSuite({ screenshotsDir = null, baseUrl = n
       );
       if (siteEmptyShot) screenshots.push(siteEmptyShot);
     }
-
-    // Check /ai/<nonexistent> empty state renders SVG glyph + next-step CTA
-    await page.goto(`${url}/ai/nonexistent_e2e_user_999`, { waitUntil: 'networkidle' });
-    await page
-      .locator('main [data-slot="empty-state"] svg[data-slot="empty-glyph"]')
-      .first()
-      .waitFor({ state: 'visible', timeout: 8_000 });
-    assert(
-      (await page
-        .locator('main [data-slot="empty-state"] a, main [data-slot="empty-state"] button')
-        .count()) >= 1,
-      '[site:/ai/nonexistent] Empty state must include next-step CTA link or button',
-    );
-    const aiEmptyShot = await captureScreenshot(page, screenshotsDir, 'e2e-site-ai-empty.png');
-    if (aiEmptyShot) screenshots.push(aiEmptyShot);
 
     // === 4. ApplyPage prefill + validation + error state + 2-step submission ===
     await page.goto(`${url}/lists/apply?kind=appeal&handle=demo_bot_99`, {

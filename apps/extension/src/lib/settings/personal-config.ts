@@ -4,19 +4,12 @@ import {
   type FilterPackAction,
   type MarkStrength,
 } from '@feedsieve/community-lists';
-import { DEFAULT_AI_SETTINGS, normalizeAiSettings, type AiCheckSettings } from '../ai-check/client';
 import type { CommunitySettings } from '../community/community-settings';
 import {
   DEFAULT_SCHEDULE_SETTINGS,
   normalizeScheduleSettings,
   type ScheduleSettings,
 } from '../compose/schedule-slots';
-import {
-  DEFAULT_CRM_SETTINGS,
-  isNoteDisplayMode,
-  normalizeCrmSettings,
-  type CrmSettings,
-} from '../crm/crm-settings';
 import type { KeywordPackCatalog } from '../detection/keyword-packs';
 import {
   isValidPhrase,
@@ -102,7 +95,6 @@ const MODULE_SETTING_KEYS: ReadonlyArray<keyof ModuleSettings> = [
   'hot',
   'profile',
   'write',
-  'aiCheck',
   'filter',
   'shareMenu',
 ];
@@ -155,8 +147,6 @@ export type PersonalConfigExtraSection =
   | 'modules'
   | 'searchAssist'
   | 'insight'
-  | 'crmSettings'
-  | 'aiDisplay'
   | 'shareSettings'
   | 'tweetShotPrefs'
   | 'customFilterRules'
@@ -189,8 +179,6 @@ export interface PersonalConfigDocument {
   modules?: ModuleSettings;
   searchAssist?: PersonalConfigSearchAssist;
   insight?: PersonalConfigInsightPreferences;
-  crmSettings?: CrmSettings;
-  aiDisplay?: AiCheckSettings;
   shareSettings?: ShareSettings;
   tweetShotPrefs?: TweetShotPrefs;
   customFilterRules?: CustomFilterRule[];
@@ -208,8 +196,6 @@ export interface PersonalConfigContext {
   modules?: ModuleSettings;
   searchAssist?: PersonalConfigSearchAssist;
   insight?: PersonalConfigInsightPreferences;
-  crmSettings?: CrmSettings;
-  aiDisplay?: AiCheckSettings;
   shareSettings?: ShareSettings;
   tweetShotPrefs?: TweetShotPrefs;
   customFilterRules?: CustomFilterRule[];
@@ -269,8 +255,6 @@ export interface PersonalConfigImportResult {
     modules?: ModuleSettings;
     searchAssist?: PersonalConfigSearchAssist;
     insight?: PersonalConfigInsightPreferences;
-    crmSettings?: CrmSettings;
-    aiDisplay?: AiCheckSettings;
     shareSettings?: ShareSettings;
     tweetShotPrefs?: TweetShotPrefs;
     customFilterRules?: CustomFilterRule[];
@@ -415,24 +399,6 @@ function parseInsight(raw: unknown): PersonalConfigInsightPreferences | null {
     profileLine: raw.profileLine,
     ...(raw.timelineViews !== undefined ? { timelineViews: raw.timelineViews } : {}),
   };
-}
-
-function parseCrmSettings(raw: unknown): CrmSettings | null {
-  if (!isRecord(raw)) return null;
-  if (raw.profileCrmBar !== undefined && typeof raw.profileCrmBar !== 'boolean') return null;
-  if (raw.timelineNoteChips !== undefined && typeof raw.timelineNoteChips !== 'boolean') {
-    return null;
-  }
-  if (raw.noteDisplayMode !== undefined && !isNoteDisplayMode(raw.noteDisplayMode)) return null;
-  return normalizeCrmSettings(raw);
-}
-
-function parseAiDisplay(raw: unknown): AiCheckSettings | null {
-  if (!isRecord(raw)) return null;
-  if (raw.mode !== 'off' && raw.mode !== 'mark' && raw.mode !== 'fold') return null;
-  if (raw.scope !== 'all' && raw.scope !== 'blue' && raw.scope !== 'skipBlue') return null;
-  if (typeof raw.markFollowing !== 'boolean') return null;
-  return normalizeAiSettings(raw);
 }
 
 function parseShareSettings(raw: unknown): ShareSettings | null {
@@ -739,8 +705,6 @@ export function createPersonalConfigDocument(
           },
         }
       : {}),
-    ...(context.crmSettings ? { crmSettings: normalizeCrmSettings(context.crmSettings) } : {}),
-    ...(context.aiDisplay ? { aiDisplay: normalizeAiSettings(context.aiDisplay) } : {}),
     ...(context.shareSettings
       ? { shareSettings: normalizeShareSettings(context.shareSettings) }
       : {}),
@@ -833,8 +797,7 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
   const searchAssist =
     raw.searchAssist !== undefined ? parseSearchAssist(raw.searchAssist) : undefined;
   const insight = raw.insight !== undefined ? parseInsight(raw.insight) : undefined;
-  const crmSettings = raw.crmSettings !== undefined ? parseCrmSettings(raw.crmSettings) : undefined;
-  const aiDisplay = raw.aiDisplay !== undefined ? parseAiDisplay(raw.aiDisplay) : undefined;
+  // 旧备份可能含已下线的 crmSettings / aiDisplay / studioSettings / shareCardPrefs，解析时静默忽略保持向后兼容
   const shareSettings =
     raw.shareSettings !== undefined ? parseShareSettings(raw.shareSettings) : undefined;
   const tweetShotPrefs =
@@ -854,8 +817,6 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
     composeSchedule === null ||
     searchAssist === null ||
     insight === null ||
-    crmSettings === null ||
-    aiDisplay === null ||
     shareSettings === null ||
     tweetShotPrefs === null ||
     customFilterRules === null ||
@@ -887,8 +848,6 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
       ...(modules ? { modules } : {}),
       ...(searchAssist ? { searchAssist } : {}),
       ...(insight ? { insight } : {}),
-      ...(crmSettings ? { crmSettings } : {}),
-      ...(aiDisplay ? { aiDisplay } : {}),
       ...(shareSettings ? { shareSettings } : {}),
       ...(tweetShotPrefs ? { tweetShotPrefs } : {}),
       ...(customFilterRules !== undefined ? { customFilterRules } : {}),
@@ -1041,22 +1000,6 @@ export function preparePersonalConfigImport(
         : 0);
     if (changedCount > 0) sectionChanges.push({ section: 'insight', changedCount });
   }
-  if (document.crmSettings) {
-    const currentCrm = normalizeCrmSettings(context.crmSettings ?? DEFAULT_CRM_SETTINGS);
-    const changedCount =
-      (currentCrm.profileCrmBar !== document.crmSettings.profileCrmBar ? 1 : 0) +
-      (currentCrm.timelineNoteChips !== document.crmSettings.timelineNoteChips ? 1 : 0) +
-      (currentCrm.noteDisplayMode !== document.crmSettings.noteDisplayMode ? 1 : 0);
-    if (changedCount > 0) sectionChanges.push({ section: 'crmSettings', changedCount });
-  }
-  if (document.aiDisplay) {
-    const currentAi = normalizeAiSettings(context.aiDisplay ?? DEFAULT_AI_SETTINGS);
-    const changedCount =
-      (currentAi.mode !== document.aiDisplay.mode ? 1 : 0) +
-      (currentAi.scope !== document.aiDisplay.scope ? 1 : 0) +
-      (currentAi.markFollowing !== document.aiDisplay.markFollowing ? 1 : 0);
-    if (changedCount > 0) sectionChanges.push({ section: 'aiDisplay', changedCount });
-  }
   if (document.shareSettings) {
     const currentShare = normalizeShareSettings(context.shareSettings ?? DEFAULT_SHARE_SETTINGS);
     const changedCount =
@@ -1165,8 +1108,6 @@ export function preparePersonalConfigImport(
           }
         : {}),
       ...(document.insight ? { insight: { ...document.insight } } : {}),
-      ...(document.crmSettings ? { crmSettings: { ...document.crmSettings } } : {}),
-      ...(document.aiDisplay ? { aiDisplay: { ...document.aiDisplay } } : {}),
       ...(document.shareSettings ? { shareSettings: { ...document.shareSettings } } : {}),
       ...(document.tweetShotPrefs ? { tweetShotPrefs: { ...document.tweetShotPrefs } } : {}),
       ...(nextCustomFilterRules !== undefined ? { customFilterRules: nextCustomFilterRules } : {}),

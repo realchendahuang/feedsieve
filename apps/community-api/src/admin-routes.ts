@@ -38,7 +38,6 @@ import {
   readAgentKeywordDetectorConfig,
   writeAgentKeywordDetectorConfig,
 } from './agent-admin';
-import { decideAiReview, listAiReviews } from './ai-accounts/review';
 import { decideApplication, listApplications } from './applications';
 import { listCommunityCandidates } from './candidates';
 import { getDashboardMetrics } from './dashboard';
@@ -424,7 +423,6 @@ export function createAdminApp() {
     return c.json({ changed: true });
   });
 
-  // AI 号复核：仅保留紧急人工入口；常规公开结果由投票 + Jev 决定
   // 规则误伤：命中账号数、误标账号数、误伤率与静音状态；可手动静音 / 恢复
   app.get('/api/admin/rule-feedback', async (c) =>
     c.json({ rules: await loadRuleFeedback(c.env), policy: RULE_HIT_POLICY }),
@@ -446,17 +444,6 @@ export function createAdminApp() {
     // 静音状态随快照下发：置脏，下一轮 cron 发布
     await markSnapshotDirty(c.env);
     return c.json({ ok: true });
-  });
-
-  app.get('/api/admin/ai-reviews', async (c) => c.json(await listAiReviews(c.env)));
-  app.post('/api/admin/ai-reviews/:handle', async (c) => {
-    const result = await decideAiReview(
-      c.env,
-      c.req.param('handle'),
-      await c.req.json().catch(() => null),
-      c.get('maintainerEmail'),
-    );
-    return result.ok ? c.json({ ok: true }) : c.json({ error: result.error }, 400);
   });
 
   app.get('/api/admin/feedback', async (c) => {

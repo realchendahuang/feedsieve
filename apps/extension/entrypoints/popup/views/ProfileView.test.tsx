@@ -647,60 +647,10 @@ describe('profile-model', () => {
     });
   });
 
-  it('shows conversations & private note bar even when catalog entry is null, saves notes, and lists them on empty view', async () => {
+  it('shows compact handle header and tools even when catalog entry is null', async () => {
     entry = null;
-    localStored.xSelfHandleV1 = 'me_user';
-    const { el, notify } = await render();
-
-    // 即使还没采集到帖子，也展示 @alice 顶栏和关系备注条
+    const { el } = await render();
     expect(el.textContent).toContain('@alice');
-    const convBtn = [...el.querySelectorAll<HTMLButtonElement>('.crm-chip-btn')].find((btn) =>
-      btn.textContent?.includes('历史对话'),
-    );
-    expect(convBtn).toBeDefined();
-    await act(async () => {
-      convBtn!.click();
-    });
-    expect(tabsCreate).toHaveBeenCalledTimes(1);
-    const convUrl = new URL(tabsCreate.mock.calls[0]![0].url as string);
-    expect(convUrl.pathname).toBe('/search');
-    expect(convUrl.searchParams.get('f')).toBe('live');
-    expect(convUrl.searchParams.get('q')).toBe(
-      '(from:me_user to:alice) OR (from:alice to:me_user)',
-    );
-
-    // 打开内联备注编辑器并保存一条备注
-    const noteTrigger = el.querySelector<HTMLButtonElement>('.crm-note-trigger')!;
-    await act(async () => {
-      noteTrigger.click();
-    });
-    const aliasInput = el.querySelector<HTMLInputElement>('.crm-editor input[type="text"]')!;
-    const noteArea = el.querySelector<HTMLTextAreaElement>('.crm-editor textarea')!;
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-      setter.call(aliasInput, '王总·出海');
-      aliasInput.dispatchEvent(new Event('input', { bubbles: true }));
-      const taSetter = Object.getOwnPropertyDescriptor(
-        HTMLTextAreaElement.prototype,
-        'value',
-      )!.set!;
-      taSetter.call(noteArea, '深圳见过一面');
-      noteArea.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    const saveBtn = el.querySelector<HTMLButtonElement>('.crm-editor .primary-button')!;
-    await act(async () => {
-      saveBtn.click();
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    expect(notify).toHaveBeenCalledWith('备注已保存');
-    expect(el.querySelector('.crm-note-trigger')?.textContent).toContain('王总·出海');
-
-    // 切到非主页空态：下方自动展示「全部备注」可检索目录
-    tabUrl = 'https://x.com/home';
-    const emptyView = await render();
-    expect(emptyView.el.textContent).toContain('全部备注');
-    expect(emptyView.el.textContent).toContain('王总·出海');
-    expect(emptyView.el.textContent).toContain('深圳见过一面');
   });
 
   it('shows the global creator leaderboard on non-profile pages, opens remote preview on click, and navigates back', async () => {
@@ -896,28 +846,6 @@ describe('profile-model', () => {
     expect(el.querySelector('.creator-item .post-name')?.textContent).toBe('Local Alice');
   });
 
-  it('notifies when selfHandle is unknown and hides conversations button on own profile', async () => {
-    entry = typical();
-    const first = await render();
-    const convBtn = [...first.el.querySelectorAll<HTMLButtonElement>('.crm-chip-btn')].find((btn) =>
-      btn.textContent?.includes('历史对话'),
-    );
-    expect(convBtn).toBeDefined();
-    await act(async () => {
-      convBtn!.click();
-    });
-    expect(first.notify).toHaveBeenCalledWith('请先在 X 登录并浏览任意页面以识别当前账号');
-    expect(tabsCreate).not.toHaveBeenCalled();
-
-    // 自己的主页不显示历史对话按钮
-    localStored.xSelfHandleV1 = 'alice';
-    const ownView = await render();
-    const ownConvBtn = [...ownView.el.querySelectorAll<HTMLButtonElement>('.crm-chip-btn')].find(
-      (btn) => btn.textContent?.includes('历史对话'),
-    );
-    expect(ownConvBtn).toBeUndefined();
-  });
-
   it('rolls back profile-line toggle and notifies when storage write fails', async () => {
     localStored.insightProfileLineV1 = false;
     const { el, notify } = await render();
@@ -934,53 +862,8 @@ describe('profile-model', () => {
     expect(el.querySelector('.profile-line-prompt')).not.toBeNull();
   });
 
-  it('shows filtered match ratio and one-click reset in AllNotesDirectory', async () => {
+  it('renders profile illustration and open-X CTA on empty non-profile view', async () => {
     tabUrl = 'https://x.com/home';
-    localStored.accountNotesV1 = {
-      'h:bob': {
-        id: 'h:bob',
-        handle: 'bob',
-        alias: '老张',
-        tagIds: [],
-        note: '上海见过',
-        createdAt: NOW,
-        updatedAt: NOW,
-      },
-    };
-    const { el } = await render();
-    const search = el.querySelector<HTMLInputElement>('.notes-search input')!;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-    await act(async () => {
-      setter.call(search, '不存在的备注');
-      search.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    expect(el.querySelector('.notes-dir-count')?.textContent).toBe('0/1');
-    expect(
-      el.querySelector('.notes-directory [data-slot="empty-illustration"][data-kind="search"]'),
-    ).not.toBeNull();
-    const resetBtn = [...el.querySelectorAll<HTMLButtonElement>('.notes-directory button')].find(
-      (b) => b.textContent === '重置筛选',
-    )!;
-    expect(resetBtn).toBeTruthy();
-    await act(async () => {
-      resetBtn.click();
-    });
-    expect(el.textContent).toContain('老张');
-  });
-
-  it('renders profile illustration and open-X + notes-directory CTAs on empty non-profile view', async () => {
-    tabUrl = 'https://x.com/home';
-    localStored.accountNotesV1 = {
-      'h:bob': {
-        id: 'h:bob',
-        handle: 'bob',
-        alias: '老张',
-        tagIds: [],
-        note: '上海见过',
-        createdAt: NOW,
-        updatedAt: NOW,
-      },
-    };
     const { el } = await render();
 
     expect(
@@ -1008,14 +891,5 @@ describe('profile-model', () => {
       return clone.textContent?.trim();
     });
     expect(tabLabels).toEqual(['我看过的', '全站']);
-
-    // 空态不再重复渲染「全部备注」按钮（紧贴其下即为全部备注目录）
-    const allNotesBtn = [
-      ...el.querySelectorAll<HTMLButtonElement>(
-        '.creator-board [data-slot="empty-actions"] button',
-      ),
-    ].find((b) => b.textContent?.trim() === '全部备注');
-    expect(allNotesBtn).toBeUndefined();
-    expect(el.querySelector('.notes-search input')).not.toBeNull();
   });
 });

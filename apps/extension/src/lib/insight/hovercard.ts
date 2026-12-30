@@ -8,7 +8,7 @@ export const HOVERCARD_CLASS = 'fs-hovercard';
 const SHOW_DELAY_MS = 120;
 /** 存在可交互浮层、截图弹层或展开的 XDS 菜单时静默悬停卡，避免悬停小卡与浮层重叠抢焦点。 */
 const ACTIVE_POPOVER_SELECTOR =
-  '.fs-post-insight, .fs-note-popover, [data-fs-tweet-shot], [data-fs-shot-ui], [data-slot="xds-menu-content"]:not([data-closed]):not([data-state="closed"])';
+  '.fs-post-insight, [data-fs-tweet-shot], [data-fs-shot-ui], [data-slot="xds-menu-content"]:not([data-closed]):not([data-state="closed"])';
 
 function hasBlockingPopover(): boolean {
   return document.querySelector(ACTIVE_POPOVER_SELECTOR) !== null;

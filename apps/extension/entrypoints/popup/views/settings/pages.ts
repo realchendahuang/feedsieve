@@ -10,8 +10,7 @@ export type SettingsSection =
   | 'profile'
   | 'write'
   | 'filter'
-  | 'ai'
-  | 'keywords'
+  | 'rules'
   | 'lists'
   | 'data'
   | 'about';
@@ -39,10 +38,8 @@ export function settingsSectionTitle(
       return t.settingsNavWrite;
     case 'filter':
       return t.settingsNavFilter;
-    case 'ai':
-      return t.settingsNavAi;
-    case 'keywords':
-      return t.keywords;
+    case 'rules':
+      return t.filterRules;
     case 'lists':
       return t.settingsNavLists;
     case 'data':

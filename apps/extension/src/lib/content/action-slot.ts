@@ -20,15 +20,6 @@ export interface ActionSlot {
 }
 
 export const ACTION_ICONS = {
-  /** 机器人脸：AI 味检测 */
-  robot: [
-    'M12 4v3',
-    'M6 7.5h12A2 2 0 0 1 20 9.5v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a2 2 0 0 1 2-2Z',
-    'M9.5 12.5v1.5',
-    'M14.5 12.5v1.5',
-    'M1.75 12v3',
-    'M22.25 12v3',
-  ],
   /** 用户 + 叉：拉黑 */
   userX: [
     'M15 19.5v-1.25A3.75 3.75 0 0 0 11.25 14.5h-5A3.75 3.75 0 0 0 2.5 18.25v1.25',
@@ -221,7 +212,6 @@ export const ACTION_SLOT_CSS = `
     display: inline-grid; place-items: center; width: 34.75px; height: 34.75px; padding: 0;
     border: 0; background: transparent;
   }
-  [${ACTION_SLOT_ATTR}="ai"] { --fs-act-fg: var(--fs-tone-ai-ink); --fs-act-bg: var(--fs-tone-ai-soft); }
   [${ACTION_SLOT_ATTR}="block"] { --fs-act-fg: var(--fs-tone-warning-ink); --fs-act-bg: var(--fs-tone-warning-soft); }
   /* 拉黑：平时不显示（位置照占，布局不跳），悬停这条推文才出现；进行中 / 完成 / 失败时常显 */
   [${ACTION_SLOT_ATTR}="block"] { opacity: 0; transition: opacity var(--fs-tone-dur-control) var(--fs-tone-ease); }

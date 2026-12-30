@@ -19,7 +19,6 @@ import {
   ToneEmptyState,
   type ToneEmptyVariant,
 } from '../src/site/components/ui/empty-state';
-import { handlesToClipboard } from '../src/site/pages/AiSquarePage';
 import {
   CreatorsPage,
   filterAndSortCreators,
@@ -305,19 +304,6 @@ describe('通用组件 · 头像与帮助浮层', () => {
     expect(html).toContain('免责声明');
     const tooltipHtml = html.slice(html.indexOf('role="tooltip"'));
     expect(tooltipHtml).not.toContain('pointer-events-none');
-  });
-});
-
-/** 广场页「复制全部」的剪贴板口径：每行一个 @handle，顺序即当前列表顺序 */
-describe('AI 号广场页 · 复制全部 handle', () => {
-  it('每行一个 @handle', () => {
-    expect(handlesToClipboard(['ai_one', 'ai_two', 'maybe_three'])).toBe(
-      '@ai_one\n@ai_two\n@maybe_three',
-    );
-  });
-
-  it('空列表复制为空串（页面按钮此时禁用）', () => {
-    expect(handlesToClipboard([])).toBe('');
   });
 });
 

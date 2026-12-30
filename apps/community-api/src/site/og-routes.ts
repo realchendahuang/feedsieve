@@ -1,8 +1,7 @@
-import { getAiPublic } from '../ai-accounts/public-page';
 import { getPublicRoster } from '../roster';
-import { aiCardOgSvg, siteOgSvg, listCardOgSvg, type ListOgStat } from './og';
+import { siteOgSvg, listCardOgSvg, type ListOgStat } from './og';
 /**
- * OG 分享图路由：/og/site.png、/og/ai/{handle}.png、/og/lists/{page}.png。
+ * OG 分享图路由：/og/site.png、/og/lists/{page}.png。
  *
  * 单独成模块只为一件事：光栅化要拉 @resvg/resvg-wasm 与它的 wasm 模块，那是启动路径上
  * 最重的一块，而分享图只有爬虫和分享卡片会请求。api.ts 用动态 import 接进来，
@@ -33,42 +32,6 @@ export async function handleOg(
       );
       return new Response(await renderOgPng(env, svg, origin), { headers: pngHeaders });
     }
-    const aiCard = pathname.match(/^\/og\/ai\/([A-Za-z0-9_]{1,15})\.png$/);
-    if (aiCard) {
-      const data = await getAiPublic(env, aiCard[1]!);
-      if (!data) return null;
-      const rhythm = data.lookup.rhythm;
-      const svg = aiCardOgSvg({
-        handle: data.handle,
-        displayName: data.displayName,
-        avatar: await avatarDataUri(data.avatarUrl),
-        state: data.state,
-        aiVotes: data.lookup.votes.ai_count,
-        humanVotes: data.lookup.votes.human_count,
-        // 判定依据：库里已有的字段全画上去（没有的整格不画）
-        replyCount: data.lookup.reply_count,
-        sampleAuthors: rhythm?.authors ?? null,
-        sampleSpan: rhythm?.span ?? null,
-        medianGap: rhythm?.median_gap ?? null,
-        cv: rhythm?.cv ?? null,
-        judgedAt: data.lookup.judged_at,
-        ...(data.flavor
-          ? {
-              percent: data.flavor.percent,
-              tone: data.flavor.tone,
-              level: data.flavor.level,
-              comment: data.lookup.comment ?? undefined,
-            }
-          : {}),
-      });
-      // 结论会变（确认 / 争议 / 重测）：边缘只缓存 10 分钟
-      return new Response(await renderOgPng(env, svg, origin), {
-        headers: {
-          'Content-Type': 'image/png',
-          'Cache-Control': 'public, max-age=600, s-maxage=600',
-        },
-      });
-    }
     const listCard = pathname.match(/^\/og\/lists\/([a-z-]+)\.png$/);
     if (listCard) {
       const key = listCard[1];
@@ -81,25 +44,6 @@ export async function handleOg(
     return null;
   } catch {
     // OG 只是分享预览，组件初始化失败等不阻断页面加载
-    return null;
-  }
-}
-
-/** 头像（只认 pbs.twimg.com）→ data URI，换成 400×400 大图；读不到返回 null 画首字母 */
-async function avatarDataUri(url: string | null): Promise<string | null> {
-  if (!url || !url.startsWith('https://pbs.twimg.com/')) return null;
-  const large = url.replace(/_(normal|bigger|mini|x96|200x200)(\.[a-z]+)$/i, '_400x400$2');
-  try {
-    const res = await fetch(large, { signal: AbortSignal.timeout(3_000) });
-    if (!res.ok) return null;
-    const type = res.headers.get('content-type') ?? 'image/jpeg';
-    if (!/^image\/(jpeg|png|webp)/.test(type)) return null;
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    let bin = '';
-    for (let i = 0; i < bytes.length; i += 0x8000)
-      bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return `data:${type.split(';')[0]};base64,${btoa(bin)}`;
-  } catch {
     return null;
   }
 }
