@@ -8,13 +8,11 @@ export type SettingsSection =
   | 'general'
   | 'hot'
   | 'profile'
-  | 'studio'
   | 'write'
   | 'filter'
   | 'ai'
   | 'keywords'
   | 'lists'
-  | 'bridge'
   | 'data'
   | 'about';
 
@@ -37,8 +35,6 @@ export function settingsSectionTitle(
       return t.hot;
     case 'profile':
       return t.settingsNavProfile;
-    case 'studio':
-      return t.studioNav;
     case 'write':
       return t.settingsNavWrite;
     case 'filter':
@@ -49,8 +45,6 @@ export function settingsSectionTitle(
       return t.keywords;
     case 'lists':
       return t.settingsNavLists;
-    case 'bridge':
-      return t.settingsNavBridge;
     case 'data':
       return t.groupData;
     case 'about':

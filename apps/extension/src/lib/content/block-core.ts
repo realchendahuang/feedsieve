@@ -10,8 +10,6 @@ import { createTrainingSample } from '../community/training-samples';
 import { getUserId, saveUserIds } from '../community/user-ids';
 import { STRICT_HANDLE_RE } from '../platform/xhr-bridge-guard';
 import { currentAccountKey, recordSafetyEvent } from '../queue/block-safety';
-import { bumpDaily } from '../stats/daily-stats';
-import { bumpStat } from '../stats/local-stats';
 import type { ContentState, PageMarkedAccount } from './page-state';
 
 /**
@@ -174,9 +172,6 @@ export function createBlockOne(state: ContentState) {
         },
         sample ?? undefined,
       );
-      await bumpStat('blocked');
-      // v0.6 战报：今日拉黑 + 分类计数
-      await bumpDaily('blocked', item.category);
       // 安全账本：只记确认成功的写操作；顺手拉黑与队列拉黑共用同一本账
       await recordSafetyEvent(currentAccountKey());
     } catch (error) {

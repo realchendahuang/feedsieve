@@ -6,7 +6,7 @@
  */
 import type { ModuleSettings } from './module-settings';
 
-export type ModuleId = 'hot' | 'profile' | 'studio' | 'write' | 'filter' | 'ai';
+export type ModuleId = 'hot' | 'profile' | 'write' | 'filter' | 'ai';
 
 export type ModuleGroupId = 'discover' | 'creator' | 'noise';
 
@@ -14,7 +14,6 @@ export type ModuleGroupId = 'discover' | 'creator' | 'noise';
 export type ModuleSettingsPage =
   | 'hotSettings'
   | 'profileSettings'
-  | 'studioSettings'
   | 'writeSettings'
   | 'filterSettings'
   | 'aiSettings';
@@ -22,14 +21,13 @@ export type ModuleSettingsPage =
 export interface ModuleDef {
   id: ModuleId;
   /** 模块名（用于二级 tab 与全局模块开关列表） */
-  labelKey: 'hot' | 'profileNav' | 'studioNav' | 'writeNav' | 'aiNav' | 'filterNav';
+  labelKey: 'hot' | 'profileNav' | 'writeNav' | 'aiNav' | 'filterNav';
   /** 悬浮提示 */
-  titleKey?: 'hotTabTitle' | 'profileTabTitle' | 'studioTabTitle' | 'writeTabTitle';
+  titleKey?: 'hotTabTitle' | 'profileTabTitle' | 'writeTabTitle';
   /** 齿轮页标题的 i18n key */
   settingsKey:
     | 'hotSettings'
     | 'profileSettings'
-    | 'studioSettings'
     | 'writeSettings'
     | 'filterSettings'
     | 'aiSettings';
@@ -39,7 +37,7 @@ export interface ModuleDef {
   enabled: (settings: ModuleSettings) => boolean;
 }
 
-/** 固定顺序：热帖 → 博主 → 创作数据 → 排期 → 黑名单 → AI 号。
+/** 固定顺序：热帖 → 博主 → 排期 → 黑名单 → AI 号。
  *  顺序与 MODULE_GROUPS 三个场景分组一致，保证「设置 › 模块开关」与顶栏层次对齐。 */
 export const MODULES: readonly ModuleDef[] = [
   {
@@ -59,15 +57,6 @@ export const MODULES: readonly ModuleDef[] = [
     settingsKey: 'profileSettings',
     settingsPage: 'profileSettings',
     enabled: (settings) => settings.profile,
-  },
-  {
-    id: 'studio',
-    settingKey: 'studio',
-    labelKey: 'studioNav',
-    titleKey: 'studioTabTitle',
-    settingsKey: 'studioSettings',
-    settingsPage: 'studioSettings',
-    enabled: (settings) => settings.studio,
   },
   {
     id: 'write',
@@ -99,15 +88,15 @@ export const MODULES: readonly ModuleDef[] = [
 /**
  * 顶栏 3 格场景分组：
  * - discover（发现）：热帖 + 博主
- * - creator（创作）：创作数据（概览/内容）+ 排期
- * - noise（屏蔽）：黑名单 + AI 号（外加常驻静音词）
+ * - creator（创作）：排期
+ * - noise（屏蔽）：黑名单 + AI 号
  */
 export interface ModuleGroupDef {
   id: ModuleGroupId;
   labelKey: 'discoverNav' | 'creatorNav' | 'noiseNav';
   titleKey: 'discoverTabTitle' | 'creatorTabTitle' | 'noiseTabTitle';
   moduleIds: readonly ModuleId[];
-  /** 即使组内所有模块都被关掉，分组是否依然常驻（屏蔽组含常驻静音词）。 */
+  /** 即使组内所有模块都被关掉，分组是否依然常驻。 */
   alwaysVisible?: boolean;
 }
 
@@ -122,14 +111,13 @@ export const MODULE_GROUPS: readonly ModuleGroupDef[] = [
     id: 'creator',
     labelKey: 'creatorNav',
     titleKey: 'creatorTabTitle',
-    moduleIds: ['studio', 'write'],
+    moduleIds: ['write'],
   },
   {
     id: 'noise',
     labelKey: 'noiseNav',
     titleKey: 'noiseTabTitle',
     moduleIds: ['filter', 'ai'],
-    alwaysVisible: true,
   },
 ];
 

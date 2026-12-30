@@ -40,11 +40,6 @@ import {
 } from '../screenshot/prefs';
 import type { TweetShotPrefs } from '../screenshot/types';
 import {
-  DEFAULT_STUDIO_SETTINGS,
-  normalizeStudioSettings,
-  type StudioSettings,
-} from '../studio/studio-store';
-import {
   MAX_CUSTOM_FILTER_RULES,
   normalizeCustomFilterRule,
   normalizeCustomFilterRules,
@@ -101,14 +96,11 @@ const UI_SETTING_BOOL_KEYS: ReadonlyArray<UiBooleanKey> = [
   'searchDefaultLatest',
   'wideTimeline',
   'actionMediaDownload',
-  'actionThreadUnroll',
-  'actionInlineTranslate',
 ];
 
 const MODULE_SETTING_KEYS: ReadonlyArray<keyof ModuleSettings> = [
   'hot',
   'profile',
-  'studio',
   'write',
   'aiCheck',
   'filter',
@@ -168,7 +160,6 @@ export type PersonalConfigExtraSection =
   | 'shareSettings'
   | 'tweetShotPrefs'
   | 'customFilterRules'
-  | 'studioSettings'
   | 'blockSafetyBudget'
   | 'communityPackSubscriptions';
 
@@ -203,7 +194,6 @@ export interface PersonalConfigDocument {
   shareSettings?: ShareSettings;
   tweetShotPrefs?: TweetShotPrefs;
   customFilterRules?: CustomFilterRule[];
-  studioSettings?: StudioSettings;
   blockSafetyBudget?: number | null;
   communityPackSubscriptions?: Record<string, SubscribedPackRecord>;
 }
@@ -223,7 +213,6 @@ export interface PersonalConfigContext {
   shareSettings?: ShareSettings;
   tweetShotPrefs?: TweetShotPrefs;
   customFilterRules?: CustomFilterRule[];
-  studioSettings?: StudioSettings;
   blockSafetyBudget?: number | null;
   communityPackSubscriptions?: Record<string, SubscribedPackRecord>;
 }
@@ -285,7 +274,6 @@ export interface PersonalConfigImportResult {
     shareSettings?: ShareSettings;
     tweetShotPrefs?: TweetShotPrefs;
     customFilterRules?: CustomFilterRule[];
-    studioSettings?: StudioSettings;
     blockSafetyBudget?: number | null;
     communityPackSubscriptions?: Record<string, SubscribedPackRecord>;
   } | null;
@@ -531,13 +519,6 @@ function parseTweetShotPrefs(raw: unknown): TweetShotPrefs | null {
   return normalizeTweetShotPrefs(raw);
 }
 
-function parseStudioSettings(raw: unknown): StudioSettings | null {
-  if (!isRecord(raw)) return null;
-  if (raw.homeSidebarCard !== undefined && typeof raw.homeSidebarCard !== 'boolean') return null;
-  if (raw.pageEnhancements !== undefined && typeof raw.pageEnhancements !== 'boolean') return null;
-  return normalizeStudioSettings(raw);
-}
-
 function parseBlockSafetyBudget(raw: unknown): { value: number | null } | null {
   if (raw === null) return { value: null };
   if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 1) return null;
@@ -769,9 +750,6 @@ export function createPersonalConfigDocument(
     ...(context.customFilterRules !== undefined
       ? { customFilterRules: normalizeCustomFilterRules(context.customFilterRules) }
       : {}),
-    ...(context.studioSettings
-      ? { studioSettings: normalizeStudioSettings(context.studioSettings) }
-      : {}),
     ...(context.blockSafetyBudget !== undefined
       ? {
           blockSafetyBudget:
@@ -863,8 +841,6 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
     raw.tweetShotPrefs !== undefined ? parseTweetShotPrefs(raw.tweetShotPrefs) : undefined;
   const customFilterRules =
     raw.customFilterRules !== undefined ? parseCustomFilterRules(raw.customFilterRules) : undefined;
-  const studioSettings =
-    raw.studioSettings !== undefined ? parseStudioSettings(raw.studioSettings) : undefined;
   const blockSafetyBudgetParsed =
     raw.blockSafetyBudget !== undefined ? parseBlockSafetyBudget(raw.blockSafetyBudget) : undefined;
   const communityPackSubscriptions =
@@ -883,7 +859,6 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
     shareSettings === null ||
     tweetShotPrefs === null ||
     customFilterRules === null ||
-    studioSettings === null ||
     blockSafetyBudgetParsed === null ||
     communityPackSubscriptions === null
   ) {
@@ -917,7 +892,6 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
       ...(shareSettings ? { shareSettings } : {}),
       ...(tweetShotPrefs ? { tweetShotPrefs } : {}),
       ...(customFilterRules !== undefined ? { customFilterRules } : {}),
-      ...(studioSettings ? { studioSettings } : {}),
       ...(blockSafetyBudgetParsed !== undefined
         ? { blockSafetyBudget: blockSafetyBudgetParsed.value }
         : {}),
@@ -1108,15 +1082,6 @@ export function preparePersonalConfigImport(
     const changedCount = countCustomFilterRuleDiffs(currentFilterRules, nextCustomFilterRules);
     if (changedCount > 0) sectionChanges.push({ section: 'customFilterRules', changedCount });
   }
-  if (document.studioSettings) {
-    const currentStudio = normalizeStudioSettings(
-      context.studioSettings ?? DEFAULT_STUDIO_SETTINGS,
-    );
-    const changedCount =
-      (currentStudio.homeSidebarCard !== document.studioSettings.homeSidebarCard ? 1 : 0) +
-      (currentStudio.pageEnhancements !== document.studioSettings.pageEnhancements ? 1 : 0);
-    if (changedCount > 0) sectionChanges.push({ section: 'studioSettings', changedCount });
-  }
   if (document.blockSafetyBudget !== undefined) {
     const currentBudget = context.blockSafetyBudget ?? null;
     if (currentBudget !== document.blockSafetyBudget) {
@@ -1205,7 +1170,6 @@ export function preparePersonalConfigImport(
       ...(document.shareSettings ? { shareSettings: { ...document.shareSettings } } : {}),
       ...(document.tweetShotPrefs ? { tweetShotPrefs: { ...document.tweetShotPrefs } } : {}),
       ...(nextCustomFilterRules !== undefined ? { customFilterRules: nextCustomFilterRules } : {}),
-      ...(document.studioSettings ? { studioSettings: { ...document.studioSettings } } : {}),
       ...(document.blockSafetyBudget !== undefined
         ? { blockSafetyBudget: document.blockSafetyBudget }
         : {}),

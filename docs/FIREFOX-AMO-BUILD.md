@@ -37,21 +37,20 @@ configuration are not included.
 ## Runtime notes for reviewers
 
 - Zero remote code: all JavaScript is built from this source archive and bundled
-  inside the submitted zip. Heavy content-script UI modules are split into 8
+  inside the submitted zip. Heavy content-script UI modules are split into 7
   self-contained local ES module chunks loaded on demand via
   `browser.runtime.getURL('/chunks/<file>')` in
   `apps/extension/src/lib/content/lazy-chunk.ts`, enforced by a strict closed
-  8-file allowlist (unknown filenames are rejected):
+  7-file allowlist (unknown filenames are rejected):
   - `chunks/lazy-ai-check.js`
   - `chunks/lazy-article-editor.js`
   - `chunks/lazy-media-download.js`
   - `chunks/lazy-note-editor.js`
   - `chunks/lazy-post-insight.js`
   - `chunks/lazy-search-assist.js`
-  - `chunks/lazy-thread-reader.js`
   - `chunks/lazy-tweet-shot.js`
 - `web_accessible_resources` is narrowed strictly to `["chunks/lazy-*.js"]` for
-  `https://x.com/*` only, solely to allow those 8 bundled chunks to be
+  `https://x.com/*` only, solely to allow those 7 bundled chunks to be
   dynamically imported by the content script. Popup bundles and unrelated chunks
   are not exposed.
 - The extension only runs on `x.com` (host permission `https://x.com/*`). It
@@ -68,9 +67,8 @@ configuration are not included.
   third-party language-model service for scoring. Full details are in
   `PRIVACY.md`.
 - Scheduling (supporting both legacy dropdowns and 2026-12 `x-web` schedule
-  popovers), article editing (Draft.js and Lexical), tweet image card rendering
-  (local Canvas 2D; static avatars/media/Twemoji loaded directly from
-  `pbs.twimg.com` / `abs.twimg.com` / `abs-0.twimg.com` without cookies),
+  popovers), article editing (Draft.js and Lexical), lossless native tweet
+  screenshots (local visible-tab capture, stitch, framing, and optional slicing),
   one-shot copy-link tracking cleanup, saved search channels, local private
   account notes, and passive interaction memory all run locally; the extension
   never confirms, posts, or publishes on the user's behalf.

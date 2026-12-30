@@ -40,12 +40,8 @@ import type { UiLanguage } from '../platform/i18n';
 import { compact, formatCount, formatMultipleText, formatReach, formatVelocity } from './format';
 import { scrollToPost } from './locate';
 import {
-  buildInsightCardFilename,
   clampPct,
   computeViralBreakdown,
-  copyInsightCardImage,
-  detectInsightCardTheme,
-  downloadInsightCardPng,
   formatAge,
   formatExact,
   formatHoursShort,
@@ -53,13 +49,12 @@ import {
   formatScorePts,
   formatWeightFactor,
   PI_ICON_PATHS,
-  renderPostInsightCardBlob,
   resolveHeroHeat,
   resolveOuterVelocityLevel,
   safeStatusPath,
   type HeroHeatLevel,
   type PiIconName,
-} from './post-insight-card';
+} from './post-insight-helpers';
 import type {
   DetailReplyAudit,
   DetailReplyVip,
@@ -1512,7 +1507,6 @@ function makeIcon(name: PiIconName, size = 13, className?: string): SVGSVGElemen
 }
 
 const POST_ID_RE = /^\d{1,20}$/;
-const COPY_RESET_MS = 1_800;
 const EXIT_ANIM_MS = 135;
 const TOP_REPLIERS_LIMIT = 4;
 const VIP_MIN_FOLLOWERS = 1_000;
@@ -3057,47 +3051,6 @@ function buildRepliesTab(ctx: TabRenderContext): HTMLElement[] {
   return nodes;
 }
 
-type CopyFeedbackState = 'idle' | 'busy' | 'copied' | 'saved' | 'failed';
-
-function readDomFallbackSnippet(postId: string): string | undefined {
-  if (!POST_ID_RE.test(postId)) return undefined;
-  for (const article of document.querySelectorAll(tweetSelectors.article)) {
-    if (extractTweetIdentity(article)?.postId === postId) {
-      const text = article.querySelector(tweetSelectors.text)?.textContent?.trim();
-      return text || undefined;
-    }
-  }
-  return undefined;
-}
-
-function renderCopyButtonLabel(
-  btn: HTMLButtonElement,
-  state: CopyFeedbackState,
-  language: UiLanguage,
-): void {
-  const copyCopy = COPY[language];
-  btn.disabled = state === 'busy';
-  const isSuccess = state === 'copied' || state === 'saved';
-  btn.replaceChildren(
-    makeIcon(
-      isSuccess ? 'check' : state === 'failed' ? 'info' : 'image',
-      12,
-      isSuccess ? 'fs-pi-check-pop' : undefined,
-    ),
-    document.createTextNode(
-      state === 'busy'
-        ? copyCopy.copyBusy
-        : state === 'copied'
-          ? copyCopy.copied
-          : state === 'saved'
-            ? copyCopy.saved
-            : state === 'failed'
-              ? copyCopy.copyFailed
-              : copyCopy.copyData,
-    ),
-  );
-}
-
 interface LiquidTabController {
   sync: (activeTab: PostInsightTab, instant: boolean) => void;
   handlePointerDown: (
@@ -3734,18 +3687,10 @@ interface PopoverShell {
   liquidTabs: LiquidTabController;
   stageEl: HTMLElement;
   footNoteEl: HTMLElement;
-  downloadBtnEl: HTMLButtonElement;
-  copyBtnEl: HTMLButtonElement;
   tabKeysSig: string;
 }
 
 export function createPostInsightPopover(deps: PostInsightDeps): PostInsightController {
-  const downloadImage = deps.downloadImage ?? downloadInsightCardPng;
-  const copyImage =
-    deps.copyImage ??
-    ((blobPromise: Promise<Blob>, filename: string) =>
-      copyInsightCardImage(blobPromise, filename, downloadImage));
-  const getTheme = deps.getTheme ?? detectInsightCardTheme;
   const locatePost = deps.locatePost ?? scrollToPost;
 
   let shell: PopoverShell | null = null;
@@ -3763,9 +3708,6 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
   let onKeyDown: ((event: KeyboardEvent) => void) | null = null;
   let onResize: (() => void) | null = null;
   let onScroll: (() => void) | null = null;
-  let copyTimer: number | undefined;
-  let copySeq = 0;
-  let copyFeedback: CopyFeedbackState = 'idle';
 
   function hideTip(): void {
     tipTarget = null;
@@ -3797,10 +3739,6 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
   }
 
   function clearTimers(): void {
-    if (copyTimer !== undefined) {
-      window.clearTimeout(copyTimer);
-      copyTimer = undefined;
-    }
     if (heightTimer !== undefined) {
       window.clearTimeout(heightTimer);
       heightTimer = undefined;
@@ -3822,8 +3760,6 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
   function closeWithMode(animateOut: boolean): void {
     clearTimers();
     hideTip();
-    copySeq += 1;
-    copyFeedback = 'idle';
     if (onOutsideDown) {
       document.removeEventListener('mousedown', onOutsideDown, true);
       onOutsideDown = null;
@@ -4110,11 +4046,6 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       handleEl,
       ...(tailParts.length > 0 ? [document.createTextNode(` · ${tailParts.join(' · ')}`)] : []),
     );
-    currentShell.downloadBtnEl.setAttribute('aria-label', c.downloadImageTip);
-    currentShell.downloadBtnEl.setAttribute('data-fs-tip', c.downloadImageTip);
-    currentShell.downloadBtnEl.disabled = copyFeedback === 'busy';
-    currentShell.copyBtnEl.setAttribute('data-fs-tip', c.copyDataTip);
-    renderCopyButtonLabel(currentShell.copyBtnEl, copyFeedback, language);
   }
 
   function switchTab(nextTab: PostInsightTab, focusButton = false): void {
@@ -4135,10 +4066,9 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     }
   }
 
-  function buildShell(snapshot: PostInsightSnapshot): PopoverShell {
+  function buildShell(): PopoverShell {
     const language = deps.getLanguage();
     const c = COPY[language];
-    const { insight } = snapshot;
 
     const panel = document.createElement('div');
     panel.className = POST_INSIGHT_POPOVER_CLASS;
@@ -4209,106 +4139,12 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
     stageEl.className = 'fs-pi-stage';
     panel.appendChild(stageEl);
 
-    // 3. 持久底栏：左作者身份与实测增量，右下载/复制全维度数据长图按钮
+    // 3. 持久底栏：作者身份与实测增量
     const foot = document.createElement('div');
     foot.className = 'fs-pi-foot';
     const footNoteEl = document.createElement('span');
     footNoteEl.className = 'fs-pi-foot-note';
-
-    const actions = document.createElement('div');
-    actions.className = 'fs-pi-foot-actions';
-
-    const setActionState = (next: CopyFeedbackState, autoReset: boolean): void => {
-      copyFeedback = next;
-      if (copyTimer !== undefined) {
-        window.clearTimeout(copyTimer);
-        copyTimer = undefined;
-      }
-      if (copyBtnEl.isConnected) {
-        renderCopyButtonLabel(copyBtnEl, next, deps.getLanguage());
-      }
-      if (downloadBtnEl.isConnected) {
-        downloadBtnEl.disabled = next === 'busy';
-      }
-      if (autoReset) {
-        copyTimer = window.setTimeout(() => {
-          copyFeedback = 'idle';
-          if (copyBtnEl.isConnected) renderCopyButtonLabel(copyBtnEl, 'idle', deps.getLanguage());
-          if (downloadBtnEl.isConnected) downloadBtnEl.disabled = false;
-        }, COPY_RESET_MS);
-      }
-    };
-
-    const prepareCardRender = () => {
-      const postId = activePostId ?? insight.postId;
-      const latest = deps.getSnapshot(postId) ?? snapshot;
-      const latestAudit = collectDetailReplyAudit(latest.insight.postId, deps.getAuthor);
-      const fallbackSnippet = latest.insight.snippet
-        ? undefined
-        : readDomFallbackSnippet(latest.insight.postId);
-      const filename = buildInsightCardFilename(latest.insight.handle, latest.insight.postId);
-      const blobPromise = renderPostInsightCardBlob({
-        snapshot: latest,
-        language: deps.getLanguage(),
-        audit: latestAudit,
-        theme: getTheme(),
-        ...(fallbackSnippet ? { fallbackSnippet } : {}),
-        ...(deps.now ? { now: deps.now() } : {}),
-      });
-      return { blobPromise, filename };
-    };
-
-    const downloadBtnEl = document.createElement('button');
-    downloadBtnEl.type = 'button';
-    downloadBtnEl.className = 'fs-pi-btn fs-pi-btn-icon';
-    downloadBtnEl.setAttribute('data-fs-action', 'download-image');
-    downloadBtnEl.setAttribute('aria-label', c.downloadImageTip);
-    downloadBtnEl.setAttribute('data-fs-tip', c.downloadImageTip);
-    downloadBtnEl.appendChild(makeIcon('download', 13));
-    downloadBtnEl.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (copyFeedback === 'busy') return;
-      const seq = ++copySeq;
-      setActionState('busy', false);
-      const { blobPromise, filename } = prepareCardRender();
-      void blobPromise
-        .then((blob) => {
-          downloadImage(blob, filename);
-          if (seq !== copySeq) return;
-          setActionState('saved', true);
-        })
-        .catch(() => {
-          if (seq !== copySeq) return;
-          setActionState('failed', true);
-        });
-    });
-
-    const copyBtnEl = document.createElement('button');
-    copyBtnEl.type = 'button';
-    copyBtnEl.className = 'fs-pi-btn fs-pi-btn-primary';
-    copyBtnEl.setAttribute('data-fs-action', 'copy-image');
-    copyBtnEl.setAttribute('data-fs-tip', c.copyDataTip);
-    copyBtnEl.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (copyFeedback === 'busy') return;
-      const seq = ++copySeq;
-      setActionState('busy', false);
-      const { blobPromise, filename } = prepareCardRender();
-      void copyImage(blobPromise, filename)
-        .then((outcome) => {
-          if (seq !== copySeq) return;
-          setActionState(outcome === 'downloaded' ? 'saved' : 'copied', true);
-        })
-        .catch(() => {
-          if (seq !== copySeq) return;
-          setActionState('failed', true);
-        });
-    });
-    actions.append(downloadBtnEl, copyBtnEl);
-
-    foot.append(footNoteEl, actions);
+    foot.append(footNoteEl);
     panel.appendChild(foot);
 
     return {
@@ -4318,8 +4154,6 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       liquidTabs,
       stageEl,
       footNoteEl,
-      downloadBtnEl,
-      copyBtnEl,
       tabKeysSig: '',
     };
   }
@@ -4468,7 +4302,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
       return;
     }
 
-    const built = buildShell(snapshot);
+    const built = buildShell();
     shell = built;
     document.body.appendChild(built.panel);
     updateShell(built, snapshot, 'open');

@@ -6,7 +6,6 @@
  * 已排期列表来自 X 自己的「预排期」页（同步 = 让当前 X 页面打开那一页，X 自己去拉），
  * 你在 X 里新建 / 改 / 删预排期帖子时也会顺带更新。全部只存本机。
  */
-import { buildAudienceHeatmap, recommendWindowsFromAudience } from '@feedsieve/metrics';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ToneBadge,
@@ -16,7 +15,6 @@ import {
   ToneHelpIcon,
   ToneTooltip,
 } from '../../../src/components/ui';
-import { getSelfHandle } from '../../../src/lib/community/following-allowlist';
 import { OPEN_SCHEDULED_MESSAGE } from '../../../src/lib/compose/compose-schedule';
 import {
   DEFAULT_SCHEDULE_SETTINGS,
@@ -46,11 +44,6 @@ import {
   type ScheduledCache,
 } from '../../../src/lib/compose/schedule-store';
 import type { UiLanguage } from '../../../src/lib/platform/i18n';
-import {
-  getStudioData,
-  subscribeStudioData,
-  type StudioAccountData,
-} from '../../../src/lib/studio/studio-store';
 import ScheduleSetup from './ScheduleSetup';
 import { AppIcon, formatAgo, IconButton, TipText } from './shared';
 import { useListPosition } from './use-list-position';
@@ -103,9 +96,6 @@ const COPY = {
     copied: '已复制',
     copyFailed: '复制失败',
     saveFailed: '保存节奏失败',
-    audiencePeaks: '受众高峰',
-    applyAudiencePeaks: '套用时段',
-    appliedAudiencePeaks: (list: string) => `已按受众高峰套用 ${list}`,
   },
   en: {
     upcoming: 'Schedule',
@@ -149,9 +139,6 @@ const COPY = {
     copied: 'Copied',
     copyFailed: 'Copy failed',
     saveFailed: 'Could not save cadence',
-    audiencePeaks: 'Audience peaks',
-    applyAudiencePeaks: 'Apply',
-    appliedAudiencePeaks: (list: string) => `Applied audience peaks: ${list}`,
   },
 } as const;
 
@@ -300,9 +287,7 @@ export function WriteView({
   const [weekOffset, setWeekOffset] = useState(0);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
-  const [studioData, setStudioData] = useState<StudioAccountData | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
-  const [applyingPeaks, setApplyingPeaks] = useState(false);
   const rootRef = useRef<HTMLElement | null>(null);
   const dayTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -327,20 +312,7 @@ export function WriteView({
     void getScheduledCache().then((nextCache) => {
       if (!cancelled) setCache(nextCache);
     });
-    const loadStudio = () => {
-      void getSelfHandle()
-        .catch(() => null)
-        .then((self) => getStudioData(self).catch(() => null))
-        .then((data) => {
-          if (!cancelled) setStudioData(data);
-        });
-    };
-    loadStudio();
-    const unsubs = [
-      subscribeScheduleSettings(setSettings),
-      subscribeScheduledCache(setCache),
-      subscribeStudioData(loadStudio),
-    ];
+    const unsubs = [subscribeScheduleSettings(setSettings), subscribeScheduledCache(setCache)];
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => {
       cancelled = true;
@@ -378,37 +350,6 @@ export function WriteView({
     () => capacitySummary(settings, occupied, now, DAYS_SHOWN),
     [settings, occupied, now],
   );
-  const audiencePeaks = useMemo(() => {
-    const hourly = studioData?.audience?.hourlyActivity;
-    if (!hourly || hourly.length === 0) return [];
-    return recommendWindowsFromAudience(buildAudienceHeatmap(hourly), 3);
-  }, [studioData]);
-
-  async function applyAudiencePeaks(): Promise<void> {
-    if (audiencePeaks.length === 0 || applyingPeaks) return;
-    setApplyingPeaks(true);
-    try {
-      const windows: ScheduleWindow[] = audiencePeaks.map((w, index) => ({
-        id: `aud${index + 1}-${Date.now().toString(36)}`,
-        days: [0, 1, 2, 3, 4, 5, 6],
-        start: formatClock(w.startHour * 60),
-        end: formatClock(Math.min(w.endHour * 60, 24 * 60)),
-        perHour: 1,
-      }));
-      const saved = await setScheduleSettings({ windows });
-      await setScheduleSetupDone();
-      setNeedsSetup(false);
-      setSettings(saved);
-      const labels = audiencePeaks.map(
-        (w) => `${formatClock(w.startHour * 60)}–${formatClock(Math.min(w.endHour * 60, 24 * 60))}`,
-      );
-      notify(c.appliedAudiencePeaks(labels.join(language === 'zh' ? '、' : ', ')));
-    } catch {
-      notify(c.saveFailed);
-    } finally {
-      setApplyingPeaks(false);
-    }
-  }
 
   const days = useMemo(() => {
     const groups = new Map<string, DayGroup>();
@@ -630,30 +571,6 @@ export function WriteView({
           </div>
           <span className="row-meta">{c.remaining(summary.free)}</span>
         </div>
-
-        {audiencePeaks.length > 0 ? (
-          <div className="studio-inline-bar">
-            <span className="row-meta">
-              {c.audiencePeaks}{' '}
-              {audiencePeaks
-                .map(
-                  (w) =>
-                    `${formatClock(w.startHour * 60)}–${formatClock(
-                      Math.min(w.endHour * 60, 24 * 60),
-                    )}`,
-                )
-                .join(' · ')}
-            </span>
-            <ToneButton
-              variant="ghost"
-              size="xs"
-              loading={applyingPeaks}
-              onClick={() => void applyAudiencePeaks()}
-            >
-              {c.applyAudiencePeaks}
-            </ToneButton>
-          </div>
-        ) : null}
 
         {weekDays.length ? (
           <>

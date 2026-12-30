@@ -296,30 +296,6 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     expect(rootEl.querySelector('.hot-view')).toBeNull();
   });
 
-  it('opens on studio content/overview when active tab is X Creator Studio', async () => {
-    (browser.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
-      {
-        id: 1,
-        active: true,
-        url: 'https://x.com/i/account_analytics/content?type=all&days=90',
-      },
-    ]);
-    Object.defineProperty(window, 'innerHeight', { value: 600, configurable: true });
-    history.replaceState(null, '', '/');
-    const rootEl = document.createElement('div');
-    document.body.append(rootEl);
-    const root = ReactDOM.createRoot(rootEl);
-    mountedRoots.push(root);
-    await act(async () => {
-      root.render(React.createElement(App));
-    });
-    await waitForCondition(
-      () => rootEl.querySelector('.section-subnav .is-active')?.textContent === '内容',
-    );
-    expect(rootEl.querySelector('.floating-dock .is-active')?.textContent).toBe('创作');
-    expect(rootEl.querySelector('.section-subnav .is-active')?.textContent).toBe('内容');
-  });
-
   it('renders header and empty page-marked hint without throwing', async () => {
     const rootEl = renderApp();
     // 等 storage/tabs 异步 resolve 完成（加载态「…」过渡到空态提示）
@@ -340,7 +316,7 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     expect(rootEl.querySelectorAll('button[aria-label$="设置"]')).toHaveLength(1);
     expect(
       [...rootEl.querySelectorAll('.section-subnav button')].map((button) => button.textContent),
-    ).toEqual(['黑名单', 'AI 号', '静音词']);
+    ).toEqual(['黑名单', 'AI 号']);
 
     // 点顶栏唯一齿轮先进入一级分组目录（iOS 设置页范式）
     await openSettingsRoot(rootEl);
@@ -354,13 +330,11 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
       '通用',
       '热帖',
       '博主与备注',
-      '创作数据',
       '发帖与排期',
       '过滤与净化',
       'AI 号检测',
       '关键词',
       '名单管理',
-      '本地书签与 Agent 桥',
       '数据与隐私',
       '关于',
     ]);
@@ -450,7 +424,7 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     expect(rootEl.textContent).toContain('Cleaner UI');
   });
 
-  it('屏蔽二级 tab：黑名单 / AI 号 / 静音词，切走再切回停在原处', async () => {
+  it('屏蔽二级 tab：黑名单 / AI 号，切走再切回停在原处', async () => {
     const rootEl = renderApp();
     await waitForLazy(() => rootEl.querySelector('.section-subnav button') !== null);
 
@@ -459,20 +433,20 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     const activeSubtab = (): string | null | undefined =>
       rootEl.querySelector('.section-subnav .is-active')?.textContent;
 
-    expect(subnavLabels()).toEqual(['黑名单', 'AI 号', '静音词']);
+    expect(subnavLabels()).toEqual(['黑名单', 'AI 号']);
     expect(activeSubtab()).toBe('黑名单');
 
-    // 切到静音词：底部浮岛仍停在「屏蔽」
-    await act(async () => buttonWithText(rootEl, '静音词').click());
-    await waitForLazy(() => activeSubtab() === '静音词');
+    // 切到 AI 号：底部浮岛仍停在「屏蔽」
+    await act(async () => buttonWithText(rootEl, 'AI 号').click());
+    await waitForLazy(() => activeSubtab() === 'AI 号');
     expect(rootEl.querySelector('.floating-dock .is-active')?.textContent).toBe('屏蔽');
 
-    // 切到别的栏目再回「屏蔽」：停在刚才的静音词
+    // 切到别的栏目再回「屏蔽」：停在刚才的 AI 号
     await act(async () => buttonWithText(rootEl, '发现').click());
     await waitForLazy(() => activeSubtab() === '热帖');
     await act(async () => buttonWithText(rootEl, '屏蔽').click());
-    await waitForLazy(() => activeSubtab() === '静音词');
-    expect(activeSubtab()).toBe('静音词');
+    await waitForLazy(() => activeSubtab() === 'AI 号');
+    expect(activeSubtab()).toBe('AI 号');
   });
 
   it('在二级设置页关闭模块后对应子 tab 立即消失，整组关闭时底部浮岛分组消失', async () => {

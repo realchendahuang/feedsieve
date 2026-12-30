@@ -1,14 +1,7 @@
 import type { ProfileBaseline } from '@feedsieve/metrics';
-import { enqueueStorageWrite } from '../platform/storage-mutex';
 import { DEFAULT_MODULE_SETTINGS, type ModuleSettings } from '../settings/module-settings';
 
 export const PROFILE_MEDIAN_VIEWS_KEY = 'profileMedianViewsV1';
-export const MUTE_BUDGET_KEY = 'muteWriteBudgetV1';
-export const MUTE_RESERVE_MESSAGE = 'feedsieve:mute-reserve-slot';
-export const MUTE_REFUND_MESSAGE = 'feedsieve:mute-refund-slot';
-export const MUTE_WAIT_SLOT_MESSAGE = 'feedsieve:mute-wait-slot';
-export const MUTE_MIN_INTERVAL_MS = 2_000;
-export const MUTE_DAILY_LIMIT = 30;
 
 /**
  * MV3 Service Worker 模块开关冷启动门控：
@@ -155,95 +148,4 @@ export function createBaselineCache(deps: {
     invalidate,
     clear,
   };
-}
-
-export interface MuteBudgetRecord {
-  date: string;
-  count: number;
-}
-
-export function localDateString(now = new Date()): string {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-    now.getDate(),
-  ).padStart(2, '0')}`;
-}
-
-export interface MuteSlotStorage {
-  get(key: string): Promise<Record<string, unknown>>;
-  set(items: Record<string, unknown>): Promise<void>;
-}
-
-export type MuteReserveResult =
-  | { ok: true; date: string; count: number }
-  | { ok: false; code: 'consent_required' | 'daily_limit' };
-
-/**
- * 跨标签页静音词写入串行协调器（运行于单实例 Background SW）：
- * 统一把关 consented、每日 30 次预算与 2s 间隔，消除多 X 标签页并发穿透。
- */
-export function createMuteSlotCoordinator(deps: {
-  storage: MuteSlotStorage;
-  isConsented: () => Promise<boolean>;
-  now?: () => number;
-  sleep?: (ms: number) => Promise<void>;
-  minIntervalMs?: number;
-  dailyLimit?: number;
-}) {
-  const now = deps.now ?? Date.now;
-  const sleep = deps.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
-  const minIntervalMs = deps.minIntervalMs ?? MUTE_MIN_INTERVAL_MS;
-  const dailyLimit = deps.dailyLimit ?? MUTE_DAILY_LIMIT;
-  let lastWriteAt = 0;
-
-  async function readBudgetLocked(): Promise<MuteBudgetRecord> {
-    const today = localDateString(new Date(now()));
-    const stored = await deps.storage.get(MUTE_BUDGET_KEY);
-    const value = stored[MUTE_BUDGET_KEY] as Partial<MuteBudgetRecord> | undefined;
-    return value?.date === today
-      ? { date: today, count: Math.max(0, Math.floor(Number(value.count) || 0)) }
-      : { date: today, count: 0 };
-  }
-
-  async function waitSlotLocked(): Promise<void> {
-    const wait = Math.max(0, minIntervalMs - (now() - lastWriteAt));
-    if (wait > 0) await sleep(wait);
-    lastWriteAt = now();
-  }
-
-  function reserve(): Promise<MuteReserveResult> {
-    return enqueueStorageWrite(async () => {
-      if (!(await deps.isConsented())) {
-        return { ok: false, code: 'consent_required' };
-      }
-      const budget = await readBudgetLocked();
-      if (budget.count >= dailyLimit) {
-        return { ok: false, code: 'daily_limit' };
-      }
-      const nextCount = budget.count + 1;
-      await deps.storage.set({
-        [MUTE_BUDGET_KEY]: { date: budget.date, count: nextCount },
-      });
-      await waitSlotLocked();
-      return { ok: true, date: budget.date, count: nextCount };
-    });
-  }
-
-  function refund(date: string): Promise<void> {
-    return enqueueStorageWrite(async () => {
-      const stored = await deps.storage.get(MUTE_BUDGET_KEY);
-      const value = stored[MUTE_BUDGET_KEY] as Partial<MuteBudgetRecord> | undefined;
-      if (value?.date !== date) return;
-      const count = Math.max(0, Math.floor(Number(value.count) || 0) - 1);
-      await deps.storage.set({ [MUTE_BUDGET_KEY]: { date, count } });
-    });
-  }
-
-  function waitSlot(): Promise<{ ok: true }> {
-    return enqueueStorageWrite(async () => {
-      await waitSlotLocked();
-      return { ok: true };
-    });
-  }
-
-  return { reserve, refund, waitSlot };
 }

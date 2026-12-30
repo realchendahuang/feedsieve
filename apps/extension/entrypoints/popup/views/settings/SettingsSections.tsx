@@ -81,16 +81,9 @@ import {
   type UiSettings,
   type UiThemeMode,
 } from '../../../../src/lib/settings/ui-settings';
-import {
-  clearCreatorStudioData,
-  getStudioSettings,
-  setStudioSettings,
-  subscribeStudioSettings,
-  type StudioSettings,
-} from '../../../../src/lib/studio/studio-store';
 import KeywordsView from '../KeywordsView';
 import { AllNotesDirectory, useAccountNotesIndex } from '../ProfileCrmSection';
-import { STRENGTH_HINTS, STRENGTH_LABELS, useArmedConfirm } from '../shared';
+import { STRENGTH_HINTS, STRENGTH_LABELS } from '../shared';
 import AccountNotesBackupRow from './AccountNotesBackupRow';
 import { AiDisplaySettings } from './AiDisplaySettings';
 import AllowlistPage from './AllowlistPage';
@@ -530,65 +523,6 @@ export function ProfileDetail({
   );
 }
 
-export function StudioDetail({
-  language,
-  modules,
-  onUpdateModule,
-}: {
-  language: UiLanguage;
-  notify?: (message: string | null) => void;
-  modules: ModuleSettings | null;
-  onUpdateModule: (patch: Partial<ModuleSettings>) => void;
-}) {
-  const t = UI_COPY[language];
-  const [studioSettings, setStudioSettingsState] = useState<StudioSettings | null>(null);
-
-  useEffect(() => {
-    void getStudioSettings().then(setStudioSettingsState);
-    return subscribeStudioSettings(setStudioSettingsState);
-  }, []);
-
-  return (
-    <div className="settings-ios-stack">
-      <SettingsGroupCard>
-        <Row label={t.studioNav} hint={t.moduleStudioHint}>
-          <ToneSwitch
-            checked={modules?.studio ?? true}
-            disabled={modules === null}
-            label={t.studioNav}
-            onCheckedChange={(enabled) => onUpdateModule({ studio: enabled })}
-          />
-        </Row>
-      </SettingsGroupCard>
-
-      <SettingsGroupCard title={t.settingsDisplaySection}>
-        <Row label={t.studioPageEnhance} hint={t.studioPageEnhanceHint}>
-          <ToneSwitch
-            checked={studioSettings?.pageEnhancements ?? true}
-            disabled={studioSettings === null}
-            label={t.studioPageEnhance}
-            onCheckedChange={(pageEnhancements) => {
-              setStudioSettingsState((prev) => (prev ? { ...prev, pageEnhancements } : prev));
-              void setStudioSettings({ pageEnhancements });
-            }}
-          />
-        </Row>
-        <Row label={t.studioSidebarCard} hint={t.studioSidebarCardHint}>
-          <ToneSwitch
-            checked={studioSettings?.homeSidebarCard ?? false}
-            disabled={studioSettings === null}
-            label={t.studioSidebarCard}
-            onCheckedChange={(homeSidebarCard) => {
-              setStudioSettingsState((prev) => (prev ? { ...prev, homeSidebarCard } : prev));
-              void setStudioSettings({ homeSidebarCard });
-            }}
-          />
-        </Row>
-      </SettingsGroupCard>
-    </div>
-  );
-}
-
 export function WriteDetail({
   language,
   notify,
@@ -883,22 +817,6 @@ export function FilterDetail({
             onCheckedChange={(enabled) => void updateUi('actionMediaDownload', enabled)}
           />
         </Row>
-        <Row label={t.actionThreadUnroll}>
-          <ToneSwitch
-            checked={ui?.actionThreadUnroll ?? false}
-            disabled={ui === null}
-            label={t.actionThreadUnroll}
-            onCheckedChange={(enabled) => void updateUi('actionThreadUnroll', enabled)}
-          />
-        </Row>
-        <Row label={t.actionInlineTranslate}>
-          <ToneSwitch
-            checked={ui?.actionInlineTranslate ?? false}
-            disabled={ui === null}
-            label={t.actionInlineTranslate}
-            onCheckedChange={(enabled) => void updateUi('actionInlineTranslate', enabled)}
-          />
-        </Row>
       </SettingsGroupCard>
     </div>
   );
@@ -1054,7 +972,6 @@ export function DataDetail({
   onUpdateModule: (patch: Partial<ModuleSettings>) => void;
 }) {
   const t = UI_COPY[language];
-  const { isArmed, arm, reset: resetConfirm } = useArmedConfirm();
   const [keywordRules, setKeywordRules] = useState<KeywordRuleSettings | null>(null);
   const [catalog, setCatalog] = useState<KeywordPackCatalog>(BUNDLED_KEYWORD_PACK_CATALOG);
   const [syncing, setSyncing] = useState(false);
@@ -1147,24 +1064,6 @@ export function DataDetail({
       <SettingsGroupCard title={t.settingsLocalCacheSection}>
         <Row label={t.profileClear} hint={t.profileClearHint}>
           <ClearProfilesButton language={language} notify={notify} />
-        </Row>
-        <Row label={t.studioClear} hint={t.studioClearHint}>
-          <ToneButton
-            variant={isArmed('studioClear') ? 'destructive' : 'ghost'}
-            size="xs"
-            className={`text-button${isArmed('studioClear') ? ' is-danger' : ''}`}
-            onClick={() => {
-              if (!arm('studioClear')) return;
-              resetConfirm();
-              void clearCreatorStudioData().then(() => notify(t.studioCleared));
-            }}
-          >
-            {isArmed('studioClear')
-              ? language === 'zh'
-                ? '确认清空'
-                : 'Confirm clear'
-              : t.studioClearAction}
-          </ToneButton>
         </Row>
       </SettingsGroupCard>
 

@@ -457,8 +457,8 @@ describe('通知页的 AI 图标', () => {
   });
 });
 
-describe('从帖子点开的卡片：填入回复框', () => {
-  it('有结论时带「填入回复框」；从 Tab 打开的没有', async () => {
+describe('检测卡精简操作：保留分享链接，已移除晒图与填入回复框', () => {
+  it('有结论时展示「分享到 X」，不再渲染「填入回复框」或 Canvas 晒图按钮', async () => {
     const remote = {
       handle: 'known',
       verdict: 'ai',
@@ -484,57 +484,16 @@ describe('从帖子点开的卡片：填入回复框', () => {
     await vi.waitFor(() =>
       expect(document.querySelector('#fs-ai-panel .fs-ai-level')).not.toBeNull(),
     );
-    const fill = [...document.querySelectorAll('#fs-ai-panel button')].find(
-      (b) => b.textContent === '填入回复框',
-    );
-    expect(fill).not.toBeUndefined();
-    expect(document.querySelectorAll('#fs-ai-panel .fs-ai-primary')).toHaveLength(1);
-    expect(fill!.classList.contains('fs-ai-primary')).toBe(true);
-    // 面板上必须明确写着发送仍由用户点，不能让人以为扩展会替发
-    expect((fill as HTMLButtonElement).title).toContain('你点「回复」');
-    ai.stop();
-  });
-
-  it('主页 Tab 打开的卡片不出现「填入回复框」（没有具体帖子可回）', async () => {
-    const { ai, tick } = setup(
-      '/Alice',
-      `<div data-testid="primaryColumn"><nav><div role="tablist">
-      <div role="presentation"><a role="tab" aria-selected="true" href="/Alice"><div><span>帖子</span></div></a></div>
-      <div role="presentation"><a role="tab" aria-selected="false" href="/Alice/with_replies"><div><span>回复</span></div></a></div>
-    </div></nav></div>`,
-      {
-        remote: {
-          handle: 'alice',
-          verdict: 'ai',
-          score: 0.93,
-          reply_count: 12,
-          rhythm: null,
-          judged_at: 1,
-          expires_at: 9e12,
-          expired: false,
-          public: true,
-          votes: { ai_count: 2, human_count: 0, listed: false },
-        },
-        myVote: null,
-        mine: null,
-      },
-    );
-    tick();
-    await vi.waitFor(() =>
-      expect(document.querySelector('[data-fs-ai-tab]')?.textContent).toBe('AI 味95%'),
-    );
-    (document.querySelector('[data-fs-ai-tab] a') as HTMLAnchorElement).click();
-    expect(document.querySelector('#fs-ai-panel .fs-ai-level')).not.toBeNull();
-    const fill = [...document.querySelectorAll('#fs-ai-panel button')].find(
-      (b) => b.textContent === '填入回复框',
-    );
-    expect(fill).toBeUndefined();
+    const buttons = [...document.querySelectorAll('#fs-ai-panel button')].map((b) => b.textContent);
+    expect(buttons).toContain('分享到 X');
+    expect(buttons).not.toContain('填入回复框');
+    expect(buttons).not.toContain('复制报告图');
     ai.stop();
   });
 });
 
 describe('检测跳转到新标签页时保留原帖上下文', () => {
-  it('点未测过的账号：新标签 URL 带上那条帖子的 ID，测完才能挂「填入回复框」', async () => {
+  it('点未测过的账号：新标签 URL 带上那条帖子的 ID', async () => {
     const { ai, tick, send } = setup(
       '/op/status/530',
       [tweet('op', '530'), tweet('stranger', '531')].join(''),
@@ -553,13 +512,12 @@ describe('检测跳转到新标签页时保留原帖上下文', () => {
       expect(call).toBeTruthy();
       const url = new URL((call![0] as { url: string }).url);
       expect(url.searchParams.get('fs_ai')).toBe('stranger');
-      // 关键：帖子 ID 要一起带过去，否则检测在新标签页做完后卡片上没有回帖入口
       expect(url.searchParams.get('fs_post')).toBe('531');
     });
     ai.stop();
   });
 
-  it('回复页带 fs_post 自动开测后，结论卡上出现「填入回复框」', async () => {
+  it('回复页带 fs_post 自动开测后，消费掉地址参数不再残留', async () => {
     const send = vi.fn(async (msg: unknown) => {
       const type = (msg as { type?: string }).type;
       if (type === 'feedsieve:ai-lookup') return { remote: null, myVote: null, mine: null };

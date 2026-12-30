@@ -352,7 +352,6 @@ export function createScan(deps: {
       item.text,
       item.author.displayName,
       item.postId,
-      countAsNew,
     );
   }
 

@@ -15,8 +15,16 @@ import {
   type ContentPageTheme,
 } from '../content/tone-tokens';
 import type { UiLanguage } from '../platform/i18n';
-import { canvasToBlob } from '../share/canvas-kit';
 import { captureTweetShot } from './capture';
+
+function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('toBlob failed'))),
+      'image/png',
+    ),
+  );
+}
 import { SHOT_UI_ATTR } from './dom-prep';
 import { renderFramedTweetShot } from './frame';
 import { openTweetRangePicker } from './picker';

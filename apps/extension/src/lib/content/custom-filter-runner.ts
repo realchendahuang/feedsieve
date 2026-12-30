@@ -26,7 +26,6 @@ import {
   subscribeCustomFilterRules,
   type CompiledCustomFilterRule,
 } from '../settings/custom-filter-rules';
-import { getCachedAccountOrigin } from './account-origin';
 import type { ContentState } from './page-state';
 import { updateSearchFoldBar } from './search-fold-bar';
 
@@ -176,10 +175,9 @@ export function createCustomFilterRunner(deps: {
         state.allowCache.has(handle);
       const author = isExempt ? undefined : insightStore.author(handle);
       const meta = isExempt ? undefined : authorMeta.get(handle);
-      const origin = isExempt ? undefined : getCachedAccountOrigin(handle);
       const bio = isExempt ? undefined : state.bioCache.get(handle);
       const tMeta = isExempt || !postId ? undefined : tweetMeta.get(postId);
-      const evalKey = `${rulesVersion}|${packsVersion}|${lang}|${isSearch ? 1 : 0}|${isReply ? 1 : 0}|${isFocal ? 1 : 0}|${postId}|${handle}|${isExempt ? 1 : 0}|${author?.followers ?? ''}|${author?.followingCount ?? ''}|${author?.createdAt ?? ''}|${meta?.displayName ?? ''}|${meta?.verified ?? ''}|${origin?.accountBasedIn ?? ''}|${origin?.createdAt ?? ''}|${bio ?? ''}|${tMeta?.views ?? ''}|${tMeta?.likes ?? ''}`;
+      const evalKey = `${rulesVersion}|${packsVersion}|${lang}|${isSearch ? 1 : 0}|${isReply ? 1 : 0}|${isFocal ? 1 : 0}|${postId}|${handle}|${isExempt ? 1 : 0}|${author?.followers ?? ''}|${author?.followingCount ?? ''}|${author?.createdAt ?? ''}|${meta?.displayName ?? ''}|${meta?.verified ?? ''}|${bio ?? ''}|${tMeta?.views ?? ''}|${tMeta?.likes ?? ''}`;
       if (lastEvalKey.get(article) === evalKey) continue;
       lastEvalKey.set(article, evalKey);
 
@@ -187,7 +185,7 @@ export function createCustomFilterRunner(deps: {
         clearCell(cell);
         continue;
       }
-      const createdAt = author?.createdAt ?? origin?.createdAt;
+      const createdAt = author?.createdAt;
       const accountAgeDays =
         createdAt && Number.isFinite(createdAt)
           ? Math.max(0, (now - createdAt) / DAY_MS)
@@ -204,7 +202,6 @@ export function createCustomFilterRunner(deps: {
                 followingCount: author?.followingCount,
                 accountAgeDays,
                 isBlueVerified: meta?.verified,
-                country: origin?.accountBasedIn,
                 isReply,
                 isSearch,
                 isExempt: false,
@@ -237,7 +234,6 @@ export function createCustomFilterRunner(deps: {
               ...(author?.tweets !== undefined ? { tweets: author.tweets } : {}),
               ...(accountAgeDays !== undefined ? { accountAgeDays } : {}),
               ...(meta?.verified !== undefined ? { verified: meta.verified } : {}),
-              ...(origin?.accountBasedIn ? { basedIn: origin.accountBasedIn } : {}),
             },
             isSelf: false,
             isFollowing: false,

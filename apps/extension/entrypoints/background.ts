@@ -1,18 +1,7 @@
 import { syncCommunitySnapshot } from '@feedsieve/community-lists';
 import { profileBaseline, type ProfileBaseline } from '@feedsieve/metrics';
 import { handleAiCheckMessage } from '../src/lib/ai-check/client';
-import {
-  createBaselineCache,
-  createModuleGate,
-  createMuteSlotCoordinator,
-  MUTE_REFUND_MESSAGE,
-  MUTE_RESERVE_MESSAGE,
-  MUTE_WAIT_SLOT_MESSAGE,
-} from '../src/lib/background/sw-helpers';
-import {
-  BOOKMARK_UPDATED_MESSAGE,
-  createBookmarkWorker,
-} from '../src/lib/bookmarks/bookmark-ingest';
+import { createBaselineCache, createModuleGate } from '../src/lib/background/sw-helpers';
 import { upgradeBlockedCategories } from '../src/lib/community/category-upgrade';
 import {
   COMMUNITY_API_BASE,
@@ -52,7 +41,6 @@ import {
   INSIGHT_UPDATED_MESSAGE,
 } from '../src/lib/insight/shared-insight';
 import { isHotSort } from '../src/lib/insight/tweet-stats';
-import { getMuteSettings } from '../src/lib/mute/mute-store';
 import { refreshSubscribedPacks } from '../src/lib/packs/pack-subscriptions';
 import { wrapMessageListener } from '../src/lib/platform/extension-browser';
 import { handleMediaDownloadMessage } from '../src/lib/platform/media-download-bridge';
@@ -91,14 +79,6 @@ export default defineBackground(() => {
   const handleTweetShotCaptureTab = createCaptureTabHandler();
   const communityWorker = createCommunityWorker();
   communityWorker.register();
-  // 本地活体书签与串推库（IndexedDB）：100% 纯本地被动存储，零额外请求、零上传
-  const bookmarkWorker = createBookmarkWorker({
-    broadcast: (detail) => {
-      void browser.runtime.sendMessage({ type: BOOKMARK_UPDATED_MESSAGE, ...detail }).catch(() => {
-        // 没有打开的弹窗 / 侧边栏
-      });
-    },
-  });
 
   // 模块总开关：冷启动时先 await 真实存储值再处理首批消息，避免按默认全开误放行；
   // 热路径（loaded === true）同步读取，避免破坏 sidePanel.open 的用户手势。
@@ -111,13 +91,6 @@ export default defineBackground(() => {
     const result = fn(moduleGate.getCached());
     return result instanceof Promise ? result : Promise.resolve(result);
   };
-  const muteCoordinator = createMuteSlotCoordinator({
-    storage: {
-      get: (key) => browser.storage.local.get(key),
-      set: (items) => browser.storage.local.set(items),
-    },
-    isConsented: async () => (await getMuteSettings()).consented,
-  });
 
   // 热帖：所有 X 标签页的观测在这里合并，存在 storage.session（浏览器关闭即清空、不上传）。
   // 有新数据时广播一次，开着的弹窗 / 侧边栏自己重新取，不需要用户手动刷新。
@@ -269,26 +242,11 @@ export default defineBackground(() => {
       if (sender.id !== browser.runtime.id) return undefined;
       const communityReply = communityWorker.handleMessage(message);
       if (communityReply) return communityReply;
-      const bookmarkReply = bookmarkWorker.handleMessage(message);
-      if (bookmarkReply) return bookmarkReply;
       const downloadReply = handleMediaDownloadMessage(message, sender);
       if (downloadReply) return downloadReply;
       const captureTabReply = handleTweetShotCaptureTab(message, sender);
       if (captureTabReply) return captureTabReply;
       const msg = message as { type?: string; observations?: unknown; sort?: unknown } | null;
-      if (msg?.type === MUTE_RESERVE_MESSAGE) {
-        return muteCoordinator.reserve();
-      }
-      if (msg?.type === MUTE_REFUND_MESSAGE) {
-        const date = (message as { date?: unknown }).date;
-        if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-          return Promise.resolve({ ok: false });
-        }
-        return muteCoordinator.refund(date).then(() => ({ ok: true }));
-      }
-      if (msg?.type === MUTE_WAIT_SLOT_MESSAGE) {
-        return muteCoordinator.waitSlot();
-      }
       if (msg?.type === RULE_HIT_MESSAGE) {
         return withModules((modules) => {
           if (!modules.filter) return { ok: true };
@@ -438,27 +396,6 @@ export default defineBackground(() => {
             popupUrl: browser.runtime.getURL(
               `/popup.html?view=profile&panel=1${profileHandle ? `&handle=${encodeURIComponent(profileHandle)}` : ''}`,
             ),
-            openWindow: (url) =>
-              browser.windows.create({ url, type: 'popup', width: 420, height: 680 }),
-            openTab: (url) => browser.tabs.create({ url }),
-          });
-        });
-      }
-      if (msg?.type === 'feedsieve:open-studio-panel') {
-        const requested = (message as { view?: unknown }).view;
-        const targetView =
-          requested === 'studioContent' || requested === 'write' ? requested : 'studioOverview';
-        return withModules((modules) => {
-          if (targetView === 'write' ? !modules.write : !modules.studio) {
-            return { opened: false, via: null };
-          }
-          void browser.storage.session
-            .set({ [PANEL_VIEW_REQUEST_KEY]: { view: targetView, at: Date.now() } })
-            .catch(() => undefined);
-          return openProfilePanel({
-            sidePanel: getChromeSidePanel(),
-            windowId: sender.tab?.windowId,
-            popupUrl: browser.runtime.getURL(`/popup.html?view=${targetView}&panel=1`),
             openWindow: (url) =>
               browser.windows.create({ url, type: 'popup', width: 420, height: 680 }),
             openTab: (url) => browser.tabs.create({ url }),

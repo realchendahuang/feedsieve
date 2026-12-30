@@ -153,7 +153,6 @@ export function attachErrorCollectors(page, label = 'page') {
 export function buildRealisticStorageFixture(nowMs = Date.now(), options = {}) {
   const nowSec = Math.floor(nowMs / 1000);
   const dayMs = 24 * 60 * 60 * 1000;
-  const today = new Date(nowMs).toISOString().slice(0, 10);
 
   const dayStart = new Date(nowMs);
   dayStart.setHours(0, 0, 0, 0);
@@ -212,37 +211,12 @@ export function buildRealisticStorageFixture(nowMs = Date.now(), options = {}) {
     ],
   });
 
-  const studioDailyStart = nowMs - 43 * dayMs;
-  const studioDaily = Array.from({ length: 44 }, (_, i) => ({
-    date: new Date(studioDailyStart + i * dayMs).toISOString().slice(0, 10),
-    impressions: 24_000 + (i % 7) * 3_500,
-    verifiedImpressions: 8_500 + (i % 5) * 1_200,
-    homeLinger: 0,
-    likes: 110 + i * 2,
-    replies: 22,
-    retweets: 14,
-    quotes: 5,
-    bookmarks: 40,
-    shares: 12,
-    profileVisits: 65,
-    follows: 16,
-    unfollows: 2,
-    postsCreated: 2,
-    repliesCreated: 3,
-    quotesCreated: 1,
-    notInterested: 0,
-    mutes: 0,
-    videoViews: 480,
-    mediaViews: 1_100,
-  }));
-
   const local = {
     uiLanguage: 'zh',
     installationId: 'e2e-installation-id',
     moduleSettingsV1: {
       hot: true,
       profile: true,
-      studio: true,
       write: true,
       filter: true,
       ai: true,
@@ -256,21 +230,6 @@ export function buildRealisticStorageFixture(nowMs = Date.now(), options = {}) {
       snapshot_version: '2026.12.18.1',
       body: snapshotBody,
       synced_at: nowMs - 15 * 60_000,
-    },
-    dailyStats: {
-      days: {
-        [today]: {
-          detected: 19,
-          blocked: 12,
-          unblocked: 1,
-          byCategory: {
-            copy_paste: 5,
-            adult_gray_traffic: 4,
-            scam_phishing: 2,
-            bot_spam: 1,
-          },
-        },
-      },
     },
     blockedAccounts: [
       { handle: 'spam_archive88', xUserId: '1001', blockedAt: nowMs - 18 * 60_000 },
@@ -329,94 +288,6 @@ export function buildRealisticStorageFixture(nowMs = Date.now(), options = {}) {
         note: '写过很扎实的性能文章',
         updatedAt: nowMs - 3600_000,
       },
-    },
-    creatorStudioIndexV1: {
-      lastHandle: 'self_reader',
-      handles: ['self_reader'],
-      updatedAt: nowMs,
-    },
-    'creatorStudioV1:self_reader': {
-      handle: 'self_reader',
-      updatedAt: nowMs,
-      overviewUpdatedAt: nowMs,
-      contentUpdatedAt: nowMs,
-      rewardsUpdatedAt: nowMs,
-      followers: { total: 14_200, verified: 3_100, active: 2_800 },
-      daily: studioDaily,
-      contentItems: [
-        {
-          postId: '2130300000000000020',
-          createdAt: nowMs - 2 * dayMs,
-          text: 'Tone UI 在 Chrome MV3 扩展里的落地实践总结',
-          isReply: false,
-          isArticle: false,
-          media: 'photo',
-          hasUrl: false,
-          metrics: {
-            impressions: 48_000,
-            likes: 420,
-            engagements: 980,
-            bookmarks: 210,
-            shares: 45,
-            follows: 62,
-            replies: 34,
-            retweets: 52,
-            profileVisits: 340,
-            detailExpands: 610,
-            urlClicks: 0,
-            hashtagClicks: 0,
-            permalinkClicks: 0,
-            mediaViews: 1200,
-            videoViews: 0,
-          },
-        },
-        {
-          postId: '2130300000000000021',
-          createdAt: nowMs - 4 * dayMs,
-          text: '分享一套离线可复现的 Playwright MV3 扩展测试架构',
-          isReply: false,
-          isArticle: true,
-          media: 'none',
-          hasUrl: true,
-          metrics: {
-            impressions: 29_500,
-            likes: 260,
-            engagements: 540,
-            bookmarks: 165,
-            shares: 30,
-            follows: 38,
-            replies: 19,
-            retweets: 28,
-            profileVisits: 190,
-            detailExpands: 420,
-            urlClicks: 88,
-            hashtagClicks: 0,
-            permalinkClicks: 12,
-            mediaViews: 0,
-            videoViews: 0,
-          },
-        },
-      ],
-      videoDaily: [],
-      videoList: [],
-      rewards: {
-        capturedAt: nowMs,
-        enrolled: true,
-        totalEarnedUsd: 600,
-        nextPayoutDate: '2026-12-18',
-        payouts: [
-          { payoutDate: '2026-12-04', amountUsd: 164.2 },
-          { payoutDate: '2026-11-20', amountUsd: 128.5 },
-        ],
-      },
-    },
-    studioSettingsV1: {
-      homeSidebarCard: true,
-      pageEnhancements: true,
-    },
-    studioGuideStateV1: {
-      status: options.studioGuideStatus ?? 'idle',
-      startedAt: nowMs - 60_000,
     },
     composeScheduleV1: {
       composeHelper: true,

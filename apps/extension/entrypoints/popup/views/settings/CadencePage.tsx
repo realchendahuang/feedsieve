@@ -1,9 +1,4 @@
-import {
-  analyzeProfile,
-  buildAudienceHeatmap,
-  HEATMAP_SLOT_HOURS,
-  recommendWindowsFromAudience,
-} from '@feedsieve/metrics';
+import { analyzeProfile, HEATMAP_SLOT_HOURS } from '@feedsieve/metrics';
 import { useMemo, useState } from 'react';
 import {
   ToneBadge,
@@ -31,7 +26,6 @@ import {
 } from '../../../../src/lib/compose/schedule-slots';
 import { setScheduleSettings } from '../../../../src/lib/compose/schedule-store';
 import type { UiLanguage } from '../../../../src/lib/platform/i18n';
-import { getStudioData } from '../../../../src/lib/studio/studio-store';
 import { asCatalogEntry } from '../profile-model';
 import { AppIcon, IconButton, Row } from '../shared';
 
@@ -62,12 +56,10 @@ const COPY = {
     previewEmpty: '还没有时段记录',
     applyDefault: '套用默认节奏',
     appliedDefault: '已套用默认节奏',
-    recommend: '按受众与数据推荐',
-    recommendHint:
-      '优先按创作者工作室「受众」页的 7×24 活跃高峰推荐最多 3 个黄金时段；未同步受众时回退到自己主页的发帖爆款时段。',
-    recommendNone: '还没有足够的受众或主页数据，先打开 X 受众分析页或自己的主页刷一会儿',
+    recommend: '按主页数据推荐',
+    recommendHint: '按自己主页的发帖爆款时段推荐最多 3 个黄金时段。',
+    recommendNone: '还没有足够的主页数据，先打开自己的主页刷一会儿',
     recommended: (list: string) => `已换成 ${list}`,
-    recommendedAudience: (list: string) => `已按受众活跃高峰换成 ${list}`,
     invalidWindow: '结束时间要晚于开始时间',
   },
   en: {
@@ -98,13 +90,10 @@ const COPY = {
     previewEmpty: 'No posting windows yet',
     applyDefault: 'Use default cadence',
     appliedDefault: 'Default cadence applied',
-    recommend: 'Suggest from audience & data',
-    recommendHint:
-      'Prefers peak hours from Creator Studio Audience (7×24 active times); falls back to your own profile outlier periods.',
-    recommendNone:
-      'Not enough audience or profile data yet; open X Audience analytics or your profile first',
+    recommend: 'Suggest from profile data',
+    recommendHint: 'Suggests up to 3 peak hours based on your own profile outlier periods.',
+    recommendNone: 'Not enough profile data yet; browse your profile first',
     recommended: (list: string) => `Changed to ${list}`,
-    recommendedAudience: (list: string) => `Applied audience peaks: ${list}`,
     invalidWindow: 'End time must be later than start time',
   },
 } as const;
@@ -237,29 +226,6 @@ export default function CadencePage({
 
   async function recommend(): Promise<void> {
     const self = await getSelfHandle();
-    const studio = await getStudioData(self).catch(() => null);
-    if (studio?.audience && studio.audience.hourlyActivity.length > 0) {
-      const audienceMap = buildAudienceHeatmap(studio.audience.hourlyActivity);
-      const peaks = recommendWindowsFromAudience(audienceMap, 3);
-      if (peaks.length > 0) {
-        const labels = peaks.map(
-          (w) =>
-            `${formatClock(w.startHour * 60)}–${formatClock(Math.min(w.endHour * 60, 23 * 60 + 59))}`,
-        );
-        save({
-          windows: peaks.map((w, index) => ({
-            id: `aud${index + 1}-${Date.now().toString(36)}`,
-            days: [0, 1, 2, 3, 4, 5, 6],
-            start: formatClock(w.startHour * 60),
-            end: formatClock(Math.min(w.endHour * 60, 23 * 60 + 59)),
-            perHour: 1,
-          })),
-        });
-        notify(t.recommendedAudience(labels.join(language === 'zh' ? '、' : ', ')));
-        return;
-      }
-    }
-
     const entry = self
       ? asCatalogEntry(
           await browser.runtime

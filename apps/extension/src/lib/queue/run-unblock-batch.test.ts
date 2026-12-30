@@ -6,8 +6,6 @@ vi.mock('../community/blocked-accounts', () => ({
   getBlockedAccounts: vi.fn(),
   removeBlockedAccount: vi.fn(),
 }));
-vi.mock('../stats/local-stats', () => ({ bumpStat: vi.fn() }));
-vi.mock('../stats/daily-stats', () => ({ bumpDaily: vi.fn() }));
 vi.mock('../community/user-ids', () => ({ getUserId: vi.fn(), saveUserIds: vi.fn() }));
 vi.mock('@feedsieve/x-adapter', () => ({
   resolveUserIdByHandle: vi.fn(),
@@ -22,8 +20,6 @@ vi.mock('./block-safety', () => ({
 import { resolveUserIdByHandle, runNativeAction } from '@feedsieve/x-adapter';
 import { getBlockedAccounts, removeBlockedAccount } from '../community/blocked-accounts';
 import { getUserId } from '../community/user-ids';
-import { bumpDaily } from '../stats/daily-stats';
-import { bumpStat } from '../stats/local-stats';
 import { recordSafetyEvent } from './block-safety';
 
 const mockedGetBlocked = vi.mocked(getBlockedAccounts);
@@ -37,7 +33,7 @@ describe('runUnblockBatch（一键撤销）', () => {
     vi.clearAllMocks();
   });
 
-  it('全部成功：逐个撤销、移除记录、计入统计', async () => {
+  it('全部成功：逐个撤销、移除记录并记入安全账本', async () => {
     mockedGetBlocked.mockResolvedValue([
       { handle: 'a', xUserId: '111', blockedAt: 1 },
       { handle: 'b', xUserId: '222', blockedAt: 1 },
@@ -47,22 +43,6 @@ describe('runUnblockBatch（一键撤销）', () => {
     expect(result).toEqual({ unblocked: ['a', 'b'], failed: [] });
     expect(mockedRunNative).toHaveBeenCalledTimes(2);
     expect(removeBlockedAccount).toHaveBeenCalledTimes(2);
-    expect(bumpStat).toHaveBeenCalledTimes(2);
-    expect(bumpDaily).toHaveBeenCalledTimes(2);
-  });
-
-  it('全部成功：逐个撤销、移除记录、计入统计与安全账本', async () => {
-    mockedGetBlocked.mockResolvedValue([
-      { handle: 'a', xUserId: '111', blockedAt: 1 },
-      { handle: 'b', xUserId: '222', blockedAt: 1 },
-    ]);
-    mockedRunNative.mockResolvedValue({ ok: true });
-    const result = await runUnblockBatch();
-    expect(result).toEqual({ unblocked: ['a', 'b'], failed: [] });
-    expect(mockedRunNative).toHaveBeenCalledTimes(2);
-    expect(removeBlockedAccount).toHaveBeenCalledTimes(2);
-    expect(bumpStat).toHaveBeenCalledTimes(2);
-    expect(bumpDaily).toHaveBeenCalledTimes(2);
     expect(mockedRecordSafety).toHaveBeenCalledTimes(2);
   });
 

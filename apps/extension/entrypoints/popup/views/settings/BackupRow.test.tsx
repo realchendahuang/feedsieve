@@ -9,7 +9,6 @@ import { COMMUNITY_PACKS_STORAGE_KEY } from '../../../../src/lib/packs/pack-subs
 import { SAFETY_BUDGET_OVERRIDE_KEY } from '../../../../src/lib/queue/block-safety';
 import type { CustomFilterRule } from '../../../../src/lib/settings/custom-filter-rules';
 import { CUSTOM_FILTER_RULES_KEY } from '../../../../src/lib/settings/custom-filter-rules';
-import { STUDIO_SETTINGS_KEY } from '../../../../src/lib/studio/studio-store';
 import BackupRow from './BackupRow';
 
 const CATALOG: KeywordPackCatalog = {
@@ -230,7 +229,7 @@ describe('BackupRow customFilterRules', () => {
     expect(stored[CUSTOM_FILTER_RULES_KEY]).toEqual([]);
   });
 
-  it('导出与原子导入补齐 studioSettings / blockSafetyBudget / communityPackSubscriptions，且单次 set 落盘', async () => {
+  it('导出与原子导入补齐 blockSafetyBudget / communityPackSubscriptions，且单次 set 落盘', async () => {
     const samplePack = {
       schema_version: 1 as const,
       id: 'zh_promo_pack',
@@ -244,7 +243,6 @@ describe('BackupRow customFilterRules', () => {
       default_action: 'mark' as const,
       rules: [{ id: 'r1', name: { zh: '引流词' }, phrase: '加电报群' }],
     };
-    stored[STUDIO_SETTINGS_KEY] = { homeSidebarCard: true, pageEnhancements: false };
     stored[SAFETY_BUDGET_OVERRIDE_KEY] = { dailyLimit: 650 };
     stored[COMMUNITY_PACKS_STORAGE_KEY] = {
       version: 1,
@@ -284,14 +282,9 @@ describe('BackupRow customFilterRules', () => {
 
     const exportedText = await exportedBlob!.text();
     const exportedJson = JSON.parse(exportedText) as {
-      studioSettings?: { homeSidebarCard: boolean; pageEnhancements: boolean };
       blockSafetyBudget?: number | null;
       communityPackSubscriptions?: Record<string, { id: string; actionOverride?: string }>;
     };
-    expect(exportedJson.studioSettings).toEqual({
-      homeSidebarCard: true,
-      pageEnhancements: false,
-    });
     expect(exportedJson.blockSafetyBudget).toBe(650);
     expect(exportedJson.communityPackSubscriptions?.zh_promo_pack?.actionOverride).toBe('fold');
 
@@ -317,10 +310,6 @@ describe('BackupRow customFilterRules', () => {
     });
 
     expect(setMock).toHaveBeenCalledTimes(1);
-    expect(stored[STUDIO_SETTINGS_KEY]).toEqual({
-      homeSidebarCard: true,
-      pageEnhancements: false,
-    });
     expect(stored[SAFETY_BUDGET_OVERRIDE_KEY]).toEqual({ dailyLimit: 650 });
     expect(
       (

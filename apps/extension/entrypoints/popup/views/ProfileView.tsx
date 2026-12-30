@@ -53,10 +53,8 @@ import {
 } from '../../../src/lib/insight/profile-catalog';
 import type { CreatorListItem } from '../../../src/lib/insight/profile-summary';
 import { INSIGHT_READ_MESSAGE } from '../../../src/lib/insight/read-tracker';
-import { drawProfileShareCard, pickSharePosts } from '../../../src/lib/insight/share-card';
 import { API_BASE } from '../../../src/lib/platform/api-base';
 import { UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
-import { canvasToBlob } from '../../../src/lib/share/canvas-kit';
 import { Avatar, PostActions, readableText, shortAgo, VerifiedMark } from './post-parts';
 import {
   asCatalogEntry,
@@ -84,7 +82,6 @@ import { AllNotesDirectory, ProfileCrmBar } from './ProfileCrmSection';
 import ProfileLeaderboard from './ProfileLeaderboard';
 import { AppIcon, HelpIcon, IconButton, SkeletonList, Toggle } from './shared';
 import { useListPosition } from './use-list-position';
-import YearHeatmapCard from './YearHeatmapCard';
 
 const PAGE_SIZE = 20;
 const UPDATE_DEBOUNCE_MS = 500;
@@ -559,7 +556,6 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
   const [exportOpen, setExportOpen] = useState(false);
   const remoteCacheRef = useRef(new Map<string, { at: number; entry: CatalogEntry }>());
   const [profileLine, setProfileLine] = useState<boolean | null>(null);
-  const [shareBusy, setShareBusy] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [visited, setVisited] = useState<Set<string>>(() => new Set());
   const [fillingHandle, setFillingHandle] = useState<string | null>(null);
@@ -889,49 +885,6 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
     }
   }
 
-  async function shareImage(): Promise<void> {
-    if (!handle || !entry || shareBusy) return;
-    setShareBusy(true);
-    const postCount = Object.keys(entry.posts).length;
-    const cardPosts = pickSharePosts(Object.values(entry.posts)).map((post) => ({
-      post,
-      multiple: analysis.scores.get(post.postId)?.multiple ?? null,
-    }));
-    const { account } = entry;
-    try {
-      const canvas = await drawProfileShareCard({
-        handle: account.handle,
-        ...(account.displayName ? { displayName: account.displayName } : {}),
-        ...(account.avatarUrl ? { avatarUrl: account.avatarUrl } : {}),
-        tier: accountTier(account.followers),
-        medianViews: analysis.baseline?.medianViews ?? null,
-        outlierRate: analysis.outlierRate,
-        postCount,
-        posts: cardPosts,
-        lang: language,
-        date: new Date(now),
-      });
-      const blob = await canvasToBlob(canvas);
-      try {
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-        notify(t.profileImageCopied);
-      } catch {
-        // 剪贴板写不进图片（权限或环境限制）就退回下载，别让用户白点一次
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `feedsieve-${handle}-${new Date(now).toISOString().slice(0, 10)}.png`;
-        link.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-        notify(t.profileImageDownloaded);
-      }
-    } catch {
-      notify(t.profileActionFailed);
-    } finally {
-      setShareBusy(false);
-    }
-  }
-
   function exportCsv(): void {
     if (!handle) return;
     setExportOpen(false);
@@ -1095,15 +1048,6 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
           onClick={() => void copyForAi()}
         />
       ) : null}
-      {hasPosts && analysis.baseline ? (
-        <IconButton
-          icon="image"
-          label={t.profileShareImage}
-          hint={t.profileShareImageHint}
-          disabled={shareBusy}
-          onClick={() => void shareImage()}
-        />
-      ) : null}
       {hasPosts ? (
         <div className="profile-export-wrap">
           <ToneTooltip
@@ -1253,16 +1197,6 @@ export default function ProfileView({ language, notify, sendToXPage }: ProfileVi
       {crmBar}
       <BaselineLine analysis={analysis} entry={entry} now={now} language={language} />
       {profileLinePrompt}
-      <YearHeatmapCard
-        posts={posts}
-        baseline={analysis.baseline}
-        handle={entry.account.handle}
-        displayName={entry.account.displayName}
-        avatarUrl={entry.account.avatarUrl}
-        language={language}
-        notify={notify}
-        now={now}
-      />
 
       <Patterns
         analysis={analysis}

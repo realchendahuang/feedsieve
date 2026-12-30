@@ -33,16 +33,7 @@ import {
 } from './helpers/mv3-harness.mjs';
 import { buildXHomeHtml } from './helpers/x-fixtures.mjs';
 
-const POPUP_VIEWS = [
-  'hot',
-  'profile',
-  'studioOverview',
-  'studioContent',
-  'write',
-  'filter',
-  'ai',
-  'mute',
-];
+const POPUP_VIEWS = ['hot', 'profile', 'write', 'filter', 'ai'];
 
 const FORBIDDEN_POPUP_FILLER_PHRASES = [
   '以后在 X 发帖框点时钟',
@@ -263,7 +254,7 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
         if (view === 'filter') {
           await assertCleanViewActionBarIntegrity(popup, label);
         }
-        if (['hot', 'profile', 'studioOverview', 'write', 'filter', 'ai', 'mute'].includes(view)) {
+        if (['hot', 'profile', 'write', 'filter', 'ai'].includes(view)) {
           const shot = await captureScreenshot(
             popup,
             screenshotsDir,
@@ -304,8 +295,8 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
 
       const sectionCount = await popup.locator('.popup-content button.settings-ios-cell').count();
       assert(
-        sectionCount >= 10,
-        `[${dirLabel}] Expected >=10 settings sections, got ${sectionCount}`,
+        sectionCount >= 8,
+        `[${dirLabel}] Expected >=8 settings sections, got ${sectionCount}`,
       );
 
       for (let i = 0; i < sectionCount; i += 1) {
@@ -362,7 +353,7 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
     // === 3. Narrow Side Panel @ 300×680 ===
     await popup.setViewportSize({ width: 300, height: 680 });
     await popup.emulateMedia({ colorScheme: 'light' });
-    for (const view of ['hot', 'profile', 'filter', 'mute', 'settings']) {
+    for (const view of ['hot', 'profile', 'filter', 'settings']) {
       const label = `sidepanel300:${view}`;
       await popup.goto(`chrome-extension://${extensionId}/popup.html?view=${view}&panel=1`);
       await popup.waitForSelector('.popup-content', { timeout: 10_000 });
@@ -528,49 +519,7 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
       );
     }
 
-    // 4g. MuteView first-consent prompt verification
-    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=mute`);
-    await popup.waitForSelector('.popup-content input', { timeout: 10_000 });
-    await popup.locator('.popup-content input').first().fill('测试静音词E2E');
-    const muteAddBtn = popup.locator('.popup-content button:has-text("添加")').first();
-    if (await muteAddBtn.isEnabled()) {
-      await muteAddBtn.click();
-      await popup.waitForTimeout(250);
-      // Either consent prompt appears or it handles offline no-signer gracefully without crashing
-      await assertNoHorizontalOverflow(popup, 'mute:after-add');
-    }
-
-    // 4h. StudioContent filter/search -> empty SVG state -> reset CTA & ProfileView heatmap focus check
-    await popup.goto(`chrome-extension://${extensionId}/popup.html?view=studioContent`);
-    await waitForViewSettled(popup);
-    const studioSearch = popup
-      .locator('.popup-content input[type="search"], .popup-content input[type="text"]')
-      .first();
-    if ((await studioSearch.count()) > 0) {
-      await studioSearch.fill('Tone UI');
-      await popup.waitForTimeout(200);
-      await assertNoHorizontalOverflow(popup, 'studioContent:filtered');
-
-      // Filter to zero results -> verify search SVG illustration + reset CTA recovery
-      await studioSearch.fill('___nonexistent_e2e_query_999___');
-      await popup.waitForTimeout(240);
-      const studioEmptySvg = popup.locator(
-        '.popup-content [data-slot="empty-state"] svg[data-slot="empty-illustration"]',
-      );
-      await studioEmptySvg.first().waitFor({ state: 'visible', timeout: 5_000 });
-      const studioResetBtn = popup
-        .locator('.popup-content [data-slot="empty-actions"] button')
-        .first();
-      if ((await studioResetBtn.count()) > 0) {
-        await studioResetBtn.click();
-        await popup.waitForTimeout(200);
-        assert.equal(
-          await studioEmptySvg.count(),
-          0,
-          'Clicking StudioContent empty-state reset CTA must restore content list',
-        );
-      }
-    }
+    // 4g. ProfileView heatmap focus check
     await popup.goto(`chrome-extension://${extensionId}/popup.html?view=profile`);
     await waitForViewSettled(popup);
     const heatmapCells = popup.locator(
@@ -674,92 +623,6 @@ export async function runPopupSuite({ screenshotsDir = null, skipBrandCheck = fa
       'system',
       'Selecting 跟随系统 in Settings General must restore system theme pref',
     );
-
-    // 4j. New MuteView dual-segmented workbench + signer_unavailable seamless fallback to local keyword filter
-    const mutePage = await context.newPage();
-    await mutePage.addInitScript(() => {
-      const api = globalThis.chrome?.tabs;
-      if (!api) return;
-      const origQuery = api.query.bind(api);
-      api.query = (queryInfo, callback) => {
-        const wantsActive = Boolean(queryInfo && queryInfo.active && queryInfo.currentWindow);
-        const run = async () => {
-          const tabs = await origQuery(wantsActive ? { url: 'https://x.com/*' } : queryInfo);
-          if (!wantsActive) return tabs;
-          return tabs.map((tab, idx) => (idx === 0 ? { ...tab, active: true } : tab));
-        };
-        if (typeof callback === 'function') {
-          void run().then(callback);
-          return undefined;
-        }
-        return run();
-      };
-      const origSend = api.sendMessage.bind(api);
-      api.sendMessage = (tabId, message, callback) => {
-        if (
-          message &&
-          typeof message.type === 'string' &&
-          message.type.startsWith('feedsieve:mute-')
-        ) {
-          const reply = { ok: false, code: 'signer_unavailable' };
-          if (typeof callback === 'function') {
-            callback(reply);
-            return undefined;
-          }
-          return Promise.resolve(reply);
-        }
-        return origSend(tabId, message, callback);
-      };
-    });
-    await mutePage.setViewportSize({ width: 420, height: 600 });
-    await mutePage.emulateMedia({ colorScheme: 'light' });
-    const muteCollector = attachErrorCollectors(mutePage, 'mute-fallback');
-
-    await mutePage.goto(`chrome-extension://${extensionId}/popup.html?view=mute`);
-    await waitForViewSettled(mutePage);
-    await mutePage.locator('.mute-bridge').waitFor({ state: 'visible', timeout: 8_000 });
-    await assertNoHorizontalOverflow(mutePage, 'mute:signer-bridge');
-    await assertNoMinFontViolation(mutePage, 'mute:signer-bridge', 12);
-
-    const bridgeShot = await captureScreenshot(
-      mutePage,
-      screenshotsDir,
-      'e2e-mute-bridge-fallback.png',
-    );
-    if (bridgeShot) screenshots.push(bridgeShot);
-
-    // Add a phrase directly to local keyword filter via the signer_unavailable fallback button
-    await mutePage.locator('.mute-add-form input').first().fill('降级转本地测试词E2E');
-    const addLocallyBtn = mutePage.locator('.mute-add-form button[type="submit"]').first();
-    assert.match(
-      (await addLocallyBtn.innerText()).trim(),
-      /添加到本地|Add locally/,
-      'Under signer_unavailable, MuteView submit CTA must switch to local keyword fallback',
-    );
-    await addLocallyBtn.click();
-    await mutePage.waitForTimeout(300);
-
-    // Switch in-place to 推荐词包 segmented tab (no disjoint subpage jump)
-    const packsTabBtn = mutePage.locator('.popup-content button', { hasText: /推荐词包/ }).first();
-    await packsTabBtn.waitFor({ state: 'visible', timeout: 5_000 });
-    await packsTabBtn.click();
-    await mutePage.waitForTimeout(220);
-    await mutePage.locator('.mute-pack').first().waitFor({ state: 'visible', timeout: 5_000 });
-    await assertNoHorizontalOverflow(mutePage, 'mute:packs-tab');
-    const packsShot = await captureScreenshot(mutePage, screenshotsDir, 'e2e-mute-packs-tab.png');
-    if (packsShot) screenshots.push(packsShot);
-
-    // Import first pack locally and verify custom keyword rules persisted
-    const importPackBtn = mutePage.locator('.mute-pack button', { hasText: /导入本地/ }).first();
-    await importPackBtn.click();
-    await mutePage.waitForTimeout(300);
-    await mutePage.goto(`chrome-extension://${extensionId}/popup.html?view=keywords`);
-    await waitForViewSettled(mutePage);
-    await mutePage
-      .locator('.keyword-chips', { hasText: '降级转本地测试词E2E' })
-      .waitFor({ state: 'visible', timeout: 8_000 });
-    assertZeroConsoleErrors(muteCollector, 'mute-fallback', { allowOfflineNetworkErrors: true });
-    await mutePage.close();
 
     // 4k. Settings subpage empty states (SVG illustrations + CTA flow): Blocked / Allowlist / Cadence
     await worker.evaluate(async () => {

@@ -13,8 +13,6 @@ import type { BlockEvidence } from '../detection/detection-pipeline';
 import type { PendingBadge } from '../detection/page-scan-controller';
 import { createIcon } from '../insight/icons';
 import { mutateWithStableViewport } from '../platform/remove-tweets';
-import { bumpDaily } from '../stats/daily-stats';
-import { bumpStat } from '../stats/local-stats';
 import { communityVoteForDetection } from './block-core';
 import type { ManualActions } from './manual-actions';
 import { MARK_ATTRIBUTE, type ContentState } from './page-state';
@@ -87,8 +85,6 @@ export function createBadges(deps: {
     snippet?: string,
     displayName?: string,
     postId?: string | null,
-    /** 同一条推文的装饰被 X 冲掉后重建时为 false：不重复计入检测统计。 */
-    countAsNew = true,
   ): void {
     // 同一个 cell 被复用给另一条推文：旧徽章先删掉，否则下面 buildBadge 会跳过
     if (markedForOtherPost(cell, postId)) {
@@ -112,17 +108,6 @@ export function createBadges(deps: {
         displayName: displayName?.trim() || undefined,
       });
       state.notifyPageMarkedChanged();
-    }
-    // 本地统计：每次新标注 +1（扫描快照保证每个 cell 只标一次）；
-    // 已拉黑回显不是新发现，不计数；装饰被冲掉后的重建也不是新命中。
-    if (detection.source !== 'blocked' && countAsNew) {
-      // 连续 30 天战斗统计与总累计一起记（页面快照保证同 cell 不重复计数）
-      void bumpStat('detected').catch(() => {
-        // 统计写入失败不影响标注
-      });
-      void bumpDaily('detected').catch(() => {
-        // 同上，写失败静默
-      });
     }
   }
 

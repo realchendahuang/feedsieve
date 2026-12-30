@@ -1,5 +1,6 @@
 import { flavorOf } from '@feedsieve/shared';
 import { describe, expect, it } from 'vitest';
+import { formatGap } from './ai-check-runner';
 import {
   medianGap,
   MAX_REPLIES,
@@ -9,7 +10,6 @@ import {
   snowflakeMs,
   type PageTweet,
 } from './evidence';
-import { formatGap } from './share-card';
 
 const EPOCH = 1288834974657;
 const idAt = (ms: number, seq = 0) => ((BigInt(ms - EPOCH) << 22n) + BigInt(seq)).toString();

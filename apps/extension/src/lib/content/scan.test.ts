@@ -5,15 +5,12 @@ import type { RuntimeCommunity } from '../community/community-store';
 import { recordDetection } from '../detection/detection-log';
 import { PageScanController, SCAN_DEBOUNCE_MS } from '../detection/page-scan-controller';
 import { HIDDEN_TWEET_CELL_ATTRIBUTE, hideCellsSoon } from '../platform/remove-tweets';
-import { bumpStat } from '../stats/local-stats';
 import { createBadges } from './badges';
 import { createManualActions } from './manual-actions';
 import { createContentState, MARK_ATTRIBUTE } from './page-state';
 import { createScan } from './scan';
 
 vi.mock('../detection/detection-log', () => ({ recordDetection: vi.fn(async () => {}) }));
-vi.mock('../stats/local-stats', () => ({ bumpStat: vi.fn(async () => {}) }));
-vi.mock('../stats/daily-stats', () => ({ bumpDaily: vi.fn(async () => {}) }));
 
 function community(handles: string[] = []): RuntimeCommunity {
   return {
@@ -90,7 +87,6 @@ beforeEach(() => {
   // notifyPageMarkedChanged 会延迟 100ms 发 runtime 消息（标记变化广播）
   vi.stubGlobal('browser', { runtime: { sendMessage: vi.fn(async () => undefined) } });
   vi.mocked(recordDetection).mockClear();
-  vi.mocked(bumpStat).mockClear();
 });
 
 afterEach(() => {
@@ -139,7 +135,6 @@ describe('scanOne：X 重渲染后的装饰自愈', () => {
     const badges = cell.querySelectorAll('.fs-badge');
     expect(badges).toHaveLength(1);
     expect(vi.mocked(recordDetection)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(bumpStat)).toHaveBeenCalledTimes(1);
 
     // X 重渲染：把我们插的徽章冲掉，cell / article 节点本身还在
     badges[0]!.remove();
@@ -147,9 +142,8 @@ describe('scanOne：X 重渲染后的装饰自愈', () => {
 
     await scanOnce(ctx.controller, article);
     expect(cell.querySelectorAll('.fs-badge')).toHaveLength(1);
-    // 重建不是新命中：检测日志与统计都不重复
+    // 重建不是新命中：检测日志不重复
     expect(vi.mocked(recordDetection)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(bumpStat)).toHaveBeenCalledTimes(1);
   });
 
   it('动作栏被 X 重渲染后，下一轮扫描把手动拉黑按钮补回来', async () => {
@@ -261,7 +255,6 @@ describe('scanOne：X 重渲染后的装饰自愈', () => {
     expect(cell.querySelector('.fs-reason')?.textContent).toBe('名单命中');
     expect(ctx.state.pageMarked.get('spammer')?.category).toBe('other');
     expect(recordDetection).toHaveBeenCalledTimes(1);
-    expect(bumpStat).toHaveBeenCalledTimes(1);
 
     resolvedEntry = {
       handle: 'spammer',
@@ -282,7 +275,6 @@ describe('scanOne：X 重渲染后的装饰自愈', () => {
     expect(cell.querySelector('.fs-reason')?.textContent).toContain('6');
     expect(ctx.state.pageMarked.get('spammer')?.category).toBe('copy_paste');
     expect(recordDetection).toHaveBeenCalledTimes(1);
-    expect(bumpStat).toHaveBeenCalledTimes(1);
   });
 
   it('已关注与个人白名单账号的推文右下角不显示手动拉黑按钮，且加入保护后会摘掉旧按钮', async () => {

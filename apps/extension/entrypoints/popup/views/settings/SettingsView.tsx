@@ -6,12 +6,6 @@ import {
   getAiSettings,
   type AiCheckSettings,
 } from '../../../../src/lib/ai-check/client';
-import { BOOKMARK_STATS_MESSAGE } from '../../../../src/lib/bookmarks/bookmark-ingest';
-import type { BookmarkStats } from '../../../../src/lib/bookmarks/bookmark-store';
-import {
-  getLocalBridgeConfig,
-  subscribeLocalBridgeConfig,
-} from '../../../../src/lib/bridge/local-bridge-client';
 import type { CommunitySettings } from '../../../../src/lib/community/community-store';
 import {
   getScheduleSettings,
@@ -44,7 +38,6 @@ import {
 } from '../../../../src/lib/settings/ui-settings';
 import { useAccountNotesIndex } from '../ProfileCrmSection';
 import { AppIcon, SkeletonList, STRENGTH_LABELS, type AppIconName } from '../shared';
-import BookmarksBridgeDetail from './BookmarksBridgeDetail';
 import type { SettingsListTab, SettingsSection } from './pages';
 import {
   AboutDetail,
@@ -57,7 +50,6 @@ import {
   ListsDetail,
   ProfileDetail,
   SettingsGroupCard,
-  StudioDetail,
   WriteDetail,
 } from './SettingsSections';
 import { extensionVersion } from './shared';
@@ -205,8 +197,6 @@ export default function SettingsView({
   const [keywordRules, setKeywordRules] = useState<KeywordRuleSettings | null>(null);
   const [catalog, setCatalog] = useState<KeywordPackCatalog>(BUNDLED_KEYWORD_PACK_CATALOG);
   const [themeMode, setThemeMode] = useState<UiThemeMode>('system');
-  const [bookmarkCount, setBookmarkCount] = useState<number | null>(null);
-  const [bridgeEnabled, setBridgeEnabled] = useState<boolean>(false);
 
   useEffect(() => {
     let active = true;
@@ -229,19 +219,6 @@ export default function SettingsView({
     void getKeywordPackCatalog()
       .then((next) => {
         if (active) setCatalog(next);
-      })
-      .catch(() => undefined);
-    void browser.runtime
-      .sendMessage({ type: BOOKMARK_STATS_MESSAGE })
-      .then((res: unknown) => {
-        if (active && res && typeof res === 'object' && 'activeCount' in res) {
-          setBookmarkCount((res as BookmarkStats).activeCount);
-        }
-      })
-      .catch(() => undefined);
-    void getLocalBridgeConfig()
-      .then((cfg) => {
-        if (active) setBridgeEnabled(cfg.enabled);
       })
       .catch(() => undefined);
 
@@ -271,9 +248,6 @@ export default function SettingsView({
       }),
       subscribeKeywordPackCatalog((next) => {
         if (active) setCatalog(next);
-      }),
-      subscribeLocalBridgeConfig((cfg) => {
-        if (active) setBridgeEnabled(cfg.enabled);
       }),
     ];
     return () => {
@@ -345,13 +319,6 @@ export default function SettingsView({
             dimmed: !isOn('profile'),
           },
           {
-            id: 'studio',
-            label: t.studioNav,
-            icon: 'trending',
-            value: isOn('studio') ? onLabel : offLabel,
-            dimmed: !isOn('studio'),
-          },
-          {
             id: 'write',
             label: t.settingsNavWrite,
             icon: 'calendar',
@@ -404,17 +371,6 @@ export default function SettingsView({
         id: 'system',
         title: t.settingsGroupSystem,
         items: [
-          {
-            id: 'bridge',
-            label: t.settingsNavBridge,
-            icon: 'layers',
-            value:
-              bookmarkCount !== null && bookmarkCount > 0
-                ? `${bookmarkCount}${language === 'zh' ? ' 条' : ''}${bridgeEnabled ? ` · ${onLabel}` : ''}`
-                : bridgeEnabled
-                  ? onLabel
-                  : null,
-          },
           {
             id: 'data',
             label: t.groupData,
@@ -515,14 +471,6 @@ export default function SettingsView({
           onUpdateModule={onUpdateModule}
         />
       ) : null}
-      {section === 'studio' ? (
-        <StudioDetail
-          language={language}
-          notify={notify}
-          modules={modules}
-          onUpdateModule={onUpdateModule}
-        />
-      ) : null}
       {section === 'write' ? (
         <WriteDetail
           language={language}
@@ -559,7 +507,6 @@ export default function SettingsView({
           pauseDestructive={pauseDestructive}
         />
       ) : null}
-      {section === 'bridge' ? <BookmarksBridgeDetail language={language} notify={notify} /> : null}
       {section === 'data' ? (
         <DataDetail
           language={language}

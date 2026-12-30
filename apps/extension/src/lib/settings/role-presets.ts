@@ -15,7 +15,6 @@ export const ROLE_PRESET_IDS: readonly RolePresetId[] = ['reader', 'hunter', 'cr
 const MODULE_KEYS: readonly (keyof ModuleSettings)[] = [
   'hot',
   'profile',
-  'studio',
   'write',
   'aiCheck',
   'filter',
@@ -23,21 +22,19 @@ const MODULE_KEYS: readonly (keyof ModuleSettings)[] = [
 ];
 
 export const ROLE_PRESET_MODULES: Readonly<Record<RolePresetId, Readonly<ModuleSettings>>> = {
-  /** 纯净阅读：专注屏蔽水军与 AI 味，保留分享链接净化；关闭热帖、博主与创作工具。 */
+  /** 纯净阅读：专注屏蔽水军与 AI 味，保留分享链接净化；关闭热帖、博主与发帖排期。 */
   reader: {
     hot: false,
     profile: false,
-    studio: false,
     write: false,
     aiCheck: true,
     filter: true,
     shareMenu: true,
   },
-  /** 情报猎手：开启发现（热帖 + 博主）与屏蔽 + 分享增强；关闭创作数据与发帖排期。 */
+  /** 情报猎手：开启发现（热帖 + 博主）与屏蔽 + 分享增强；关闭发帖排期。 */
   hunter: {
     hot: true,
     profile: true,
-    studio: false,
     write: false,
     aiCheck: true,
     filter: true,
@@ -47,7 +44,6 @@ export const ROLE_PRESET_MODULES: Readonly<Record<RolePresetId, Readonly<ModuleS
   creator: {
     hot: true,
     profile: true,
-    studio: true,
     write: true,
     aiCheck: true,
     filter: true,

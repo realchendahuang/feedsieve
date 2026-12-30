@@ -25,7 +25,6 @@ describe('role-presets (3 档角色预设映射)', () => {
     expect(getRolePresetModules('reader')).toEqual({
       hot: false,
       profile: false,
-      studio: false,
       write: false,
       aiCheck: true,
       filter: true,
@@ -34,7 +33,6 @@ describe('role-presets (3 档角色预设映射)', () => {
     expect(getRolePresetModules('hunter')).toEqual({
       hot: true,
       profile: true,
-      studio: false,
       write: false,
       aiCheck: true,
       filter: true,

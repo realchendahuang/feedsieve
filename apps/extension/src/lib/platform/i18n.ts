@@ -46,23 +46,18 @@ export const UI_COPY = {
     statBookmarks: '收藏',
     hot: '热帖',
     profileNav: '博主',
-    studioNav: '创作数据',
-    studioOverviewNav: '概览',
-    studioContentNav: '内容',
     writeNav: '排期',
     aiNav: 'AI 号',
     filterNav: '黑名单',
     discoverNav: '发现',
     creatorNav: '创作',
     noiseNav: '屏蔽',
-    muteNav: '静音词',
     discoverTabTitle: '热帖榜与博主画像',
-    creatorTabTitle: '创作者数据、内容漏斗与排期',
+    creatorTabTitle: '发帖排期与文章编辑辅助',
     hotTabTitle: '正在火的帖子',
     profileTabTitle: '博主的数据画像',
-    studioTabTitle: '创作者工作室数据与收益校准',
     writeTabTitle: '发帖时间与辅助',
-    noiseTabTitle: '黑名单、AI 号与静音词',
+    noiseTabTitle: '黑名单与 AI 号',
     globalTabTitle: '模块开关、语言与数据',
     profileNotOnProfile: '打开一个博主的主页',
     profileNotOnProfileHint:
@@ -138,11 +133,6 @@ export const UI_COPY = {
       `新开一个 X 搜索页：${query}。和你自己搜一样，搜到的帖子会自动收进来；扩展不会替你翻页。`,
     profileCopyAi: '复制 Top 20 给 AI',
     profileCopied: '已复制',
-    profileShareImage: '分享洞察图',
-    profileShareImageHint:
-      '画一张 4:5 的主页洞察图（中位浏览、爆款率、最近三条帖子），复制到剪贴板，直接贴进聊天窗口或发 X。',
-    profileImageCopied: '已复制图片',
-    profileImageDownloaded: '已存为图片',
     profileExportCsv: '导出 CSV',
     profileExportMd: '导出 Markdown',
     profileExportMenu: '导出',
@@ -477,7 +467,6 @@ export const UI_COPY = {
         | 'shareSettings'
         | 'tweetShotPrefs'
         | 'customFilterRules'
-        | 'studioSettings'
         | 'blockSafetyBudget'
         | 'communityPackSubscriptions',
       count: number,
@@ -503,8 +492,6 @@ export const UI_COPY = {
           return `推文截图偏好（${count} 项）`;
         case 'customFilterRules':
           return `自定义过滤规则（${count} 条）`;
-        case 'studioSettings':
-          return `创作者工作室偏好（${count} 项）`;
         case 'blockSafetyBudget':
           return `每日拉黑额度（${count} 项）`;
         case 'communityPackSubscriptions':
@@ -538,7 +525,6 @@ export const UI_COPY = {
     settingsNavFilter: '过滤与净化',
     settingsNavAi: 'AI 号检测',
     settingsNavLists: '名单管理',
-    settingsNavBridge: '本地书签与 Agent 桥',
     settingsStateOn: '开',
     settingsStateOff: '已关闭',
     settingsStateLocal: '仅本地',
@@ -563,7 +549,6 @@ export const UI_COPY = {
       '关掉后对应 tab 消失，页面上的功能和注入一起停用；本地数据保留，重新打开即恢复。',
     moduleHotHint: '页面上的流速/量级标注、单帖实时数据浮层、热帖采集和已读记录。',
     moduleProfileHint: '资料卡下的人气行、账号备注与历史对话，以及主页帖子库采集与补全。',
-    moduleStudioHint: '创作者工作室后台分析、收益校准、原位工具条与可选首页速览。',
     moduleWriteHint: '发帖框排期、发帖节奏和文章编辑增强。',
     moduleAiModuleHint: '评论区里的 AI 标签、折叠条，以及回复旁的检测按钮。',
     moduleFilterHint: '自动标黄、界面净化、过滤规则与名单。',
@@ -600,12 +585,6 @@ export const UI_COPY = {
     postActionsTitle: '分享菜单扩展',
     actionMediaDownload: '下载媒体',
     actionMediaDownloadHint: '默认关闭；开启后仅在推文自身含图/视频时出现在分享菜单（不占底栏）。',
-    actionThreadUnroll: '展开串推阅读 / Markdown',
-    actionThreadUnrollHint:
-      '默认关闭；开启后仅在详情页且同作者 ≥2 条串推时出现在分享菜单（不占底栏）。',
-    actionInlineTranslate: '端侧翻译',
-    actionInlineTranslateHint:
-      '默认关闭；开启后仅对外语帖子出现在分享菜单，调用 Chrome 138+ Translator API（不占底栏）。',
     moduleCompose: '发帖辅助',
     moduleComposeHint: '发帖框排期、发帖节奏和文章编辑增强。',
     cadence: '发帖节奏',
@@ -630,18 +609,6 @@ export const UI_COPY = {
       '选择聊天预览代理域名（fixupx / fxtwitter / vxtwitter），适合在 Discord、Telegram 展图播视频；使用 fixupx 或 fxtwitter 时按住 Alt/Option 点击可追加 /zh 生成中文翻译卡片。只写文本到剪贴板，不向代理站发请求。',
     hotSettings: '热帖设置',
     profileSettings: '博主设置',
-    studioSettings: '创作数据设置',
-    studioPageEnhance: '后台页原位增强',
-    studioPageEnhanceHint:
-      '在 X 数据分析内容页顶部显示 15 项指标导出条、在视频页修复 Untitled 标题、在收益页叠加个人 RPM 校准条。',
-    studioSidebarCard: '首页右侧栏创作速览',
-    studioSidebarCardHint:
-      '默认关闭。开启后在 X 首页右侧栏展示极简 3 行速览卡（本期预估或冲刺进度、近 14 天净涨粉与蓝V占比）。',
-    studioClear: '清空本机创作数据',
-    studioClearAction: '清空',
-    studioClearHint:
-      '删除本机保存的创作者工作室快照（日线曝光、内容 15 项指标、受众、视频与收益记录）；绝不影响 X 账号本身。',
-    studioCleared: '已清空本机创作数据',
     writeSettings: '排期设置',
     aiSettings: 'AI 号设置',
     filterSettings: '黑名单设置',
@@ -728,23 +695,18 @@ export const UI_COPY = {
     statBookmarks: 'Bookmarks',
     hot: 'Hot',
     profileNav: 'Profile',
-    studioNav: 'Analytics',
-    studioOverviewNav: 'Overview',
-    studioContentNav: 'Content',
     writeNav: 'Schedule',
     aiNav: 'AI',
     filterNav: 'Spam',
     discoverNav: 'Discover',
-    creatorNav: 'Studio',
+    creatorNav: 'Write',
     noiseNav: 'Filter',
-    muteNav: 'Keywords',
     discoverTabTitle: 'Hot posts and creator profiles',
-    creatorTabTitle: 'Creator analytics, content funnel and schedule',
+    creatorTabTitle: 'Posting schedule and article editor helpers',
     hotTabTitle: 'Posts taking off right now',
     profileTabTitle: "A creator's numbers",
-    studioTabTitle: 'Creator Studio analytics and payout calibration',
     writeTabTitle: 'Posting times and helpers',
-    noiseTabTitle: 'Spam accounts, AI replies and keywords',
+    noiseTabTitle: 'Spam accounts and AI replies',
     globalTabTitle: 'Modules, language and data',
     profileNotOnProfile: 'Open a creator’s profile',
     profileNotOnProfileHint:
@@ -820,11 +782,6 @@ export const UI_COPY = {
       `Opens an X search: ${query}. Same as searching yourself; results are collected automatically, and the extension never pages through them for you.`,
     profileCopyAi: 'Copy top 20 for AI',
     profileCopied: 'Copied',
-    profileShareImage: 'Copy insight image',
-    profileShareImageHint:
-      'Draws a 4:5 profile insight card (median views, outlier rate, three recent posts) and copies it to the clipboard.',
-    profileImageCopied: 'Image copied',
-    profileImageDownloaded: 'Image saved',
     profileExportCsv: 'Export CSV',
     profileExportMd: 'Export Markdown',
     profileExportMenu: 'Export',
@@ -1162,7 +1119,6 @@ export const UI_COPY = {
         | 'shareSettings'
         | 'tweetShotPrefs'
         | 'customFilterRules'
-        | 'studioSettings'
         | 'blockSafetyBudget'
         | 'communityPackSubscriptions',
       count: number,
@@ -1188,8 +1144,6 @@ export const UI_COPY = {
           return `Tweet screenshot preferences (${count})`;
         case 'customFilterRules':
           return `Custom filter rules (${count})`;
-        case 'studioSettings':
-          return `Creator Studio preferences (${count})`;
         case 'blockSafetyBudget':
           return `Daily block budget (${count})`;
         case 'communityPackSubscriptions':
@@ -1223,7 +1177,6 @@ export const UI_COPY = {
     settingsNavFilter: 'Filter & cleaner UI',
     settingsNavAi: 'AI detection',
     settingsNavLists: 'Lists',
-    settingsNavBridge: 'Bookmarks & Bridge',
     settingsStateOn: 'On',
     settingsStateOff: 'Off',
     settingsStateLocal: 'Local',
@@ -1250,8 +1203,6 @@ export const UI_COPY = {
       'Velocity and tier labels, live on-post data insights, hot-post collection, and read tracking.',
     moduleProfileHint:
       'Profile popularity line, private notes & conversations, and profile post collection and filling.',
-    moduleStudioHint:
-      'Creator Studio analytics, payout calibration, on-page helpers and optional home card.',
     moduleWriteHint: 'Composer scheduling, posting cadence, and article editor helpers.',
     moduleAiModuleHint: 'AI pills, fold bars, and the check button next to replies.',
     moduleFilterHint: 'Auto-highlight, UI cleanup, spam rules and lists.',
@@ -1291,12 +1242,6 @@ export const UI_COPY = {
     actionMediaDownload: 'Download media',
     actionMediaDownloadHint:
       'Off by default. Shows in the share menu only on posts with their own media (never in the action bar).',
-    actionThreadUnroll: 'Thread reader / Markdown',
-    actionThreadUnrollHint:
-      'Off by default. Shows in the share menu only on detail pages with ≥2 same-author thread posts.',
-    actionInlineTranslate: 'On-device translate',
-    actionInlineTranslateHint:
-      'Off by default. Shows in the share menu only on foreign-language posts via Chrome 138+ Translator API.',
     moduleCompose: 'Composer helpers',
     moduleComposeHint: 'Composer scheduling, posting cadence, and the article editor.',
     cadence: 'Posting cadence',
@@ -1322,18 +1267,6 @@ export const UI_COPY = {
       'Choose an embed proxy (fixupx / fxtwitter / vxtwitter) for richer images and video in Discord or Telegram. Hold Alt/Option on fixupx or fxtwitter to append /en for inline translation. Text only; no requests are sent to proxy domains.',
     hotSettings: 'Hot settings',
     profileSettings: 'Profile settings',
-    studioSettings: 'Analytics settings',
-    studioPageEnhance: 'On-page studio helpers',
-    studioPageEnhanceHint:
-      'Adds a 15-metric export bar on Content analytics, restores Untitled video labels, and overlays RPM calibration on Rewards.',
-    studioSidebarCard: 'Home sidebar quick card',
-    studioSidebarCardHint:
-      'Off by default. Shows a compact 3-line creator summary card in the X home right column.',
-    studioClear: 'Clear local Creator Studio data',
-    studioClearAction: 'Clear',
-    studioClearHint:
-      'Deletes locally stored analytics snapshots (daily views, 15-metric content, audience, video, payouts). Your X account is untouched.',
-    studioCleared: 'Local Creator Studio data cleared',
     writeSettings: 'Schedule settings',
     aiSettings: 'AI settings',
     filterSettings: 'Spam settings',

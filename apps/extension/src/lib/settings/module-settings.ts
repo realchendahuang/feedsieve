@@ -14,8 +14,6 @@ export interface ModuleSettings {
   hot: boolean;
   /** 主页：资料卡人气行、主页帖子库采集与补全 */
   profile: boolean;
-  /** 创作数据：创作者工作室后台分析、收益校准、原位工具条与可选右侧栏速览 */
-  studio: boolean;
   /** 发帖：发帖框排期、发帖节奏、文章编辑器助手 */
   write: boolean;
   /** AI 味标签 / 折叠 / 回复上的检测按钮 */
@@ -29,7 +27,6 @@ export interface ModuleSettings {
 export const DEFAULT_MODULE_SETTINGS: ModuleSettings = {
   hot: true,
   profile: true,
-  studio: true,
   write: true,
   aiCheck: true,
   filter: true,
@@ -39,10 +36,9 @@ export const DEFAULT_MODULE_SETTINGS: ModuleSettings = {
 export function normalizeModuleSettings(raw: unknown): ModuleSettings {
   const value = (raw ?? {}) as Partial<ModuleSettings>;
   return {
-    // 旧版本只存过 aiCheck / shareMenu；缺省的模块一律按开处理
+    // 旧版本可能存过 studio / 缺省键；未知旧键静默忽略，缺省模块一律按开处理
     hot: value.hot !== false,
     profile: value.profile !== false,
-    studio: value.studio !== false,
     write: value.write !== false,
     aiCheck: value.aiCheck !== false,
     filter: value.filter !== false,

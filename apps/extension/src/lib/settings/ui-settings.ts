@@ -44,12 +44,8 @@ export interface UiSettings {
   searchDefaultLatest: boolean;
   /** 宽屏专注模式：收起右侧栏并放宽主时间线 */
   wideTimeline: boolean;
-  /** 推文动作栏附加：一键下载媒体（默认关闭隐藏） */
+  /** 推文分享菜单附加：一键下载媒体（默认关闭隐藏） */
   actionMediaDownload: boolean;
-  /** 推文动作栏附加：串推阅读 / 导出 Markdown（默认关闭隐藏） */
-  actionThreadUnroll: boolean;
-  /** 推文动作栏附加：端侧内联翻译（默认关闭隐藏） */
-  actionInlineTranslate: boolean;
   /** 弹窗 / 侧边栏外观主题：跟随系统、浅色或深色 */
   themeMode: UiThemeMode;
 }
@@ -68,8 +64,6 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   searchDefaultLatest: false,
   wideTimeline: false,
   actionMediaDownload: false,
-  actionThreadUnroll: false,
-  actionInlineTranslate: false,
   themeMode: 'system',
 };
 
@@ -145,8 +139,6 @@ export function normalizeUiSettings(raw: unknown): UiSettings {
     searchDefaultLatest: value.searchDefaultLatest === true,
     wideTimeline: value.wideTimeline === true,
     actionMediaDownload: value.actionMediaDownload === true,
-    actionThreadUnroll: value.actionThreadUnroll === true,
-    actionInlineTranslate: value.actionInlineTranslate === true,
     themeMode: normalizeUiThemeMode(value.themeMode),
   };
 }

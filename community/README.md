@@ -35,7 +35,6 @@ final blocklist = community ∪ maintainer
 - [`lists/official.json`](lists/official.json)：内容相同的机器版本，供扩展校验后建立本地索引。
 - [`lists/manifest.json`](lists/manifest.json)：版本、政策版本、条目数和两个文件的 SHA-256。
 - [`policy/v4.yaml`](policy/v4.yaml)：当前政策（2026-10-31 起）：阈值、独立性、规则命中佐证、误伤静音与维护者来源。
-- [`policy/v3.yaml`](policy/v3.yaml)：上一版政策，留档。
 - [`schema/account-list.schema.json`](schema/account-list.schema.json)：JSON 快照协议。
 - [`packs/`](packs/README.md)：社区主题过滤规则包（`filters/`）与 Starter Pack 关注清单（`starters/`），由 [`packs/index.json`](packs/index.json) 索引（零新增权限只读订阅，仅本地标黄/折叠，绝不自动拉黑、绝不计票）。
 

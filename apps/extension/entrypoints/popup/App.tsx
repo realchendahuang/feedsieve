@@ -85,14 +85,11 @@ import { useToneLiquidPill } from './views/use-tone-glass-pill';
 
 // 其余视图按需加载：打开弹窗只要热帖这一屏，没理由先把所有界面全部解析一遍。
 const ProfileView = lazy(() => import('./views/ProfileView'));
-const StudioOverviewView = lazy(() => import('./views/StudioOverviewView'));
-const StudioContentView = lazy(() => import('./views/StudioContentView'));
 const AiView = lazy(() => import('./views/AiView').then((module) => ({ default: module.AiView })));
 const WriteView = lazy(() =>
   import('./views/WriteView').then((module) => ({ default: module.WriteView })),
 );
 const CleanView = lazy(() => import('./views/CleanView'));
-const MuteView = lazy(() => import('./views/MuteView'));
 const SettingsView = lazy(() => import('./views/settings/SettingsView'));
 
 /**
@@ -101,15 +98,7 @@ const SettingsView = lazy(() => import('./views/settings/SettingsView'));
  * - 顶部单层栏：左侧当前场景二级液态胶囊，右侧唯一设置齿轮；
  * - 设置采用 iOS 设置页严格两层范式：点齿轮先进入一级分组目录，点某项进二级详情，左上角「< 设置」回一级目录。
  */
-type PopupView =
-  | 'hot'
-  | 'profile'
-  | 'studioOverview'
-  | 'studioContent'
-  | 'write'
-  | 'filter'
-  | 'ai'
-  | 'mute';
+type PopupView = 'hot' | 'profile' | 'write' | 'filter' | 'ai';
 
 function groupIcon(groupId: ModuleGroupId): AppIconName {
   switch (groupId) {
@@ -122,20 +111,8 @@ function groupIcon(groupId: ModuleGroupId): AppIconName {
   }
 }
 
-function moduleOfView(view: PopupView): ModuleId | null {
-  switch (view) {
-    case 'hot':
-    case 'profile':
-    case 'write':
-    case 'filter':
-    case 'ai':
-      return view;
-    case 'studioOverview':
-    case 'studioContent':
-      return 'studio';
-    case 'mute':
-      return null;
-  }
+function moduleOfView(view: PopupView): ModuleId {
+  return view;
 }
 
 function groupOfView(view: PopupView): ModuleGroupId {
@@ -143,21 +120,17 @@ function groupOfView(view: PopupView): ModuleGroupId {
     case 'hot':
     case 'profile':
       return 'discover';
-    case 'studioOverview':
-    case 'studioContent':
     case 'write':
       return 'creator';
     case 'filter':
     case 'ai':
-    case 'mute':
       return 'noise';
   }
 }
 
 function isViewEnabled(view: PopupView, settings: ModuleSettings | null): boolean {
   if (!settings) return true;
-  const moduleId = moduleOfView(view);
-  return moduleId === null ? true : moduleById(moduleId).enabled(settings);
+  return moduleById(moduleOfView(view)).enabled(settings);
 }
 
 function subViewsForGroup(groupId: ModuleGroupId, settings: ModuleSettings | null): PopupView[] {
@@ -169,64 +142,34 @@ function subViewsForGroup(groupId: ModuleGroupId, settings: ModuleSettings | nul
         ...(isOn('profile') ? (['profile'] as const) : []),
       ];
     case 'creator':
-      return [
-        ...(isOn('studio') ? (['studioOverview', 'studioContent'] as const) : []),
-        ...(isOn('write') ? (['write'] as const) : []),
-      ];
+      return isOn('write') ? (['write'] as const) : [];
     case 'noise':
       return [
         ...(isOn('filter') ? (['filter'] as const) : []),
         ...(isOn('ai') ? (['ai'] as const) : []),
-        'mute',
       ];
   }
 }
 
-/** 当前视图所属模块被关掉后的落点：优先留在本组，其余跳到其它可用组，最后退到常驻静音词。 */
+/** 当前视图所属模块被关掉后的落点：优先留在本组，其余跳到其它可用组，全关时回退 filter。 */
 function fallbackViewFor(view: PopupView, settings: ModuleSettings | null): PopupView {
   const group = groupOfView(view);
   const sibling = subViewsForGroup(group, settings)[0];
   if (sibling) return sibling;
   for (const candidate of MODULE_GROUPS) {
     const first = subViewsForGroup(candidate.id, settings)[0];
-    if (first && first !== 'mute') return first;
+    if (first) return first;
   }
-  return 'mute';
-}
-
-function isStudioContentUrl(url: string | undefined): boolean {
-  if (!url) return false;
-  try {
-    const parsed = new URL(url);
-    return (
-      (parsed.hostname === 'x.com' || parsed.hostname === 'www.x.com') &&
-      /^\/i\/account_analytics\/content(\/|$)/.test(parsed.pathname)
-    );
-  } catch {
-    return false;
-  }
-}
-
-function isStudioUrl(url: string | undefined): boolean {
-  if (!url) return false;
-  try {
-    const parsed = new URL(url);
-    return (
-      (parsed.hostname === 'x.com' || parsed.hostname === 'www.x.com') &&
-      /^\/i\/(account_analytics|jf\/creators)(\/|$)/.test(parsed.pathname)
-    );
-  } catch {
-    return false;
-  }
+  return 'filter';
 }
 
 function parsePanelViewRequest(value: string | null): PopupView | null {
   switch (value) {
     case 'profile':
-    case 'studioOverview':
-    case 'studioContent':
     case 'write':
     case 'hot':
+    case 'filter':
+    case 'ai':
       return value;
     default:
       return null;
@@ -240,7 +183,7 @@ interface InitialRoute {
   settings: SettingsRoute | null;
 }
 
-/** 旧链接参数兼容：`?view=lists&list=blocked`、`?view=keywords`、`?view=studio`、`?view=settings` 等。 */
+/** 旧链接参数兼容：`?view=lists&list=blocked`、`?view=keywords`、`?view=settings` 等。 */
 function parseRouteFromSearch(search: string): InitialRoute {
   const params = new URLSearchParams(search);
   const list = params.get('list');
@@ -250,19 +193,12 @@ function parseRouteFromSearch(search: string): InitialRoute {
       return { view: 'filter', settings: null };
     case 'profile':
       return { view: 'profile', settings: null };
-    case 'studio':
-    case 'studioOverview':
-      return { view: 'studioOverview', settings: null };
-    case 'studioContent':
-      return { view: 'studioContent', settings: null };
     case 'ai':
       return { view: 'ai', settings: null };
     case 'write':
       return { view: 'write', settings: null };
     case 'weekly':
       return { view: 'hot', settings: null };
-    case 'mute':
-      return { view: 'mute', settings: null };
     case 'lists':
     case 'overview':
       if (list === 'blocked' || list === 'allowlist' || list === 'following') {
@@ -330,7 +266,7 @@ export default function App() {
   // 每个分组各自记住最近停留的二级 tab，切去别的组再回来停在原处。
   const lastGroupView = useRef<Record<ModuleGroupId, PopupView>>({
     discover: groupOfView(route.view) === 'discover' ? route.view : 'hot',
-    creator: groupOfView(route.view) === 'creator' ? route.view : 'studioOverview',
+    creator: groupOfView(route.view) === 'creator' ? route.view : 'write',
     noise: groupOfView(route.view) === 'noise' ? route.view : 'filter',
   });
 
@@ -398,9 +334,7 @@ export default function App() {
       let next = route.view;
       if (!isViewEnabled(next, modules)) next = fallbackViewFor(next, modules);
       if (!hasExplicitView && route.view === 'hot') {
-        if (isStudioContentUrl(tabUrl) && enabledIds.has('studio')) next = 'studioContent';
-        else if (isStudioUrl(tabUrl) && enabledIds.has('studio')) next = 'studioOverview';
-        else if (isProfileUrl(tabUrl) && enabledIds.has('profile')) next = 'profile';
+        if (isProfileUrl(tabUrl) && enabledIds.has('profile')) next = 'profile';
         else if (enabledIds.has('hot')) next = 'hot';
         else next = fallbackViewFor('hot', modules);
       }
@@ -827,18 +761,12 @@ export default function App() {
         return t.hot;
       case 'profile':
         return t.profileNav;
-      case 'studioOverview':
-        return t.studioOverviewNav;
-      case 'studioContent':
-        return t.studioContentNav;
       case 'write':
         return t.writeNav;
       case 'filter':
         return t.filterNav;
       case 'ai':
         return t.aiNav;
-      case 'mute':
-        return t.muteNav;
     }
   };
 
@@ -1053,12 +981,6 @@ export default function App() {
             {viewReady && !settingsOpen && effectiveView === 'profile' ? (
               <ProfileView language={language} notify={notify} sendToXPage={sendToXPage} />
             ) : null}
-            {viewReady && !settingsOpen && effectiveView === 'studioOverview' ? (
-              <StudioOverviewView language={language} notify={notify} sendToXPage={sendToXPage} />
-            ) : null}
-            {viewReady && !settingsOpen && effectiveView === 'studioContent' ? (
-              <StudioContentView language={language} notify={notify} />
-            ) : null}
             {viewReady && !settingsOpen && effectiveView === 'write' ? (
               <WriteView
                 language={language}
@@ -1092,9 +1014,6 @@ export default function App() {
                 communityEligible={communityEligible}
                 communityLoading={communityEntriesLoading}
               />
-            ) : null}
-            {viewReady && !settingsOpen && effectiveView === 'mute' ? (
-              <MuteView language={language} notify={notify} sendToXPage={sendToXPage} />
             ) : null}
             {viewReady && settings ? (
               <SettingsView

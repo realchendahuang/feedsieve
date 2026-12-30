@@ -27,14 +27,7 @@
  * 桥挂掉只影响扩展自己的数据来源，不影响页面：所有异常都在桥这一侧消化。
  */
 
-import {
-  isBookmarkOperation,
-  isStudioOperation,
-  mayMatchEndpoint,
-  parseBookmarkResponse,
-  parseStudioResponse,
-  parseXApiResponse,
-} from '@feedsieve/x-adapter';
+import { mayMatchEndpoint, parseXApiResponse } from '@feedsieve/x-adapter';
 import {
   graphqlOperation,
   isScheduledListOperation,
@@ -52,10 +45,6 @@ export const XHR_ITEMS_EVENT = 'feedsieve:xhr-items';
 export const XHR_REPLAY_EVENT = 'feedsieve:xhr-replay';
 /** 预排期列表 / 新建 / 修改 / 删除（只读，供「落笔」模块记录）。 */
 export const SCHEDULED_EVENT = 'feedsieve:scheduled';
-/** 创作者工作室与数据分析后台响应（纯本地私密通道，绝不进入热榜与众包）。 */
-export const STUDIO_DATA_EVENT = 'feedsieve:studio-data';
-/** 书签时间线 / 收藏变更 / TweetDetail 串推响应（纯本地被动收割，零额外请求、零上传）。 */
-export const BOOKMARK_DATA_EVENT = 'feedsieve:bookmark-data';
 /** MAIN world 安装标记：同时是幂等键，也是排查现场用的全局对象名。 */
 export const BRIDGE_MARKER = '__feedsieveMainBridge';
 
@@ -151,35 +140,11 @@ const SSR_FOLLOWUP_DELAY_MS = 800;
 const SSR_SYNTHETIC_URL = 'https://x.com/graphql';
 const X_GRAPHQL_HOSTS = new Set(['x.com', 'api.x.com', 'twitter.com', 'api.twitter.com']);
 const X_GRAPHQL_POST_PATH_RE = /^\/(?:i\/api\/)?graphql(?:\/|$)/;
-const X_GRAPHQL_BARE_PATH_RE = /^\/(?:i\/api\/)?graphql\/?$/;
-const TWEET_DETAIL_OPS = new Set([
-  'TweetDetail',
-  'CachedFocalTweetQuery',
-  'TweetResultById',
-  'TweetResultByRestId',
-]);
 
 interface PendingRequestBody {
   settled: boolean;
   value: string | null;
   promise: Promise<string | null>;
-}
-
-function isBareGraphqlUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url, 'https://x.com');
-    if (parsed.protocol !== 'https:') return false;
-    if (!X_GRAPHQL_HOSTS.has(parsed.hostname.toLowerCase())) return false;
-    return X_GRAPHQL_BARE_PATH_RE.test(parsed.pathname);
-  } catch {
-    return false;
-  }
-}
-
-function wantsBookmarkInspect(url: string, operation: string | null): boolean {
-  if (isBookmarkOperation(operation)) return true;
-  if (operation !== null && TWEET_DETAIL_OPS.has(operation)) return true;
-  return operation === null && isBareGraphqlUrl(url);
 }
 
 function isGraphqlPostUrl(url: string): boolean {
@@ -251,8 +216,6 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     lastErrorAt: null,
   };
   const recent: string[] = [];
-  const recentStudio: string[] = [];
-  const recentBookmarks: string[] = [];
   const pendingBeforeReplay: string[] = [];
   let replayRequested = false;
   let inflight = 0;
@@ -299,8 +262,6 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
   const replayListener: EventListener = () => {
     replayRequested = true;
     for (const detail of recent) dispatch(XHR_ITEMS_EVENT, detail);
-    for (const detail of recentStudio) dispatch(STUDIO_DATA_EVENT, detail);
-    for (const detail of recentBookmarks) dispatch(BOOKMARK_DATA_EVENT, detail);
     // 内容脚本首次挂上监听：把此前提前到达的 SSR / fetch / XHR 首屏数据
     // 以非 replay 的首达事件补交一次（只交一次，不重复计流速），并再扫一遍新流出的 Suspense 脚本块。
     while (pendingBeforeReplay.length > 0) {
@@ -347,43 +308,6 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
         );
       }
       if (event) dispatch(SCHEDULED_EVENT, JSON.stringify(event));
-    } catch {
-      noteError();
-    }
-  };
-
-  const inspectStudio = (url: string, body: unknown, resolvedOperation?: string | null): void => {
-    try {
-      const operation = resolvedOperation ?? graphqlOperation(url);
-      if (!isStudioOperation(operation)) return;
-      const parsed = parseStudioResponse(operation, body, now());
-      if (!parsed) return;
-      const detail = JSON.stringify(parsed);
-      recentStudio.push(detail);
-      if (recentStudio.length > 4) recentStudio.shift();
-      dispatch(STUDIO_DATA_EVENT, detail);
-    } catch {
-      noteError();
-    }
-  };
-
-  const inspectBookmark = (
-    url: string,
-    requestBody: unknown,
-    body: unknown,
-    resolvedOperation?: string | null,
-  ): void => {
-    try {
-      const parsed = parseBookmarkResponse(url, body, {
-        operationName: resolvedOperation ?? null,
-        requestBody,
-        now: now(),
-      });
-      if (!parsed) return;
-      const detail = JSON.stringify(parsed);
-      recentBookmarks.push(detail);
-      if (recentBookmarks.length > 4) recentBookmarks.shift();
-      dispatch(BOOKMARK_DATA_EVENT, detail);
     } catch {
       noteError();
     }
@@ -493,15 +417,11 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     if (!url) return;
     const operation = graphqlOperation(url) ?? operationNameFromRequestBody(requestBody);
     const wantsScheduled = isScheduledOperation(operation);
-    const wantsStudio = isStudioOperation(operation);
-    const wantsBookmark = wantsBookmarkInspect(url, operation);
     // 节流放在 clone 之前：被节流掉的时间线轮询连 body 都不读
     const wantsTimeline = mayMatchEndpoint(url) && parseThrottle.allow(url, operation);
-    if (!wantsScheduled && !wantsStudio && !wantsBookmark && !wantsTimeline) return;
+    if (!wantsScheduled && !wantsTimeline) return;
     readBody((body) => {
       if (wantsScheduled) inspectScheduled(url, requestBody, body, operation);
-      if (wantsStudio) inspectStudio(url, body, operation);
-      if (wantsBookmark) inspectBookmark(url, requestBody, body, operation);
       if (wantsTimeline) inspectTimeline(url, body, false, operation);
     });
   };
@@ -643,10 +563,8 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
       }
       const operation = graphqlOperation(url) ?? operationNameFromRequestBody(requestBody);
       const wantsScheduled = isScheduledOperation(operation);
-      const wantsStudio = isStudioOperation(operation);
-      const wantsBookmark = wantsBookmarkInspect(url, operation);
       const wantsTimeline = mayMatchEndpoint(url) && parseThrottle.allow(url, operation);
-      if (!wantsScheduled && !wantsStudio && !wantsBookmark && !wantsTimeline) return;
+      if (!wantsScheduled && !wantsTimeline) return;
       let contentType = '';
       try {
         contentType = xhr.getResponseHeader('content-type') ?? '';
@@ -675,8 +593,6 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
         return;
       }
       if (wantsScheduled) inspectScheduled(url, requestBody, body, operation);
-      if (wantsStudio) inspectStudio(url, body, operation);
-      if (wantsBookmark) inspectBookmark(url, requestBody, body, operation);
       if (wantsTimeline) inspectTimeline(url, body, false, operation);
     } catch {
       noteError();
@@ -777,7 +693,6 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
         const body = JSON.parse(decoded) as unknown;
         state.parsed += 1;
         inspectTimeline(SSR_SYNTHETIC_URL, body, true);
-        inspectBookmark(SSR_SYNTHETIC_URL, null, body, null);
       } catch {
         state.skipped += 1;
       }

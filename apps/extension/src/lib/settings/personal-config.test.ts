@@ -272,8 +272,6 @@ describe('个人配置备份与迁移', () => {
         searchDefaultLatest: false,
         wideTimeline: false,
         actionMediaDownload: false,
-        actionThreadUnroll: false,
-        actionInlineTranslate: false,
         themeMode: 'system',
       },
       composeSchedule: {
@@ -288,7 +286,6 @@ describe('个人配置备份与迁移', () => {
       modules: {
         hot: true,
         profile: false,
-        studio: true,
         write: true,
         aiCheck: false,
         filter: true,
@@ -415,18 +412,35 @@ describe('个人配置备份与迁移', () => {
     expect(v1Prepared.next?.shareSettings).toBeUndefined();
     expect(v1Prepared.next?.tweetShotPrefs).toBeUndefined();
 
-    // 导入含废弃 shareCardPrefs 字段的旧版 v2 备份时静默忽略不报错
+    // 导入含废弃 shareCardPrefs / studioSettings / modules.studio / actionThreadUnroll / actionInlineTranslate 的旧版 v2 备份时静默忽略不报错
     const legacyShareCardBackup = parsePersonalConfigDocument(
       JSON.stringify({
         ...document(),
         schemaVersion: 2,
         shareCardPrefs: { backdrop: 'grad-dusk', ratio: '3:4', hideMetrics: true },
+        studioSettings: { homeSidebarCard: true, pageEnhancements: false },
+        modules: {
+          hot: true,
+          profile: true,
+          studio: false,
+          write: true,
+          aiCheck: true,
+          filter: true,
+          shareMenu: true,
+        },
+        uiSettings: {
+          cleanUi: true,
+          actionThreadUnroll: true,
+          actionInlineTranslate: true,
+        },
       }),
     );
     expect(legacyShareCardBackup.ok).toBe(true);
     if (legacyShareCardBackup.ok) {
       expect(legacyShareCardBackup.document.tweetShotPrefs).toBeUndefined();
       expect('shareCardPrefs' in legacyShareCardBackup.document).toBe(false);
+      expect('studioSettings' in legacyShareCardBackup.document).toBe(false);
+      expect(legacyShareCardBackup.document.uiSettings?.cleanUi).toBe(true);
     }
 
     // 旧版 v2 备份缺少后来新增的 hideMetrics 字段时按默认关闭补齐，不拒收
@@ -682,8 +696,6 @@ describe('个人配置备份与迁移', () => {
           searchDefaultLatest: false,
           wideTimeline: false,
           actionMediaDownload: false,
-          actionThreadUnroll: false,
-          actionInlineTranslate: false,
           themeMode: 'dark',
         },
       }),

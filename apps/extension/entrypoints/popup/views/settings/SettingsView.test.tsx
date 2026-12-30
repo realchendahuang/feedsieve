@@ -12,11 +12,10 @@ import { AllNotesDirectory } from '../ProfileCrmSection';
 import ToastHost from '../ToastHost';
 import AllowlistPage from './AllowlistPage';
 import ArticleBackups from './ArticleBackups';
-import BookmarksBridgeDetail from './BookmarksBridgeDetail';
 import CadencePage from './CadencePage';
 import CommunityPacksSection from './CommunityPacksSection';
 import FollowingPage from './FollowingPage';
-import { DataDetail, FilterDetail, GeneralDetail } from './SettingsSections';
+import { FilterDetail, GeneralDetail } from './SettingsSections';
 import SettingsView from './SettingsView';
 
 const mounted: Array<{ unmount: () => void }> = [];
@@ -325,7 +324,7 @@ describe('Settings subpages Tone UI alignment & empty states', () => {
     const customEl = await mount(
       React.createElement(SettingsView, {
         ...baseProps,
-        modules: { ...DEFAULT_MODULE_SETTINGS, studio: false, write: true },
+        modules: { ...DEFAULT_MODULE_SETTINGS, hot: false, write: true },
       }),
     );
     expect(customEl.querySelector('[data-testid="preset-custom"]')?.textContent).toContain(
@@ -336,91 +335,6 @@ describe('Settings subpages Tone UI alignment & empty states', () => {
         customEl.querySelector(`[data-testid="role-preset-${id}"]`)?.getAttribute('aria-checked'),
       ).toBe('false');
     }
-  });
-
-  it('renders BookmarksBridgeDetail with bookmark count, Markdown export, and default-off Local Bridge controls', async () => {
-    const notify = vi.fn();
-    const runtimeMock = (
-      browser.runtime as unknown as {
-        sendMessage: ReturnType<typeof vi.fn>;
-      }
-    ).sendMessage;
-    runtimeMock.mockImplementation(async (msg: { type?: string }) => {
-      if (msg?.type === 'feedsieve:bookmarks-stats') {
-        return {
-          total: 5,
-          activeCount: 5,
-          deletedCount: 0,
-          withMediaCount: 2,
-          withThreadCount: 1,
-          withQuoteCount: 0,
-          withArticleCount: 0,
-          withNoteCount: 0,
-          uniqueAuthors: 3,
-          folderCounts: {},
-          tagCounts: {},
-          topAuthors: [],
-        };
-      }
-      if (msg?.type === 'feedsieve:bookmarks-export-markdown') {
-        return {
-          count: 5,
-          exportedAt: Date.UTC(2026, 11, 18),
-          files: [],
-          bundleMarkdown:
-            '---\ntweet_id: "1"\n---\n<!-- feedsieve:start -->\nhi\n<!-- feedsieve:end -->\n',
-        };
-      }
-      return null;
-    });
-
-    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-md');
-    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-
-    const el = await mount(
-      React.createElement(BookmarksBridgeDetail, {
-        language: 'zh',
-        notify,
-      }),
-    );
-
-    expect(el.querySelector('[data-testid="bookmarks-active-count"]')?.textContent).toBe('5 条');
-    // 默认关闭：配对码与 5 项 Scope 勾选区默认隐藏
-    expect(el.querySelector('[data-testid="bridge-pair-code"]')).toBeNull();
-    expect(el.querySelector('[data-testid="bridge-scopes-list"]')).toBeNull();
-
-    // 一键导出 Obsidian Markdown
-    const exportBtn = el.querySelector<HTMLButtonElement>(
-      '[data-testid="bookmarks-export-md-btn"]',
-    )!;
-    await act(async () => {
-      exportBtn.click();
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-    expect(notify).toHaveBeenCalledWith('已导出 5 条书签（Markdown）');
-
-    // 显式开启 Local Bridge -> 自动生成 6 位配对码并展示 5 个只读 Scope 勾选
-    const enableSwitch = el.querySelector<HTMLElement>('[data-testid="bridge-enable-switch"]')!;
-    await act(async () => {
-      enableSwitch.click();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    const codeText = el.querySelector('[data-testid="bridge-pair-code"]')?.textContent?.trim();
-    expect(codeText).toMatch(/^\d{6}$/);
-    expect(el.querySelectorAll('[data-testid^="bridge-scope-"]')).toHaveLength(5);
-
-    // 勾选 bookmarks 域
-    const bookmarksScope = el.querySelector<HTMLElement>('[data-testid="bridge-scope-bookmarks"]')!;
-    await act(async () => {
-      bookmarksScope.click();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect((localStore.localBridgeConfigV1 as { scopes?: string[] } | undefined)?.scopes).toEqual([
-      'bookmarks',
-    ]);
-
-    createObjectURL.mockRestore();
-    revokeObjectURL.mockRestore();
   });
 
   it('renders CommunityPacksSection and refreshes official pack catalog from feedsieve.win', async () => {
@@ -521,43 +435,6 @@ describe('Settings subpages Tone UI alignment & empty states', () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
     expect(el.querySelector('[role="switch"][aria-label="隐藏「为你推荐」"]')).not.toBeNull();
-  });
-
-  it('DataDetail 清空创作数据需要二次确认', async () => {
-    const notify = vi.fn();
-    const el = await mount(
-      React.createElement(DataDetail, {
-        language: 'zh',
-        notify,
-        community: DEFAULT_COMMUNITY_SETTINGS,
-        onUpdateCommunity: vi.fn().mockResolvedValue(undefined),
-        onLanguageChange: vi.fn(),
-        onSyncCommunity: vi.fn().mockResolvedValue(undefined),
-        modules: DEFAULT_MODULE_SETTINGS,
-        onUpdateModule: vi.fn(),
-      }),
-    );
-
-    const findBtn = (label: string) =>
-      [...el.querySelectorAll<HTMLButtonElement>('button')].find(
-        (b) => !b.disabled && b.textContent?.trim() === label,
-      );
-    const clearBtn = findBtn(UI_COPY.zh.studioClearAction)!;
-    expect(clearBtn).toBeTruthy();
-
-    await act(async () => {
-      clearBtn.click();
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-    expect(notify).not.toHaveBeenCalled();
-    const confirmBtn = findBtn('确认清空')!;
-    expect(confirmBtn).toBeTruthy();
-
-    await act(async () => {
-      confirmBtn.click();
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-    expect(notify).toHaveBeenCalledWith(UI_COPY.zh.studioCleared);
   });
 
   it('SettingsView 监听 aiCheckSettingsV1 变化实时更新摘要', async () => {

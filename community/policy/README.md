@@ -1,6 +1,6 @@
 # FeedSieve Community Policy
 
-[`v3.yaml`](v3.yaml) 是当前公开政策，也是 API 常量测试的事实源。
+[`v4.yaml`](v4.yaml) 是当前公开政策，也是 API 常量测试的事实源。
 
 ## 决定是否进入最终名单的唯一公式
 

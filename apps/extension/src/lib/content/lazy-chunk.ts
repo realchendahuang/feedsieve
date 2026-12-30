@@ -1,6 +1,6 @@
 /**
  * 内容脚本按需加载 ESM 懒加载块（由 WXT 打包在 chunks/lazy-*.js）。
- * 仅允许固定 8 个随包本地块（零远程代码），严格拒绝未知路径；
+ * 仅允许固定 7 个随包本地块（零远程代码），严格拒绝未知路径；
  * 同名文件全局只发起一次 dynamic import，失败时不缓存以便后续重试。
  */
 export const ALLOWED_LAZY_CHUNKS = [
@@ -10,7 +10,6 @@ export const ALLOWED_LAZY_CHUNKS = [
   'lazy-note-editor.js',
   'lazy-post-insight.js',
   'lazy-search-assist.js',
-  'lazy-thread-reader.js',
   'lazy-tweet-shot.js',
 ] as const;
 
@@ -23,7 +22,6 @@ const CHUNK_PATHS = new Map<LazyChunkFileName, `/chunks/${LazyChunkFileName}`>([
   ['lazy-note-editor.js', '/chunks/lazy-note-editor.js'],
   ['lazy-post-insight.js', '/chunks/lazy-post-insight.js'],
   ['lazy-search-assist.js', '/chunks/lazy-search-assist.js'],
-  ['lazy-thread-reader.js', '/chunks/lazy-thread-reader.js'],
   ['lazy-tweet-shot.js', '/chunks/lazy-tweet-shot.js'],
 ]);
 

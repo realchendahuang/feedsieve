@@ -1,20 +1,13 @@
 import { outlierMultiple } from '@feedsieve/metrics';
-import { noteTimelineHealth, profileFromPath, tweetSelectors } from '@feedsieve/x-adapter';
+import { noteTimelineHealth, tweetSelectors } from '@feedsieve/x-adapter';
 import { createAiCheckCore } from '../src/lib/ai-check/ai-check-core';
-import { BOOKMARK_INGEST_MESSAGE } from '../src/lib/bookmarks/bookmark-ingest';
 import { subscribeCommunity } from '../src/lib/community/community-settings';
 import { createFollowingSync } from '../src/lib/community/following-sync';
 import { createRuleHitQueue, RULE_HIT_MESSAGE } from '../src/lib/community/rule-hit-uplink';
 import { getUserIds } from '../src/lib/community/user-ids';
 import type { createArticleHelper } from '../src/lib/compose/article-editor';
-import { createComposePreFlight } from '../src/lib/compose/compose-preflight';
 import { createComposeSchedule } from '../src/lib/compose/compose-schedule';
 import { getScheduleSettings, subscribeScheduleSettings } from '../src/lib/compose/schedule-store';
-import {
-  clearProfileOriginChip,
-  ensureProfileOriginChip,
-  loadAccountOriginCache,
-} from '../src/lib/content/account-origin';
 import { createAuthorNotes, createLazyNoteEditor } from '../src/lib/content/author-notes';
 import { createBadges } from '../src/lib/content/badges';
 import { createBlockOne } from '../src/lib/content/block-core';
@@ -23,12 +16,10 @@ import { createBlockedFold } from '../src/lib/content/blocked-fold';
 import { createCleanUi } from '../src/lib/content/clean-ui';
 import { createCustomFilterRunner } from '../src/lib/content/custom-filter-runner';
 import { createGraphqlQueryBridge } from '../src/lib/content/graphql-query-store';
-import { createInlineTranslateController } from '../src/lib/content/inline-translate';
 import { loadLazyModule } from '../src/lib/content/lazy-chunk';
 import { createManualActions } from '../src/lib/content/manual-actions';
 import { createMediaDownloadController } from '../src/lib/content/media-download';
 import { registerContentMessageHandlers } from '../src/lib/content/messages';
-import { registerMuteMessageHandlers } from '../src/lib/content/mute-messages';
 import { createContentState, MARK_ATTRIBUTE } from '../src/lib/content/page-state';
 import { createPageTicker } from '../src/lib/content/page-ticker';
 import { createProfileCrm } from '../src/lib/content/profile-crm';
@@ -37,7 +28,6 @@ import { createScan } from '../src/lib/content/scan';
 import { createSearchAssistTrigger } from '../src/lib/content/search-assist-trigger';
 import { createStateSync } from '../src/lib/content/state-sync';
 import { ensureStyles, unwatchPageTheme } from '../src/lib/content/styles';
-import { createThreadUnrollController } from '../src/lib/content/thread-unroll';
 import { detectContentTheme } from '../src/lib/content/tone-tokens';
 import { createXhrIngest } from '../src/lib/content/xhr-ingest';
 import {
@@ -133,17 +123,6 @@ import {
   subscribeUiSettings,
   type UiSettings,
 } from '../src/lib/settings/ui-settings';
-import { createStudioGuideUi } from '../src/lib/studio/studio-guide-ui';
-import { createStudioIngest } from '../src/lib/studio/studio-ingest';
-import { createStudioPageEnhance } from '../src/lib/studio/studio-page-enhance';
-import { createStudioSidebarCard } from '../src/lib/studio/studio-sidebar-card';
-import {
-  DEFAULT_STUDIO_SETTINGS,
-  getStudioData,
-  getStudioSettings,
-  subscribeStudioSettings,
-  type StudioSettings,
-} from '../src/lib/studio/studio-store';
 
 /**
  * Phase 1 content script：黄框标注（带理由）。一键拉黑 = 当前页面全部黄框账号。
@@ -370,11 +349,6 @@ export default defineContentScript({
       getLanguage: () => state.uiLanguage,
       getAccount: () => state.selfHandle ?? null,
     });
-    // 发帖前确定性 Pre-Flight 算法自检（零问题 0 像素隐藏，零网络请求）
-    const composePreFlight = createComposePreFlight({
-      getLanguage: () => state.uiLanguage,
-      getAccount: () => state.selfHandle ?? null,
-    });
     // 文章编辑器：仅在 /compose/articles* 路径按需加载 lazy-article-editor.js
     let articleHelper: ReturnType<typeof createArticleHelper> | null = null;
     let articleHelperPromise: Promise<void> | null = null;
@@ -444,10 +418,6 @@ export default defineContentScript({
       lastPath = pathname;
       if (modules.hot) readTracker.visit(pathname);
       resetPageLedger();
-      studioIngest.onNavigate();
-      studioPageEnhance.tick();
-      studioSidebarCard.tick();
-      studioGuideUi.tick();
       controller.fullRescan();
     };
     ticker.add(() => {
@@ -506,24 +476,14 @@ export default defineContentScript({
       );
     };
     let uiSettings: UiSettings = DEFAULT_UI_SETTINGS;
-    // 媒体下载 / 串推阅读 / 端侧翻译：默认关闭隐藏；开启后统一收进分享菜单，绝不往推文底部操作栏塞按钮
+    // 媒体下载：默认关闭隐藏；开启后统一收进分享菜单，绝不往推文底部操作栏塞按钮
     const mediaDownload = createMediaDownloadController({
       isEnabled: () => uiSettings.actionMediaDownload,
-      getLanguage: () => state.uiLanguage,
-    });
-    const threadUnroll = createThreadUnrollController({
-      isEnabled: () => uiSettings.actionThreadUnroll,
-      getLanguage: () => state.uiLanguage,
-    });
-    const inlineTranslate = createInlineTranslateController({
-      isEnabled: () => uiSettings.actionInlineTranslate,
       getLanguage: () => state.uiLanguage,
     });
     const applyPostActionSettings = (next: UiSettings): void => {
       uiSettings = next;
       mediaDownload.setEnabled(next.actionMediaDownload);
-      threadUnroll.setEnabled(next.actionThreadUnroll);
-      inlineTranslate.setEnabled(next.actionInlineTranslate);
     };
     void getUiSettings()
       .then((next) => {
@@ -556,28 +516,6 @@ export default defineContentScript({
             },
           });
         }
-        if (uiSettings.actionThreadUnroll) {
-          const count = threadUnroll.getThreadCount(el);
-          if (count >= 2) {
-            extras.push({
-              label: zh ? `展开串推（${count} 条）` : `Read thread (${count})`,
-              icon: SHARE_MENU_ICONS.unroll,
-              onSelect: (target, anchor) => {
-                void threadUnroll.openForArticle(target as HTMLElement, anchor);
-              },
-            });
-          }
-        }
-        if (uiSettings.actionInlineTranslate && inlineTranslate.canTranslate(el)) {
-          const showing = inlineTranslate.hasTranslation(el);
-          extras.push({
-            label: showing ? (zh ? '收起译文' : 'Hide translation') : zh ? '端侧翻译' : 'Translate',
-            icon: SHARE_MENU_ICONS.translate,
-            onSelect: (target) => {
-              void inlineTranslate.translateArticle(target as HTMLElement);
-            },
-          });
-        }
         return extras;
       },
     });
@@ -599,12 +537,7 @@ export default defineContentScript({
     });
     // 界面净化（过滤 › 过滤设置 › 界面净化）：默认关闭，只改 X 自己的外观；等待 modulesReady 后按 modules.filter 启停
     const cleanUi = createCleanUi();
-    // 账号属地本地缓存 + 自定义过滤规则 / 社区过滤包（仅标黄/温和折叠，绝不自动拉黑）
-    void loadAccountOriginCache().then(() => {
-      if (contentInvalidated) return;
-      ensureProfileOriginChip(profileFromPath(location.pathname)?.handle ?? null, state.uiLanguage);
-      if (modules.filter) customFilterRunner.scanAll();
-    });
+    // 自定义过滤规则 / 社区过滤包（仅标黄/温和折叠，绝不自动拉黑）
     const customFilterRunner = createCustomFilterRunner({
       state,
       insightStore,
@@ -627,12 +560,6 @@ export default defineContentScript({
       lazyPostInsight.refresh();
       const articles = [...document.querySelectorAll<HTMLElement>(tweetSelectors.article)];
       runSafe(() => customFilterRunner.scanAll(articles));
-      runSafe(() =>
-        ensureProfileOriginChip(
-          profileFromPath(location.pathname)?.handle ?? null,
-          state.uiLanguage,
-        ),
-      );
     };
     scanWiring.rebuildForEnrichment = scan.rebuildForEnrichment;
     const sync = createStateSync({
@@ -675,8 +602,6 @@ export default defineContentScript({
       onTweets: (tweets) => {
         mediaDownload.recordTweets(tweets);
         customFilterRunner.recordTweets(tweets);
-        threadUnroll.recordTweets(tweets);
-        inlineTranslate.recordTweetLangs(tweets);
         if (!modules.aiCheck) return;
         aiCheck.ingest(
           tweets.map((tweet) => ({
@@ -695,19 +620,6 @@ export default defineContentScript({
         if (noteIndex.list.length > 0) {
           void reconcileAccountNoteIdentities(entries, noteIndex).catch(() => undefined);
         }
-      },
-      onBookmarkEvent: (event) => {
-        // 100% 被动写入本机扩展 IndexedDB（零额外请求、零云端上传）
-        void send({ type: BOOKMARK_INGEST_MESSAGE, event }).catch(() => undefined);
-      },
-      onAboutProfiles: () => {
-        runSafe(() =>
-          ensureProfileOriginChip(
-            profileFromPath(location.pathname)?.handle ?? null,
-            state.uiLanguage,
-          ),
-        );
-        if (modules.filter) runSafe(() => customFilterRunner.scanAll());
       },
     });
     // 持久队列生命周期（心跳 / resume 双跑防御 / 孤儿降级）收敛到 queue-supervisor：
@@ -782,46 +694,6 @@ export default defineContentScript({
     browser.storage.onChanged.addListener(onInteractionStorageChange);
     let unsubAccountNotes: (() => void) | null = null;
     let unsubCrmSettings: (() => void) | null = null;
-    let studioSettings: StudioSettings = DEFAULT_STUDIO_SETTINGS;
-    const studioPageEnhance = createStudioPageEnhance({
-      getLanguage: () => state.uiLanguage,
-      isEnabled: () => modules.studio && studioSettings.pageEnhancements,
-      getData: () => getStudioData(state.selfHandle),
-      openStudioPanel: (view) => {
-        void send({ type: 'feedsieve:open-studio-panel', view }).catch(() => undefined);
-      },
-    });
-    const studioSidebarCard = createStudioSidebarCard({
-      getLanguage: () => state.uiLanguage,
-      getSelfHandle: () => state.selfHandle,
-      isEnabled: () => modules.studio && studioSettings.homeSidebarCard,
-      openStudioPanel: () => {
-        void send({ type: 'feedsieve:open-studio-panel', view: 'studioOverview' }).catch(
-          () => undefined,
-        );
-      },
-    });
-    const studioGuideUi = createStudioGuideUi({
-      getLanguage: () => state.uiLanguage,
-      getSelfHandle: () => state.selfHandle,
-      isEnabled: () => modules.studio,
-      openStudioPanel: (view) => {
-        void send({ type: 'feedsieve:open-studio-panel', view }).catch(() => undefined);
-      },
-    });
-    const unsubStudioSettings = subscribeStudioSettings((next) => {
-      studioSettings = next;
-      studioPageEnhance.tick();
-      studioSidebarCard.tick();
-    });
-    const studioIngest = createStudioIngest({
-      getSelfHandle: () => state.selfHandle,
-      isEnabled: () => modules.studio,
-      onUpdated: (updated) => {
-        studioPageEnhance.tick(updated);
-        studioSidebarCard.tick(updated);
-      },
-    });
     ctx.onInvalidated(() => {
       contentInvalidated = true;
       for (const dispose of disposers) {
@@ -850,21 +722,13 @@ export default defineContentScript({
       searchAssist.stop();
       aiCheck.stop();
       unsubShareSettings();
-      unsubStudioSettings();
-      studioPageEnhance.stop();
-      studioSidebarCard.stop();
-      studioGuideUi.stop();
       pushLinkCleanConfig(true);
       shareMenu.dispose();
       composeSchedule.stop();
-      composePreFlight.stop();
       articleHelper?.stop();
       cleanUi.stop();
       mediaDownload.dispose();
       customFilterRunner.stop();
-      threadUnroll.dispose();
-      inlineTranslate.dispose();
-      clearProfileOriginChip();
       // 扩展被重载/停用后别再继续滚页面
       profileFill.stop();
       insight.dispose();
@@ -923,7 +787,6 @@ export default defineContentScript({
       if (contentInvalidated) return;
       state.uiLanguage = language;
       profileCrm.ensureBar();
-      ensureProfileOriginChip(profileFromPath(location.pathname)?.handle ?? null, language);
       customFilterRunner.scanAll();
     });
     track(
@@ -935,8 +798,6 @@ export default defineContentScript({
         profileInsight.ensureLine();
         profileCrm.ensureBar();
         authorNotes.refreshAll();
-        composePreFlight.scan();
-        ensureProfileOriginChip(profileFromPath(location.pathname)?.handle ?? null, language);
         customFilterRunner.scanAll();
         controller.fullRescan();
       }),
@@ -1023,26 +884,12 @@ export default defineContentScript({
           profileFill.stop();
         }
       }
-      if (previous.studio !== next.studio) {
-        if (next.studio) {
-          studioIngest.onNavigate();
-          studioPageEnhance.tick();
-          studioSidebarCard.tick();
-          studioGuideUi.tick();
-        } else {
-          studioPageEnhance.stop();
-          studioSidebarCard.stop();
-          studioGuideUi.stop();
-        }
-      }
       if (firstLoad || previous.write !== next.write) {
         if (next.write) {
           composeSchedule.start();
-          composePreFlight.start();
           applyArticleHelper();
         } else {
           composeSchedule.stop();
-          composePreFlight.stop();
           articleHelper?.stop();
         }
       }
@@ -1104,14 +951,6 @@ export default defineContentScript({
         });
       }),
     );
-    void getStudioSettings().then((next) => {
-      if (contentInvalidated) return;
-      studioSettings = next;
-      studioPageEnhance.tick();
-      studioSidebarCard.tick();
-    });
-    studioGuideUi.start();
-    studioIngest.listen(ctx.signal);
     xhrIngest.listenXhrBridge(ctx.signal);
     // 请 background SW 同步社区快照（社区名单仍按自己的节流策略更新）。
     void send({ type: 'feedsieve:community-sync' }).catch(() => {
@@ -1136,7 +975,6 @@ export default defineContentScript({
       }
     });
     void queueSupervisor.pauseOrphaned(true);
-    track(registerMuteMessageHandlers());
     track(
       registerContentMessageHandlers({
         state,

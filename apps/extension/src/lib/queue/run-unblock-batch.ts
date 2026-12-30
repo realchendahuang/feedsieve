@@ -9,8 +9,6 @@ import { classifyFailure } from '@feedsieve/block-queue';
 import { resolveUserIdByHandle, runNativeAction } from '@feedsieve/x-adapter';
 import { getBlockedAccounts, removeBlockedAccount } from '../community/blocked-accounts';
 import { getUserId, saveUserIds } from '../community/user-ids';
-import { bumpDaily } from '../stats/daily-stats';
-import { bumpStat } from '../stats/local-stats';
 import { currentAccountKey, recordSafetyEvent } from './block-safety';
 
 export interface UnblockBatchResult {
@@ -56,9 +54,6 @@ export async function runUnblockBatch(handle?: string): Promise<UnblockBatchResu
     if (outcome.ok) {
       unblocked.push(account.handle);
       await removeBlockedAccount(account.handle);
-      await bumpStat('unblocked');
-      // v0.6 战报：今日撤销（无分类）
-      await bumpDaily('unblocked');
       // 撤销与拉黑同占风控额度（BLOCK_SAFETY.md PR1 对齐）：成功即记账，
       // 拉黑+撤销混合当天也走同一本账
       await recordSafetyEvent(currentAccountKey());

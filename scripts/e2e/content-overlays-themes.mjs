@@ -80,7 +80,6 @@ export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
 
     const { local } = buildRealisticStorageFixture(Date.now(), {
       scheduleSetupDone: true,
-      studioGuideStatus: 'idle',
     });
     await seedStorage(worker, local);
 
@@ -153,23 +152,13 @@ export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
       const theme = X_THEMES[themeKey];
       await page.emulateMedia({ colorScheme: themeKey === 'light' ? 'light' : 'dark' });
 
-      // === 1. Home timeline: badges, Hovercard, 4-tab Post Insight, Block dialog, Search Assist, Shadow DOM Share Card, Studio sidebar card ===
+      // === 1. Home timeline: badges, Hovercard, 4-tab Post Insight, Block dialog, Search Assist, Shadow DOM Tweet Shot ===
       await page.goto(`https://x.com/home?theme=${themeKey}`);
       await page.waitForSelector('#card-spam-0 .fs-badge', { timeout: 20_000 });
       await page.waitForSelector(`#card-ssr .fs-velocity[data-fs-velocity="${SSR_POST_ID}"]`, {
         timeout: 15_000,
       });
       await page.waitForSelector('section[data-fs-channels="1"] .fs-ch-chip', { timeout: 10_000 });
-      await page.waitForSelector('[data-fs-studio-sidebar]', { timeout: 10_000 });
-
-      const studioSideColors = await readElementColors(page, '[data-fs-studio-sidebar]');
-      assertReadableContrast(
-        studioSideColors.fg,
-        studioSideColors.bg,
-        4.5,
-        `studio-sidebar:${themeKey}`,
-        theme.bg,
-      );
 
       // 1a. Hovercard on tier badge (velocity badge opens Post Insight popover directly on click)
       await page.locator('#card-ssr .fs-tier').hover();
@@ -288,10 +277,8 @@ export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
         const s = await captureScreenshot(page, screenshotsDir, `e2e-overlay-ai-${themeKey}.png`);
         if (s) screenshots.push(s);
       }
-      await page.locator('#fs-ai-panel').getByRole('button', { name: '填入回复框' }).click();
-      await page.waitForSelector('[role="dialog"] .preview-zone img[src^="blob:"]', {
-        timeout: 15_000,
-      });
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#fs-ai-panel', { state: 'detached', timeout: 5_000 });
 
       // === 3. Profile: AI tab + Profile line + CRM + Note Popover ===
       await page.goto(`https://x.com/alice?theme=${themeKey}`);
@@ -369,32 +356,7 @@ export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
       'Expected quick-schedule buttons inside [data-fs-sched-bar]',
     );
 
-    // === 6. Creator Studio Page Enhancement + Active 3-Step Sync Guide ===
-    await worker.evaluate(async () => {
-      await globalThis.chrome.storage.local.set({
-        studioGuideStateV1: { status: 'active', startedAt: Date.now() },
-      });
-    });
-    await page.goto('https://x.com/i/account_analytics/content?theme=dark');
-    await page.waitForSelector('[data-fs-studio-enhance]', { timeout: 15_000 });
-    await page.waitForSelector('[data-fs-studio-guide]', { timeout: 15_000 });
-    const studioColors = await readElementColors(page, '[data-fs-studio-enhance]');
-    assertReadableContrast(
-      studioColors.fg,
-      studioColors.bg,
-      4.5,
-      'studio-enhance:dark',
-      X_THEMES.dark.bg,
-    );
-    const guideShot = await captureScreenshot(page, screenshotsDir, 'e2e-overlay-studio-dark.png');
-    if (guideShot) screenshots.push(guideShot);
-
-    // === 7. Live Popup -> Content Settings Sync (without reloading X page) ===
-    await worker.evaluate(async () => {
-      await globalThis.chrome.storage.local.set({
-        studioGuideStateV1: { status: 'idle' },
-      });
-    });
+    // === 6. Live Popup -> Content Settings Sync (without reloading X page) ===
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('https://x.com/home?theme=light');
     await page.waitForSelector('#trends-region', { timeout: 15_000 });

@@ -62,7 +62,6 @@ import {
   UI_SETTINGS_KEY,
   UI_SETTINGS_VERSION,
 } from '../../../../src/lib/settings/ui-settings';
-import { getStudioSettings, STUDIO_SETTINGS_KEY } from '../../../../src/lib/studio/studio-store';
 import { STRENGTH_LABELS } from '../shared';
 
 interface PreviewState {
@@ -133,7 +132,6 @@ export default function BackupRow({
       | 'shareSettings'
       | 'tweetShotPrefs'
       | 'customFilterRules'
-      | 'studioSettings'
       | 'blockSafetyBudget'
       | 'communityPackSubscriptions'
     >
@@ -154,7 +152,6 @@ export default function BackupRow({
       shareSettings,
       tweetShotPrefs,
       customFilterRules,
-      studioSettings,
       blockSafetyBudget,
       packState,
     ] = await Promise.all([
@@ -173,7 +170,6 @@ export default function BackupRow({
       getShareSettings(),
       getTweetShotPrefs(),
       getCustomFilterRules(),
-      getStudioSettings(),
       getSafetyBudgetOverride(),
       getPackSubscriptionsState(),
     ]);
@@ -193,7 +189,6 @@ export default function BackupRow({
       shareSettings,
       tweetShotPrefs,
       customFilterRules,
-      studioSettings,
       blockSafetyBudget,
       communityPackSubscriptions: packState.subscriptions,
     };
@@ -263,7 +258,6 @@ export default function BackupRow({
         doc.shareSettings ||
         doc.tweetShotPrefs ||
         doc.customFilterRules !== undefined ||
-        doc.studioSettings ||
         doc.blockSafetyBudget !== undefined ||
         doc.communityPackSubscriptions !== undefined,
       );
@@ -340,9 +334,6 @@ export default function BackupRow({
         }
         if (next.customFilterRules !== undefined) {
           mergedPatch[CUSTOM_FILTER_RULES_KEY] = next.customFilterRules;
-        }
-        if (next.studioSettings) {
-          mergedPatch[STUDIO_SETTINGS_KEY] = next.studioSettings;
         }
         if (next.blockSafetyBudget !== undefined && next.blockSafetyBudget !== null) {
           mergedPatch[SAFETY_BUDGET_OVERRIDE_KEY] = {

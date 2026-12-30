@@ -3,7 +3,6 @@ import {
   BRIDGE_MARKER,
   MAX_BODY_BYTES,
   SCHEDULED_EVENT,
-  STUDIO_DATA_EVENT,
   XHR_ITEMS_EVENT,
   XHR_REPLAY_EVENT,
   installMainWorldBridge,
@@ -905,48 +904,6 @@ describe('installMainWorldBridge', () => {
     expect(bridge.state.errors).toBe(0);
   });
 
-  it('创作者工作室接口走独立 STUDIO_DATA_EVENT 并支持 replay 补发', async () => {
-    const body = {
-      data: {
-        viewer_v2: {
-          user_results: {
-            result: {
-              verified_follower_count: '512',
-              relationship_counts: { followers: 2000 },
-              current_time_series: [
-                {
-                  timestamp: Date.UTC(2026, 11, 10),
-                  engagement_type: 'Displayed',
-                  is_engaging_user_verified: 'true',
-                  count: 8800,
-                },
-              ],
-            },
-          },
-        },
-      },
-    };
-    const { win, target } = install({
-      fetchImpl: async () => jsonResponse(body),
-    });
-    const studioEvents = collect(target, STUDIO_DATA_EVENT);
-    const timelineEvents = collect(target, XHR_ITEMS_EVENT);
-
-    await win.fetch('https://x.com/i/api/graphql/xyz/accountOverviewDailyQuery?variables=%7B%7D');
-    await flush();
-
-    expect(studioEvents).toHaveLength(1);
-    expect(timelineEvents).toHaveLength(0);
-    expect(JSON.parse(studioEvents[0]!)).toMatchObject({
-      kind: 'overview',
-      followers: { total: 2000, verified: 512 },
-    });
-
-    // 内容脚本晚于首屏挂载时触发 replay，应能收到刚缓存的 studio 事件
-    target.dispatchEvent(new CustomEvent(XHR_REPLAY_EVENT));
-    expect(studioEvents).toHaveLength(2);
-  });
-
   it('2026-12-20 x-web 新版流式 SSR：提取 kind:0,value:"..." 并跳过非 JSON 普通值且支持分片续扫', () => {
     const target = new EventTarget();
     const profileJson = JSON.stringify({
@@ -1043,7 +1000,6 @@ describe('installMainWorldBridge', () => {
     const bridge = installMainWorldBridge({ window: win, document: doc });
     try {
       const items = collect(target, XHR_ITEMS_EVENT);
-      const bookmarks = collect(target, 'feedsieve:bookmark-data');
       target.dispatchEvent(new CustomEvent(XHR_REPLAY_EVENT));
 
       observerCallbacks[0]!([{ addedNodes: [scriptNode] }]);
@@ -1059,11 +1015,6 @@ describe('installMainWorldBridge', () => {
       expect(JSON.parse(items[1]!)).toMatchObject({
         matchedEndpoints: ['BookmarkTimeline'],
         tweets: [{ postId: '2133184476565901431', author: { handle: 'bm_author' } }],
-      });
-      expect(bookmarks).toHaveLength(1);
-      expect(JSON.parse(bookmarks[0]!)).toMatchObject({
-        kind: 'list',
-        tweets: [{ postId: '2133184476565901431' }],
       });
       expect(bridge.state.errors).toBe(0);
     } finally {

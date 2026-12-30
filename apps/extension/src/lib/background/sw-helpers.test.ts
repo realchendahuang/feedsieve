@@ -1,13 +1,7 @@
 import type { ProfileBaseline } from '@feedsieve/metrics';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_MODULE_SETTINGS } from '../settings/module-settings';
-import {
-  createBaselineCache,
-  createModuleGate,
-  createMuteSlotCoordinator,
-  MUTE_BUDGET_KEY,
-  PROFILE_MEDIAN_VIEWS_KEY,
-} from './sw-helpers';
+import { createBaselineCache, createModuleGate, PROFILE_MEDIAN_VIEWS_KEY } from './sw-helpers';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -71,62 +65,5 @@ describe('createBaselineCache', () => {
     restarted.clear();
     expect(restarted.getMedianViews('bob')).toBeUndefined();
     expect(data[PROFILE_MEDIAN_VIEWS_KEY]).toEqual({});
-  });
-});
-
-describe('createMuteSlotCoordinator', () => {
-  it('serializes concurrent reservations and enforces daily limit + interval', async () => {
-    const data: Record<string, unknown> = {};
-    const sleeps: number[] = [];
-    let clock = Date.UTC(2026, 11, 19, 10, 0, 0);
-    const coordinator = createMuteSlotCoordinator({
-      storage: {
-        get: vi.fn(async (key: string) => {
-          // 故意制造异步交错，验证没有互斥时并发请求会互相覆盖预算
-          await Promise.resolve();
-          return key in data ? { [key]: data[key] } : {};
-        }),
-        set: vi.fn(async (items: Record<string, unknown>) => {
-          await Promise.resolve();
-          Object.assign(data, JSON.parse(JSON.stringify(items)));
-        }),
-      },
-      isConsented: async () => true,
-      now: () => clock,
-      sleep: async (ms) => {
-        sleeps.push(ms);
-        clock += ms;
-      },
-      minIntervalMs: 2_000,
-      dailyLimit: 2,
-    });
-
-    const results = await Promise.all([
-      coordinator.reserve(),
-      coordinator.reserve(),
-      coordinator.reserve(),
-    ]);
-
-    expect(results.filter((r) => r.ok)).toHaveLength(2);
-    expect(results.find((r) => !r.ok)).toEqual({ ok: false, code: 'daily_limit' });
-    expect((data[MUTE_BUDGET_KEY] as { count: number }).count).toBe(2);
-    expect(sleeps).toContain(2_000);
-
-    const okFirst = results.find((r): r is { ok: true; date: string; count: number } => r.ok)!;
-    await coordinator.refund(okFirst.date);
-    expect((data[MUTE_BUDGET_KEY] as { count: number }).count).toBe(1);
-    const retried = await coordinator.reserve();
-    expect(retried.ok).toBe(true);
-  });
-
-  it('blocks reservation when consent is false', async () => {
-    const coordinator = createMuteSlotCoordinator({
-      storage: {
-        get: vi.fn(async () => ({})),
-        set: vi.fn(async () => {}),
-      },
-      isConsented: async () => false,
-    });
-    expect(await coordinator.reserve()).toEqual({ ok: false, code: 'consent_required' });
   });
 });

@@ -318,8 +318,6 @@ describe('createPostInsightPopover', () => {
         },
         NOW,
       );
-      const copied: Array<{ blob: Blob; filename: string }> = [];
-      const downloaded: Array<{ blob: Blob; filename: string }> = [];
       const popover = createPostInsightPopover({
         getLanguage: () => 'zh',
         getSnapshot: (postId) => {
@@ -328,14 +326,6 @@ describe('createPostInsightPopover', () => {
         },
         getAuthor: (h) => store.author(h),
         now: () => NOW,
-        copyImage: async (blobPromise, filename) => {
-          const blob = await blobPromise;
-          copied.push({ blob, filename });
-          return 'copied';
-        },
-        downloadImage: (blob, filename) => {
-          downloaded.push({ blob, filename });
-        },
       });
 
       popover.open({ postId: '1800000000000000202' });
@@ -352,28 +342,8 @@ describe('createPostInsightPopover', () => {
         panel.querySelector('[data-fs-ratio="reply-like"] .fs-pi-meter-val.is-warn')?.textContent,
       ).toBe('150%');
 
-      const copyBtn = panel.querySelector<HTMLButtonElement>('[data-fs-action="copy-image"]')!;
-      expect(copyBtn.textContent).toBe('复制长图');
-      copyBtn.click();
-      await new Promise((r) => setTimeout(r, 10));
-      expect(copied).toHaveLength(1);
-      expect(copied[0]!.blob.type).toBe('image/png');
-      expect(copied[0]!.filename).toBe('feedsieve-insight-me-1800000000000000202.png');
-      expect(drawnTexts).toContain('@me');
-      expect(drawnTexts).toContain('3,000');
-      expect(drawnTexts).toContain('概览');
-      expect(drawnTexts).toContain('算分');
-      expect(drawnTexts).toContain('互动');
-      expect(copyBtn.textContent).toBe('已复制');
-
-      const downloadBtn = panel.querySelector<HTMLButtonElement>(
-        '[data-fs-action="download-image"]',
-      )!;
-      downloadBtn.click();
-      await new Promise((r) => setTimeout(r, 10));
-      expect(downloaded).toHaveLength(1);
-      expect(downloaded[0]!.filename).toBe('feedsieve-insight-me-1800000000000000202.png');
-      expect(copyBtn.textContent).toBe('已下载');
+      expect(panel.querySelector('[data-fs-action="copy-image"]')).toBeNull();
+      expect(panel.querySelector('[data-fs-action="download-image"]')).toBeNull();
 
       const md = formatPostInsightMarkdown(
         {

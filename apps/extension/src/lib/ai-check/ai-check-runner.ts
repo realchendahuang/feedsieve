@@ -1,8 +1,7 @@
-import { flavorOf } from '@feedsieve/shared';
+import { flavorOf, type Lang } from '@feedsieve/shared';
 /**
  * AI 味检测重型运行时（懒加载块）：
- * 包含检测卡 UI、投票、证据翻页采集（ReplyCollector）、Canvas 报告图渲染（share-card）
- * 与「填入回复框」（reply-composer）。仅在用户点开报告 / 点击检测 / 打开带 fs_ai 的
+ * 包含检测卡 UI、投票与证据翻页采集（ReplyCollector）。仅在用户点开报告 / 点击检测 / 打开带 fs_ai 的
  * 回复页时才由 lazy-ai-check.js 按需加载。
  */
 import {
@@ -12,8 +11,6 @@ import {
   profileFromPath,
   tweetSelectors,
 } from '@feedsieve/x-adapter';
-import { fillReplyComposer } from '../compose/reply-composer';
-import { canvasToBlob, loadAvatar } from '../share/canvas-kit';
 import {
   el,
   ensureAiCheckStyles,
@@ -46,7 +43,21 @@ import {
   type ApiTweet,
   type PageTweet,
 } from './evidence';
-import { drawShareCard, formatGap, spreadLabel } from './share-card';
+
+export function formatGap(seconds: number | null, lang: Lang): string {
+  if (seconds === null) return '—';
+  if (seconds < 90) return lang === 'zh' ? `${seconds} 秒` : `${seconds}s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 90) return lang === 'zh' ? `${minutes} 分钟` : `${minutes}m`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return lang === 'zh' ? `${hours} 小时` : `${hours}h`;
+  return lang === 'zh' ? `${Math.round(hours / 24)} 天` : `${Math.round(hours / 24)}d`;
+}
+
+function spreadLabel(cv: number, lang: Lang): string {
+  if (lang === 'zh') return cv >= 0.6 ? '大' : cv >= 0.35 ? '中' : '小';
+  return cv >= 0.6 ? 'High' : cv >= 0.35 ? 'Medium' : 'Low';
+}
 
 const MAX_SCROLL_STEPS = 20;
 const MAX_UPLOAD = MAX_REPLIES * 2;
@@ -72,21 +83,6 @@ const RUNNER_TEXT = {
     tally: (ai: number, human: number) =>
       ai + human === 0 ? '还没人投票，你来第一票' : `${ai} 人认为是 AI · ${human} 人认为是真人`,
     listed: '已进社区 AI 号名单',
-    copy: '复制报告图',
-    download: '下载',
-    copied: '已复制，去发帖粘贴',
-    downloaded: '已下载',
-    fillReply: '填入回复框',
-    fillReplyTip: '打开这条帖子的回复框并放上报告图；发不发出仍由你点「回复」',
-    filling: '正在填入…',
-    filled: '已填入回复框，图片传完再点「回复」',
-    fillFailed: {
-      no_article: '这条帖子已不在页面上，滚回去再试',
-      no_reply_button: '没找到回复按钮',
-      no_editor: '回复框没打开',
-      draft_not_empty: '回复框里已经有内容了，没动它',
-      upload_timeout: '图片没传上去，先点「复制报告图」手动粘贴',
-    },
     retry: '重试',
     close: '关闭',
     cached: '近期已有人测过',
@@ -99,7 +95,6 @@ const RUNNER_TEXT = {
       network: '网络不通，稍后再试',
     },
     voteFailed: '投票没成功，稍后再试',
-    exportFailed: '生成报告图失败，稍后再试',
     navTimeout: '未能切到回复页，可在新标签页继续检测',
     openRepliesTab: '在新标签页检测',
     stop: '停止',
@@ -133,21 +128,6 @@ const RUNNER_TEXT = {
     tally: (ai: number, human: number) =>
       ai + human === 0 ? 'No votes yet. Cast the first one' : `${ai} say AI · ${human} say human`,
     listed: 'On the community AI list',
-    copy: 'Copy image',
-    download: 'Download',
-    copied: 'Copied. Paste it into a post',
-    downloaded: 'Downloaded',
-    fillReply: 'Fill reply box',
-    fillReplyTip: 'Opens this post’s reply box with the image attached. You still press Reply',
-    filling: 'Filling…',
-    filled: 'Image attached. Press Reply when it finishes uploading',
-    fillFailed: {
-      no_article: 'This post scrolled away. Find it again and retry',
-      no_reply_button: 'Reply button not found',
-      no_editor: 'The reply box did not open',
-      draft_not_empty: 'The reply box already has text. Left it untouched',
-      upload_timeout: 'Upload failed. Use Copy image and paste it yourself',
-    },
     retry: 'Retry',
     close: 'Close',
     cached: 'Checked recently by someone',
@@ -160,7 +140,6 @@ const RUNNER_TEXT = {
       network: 'Network error. Try later',
     },
     voteFailed: 'Vote failed. Try later',
-    exportFailed: 'Failed to export card. Try later',
     navTimeout: 'Could not switch to Replies. Open in a new tab instead',
     openRepliesTab: 'Open in new tab',
     stop: 'Stop',
@@ -279,7 +258,6 @@ function countUp(node: HTMLElement, to: number): void {
 export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
   let running: { handle: string; token: number } | null = null;
   let panelHandle: string | null = null;
-  let panelPost: { handle: string; postId: string } | null = null;
   let panelPath: string | null = null;
   let token = 0;
   let stopRequested = false;
@@ -389,7 +367,6 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     token += 1;
     running = null;
     panelHandle = null;
-    panelPost = null;
     panelPath = null;
     progressView = null;
     activeCollector = null;
@@ -536,8 +513,6 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     const flavor = flavorOf(input.score, input.verdict, lang);
     const cv = input.rhythm?.cv ?? 0;
     const body = shell(input.handle);
-    const postId = input.postId ?? (panelPost?.handle === input.handle ? panelPost.postId : null);
-    if (input.postId) panelPost = { handle: input.handle, postId: input.postId };
 
     const verdict = el('div', 'fs-ai-verdict');
     const pct = el('div', 'fs-ai-pct');
@@ -625,76 +600,9 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
       body.append(votes, tally);
     }
 
-    let avatar: Promise<ImageBitmap | null> | null = null;
-    const card = async () =>
-      drawShareCard({
-        handle: input.handle,
-        displayName: input.displayName,
-        avatar: await (avatar ??= loadAvatar(avatarOnPage(input.handle))),
-        authors: input.authors ?? null,
-        spanS: input.spanS ?? null,
-        flavor,
-        comment: input.comment ?? null,
-        replyCount: input.replyCount,
-        medianGapS: input.medianGapS,
-        cv,
-        lang,
-        date: new Date(),
-      });
-    let exporting = false;
-    const download = async () => {
-      const blob = await canvasToBlob(await card());
-      const url = URL.createObjectURL(blob);
-      const a = el('a');
-      a.href = url;
-      a.download = `ai-flavor-${input.handle}.png`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 5_000);
-      toast(body, text.downloaded);
-    };
-    const share = el('div', 'fs-ai-row fs-ai-share');
-    const copy = el('button', postId ? 'fs-ai-ghost' : 'fs-ai-primary', text.copy);
-    copy.type = 'button';
-    const dl = el('button', 'fs-ai-ghost', text.download);
-    dl.type = 'button';
-    copy.addEventListener('click', async () => {
-      if (exporting) return;
-      exporting = true;
-      copy.disabled = true;
-      dl.disabled = true;
-      try {
-        const blob = await canvasToBlob(await card());
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-        toast(body, text.copied);
-      } catch {
-        try {
-          await download();
-        } catch {
-          toast(body, text.exportFailed, 'error');
-        }
-      } finally {
-        exporting = false;
-        copy.disabled = false;
-        dl.disabled = false;
-      }
-    });
-    dl.addEventListener('click', async () => {
-      if (exporting) return;
-      exporting = true;
-      copy.disabled = true;
-      dl.disabled = true;
-      try {
-        await download();
-      } catch {
-        toast(body, text.exportFailed, 'error');
-      } finally {
-        exporting = false;
-        copy.disabled = false;
-        dl.disabled = false;
-      }
-    });
     if (!isLocalOnly) {
-      const link = el('button', 'fs-ai-ghost', text.shareLink);
+      const share = el('div', 'fs-ai-row fs-ai-share');
+      const link = el('button', 'fs-ai-primary', text.shareLink);
       link.type = 'button';
       link.addEventListener('click', () => {
         const name = input.displayName || input.handle;
@@ -704,40 +612,8 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
         intent.searchParams.set('url', url);
         window.open(intent.toString(), '_blank', 'noopener');
       });
-      share.append(copy, dl, link);
-    } else {
-      share.append(copy, dl);
-    }
-    body.appendChild(share);
-
-    if (postId) {
-      const fill = el('button', 'fs-ai-primary fs-ai-stack-gap', text.fillReply);
-      fill.type = 'button';
-      fill.title = text.fillReplyTip;
-      fill.addEventListener('click', async () => {
-        if (fill.disabled) return;
-        fill.disabled = true;
-        fill.textContent = text.filling;
-        try {
-          const blob = await canvasToBlob(await card());
-          const outcome = await fillReplyComposer({
-            postId,
-            blob,
-            filename: `ai-flavor-${input.handle}.png`,
-          });
-          toast(
-            body,
-            outcome.ok ? text.filled : text.fillFailed[outcome.reason],
-            outcome.ok ? 'success' : 'error',
-          );
-        } catch {
-          toast(body, text.fillFailed.upload_timeout, 'error');
-        } finally {
-          fill.disabled = false;
-          fill.textContent = text.fillReply;
-        }
-      });
-      body.appendChild(fill);
+      share.append(link);
+      body.appendChild(share);
     }
     if (input.localRadar?.mode === 'local_fast_pass') {
       const forceCloudBtn = el('button', 'fs-ai-ghost fs-ai-stack-gap', text.forceCloud);
@@ -770,7 +646,6 @@ export function createAiCheckRunner(host: AiCheckRunnerHost): AiCheckRunner {
     const my = ++token;
     running = { handle, token: my };
     stopRequested = false;
-    if (postId) panelPost = { handle, postId };
     const alive = () =>
       !host.isStopped() && token === my && profileFromPath(location.pathname)?.handle === handle;
 

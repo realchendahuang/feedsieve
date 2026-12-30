@@ -24,7 +24,6 @@ import {
   type AiRhythm,
   type AiVoteOutcome,
 } from '../../../src/lib/ai-check/client';
-import { formatGap, spreadLabel } from '../../../src/lib/ai-check/share-card';
 import {
   getBlockedAccounts,
   subscribeBlocked,
@@ -56,6 +55,21 @@ import { useListPosition } from './use-list-position';
 function initialOf(handle: string): string {
   const match = handle.match(/[\p{L}\p{N}]/u);
   return match ? match[0].toUpperCase() : '?';
+}
+
+function formatGap(seconds: number | null, lang: UiLanguage): string {
+  if (seconds === null) return '—';
+  if (seconds < 90) return lang === 'zh' ? `${seconds} 秒` : `${seconds}s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 90) return lang === 'zh' ? `${minutes} 分钟` : `${minutes}m`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return lang === 'zh' ? `${hours} 小时` : `${hours}h`;
+  return lang === 'zh' ? `${Math.round(hours / 24)} 天` : `${Math.round(hours / 24)}d`;
+}
+
+function spreadLabel(cv: number, lang: UiLanguage): string {
+  if (lang === 'zh') return cv >= 0.6 ? '大' : cv >= 0.35 ? '中' : '小';
+  return cv >= 0.6 ? 'High' : cv >= 0.35 ? 'Mid' : 'Low';
 }
 
 const TONE_COLOR = {

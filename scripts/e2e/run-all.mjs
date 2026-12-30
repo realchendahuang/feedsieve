@@ -17,11 +17,7 @@ import { runContentOverlaysSuite } from './content-overlays-themes.mjs';
 import { EXTENSION_OUTPUT_DIR, parseCliArgs } from './helpers/mv3-harness.mjs';
 import { runPopupSuite } from './popup-visual-and-flows.mjs';
 
-const LEGACY_SMOKES = [
-  'scripts/smoke-extension-runtime.mjs',
-  'scripts/smoke-redesign-e2e.mjs',
-  'scripts/smoke-ai-fill-reply.mjs',
-];
+const LEGACY_SMOKES = ['scripts/smoke-extension-runtime.mjs', 'scripts/smoke-redesign-e2e.mjs'];
 
 function runNodeScript(relPath) {
   const fullPath = resolve(relPath);
