@@ -79,9 +79,12 @@ export interface ShareMenuExtraItem {
   onSelect: (article: Element, anchor: HTMLElement | null, event: MouseEvent) => void;
 }
 
-const SHARE_ARIA_LABEL_RE = /^(?:share(?:\s+post)?|分享(?:帖子)?|共有|partager|compartir)$/i;
-/** 2026-12 X 开启 responsive_web_grok_replaces_view_count_enabled 后，动作栏出现无 data-testid 的 Grok 按钮。 */
-const NON_SHARE_ACTION_LABEL_RE = /grok|解释这个帖子|explain this post/i;
+const SHARE_ARIA_LABEL_RE =
+  /^(?:share(?:\s+(?:this\s+)?post)?|分享(?:此|该)?(?:帖子)?|共有|partager|compartir)$/i;
+/** 2026-12 X 开启 responsive_web_grok_replaces_view_count_enabled 后，动作栏出现无 data-testid 的 Grok 按钮；同时排除其它明确非分享动作按钮。 */
+const NON_SHARE_ACTION_LABEL_RE =
+  /grok|解释这个帖子|explain this post|\brepost\b|\bretweet\b|转贴|转发|\bbookmark\b|书签|\blike\b|喜欢|\breply\b|回复/i;
+const POINTER_DEDUP_MS = 800;
 
 /** 动作栏里没有 data-testid 的按钮就是分享按钮（见 KNOWN_ACTION_TEST_IDS）。 */
 export function isShareButton(button: Element): boolean {
@@ -100,9 +103,12 @@ export function isShareButton(button: Element): boolean {
   const engagement = button.closest(tweetSelectors.engagementAction);
   if (engagement) return engagement.getAttribute('data-engagement-action') === 'share';
   // 新版 analytics / generic 等没有 share 标记，但若 XDS 去掉了 data-engagement-action="share"，
-  // 允许带 xds-menu-trigger + 明确分享 aria-label 的按钮作为安全兜底。
+  // 允许带 xds-menu-trigger 或 aria-haspopup="menu" + 明确分享 aria-label 的按钮作为安全兜底。
   if (group.querySelector(tweetSelectors.engagementAction)) {
-    return button.matches('[data-slot="xds-menu-trigger"]') && SHARE_ARIA_LABEL_RE.test(label);
+    const isMenuTrigger =
+      button.matches('[data-slot="xds-menu-trigger"]') ||
+      button.getAttribute('aria-haspopup') === 'menu';
+    return isMenuTrigger && SHARE_ARIA_LABEL_RE.test(label);
   }
   const testId = button.getAttribute('data-testid');
   return !testId || !(KNOWN_ACTION_TEST_IDS as readonly string[]).includes(testId);
@@ -146,7 +152,9 @@ function collectReplies(main: Element): MarkdownTweet[] {
 function isVisibleMenu(node: Element): boolean {
   if (
     node.getAttribute('aria-hidden') === 'true' ||
-    node.closest('[hidden], [aria-hidden="true"]')
+    node.hasAttribute('data-closed') ||
+    node.getAttribute('data-state') === 'closed' ||
+    node.closest('[hidden], [aria-hidden="true"], [data-closed], [data-state="closed"]')
   ) {
     return false;
   }
@@ -160,21 +168,56 @@ function isVisibleMenu(node: Element): boolean {
   return true;
 }
 
-function findShareDropdown(preExistingVisible: WeakSet<Element>): Element | null {
-  const candidates = [...document.querySelectorAll(menuSelectors.dropdown)].filter(
-    (node) =>
-      !preExistingVisible.has(node) &&
-      !node.querySelector(`[${SHARE_ITEM_ATTRIBUTE}]`) &&
-      Boolean(node.querySelector(menuSelectors.menuItem)) &&
-      isVisibleMenu(node),
-  );
-  if (candidates.length === 0) return null;
-  // 优先匹配 X 自己的弹层容器，避免被页面上第三方扩展的 [role="menu"] 截胡。
+function isInjectableDropdown(node: Element): boolean {
   return (
-    candidates.find((node) =>
-      node.matches('[data-testid="Dropdown"], [data-slot="xds-menu-content"]'),
-    ) ?? candidates[0]!
+    !node.querySelector(`[${SHARE_ITEM_ATTRIBUTE}]`) &&
+    Boolean(node.querySelector(menuSelectors.menuItem)) &&
+    isVisibleMenu(node)
   );
+}
+
+function findShareDropdown(
+  preExistingVisible: WeakSet<Element>,
+  triggerButton: Element | null,
+): Element | null {
+  // 1. 优先通过触发按钮的 aria-controls 精准定位，绕过时序竞态且绝不误伤第三方菜单。
+  const controlsId = triggerButton?.getAttribute('aria-controls')?.trim();
+  if (controlsId) {
+    const controlled = document.getElementById(controlsId);
+    if (controlled) {
+      const target = controlled.matches(menuSelectors.dropdown)
+        ? controlled
+        : (controlled.querySelector(menuSelectors.dropdown) ?? controlled);
+      if (isInjectableDropdown(target)) return target;
+    }
+  }
+
+  const allMenus = [...document.querySelectorAll(menuSelectors.dropdown)];
+  // 2. 常规路径：本次触发之后新出现或新变为可见的菜单。
+  const candidates = allMenus.filter(
+    (node) => !preExistingVisible.has(node) && isInjectableDropdown(node),
+  );
+  if (candidates.length > 0) {
+    // 优先匹配 X 自己的弹层容器，避免被页面上第三方扩展的 [role="menu"] 截胡。
+    return (
+      candidates.find((node) =>
+        node.matches('[data-testid="Dropdown"], [data-slot="xds-menu-content"]'),
+      ) ?? candidates[0]!
+    );
+  }
+
+  // 3. 双保险：若触发按钮已展开（aria-expanded="true"）且存在尚未注入的 X 原生菜单容器，
+  // 说明菜单先于 click 挂载，直接放行 X 原生容器（绝不放行第三方无关 [role="menu"]）。
+  if (triggerButton?.getAttribute('aria-expanded') === 'true') {
+    const nativeOpen = allMenus.find(
+      (node) =>
+        node.matches('[data-testid="Dropdown"], [data-slot="xds-menu-content"]') &&
+        isInjectableDropdown(node),
+    );
+    if (nativeOpen) return nativeOpen;
+  }
+
+  return null;
 }
 
 function closeShareMenu(): void {
@@ -282,6 +325,18 @@ function buildShareItem(
   return item;
 }
 
+function resolveShareTrigger(target: EventTarget | null): {
+  button: Element;
+  article: Element;
+} | null {
+  const el = target instanceof Element ? target : null;
+  const button = el?.closest('button, [role="button"]');
+  if (!button || !isShareButton(button)) return null;
+  const article = button.closest(tweetSelectors.article);
+  if (!article) return null;
+  return { button, article };
+}
+
 export function createShareMenu(deps: {
   getLanguage: () => UiLanguage;
   /** 模块总开关：关掉后不再接管分享按钮 */
@@ -297,6 +352,13 @@ export function createShareMenu(deps: {
 }) {
   let pendingArticle: Element | null = null;
   let pendingAnchor: HTMLElement | null = null;
+  let activeTryInject: (() => boolean) | null = null;
+  let recentTrigger: {
+    button: Element;
+    article: Element;
+    at: number;
+    injected: boolean;
+  } | null = null;
   let observer: MutationObserver | null = null;
   let waitTimer: number | undefined;
   let toastTimer: number | undefined;
@@ -472,13 +534,18 @@ export function createShareMenu(deps: {
     window.clearTimeout(waitTimer);
     pendingArticle = null;
     pendingAnchor = null;
+    activeTryInject = null;
   }
 
-  function waitForMenu(article: Element, anchor: HTMLElement | null): void {
+  function waitForMenu(
+    article: Element,
+    anchor: HTMLElement | null,
+    triggerButton: Element | null = anchor,
+  ): void {
     stopWaiting();
     pendingArticle = article;
     pendingAnchor = anchor;
-    // 快照点击前已存在的可见菜单，排除第三方扩展预挂载或已打开的无关菜单。
+    // 快照触发前已存在的可见菜单，排除第三方扩展预挂载或已打开的无关菜单。
     const preExistingVisible = new WeakSet(
       [...document.querySelectorAll(menuSelectors.dropdown)].filter(isVisibleMenu),
     );
@@ -488,30 +555,74 @@ export function createShareMenu(deps: {
         stopWaiting();
         return true;
       }
-      const dropdown = findShareDropdown(preExistingVisible);
+      const dropdown = findShareDropdown(preExistingVisible, triggerButton);
       if (!dropdown || !pendingArticle) return false;
       inject(dropdown, pendingArticle);
+      if (recentTrigger && triggerButton && recentTrigger.button === triggerButton) {
+        recentTrigger.injected = true;
+      }
       stopWaiting();
       return true;
     };
+    activeTryInject = tryInject;
     if (tryInject()) return;
     observer = new MutationObserver(() => void tryInject());
     observer.observe(document.body, {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['style', 'class', 'hidden', 'aria-hidden'],
+      attributeFilter: [
+        'style',
+        'class',
+        'hidden',
+        'aria-hidden',
+        'aria-controls',
+        'aria-expanded',
+        'data-open',
+        'data-closed',
+        'data-state',
+        'data-starting-style',
+      ],
     });
     waitTimer = window.setTimeout(stopWaiting, MENU_WAIT_MS);
   }
 
+  function onPointerDown(event: PointerEvent): void {
+    if (deps.isEnabled?.() === false) return;
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    const hit = resolveShareTrigger(event.target);
+    if (!hit) return;
+    recentTrigger = { button: hit.button, article: hit.article, at: Date.now(), injected: false };
+    waitForMenu(hit.article, hit.button instanceof HTMLElement ? hit.button : null, hit.button);
+  }
+
+  function onKeyDown(event: KeyboardEvent): void {
+    if (deps.isEnabled?.() === false) return;
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const hit = resolveShareTrigger(event.target);
+    if (!hit) return;
+    recentTrigger = { button: hit.button, article: hit.article, at: Date.now(), injected: false };
+    waitForMenu(hit.article, hit.button instanceof HTMLElement ? hit.button : null, hit.button);
+  }
+
   function onClick(event: MouseEvent): void {
     if (deps.isEnabled?.() === false) return;
-    const target = event.target instanceof Element ? event.target : null;
-    const button = target?.closest('button, [role="button"]');
-    if (!button || !isShareButton(button)) return;
-    const article = button.closest(tweetSelectors.article);
-    if (article) waitForMenu(article, button instanceof HTMLElement ? button : null);
+    const hit = resolveShareTrigger(event.target);
+    if (!hit) return;
+    // 若同一按钮刚由 pointerdown/keydown 接管（@base-ui/react 会在 pointerdown 阶段即挂载菜单），
+    // 绝不重新快照 preExistingVisible 把刚打开的分享菜单拉黑；仅在尚未注入时顺手再试一次。
+    if (
+      recentTrigger &&
+      recentTrigger.button === hit.button &&
+      Date.now() - recentTrigger.at <= POINTER_DEDUP_MS
+    ) {
+      if (recentTrigger.injected) return;
+      if (activeTryInject && pendingArticle === hit.article) {
+        activeTryInject();
+        return;
+      }
+    }
+    waitForMenu(hit.article, hit.button instanceof HTMLElement ? hit.button : null, hit.button);
   }
 
   let listening = false;
@@ -519,7 +630,9 @@ export function createShareMenu(deps: {
   function listen(): void {
     if (listening) return;
     listening = true;
-    // 捕获阶段：X 的 React 处理器可能阻止冒泡
+    // 捕获阶段：@base-ui/react 在 pointerdown 就可能同步打开菜单，且 React 处理器可能阻止冒泡
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('click', onClick, true);
   }
 
@@ -534,6 +647,7 @@ export function createShareMenu(deps: {
     shotController?.dispose();
     shotController = null;
     shotControllerPromise = null;
+    recentTrigger = null;
     stopWaiting();
     window.clearTimeout(toastTimer);
     toastTimer = undefined;
@@ -541,6 +655,8 @@ export function createShareMenu(deps: {
     closeShareMenu();
     if (!listening) return;
     listening = false;
+    document.removeEventListener('pointerdown', onPointerDown, true);
+    document.removeEventListener('keydown', onKeyDown, true);
     document.removeEventListener('click', onClick, true);
   }
 

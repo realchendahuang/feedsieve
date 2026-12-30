@@ -605,6 +605,144 @@ describe('createShareMenu', () => {
     expect(onSelect.mock.calls[0]?.[0]).toBe(article);
     menu.dispose();
   });
+
+  it('真机 @base-ui/react 时序：pointerdown 同步挂载可见 XDS 菜单后再触发 click，100% 注入且不重复', async () => {
+    history.replaceState(null, '', '/sample_user/status/1800000000000000001');
+    try {
+      document.body.innerHTML = REDESIGN_TWEET_HTML;
+      const loadTweetShot = vi.fn(async () => () => ({
+        run: vi.fn(async () => undefined),
+        close: vi.fn(),
+        dispose: vi.fn(),
+      }));
+      const menu = createShareMenu({ getLanguage: () => 'zh', loadTweetShot });
+      menu.listen();
+
+      const shareBtn = document.querySelector<HTMLElement>('[data-engagement-action="share"]')!;
+      // 模拟 @base-ui/react 在 pointerdown 冒泡阶段立即挂载并显示 [data-slot="xds-menu-content"]
+      shareBtn.addEventListener('pointerdown', () => {
+        const xdsMenu = document.createElement('div');
+        xdsMenu.setAttribute('data-slot', 'xds-menu-content');
+        xdsMenu.setAttribute('data-open', '');
+        xdsMenu.innerHTML = `
+          <div data-slot="xds-menu-item" tabindex="-1">
+            <span><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#icon-chat"></use></svg></span>
+            <div>通过聊天发送</div>
+          </div>`;
+        document.body.appendChild(xdsMenu);
+      });
+
+      // 1) pointerdown 先触发，XDS 菜单在 click 之前就已经在 DOM 中可见
+      shareBtn.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          pointerType: 'mouse',
+        }),
+      );
+      // 2) 紧接着浏览器派发 click（此时新菜单已在 DOM 中可见，绝不能被 preExistingVisible 误杀）
+      shareBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const xdsMenu = document.querySelector('[data-slot="xds-menu-content"]')!;
+      const injected = [...xdsMenu.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)];
+      expect(injected.map((el) => el.textContent?.trim())).toEqual([
+        '复制 fixupx 链接',
+        '复制为 Markdown',
+        '推文截图',
+        '复制帖子与评论',
+      ]);
+      // 点击同一按钮的 click 不会导致重复注入
+      expect(injected).toHaveLength(4);
+      menu.dispose();
+    } finally {
+      history.replaceState(null, '', '/');
+    }
+  });
+
+  it('兼容 aria-controls 精准定位、仅带 data-slot="xds-menu-item" 的菜单项，以及 data-state 切换可见', async () => {
+    document.body.innerHTML = `
+      <article data-testid="tweet">
+        <div data-testid="User-Name"><a href="/alice">Alice</a></div>
+        <a href="/alice/status/1850000000000000099"><time datetime="2026-12-30T08:00:00.000Z">1h</time></a>
+        <div data-testid="tweetText">XDS state toggle test</div>
+        <div role="group">
+          <div data-engagement-action="like"><button aria-label="喜欢"></button></div>
+          <button id="xds-share-btn" aria-haspopup="menu" aria-label="分享此帖子" aria-controls="xds-share-menu"></button>
+        </div>
+      </article>
+      <div id="xds-share-menu" data-slot="xds-menu-content" data-state="closed">
+        <div data-slot="xds-menu-item">
+          <span><svg fill="none" viewBox="0 0 24 24"><use href="#icon-link"></use></svg></span>
+          <div>复制链接</div>
+        </div>
+      </div>`;
+
+    const shareBtn = document.getElementById('xds-share-btn')!;
+    expect(isShareButton(shareBtn)).toBe(true);
+
+    const loadTweetShot = vi.fn(async () => () => ({
+      run: vi.fn(async () => undefined),
+      close: vi.fn(),
+      dispose: vi.fn(),
+    }));
+    const menu = createShareMenu({ getLanguage: () => 'zh', loadTweetShot });
+    menu.listen();
+
+    // 点击分享按钮（菜单此时处于 data-state="closed"，不在 preExistingVisible 中）
+    shareBtn.click();
+    const xdsMenu = document.getElementById('xds-share-menu')!;
+    expect(xdsMenu.querySelector(`[${SHARE_ITEM_ATTRIBUTE}]`)).toBeNull();
+
+    // 随后 XDS 仅切换 data-state="open" + data-open 使预挂载菜单可见
+    xdsMenu.setAttribute('data-state', 'open');
+    xdsMenu.setAttribute('data-open', '');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const injected = [...xdsMenu.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)];
+    expect(injected.map((el) => el.textContent?.trim())).toEqual([
+      '复制 fixupx 链接',
+      '复制为 Markdown',
+      '推文截图',
+    ]);
+    menu.dispose();
+  });
+
+  it('无 pointerdown 时若按钮已 aria-expanded="true" 且 aria-controls 指向已开 XDS 菜单，仍可直接注入', () => {
+    document.body.innerHTML = REDESIGN_TWEET_HTML;
+    const shareBtn = document.querySelector<HTMLElement>('[data-engagement-action="share"]')!;
+    shareBtn.setAttribute('aria-expanded', 'true');
+    shareBtn.setAttribute('aria-controls', 'xds-controlled-menu');
+
+    const xdsMenu = document.createElement('div');
+    xdsMenu.id = 'xds-controlled-menu';
+    xdsMenu.setAttribute('data-slot', 'xds-menu-content');
+    xdsMenu.innerHTML = `
+      <div data-slot="xds-menu-item">
+        <svg viewBox="0 0 24 24"><path d="native"></path></svg>
+        <div>复制链接</div>
+      </div>`;
+    document.body.appendChild(xdsMenu);
+
+    const loadTweetShot = vi.fn(async () => () => ({
+      run: vi.fn(async () => undefined),
+      close: vi.fn(),
+      dispose: vi.fn(),
+    }));
+    const menu = createShareMenu({ getLanguage: () => 'zh', loadTweetShot });
+    menu.listen();
+
+    // 菜单在 click 前已可见，通过 aria-controls 精准命中并注入
+    shareBtn.click();
+    const injected = [...xdsMenu.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)];
+    expect(injected.map((el) => el.textContent?.trim())).toEqual([
+      '复制 fixupx 链接',
+      '复制为 Markdown',
+      '推文截图',
+    ]);
+    menu.dispose();
+  });
 });
 
 describe('scrollToPost', () => {

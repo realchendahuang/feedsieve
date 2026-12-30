@@ -48,8 +48,8 @@ export const menuSelectors = {
     ':is([data-testid="caret"], button[data-slot="xds-menu-trigger"]:not([role="group"] *, [data-engagement-action] *, [data-engagement-action]))',
   /** X 的弹出菜单容器（旧版 Dropdown + 新版 XDS menu content / 语义 menu）。 */
   dropdown:
-    ':is([data-testid="Dropdown"], [data-slot="xds-menu-content"], [role="menu"]:has([role="menuitem"]))',
-  menuItem: '[role="menuitem"]',
+    ':is([data-testid="Dropdown"], [data-slot="xds-menu-content"], [role="menu"]:has([role="menuitem"], [data-slot="xds-menu-item"]))',
+  menuItem: ':is([role="menuitem"], [data-slot="xds-menu-item"])',
 } as const;
 
 /**
