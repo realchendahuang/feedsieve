@@ -6,7 +6,7 @@
  *   无 CORS 限制、无大视频内存膨胀、支持进度与重名自动编号。
  * - 单媒体一键直下，多媒体按需懒加载轻量选择浮层（lazy-media-download.js）。
  */
-import { extractTweetIdentity, toOriginalPhotoUrl } from '@feedsieve/x-adapter';
+import { extractTweetIdentity, toOriginalPhotoUrl, tweetSelectors } from '@feedsieve/x-adapter';
 import type { UiLanguage } from '../platform/i18n';
 import {
   buildMediaFilename,
@@ -119,17 +119,24 @@ export function extractDomPhotoItems(article: HTMLElement): SanitizedMediaItem[]
   return items;
 }
 
+const VIDEO_THUMB_IMG_SELECTOR =
+  'img[src*="amplify_video_thumb"], img[src*="ext_tw_video_thumb"], img[src*="tweet_video_thumb"]';
+
 function articleHasMediaDom(article: HTMLElement): boolean {
   for (const node of article.querySelectorAll(
-    'img[src*="pbs.twimg.com/media/"], [data-testid="tweetPhoto"], [data-testid="videoPlayer"], video',
+    `img[src*="pbs.twimg.com/media/"], [data-testid="tweetPhoto"], [data-testid="videoPlayer"], video, [data-engagement-action="media"], ${VIDEO_THUMB_IMG_SELECTOR}`,
   )) {
+    if (node.closest(tweetSelectors.text)) continue;
     if (!isInsideQuotedMedia(node, article)) return true;
   }
   return false;
 }
 
 function articleHasVideoDom(article: HTMLElement): boolean {
-  for (const video of article.querySelectorAll('video, [data-testid="videoPlayer"]')) {
+  for (const video of article.querySelectorAll(
+    `video, [data-testid="videoPlayer"], ${VIDEO_THUMB_IMG_SELECTOR}, a[href*="/video/"]`,
+  )) {
+    if (video.closest(tweetSelectors.text)) continue;
     if (!isInsideQuotedMedia(video, article)) return true;
   }
   return false;

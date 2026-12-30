@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { REDESIGN_TWEET_HTML } from '../../../fixtures/x/timeline/redesign';
+import {
+  REDESIGN_2026_12_FOCAL_DETAIL_HTML,
+  REDESIGN_TWEET_HTML,
+} from '../../../fixtures/x/timeline/redesign';
 import {
   extractRichTweet,
   normalizeCardMediaUrl,
@@ -331,6 +334,18 @@ describe('extractRichTweet', () => {
     expect(parseDomMetrics(document.querySelector('article')!)).toEqual({
       replies: 2,
       likes: 10,
+    });
+  });
+
+  it('parseDomMetrics 支持 2026-12 中文「次曝光」与「次加入书签」真实 aria-label', () => {
+    document.body.innerHTML = REDESIGN_2026_12_FOCAL_DETAIL_HTML;
+    const focal = document.getElementById('focal-post')!;
+    expect(parseDomMetrics(focal)).toEqual({
+      replies: 27,
+      retweets: 17,
+      likes: 176,
+      bookmarks: 139,
+      views: 34696,
     });
   });
 });

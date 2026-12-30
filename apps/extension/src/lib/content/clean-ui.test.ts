@@ -1573,4 +1573,67 @@ describe('clean-ui 选择器', () => {
       history.replaceState(null, '', '/');
     }
   });
+
+  it('2026-12 x-web：搜索页 data-active 最新 Tab 不重复点击、吸顶 header/xds-dock-item Grok 与无 engagement-action 曝光按钮适配', async () => {
+    vi.useFakeTimers();
+    history.replaceState(null, '', '/search?q=xds');
+    stubBrowser({
+      cleanUi: true,
+      searchDefaultLatest: true,
+      hideGrok: true,
+      hideMetrics: true,
+      hidePromoted: true,
+    });
+    let latestClicks = 0;
+    document.body.innerHTML = `
+      <header class="x-page-header-surface sticky top-0">
+        <button id="header-grok" aria-label="Grok"></button>
+      </header>
+      <main>
+        <div role="tablist">
+          <button role="tab" id="top-tab">
+            <span aria-hidden="true" class="invisible">热门</span><span>热门</span>
+          </button>
+          <button role="tab" id="latest-xds" data-active="">
+            <span aria-hidden="true" class="invisible">最新</span><span>最新</span>
+          </button>
+        </div>
+        <article id="xds-ad">
+          <div data-anchor-to-hovered-child="">
+            <a href="/sponsor">Sponsor</a>
+          </div>
+          <a id="post-1-promoted" href="/i/ads">广告</a>
+        </article>
+      </main>
+      <div data-slot="xds-dock">
+        <div data-slot="xds-dock-item" id="dock-grok">
+          <button aria-label="打开 Grok"></button>
+        </div>
+        <div data-slot="xds-dock-item" id="dock-chat">
+          <button aria-label="私信"></button>
+        </div>
+      </div>`;
+    document.getElementById('latest-xds')!.addEventListener('click', () => {
+      latestClicks += 1;
+    });
+
+    const clean = createCleanUi();
+    clean.start();
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      // data-active="" 表示已处于最新 Tab，不得误点
+      expect(latestClicks).toBe(0);
+      expect(document.getElementById('header-grok')!.getAttribute('data-fs-clean')).toBe('grok');
+      expect(document.getElementById('dock-grok')!.getAttribute('data-fs-clean')).toBe('grok');
+      expect(document.getElementById('dock-chat')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('xds-ad')!.getAttribute('data-fs-clean')).toBe('promoted');
+
+      const css = document.getElementById('feedsieve-clean-ui-styles')?.textContent ?? '';
+      expect(css).toContain('aria-label*="曝光"');
+      expect(css).toContain('aria-label*="查看帖子数据"');
+    } finally {
+      clean.stop();
+      history.replaceState(null, '', '/');
+    }
+  });
 });

@@ -11,12 +11,15 @@
 export const tweetSelectors = {
   /** 旧版 testid；新版用语义动作标记确认 article 是推文，排除长文阅读容器、嵌套引用卡内 <article> 与转推外层 role="none" 容器。 */
   article:
-    'article:not([data-testid="twitterArticleReadView"]):not([data-slot="embedded-tweet-frame"] *):not([role="none"]:has(article:not([data-slot="embedded-tweet-frame"] *))):is([data-testid="tweet"], :has([data-engagement-action="like"], [data-engagement-action="unlike"]))',
+    'article:not([data-testid="twitterArticleReadView"]):not([data-slot="embedded-tweet-frame"] *):not([role="none"]:has(> article)):is([data-testid="tweet"], :has([data-engagement-action="like"], [data-engagement-action="unlike"]))',
   /** 时间线格子（article 的外层 cell）。标注边框与折叠打在这层，绝不进 article 内部或引用卡破坏布局。 */
   timelineCell:
     'div[data-testid="cellInnerDiv"], div[data-navigation-stop]:not([data-slot="embedded-tweet-frame"]):has(> article)',
-  /** 作者头像容器（旧版 testid；新版由 reader 按本帖作者链接定位）。 */
-  avatarContainer: '[data-testid="Tweet-User-Avatar"]',
+  /** 作者头像容器（旧版 testid + 2026-12 x-web .x-avatar）。 */
+  avatarContainer:
+    ':is([data-testid="Tweet-User-Avatar"], [data-testid^="UserAvatar-Container"], .x-avatar)',
+  /** 旧版作者头像 testid（供 reader 快速路径区分旧版与新版）。 */
+  legacyAvatarContainer: '[data-testid="Tweet-User-Avatar"]',
   /** 作者信息区（含 displayName 与 @handle 链接；新版由 reader 校验固定链接或作者对偶关系）。 */
   authorNameArea: ':is([data-testid="User-Name"], .x-middot-group)',
   /** 作者行里指向 /handle 的链接（displayName 同样包在一个用户链接里）。 */
@@ -28,6 +31,8 @@ export const tweetSelectors = {
   // 新版正文无语义属性：reader 还会验证它与已确认的作者头部共享父容器，
   // 不仅凭排版类读取任意节点（2026-11-16 fixtures/x/timeline/redesign.ts）。
   text: ':is([data-testid="tweetText"], div.whitespace-pre-wrap.wrap-anywhere)',
+  /** 旧版「显示更多」展开链接（2026-12 x-web 退化为无 testid 纯 <button>）。 */
+  showMoreLink: '[data-testid="tweet-text-show-more-link"]',
   /**
    * 推文底部动作栏锁定锨。X 会调整按钮数量，因此不靠 CSS class：
    * 找 like/unlike 按钮后再 closest([role=group])。
@@ -50,6 +55,19 @@ export const menuSelectors = {
   dropdown:
     ':is([data-testid="Dropdown"], [data-slot="xds-menu-content"], [role="menu"]:has([role="menuitem"], [data-slot="xds-menu-item"]))',
   menuItem: ':is([role="menuitem"], [data-slot="xds-menu-item"])',
+  /** `@base-ui/react` 弹层门户容器（2026-12 x-web 替代 `#layers`）。 */
+  portal: '[data-base-ui-portal]',
+} as const;
+
+/**
+ * 页面主栏、侧栏与悬浮壳层选择器（兼顾旧版 data-testid 与 2026-12 x-web 语义标签/slot）。
+ */
+export const layoutSelectors = {
+  primaryColumn: ':is([data-testid="primaryColumn"], main)',
+  sidebarColumn: ':is([data-testid="sidebarColumn"], aside)',
+  stickyHeader: '.x-page-header-surface',
+  floatingDock: '[data-slot="xds-dock"]',
+  portal: '[data-base-ui-portal]',
 } as const;
 
 /**

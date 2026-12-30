@@ -743,6 +743,41 @@ describe('createShareMenu', () => {
     ]);
     menu.dispose();
   });
+
+  it('2026-12 真机 @base-ui/react 反向关联：菜单带 aria-labelledby="<trigger.id>" 与 data-share-menu="" 时精准注入', () => {
+    document.body.innerHTML = REDESIGN_TWEET_HTML;
+    const shareBtn = document.querySelector<HTMLElement>('[data-engagement-action="share"]')!;
+    shareBtn.id = 'xds-trigger-share-42';
+
+    const portal = document.createElement('div');
+    portal.setAttribute('data-base-ui-portal', '');
+    portal.innerHTML = `
+      <div role="menu" data-slot="xds-menu-content" data-share-menu="" data-open="" aria-labelledby="xds-trigger-share-42">
+        <div role="menuitem" data-slot="xds-menu-item">
+          <span><svg fill="none" viewBox="0 0 24 24"><use href="#icon-link"></use></svg></span>
+          <div>复制链接</div>
+        </div>
+      </div>`;
+    document.body.appendChild(portal);
+
+    const loadTweetShot = vi.fn(async () => () => ({
+      run: vi.fn(async () => undefined),
+      close: vi.fn(),
+      dispose: vi.fn(),
+    }));
+    const menu = createShareMenu({ getLanguage: () => 'zh', loadTweetShot });
+    menu.listen();
+
+    shareBtn.click();
+    const xdsMenu = portal.querySelector('[data-slot="xds-menu-content"]')!;
+    const injected = [...xdsMenu.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)];
+    expect(injected.map((el) => el.textContent?.trim())).toEqual([
+      '复制 fixupx 链接',
+      '复制为 Markdown',
+      '推文截图',
+    ]);
+    menu.dispose();
+  });
 });
 
 describe('scrollToPost', () => {

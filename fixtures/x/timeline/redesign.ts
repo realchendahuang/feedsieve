@@ -202,3 +202,104 @@ export const REDESIGN_2026_12_PROFILE_TABS_HTML = `
     <span data-tab-underline=""></span>
   </button>
 </div>`;
+
+/**
+ * 2026-12，真机采集的 x-web 推文详情页主帖 + 回复脱敏样本（零 `data-testid`）：
+ * - 主栏为 `<main>` + 吸顶 `<div class="sticky top-0">` + 侧栏 `<aside>` + 右下角 `[data-slot="xds-dock"]`；
+ * - 主帖无 `.x-middot-group`，`[data-anchor-to-hovered-child]` 内并排 `.x-avatar` 与堆叠昵称/`@handle`；
+ * - 展开按钮为无 testid 纯 `<button>显示更多</button>`；
+ * - 已点赞/已收藏保持 `data-engagement-action="like"/"bookmark"`，激活态由 `aria-pressed="true"` 表示；
+ * - 详情页回复为 `<article role="none">`，内置 `.x-middot-group` 与可选 `[data-slot="embedded-tweet-frame"]` 引用帖。
+ */
+export const REDESIGN_2026_12_FOCAL_DETAIL_HTML = `
+<div class="x-shell">
+  <nav aria-label="主导航"><a href="/home">首页</a></nav>
+  <main>
+    <div class="sticky top-0" style="position: sticky;"><span>发帖</span></div>
+    <div data-navigation-stop="">
+      <article id="focal-post" class="flex flex-col gap-2">
+        <div class="flex gap-2">
+          <div class="w-10"><div data-post-avatar="true"><div class="size-10"></div></div></div>
+          <div class="flex min-w-0 flex-1 flex-col">
+            <div class="flex items-start justify-between gap-2">
+              <div class="-ms-12 flex min-w-0 items-start gap-2" data-anchor-to-hovered-child="">
+                <div class="relative z-10 shrink-0">
+                  <a class="x-link" href="/focal_op">
+                    <div class="x-avatar"><img alt="@focal_op" src="https://pbs.twimg.com/profile_images/206/focal_normal.jpg" /></div>
+                  </a>
+                </div>
+                <div class="flex flex-col min-w-0">
+                  <a class="x-link" href="/focal_op"><div class="font-semibold">Focal OP</div></a>
+                  <a class="x-link" href="/focal_op"><span>@focal_op</span></a>
+                </div>
+              </div>
+              <div class="flex shrink-0 items-center gap-1">
+                <button type="button" aria-label="解释这个帖子"></button>
+                <button type="button" data-slot="xds-menu-trigger" aria-haspopup="menu" aria-expanded="false" aria-label="更多"></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="max-w-full text-body font-normal text-primary whitespace-pre-wrap wrap-anywhere"><span>Main focal post body.</span></div>
+        <button type="button" class="text-brand">显示更多</button>
+        <div class="meta-row">
+          <a class="x-link" href="/focal_op/status/2137891227626614895">下午3:20 · 2026年12月30日</a>
+        </div>
+        <div role="group" class="flex items-center justify-between">
+          <div data-engagement-action="reply"><button type="button" aria-label="27 条回复。回复">27</button></div>
+          <div data-engagement-action="retweet"><button type="button" data-slot="xds-menu-trigger" aria-pressed="true" aria-label="17 次转帖。转帖">17</button></div>
+          <div data-engagement-action="like"><button type="button" aria-pressed="true" aria-label="176 次点赞。点赞">176</button></div>
+          <button type="button" aria-label="34,696 次曝光，查看帖子数据">34.7K</button>
+          <div data-engagement-action="bookmark"><button type="button" aria-pressed="true" aria-label="139 次加入书签。加入书签">139</button></div>
+          <button type="button" data-engagement-action="share" data-slot="xds-menu-trigger" aria-label="分享"></button>
+        </div>
+      </article>
+    </div>
+    <div data-navigation-stop="" id="reply-cell-1">
+      <a aria-hidden="true" href="/reply_bob/status/2137891227626614901"></a>
+      <article id="reply-bob" role="none" class="flex flex-col gap-1">
+        <div class="flex gap-2">
+          <div class="w-10"><div data-post-avatar="true"><div class="size-10"></div></div></div>
+          <div class="flex min-w-0 flex-1 flex-col gap-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="x-middot-group max-w-full text-body font-normal text-secondary min-w-0">
+                <div class="-ms-12 -mb-5 flex min-w-0 items-start gap-2" data-anchor-to-hovered-child="">
+                  <div class="relative z-10 shrink-0">
+                    <a class="x-link" href="/reply_bob">
+                      <div class="x-avatar"><img alt="@reply_bob" src="https://pbs.twimg.com/profile_images/206/bob_normal.jpg" /></div>
+                    </a>
+                  </div>
+                  <div class="flex items-center gap-1 min-w-0" data-test-identity="bob">
+                    <a class="x-link" href="/reply_bob"><div class="font-semibold">Reply Bob</div></a>
+                    <a class="x-link" href="/reply_bob"><span>@reply_bob</span></a>
+                  </div>
+                </div>
+                <span><a class="x-link" href="/reply_bob/status/2137891227626614901">10m</a></span>
+              </div>
+              <button type="button" data-slot="xds-menu-trigger" aria-label="更多"></button>
+            </div>
+            <div class="max-w-full text-body font-normal text-primary whitespace-pre-wrap wrap-anywhere"><span>Stranger reply with quote.</span></div>
+            <div role="link" data-slot="embedded-tweet-frame" data-navigation-stop="">
+              <a aria-hidden="true" href="/quoted_z/status/2137891227626614800"></a>
+              <article id="quoted-inside-reply">
+                <div class="x-middot-group">
+                  <div data-anchor-to-hovered-child="">
+                    <a href="/quoted_z"><div class="x-avatar"><img src="https://pbs.twimg.com/profile_images/206/q_normal.jpg" /></div></a>
+                    <div><a href="/quoted_z">Quoted Z</a><a href="/quoted_z">@quoted_z</a></div>
+                  </div>
+                  <a href="/quoted_z/status/2137891227626614800">2h</a>
+                </div>
+                <div class="whitespace-pre-wrap wrap-anywhere"><span>Quoted text</span></div>
+              </article>
+            </div>
+            <div role="group">
+              <div data-engagement-action="like"><button type="button" aria-pressed="false" aria-label="2 次点赞。点赞">2</button></div>
+            </div>
+          </div>
+        </div>
+      </article>
+    </div>
+  </main>
+  <aside class="outline-focus hidden flex-col lg:flex"><div>Sidebar</div></aside>
+  <div data-slot="xds-dock" style="position: fixed;"><div>Dock</div></div>
+</div>`;

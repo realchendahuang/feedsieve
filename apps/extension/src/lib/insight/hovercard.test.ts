@@ -143,4 +143,37 @@ describe('徽标悬停卡片', () => {
       Object.defineProperty(window, 'innerWidth', { value: origWidth, configurable: true });
     }
   });
+
+  it('推文截图弹层或展开态 XDS 菜单打开时静默悬停卡，关闭态 XDS 菜单不阻断悬停卡', () => {
+    vi.useFakeTimers();
+    const target = badge();
+    const hovercard = createHovercard({
+      resolve: (el) =>
+        el === target ? { anchor: target, content: { title: '曝光', rows: [] } } : null,
+    });
+    hovercard.listen();
+
+    const shotHost = document.createElement('div');
+    shotHost.setAttribute('data-fs-tweet-shot', '');
+    document.body.appendChild(shotHost);
+    hover(target);
+    vi.advanceTimersByTime(200);
+    expect(card()?.hasAttribute('data-open') ?? false).toBe(false);
+    shotHost.remove();
+
+    const xdsMenu = document.createElement('div');
+    xdsMenu.setAttribute('data-slot', 'xds-menu-content');
+    xdsMenu.setAttribute('data-state', 'open');
+    document.body.appendChild(xdsMenu);
+    hover(target);
+    vi.advanceTimersByTime(200);
+    expect(card()?.hasAttribute('data-open') ?? false).toBe(false);
+
+    // 菜单收起后恢复正常悬停
+    xdsMenu.setAttribute('data-state', 'closed');
+    hover(target);
+    vi.advanceTimersByTime(200);
+    expect(card()?.hasAttribute('data-open')).toBe(true);
+    hovercard.unlisten();
+  });
 });

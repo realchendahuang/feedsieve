@@ -64,6 +64,21 @@ function normalizeHandle(raw: string | undefined): string {
   return (raw ?? '').trim().replace(/^@+/, '').toLowerCase();
 }
 
+const EMBEDDED_QUOTE_SELECTOR = '[data-slot="embedded-tweet-frame"]';
+
+function isSelectableTweetArticle(el: Element): boolean {
+  if (el.closest(EMBEDDED_QUOTE_SELECTOR)) return false;
+  if (el.getAttribute('data-testid') === 'twitterArticleReadView') return false;
+  // 排除 2026-12 转推外层 <article role="none"> 包装壳（内部含非引用 <article>）
+  if (
+    el.getAttribute('role') === 'none' &&
+    [...el.querySelectorAll('article')].some((child) => !child.closest(EMBEDDED_QUOTE_SELECTOR))
+  ) {
+    return false;
+  }
+  return true;
+}
+
 /** 收集详情页主帖及其下方所有可见推文节点，并识别紧随主帖的同作者连续串推。 */
 export function collectDetailThreadArticles(
   focalArticle: Element,
@@ -72,7 +87,7 @@ export function collectDetailThreadArticles(
   const matched = [...doc.querySelectorAll(tweetSelectors.article)];
   const candidates = matched.includes(focalArticle)
     ? matched
-    : [...doc.querySelectorAll('article')];
+    : [...doc.querySelectorAll('article')].filter(isSelectableTweetArticle);
 
   const focalIdx = candidates.indexOf(focalArticle);
   const all = focalIdx >= 0 ? candidates.slice(focalIdx) : [focalArticle];
@@ -468,7 +483,11 @@ export function openTweetRangePicker(
     const findArticleIndexFromEvent = (event: Event): number => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target) return -1;
-      const article = target.closest('article');
+      let article: Element | null = target.closest('article');
+      // 2026-12 x-web 引用卡内嵌独立 <article>，需要向上穿透到所属回复推文
+      while (article && !isSelectableTweetArticle(article)) {
+        article = article.parentElement?.closest('article') ?? null;
+      }
       if (!article) return -1;
       const idx = all.indexOf(article);
       if (idx >= 0) return idx;
@@ -486,6 +505,15 @@ export function openTweetRangePicker(
       if (idx >= 0 && idx !== hoverEndIndex) {
         hoverEndIndex = idx;
         render();
+      }
+    };
+
+    // 阻止在选区模式按下时触发 XDS `@base-ui/react` 菜单的 pointerdown 抢跑
+    const onPointerDown = (event: PointerEvent): void => {
+      if (settled) return;
+      if (isEventInsidePicker(event)) return;
+      if (findArticleIndexFromEvent(event) >= 0) {
+        event.stopPropagation();
       }
     };
 
@@ -515,6 +543,7 @@ export function openTweetRangePicker(
         rafId = null;
       }
       doc.removeEventListener('mousemove', onMouseMove, true);
+      doc.removeEventListener('pointerdown', onPointerDown, true);
       doc.removeEventListener('click', onDocumentClick, true);
       doc.removeEventListener('keydown', onKeyDown, true);
       win?.removeEventListener('scroll', refreshArticles, true);
@@ -558,6 +587,7 @@ export function openTweetRangePicker(
     });
 
     doc.addEventListener('mousemove', onMouseMove, true);
+    doc.addEventListener('pointerdown', onPointerDown, true);
     doc.addEventListener('click', onDocumentClick, true);
     doc.addEventListener('keydown', onKeyDown, true);
     win?.addEventListener('scroll', refreshArticles, { capture: true, passive: true });

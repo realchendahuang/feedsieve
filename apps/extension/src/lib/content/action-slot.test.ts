@@ -40,3 +40,21 @@ it('ignores injected .fs-views slots when cloning a native action button templat
   expect(slot.root.hasAttribute('data-fs-views')).toBe(false);
   expect(slot.button.classList.contains('fs-views-btn')).toBe(false);
 });
+
+it('strips @base-ui/react runtime state attributes and disabled from cloned 2026-12 XDS triggers', () => {
+  document.body.innerHTML = `
+    <div role="group">
+      <div>
+        <button data-engagement-action="share" data-slot="xds-menu-trigger" data-open="" data-popup-open="" data-state="open" data-pressed="true" disabled>
+          <svg viewBox="0 0 24 24"><path d="M0 0h1"/></svg>
+        </button>
+      </div>
+    </div>`;
+  const group = document.querySelector('[role="group"]')!;
+  const slot = createActionSlot(group, 'block', 'Block account');
+  expect(slot.button.disabled).toBe(false);
+  expect(slot.button.hasAttribute('data-open')).toBe(false);
+  expect(slot.button.hasAttribute('data-popup-open')).toBe(false);
+  expect(slot.button.hasAttribute('data-state')).toBe(false);
+  expect(slot.button.hasAttribute('data-pressed')).toBe(false);
+});

@@ -507,4 +507,30 @@ describe('content UI fixes', () => {
     expect(cell.hasAttribute(CUSTOM_MARK_ATTR)).toBe(false);
     expect(document.getElementById('feedsieve-custom-filter-styles')).toBeNull();
   });
+
+  it('media-download 识别 2026-12 XDS data-engagement-action="media" 与视频海报缩略图，且忽略引用帖', () => {
+    document.body.innerHTML = `
+      <article id="xds-photo-post">
+        <div class="x-middot-group"><a href="/alice">Alice</a><a href="/alice/status/5001">1h</a></div>
+        <div data-engagement-action="media"><a href="/alice/status/5001/photo/1"></a></div>
+        <div data-engagement-action="like"><button></button></div>
+      </article>
+      <article id="xds-video-post">
+        <div class="x-middot-group"><a href="/alice">Alice</a><a href="/alice/status/5002">1h</a></div>
+        <img src="https://pbs.twimg.com/amplify_video_thumb/123/img/poster.jpg" />
+        <div data-engagement-action="like"><button></button></div>
+      </article>
+      <article id="xds-quote-only">
+        <div class="x-middot-group"><a href="/alice">Alice</a><a href="/alice/status/5003">1h</a></div>
+        <div data-slot="embedded-tweet-frame">
+          <div data-engagement-action="media"><a href="/bob/status/5004/photo/1"></a></div>
+        </div>
+        <div data-engagement-action="like"><button></button></div>
+      </article>`;
+    const ctrl = createMediaDownloadController();
+    expect(ctrl.canDownload(document.getElementById('xds-photo-post')!)).toBe(true);
+    expect(ctrl.canDownload(document.getElementById('xds-video-post')!)).toBe(true);
+    expect(ctrl.canDownload(document.getElementById('xds-quote-only')!)).toBe(false);
+    ctrl.dispose();
+  });
 });

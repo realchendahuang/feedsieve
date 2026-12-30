@@ -36,6 +36,21 @@ function extractMainLeafLines(root: ParentNode): string[] {
   return lines;
 }
 
+function findAccountSwitcherButton(): Element | null {
+  const legacy = document.querySelector('[data-testid="SideNav_AccountSwitcher_Button"]');
+  if (legacy) return legacy;
+  // 2026-12 新版 x-web 无 data-testid：左侧主导航可能是 <header role="banner"> / <header> / <nav>
+  // 严格排除 <main> 与 <aside> 内部，避免误认推文作者或右侧栏推荐关注
+  for (const rail of document.querySelectorAll('header[role="banner"], header, nav')) {
+    if (rail.closest('main, aside')) continue;
+    for (const btn of rail.querySelectorAll('button, [role="button"]')) {
+      if (!btn.querySelector('img[src^="https://pbs.twimg.com/profile_images/"]')) continue;
+      if (/@[a-zA-Z0-9_]{1,15}\b/.test(btn.textContent ?? '')) return btn;
+    }
+  }
+  return null;
+}
+
 /** 从 X 页面左侧账号菜单提取当前登录账号的 handle / 头像 / 昵称（零额外请求）。 */
 export function readSelfIdentityFromDom(): {
   handle?: string;
@@ -43,7 +58,7 @@ export function readSelfIdentityFromDom(): {
   avatarUrl?: string;
 } {
   try {
-    const switcher = document.querySelector('[data-testid="SideNav_AccountSwitcher_Button"]');
+    const switcher = findAccountSwitcherButton();
     if (!switcher) return {};
     const img = switcher.querySelector<HTMLImageElement>('img[src^="https://pbs.twimg.com/"]');
     const textLines = (switcher.textContent ?? '')
@@ -51,9 +66,18 @@ export function readSelfIdentityFromDom(): {
       .map((s) => s.trim())
       .filter(Boolean);
     const handleLine = textLines.find((line) => /^@[a-zA-Z0-9_]{1,15}$/.test(line));
-    const displayName = textLines.find((line) => line !== handleLine && !line.includes('未读'));
+    const fallbackHandle = handleLine
+      ? handleLine.slice(1).toLowerCase()
+      : /@([a-zA-Z0-9_]{1,15})\b/.exec(switcher.textContent ?? '')?.[1]?.toLowerCase();
+    const displayName = textLines.find(
+      (line) =>
+        line !== handleLine &&
+        !line.startsWith('@') &&
+        !line.includes('未读') &&
+        !line.includes('unread'),
+    );
     return {
-      ...(handleLine ? { handle: handleLine.slice(1).toLowerCase() } : {}),
+      ...(fallbackHandle ? { handle: fallbackHandle } : {}),
       ...(displayName ? { displayName: displayName.slice(0, 60) } : {}),
       ...(img?.src ? { avatarUrl: img.src } : {}),
     };

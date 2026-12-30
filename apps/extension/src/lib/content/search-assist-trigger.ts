@@ -33,7 +33,11 @@ const SEARCH_FORM_SELECTORS = [
   '[data-testid="sidebarColumn"] form[role="search"]',
   'aside form[role="search"]',
   '[role="complementary"] form[role="search"]',
+  'aside [role="search"]',
+  'aside [data-slot="xds-combobox-input-group"]',
   'form[role="search"]',
+  '[role="search"]',
+  '[data-slot="xds-combobox-input-group"]',
 ] as const;
 
 const XDS_COMBOBOX_GROUP_SELECTOR = '[data-slot="xds-combobox-input-group"]';
@@ -84,21 +88,22 @@ export interface SearchAssist {
   isOpen(): boolean;
 }
 
-function findSearchForm(): HTMLFormElement | null {
+function findSearchForm(): HTMLElement | null {
   for (const selector of SEARCH_FORM_SELECTORS) {
-    for (const form of document.querySelectorAll<HTMLFormElement>(selector)) {
-      if (form.querySelector('input')) return form;
+    for (const host of document.querySelectorAll<HTMLElement>(selector)) {
+      if (host.querySelector('input')) return host;
     }
   }
   return null;
 }
 
-function findSearchSlot(form: HTMLFormElement): HTMLElement | null {
+function findSearchSlot(host: HTMLElement): HTMLElement | null {
+  if (host.matches(XDS_COMBOBOX_GROUP_SELECTOR)) return host;
   return (
-    form.querySelector<HTMLElement>(XDS_COMBOBOX_GROUP_SELECTOR) ??
-    form.querySelector<HTMLElement>(SEARCH_LABEL_SELECTOR) ??
-    form.querySelector<HTMLElement>('label') ??
-    form.querySelector<HTMLInputElement>('input')?.parentElement ??
+    host.querySelector<HTMLElement>(XDS_COMBOBOX_GROUP_SELECTOR) ??
+    host.querySelector<HTMLElement>(SEARCH_LABEL_SELECTOR) ??
+    host.querySelector<HTMLElement>('label') ??
+    host.querySelector<HTMLInputElement>('input')?.parentElement ??
     null
   );
 }
@@ -275,6 +280,10 @@ export function createSearchAssistTrigger(deps: SearchAssistTriggerDeps): Search
     button.setAttribute('data-fs-tip', c.triggerHelp);
     button.setAttribute('data-fs-tip-title', c.helpTitle);
     button.appendChild(slidersIcon());
+    button.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
     button.addEventListener('mousedown', (event) => event.preventDefault());
     button.addEventListener('click', (event) => {
       event.preventDefault();

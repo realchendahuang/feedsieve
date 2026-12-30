@@ -7,7 +7,15 @@
  *   （相对原始拼接图左上角的 CSS 逻辑像素坐标）。
  */
 
-import { extractTweetIdentity, menuSelectors, tweetSelectors } from '@feedsieve/x-adapter';
+import {
+  extractTweetIdentity,
+  findTweetActionGroup,
+  findTweetAvatarContainer,
+  findTweetIdentityBlock,
+  findTweetMenuButton,
+  layoutSelectors,
+  tweetSelectors,
+} from '@feedsieve/x-adapter';
 import type { AnonymizeZone, ArticleBreak } from './types';
 
 export const SHOT_PREP_STYLE_ID = 'feedsieve-tweet-shot-prep-style';
@@ -20,7 +28,8 @@ const CLEAN_TARGET_ATTR = 'data-fs-shot-target';
 const DEFAULT_IMAGE_WAIT_MS = 2_500;
 const DEFAULT_EXPAND_WAIT_MS = 280;
 
-const SHOW_MORE_SELECTOR = '[data-testid="tweet-text-show-more-link"]';
+const SHOW_MORE_SELECTOR = tweetSelectors.showMoreLink;
+const SHOW_MORE_TEXT_RE = /^(?:显示更多|顯示更多|show more|もっと見る)$/i;
 const EMBEDDED_QUOTE_SELECTOR = '[data-slot="embedded-tweet-frame"], [data-testid="quoteTweet"]';
 
 const TRANSLATION_NOISE_RE =
@@ -63,8 +72,13 @@ const X_CHROME_HIDE_SELECTORS = [
   '[data-testid="toast"]',
   '[data-testid="Dropdown"]',
   '[data-slot="xds-menu-content"]',
+  layoutSelectors.stickyHeader,
+  layoutSelectors.floatingDock,
+  layoutSelectors.portal,
   '[data-testid="primaryColumn"] [style*="position: sticky"]',
   '[data-testid="primaryColumn"] [style*="position:sticky"]',
+  'main [style*="position: sticky"]',
+  'main [style*="position:sticky"]',
   `[${HIDDEN_CHROME_ATTR}="1"]`,
 ];
 
@@ -99,21 +113,26 @@ function buildPrepStylesheet(cleanMode: boolean): string {
 
   if (cleanMode) {
     blocks.push(
-      // 隐藏右上角 caret、Grok 解释按钮及标记出的翻译评价/显示原文行
-      `[${CLEAN_TARGET_ATTR}="1"] ${menuSelectors.caretButton},
-       [${CLEAN_TARGET_ATTR}="1"] [data-testid="caret"],
+      // 隐藏右上角 caret、Grok 解释按钮及 JS 精准标记出的新版 caret/翻译评价/显示原文行
+      `[${CLEAN_TARGET_ATTR}="1"] [data-testid="caret"],
        [${CLEAN_TARGET_ATTR}="1"] button[aria-label*="Grok" i],
        [${CLEAN_TARGET_ATTR}="1"] button[aria-label*="解释这个帖子"],
        [${CLEAN_TARGET_ATTR}="1"] button[aria-label*="Explain this post" i],
        [${CLEAN_TARGET_ATTR}="1"] [data-testid*="grok" i],
        [${CLEAN_HIDDEN_ATTR}="1"] { display: none !important; }`,
-      // 柔化/中性化用户本人的已点赞红心、已收藏高亮、已转推高亮
+      // 柔化/中性化用户本人的已点赞红心、已收藏高亮、已转推高亮（兼容旧版 testid 与 2026-12 x-web aria-pressed="true"）
       `[${CLEAN_TARGET_ATTR}="1"] [data-testid="unlike"],
        [${CLEAN_TARGET_ATTR}="1"] [data-engagement-action="unlike"],
+       [${CLEAN_TARGET_ATTR}="1"] [data-engagement-action="like"] button[aria-pressed="true"],
+       [${CLEAN_TARGET_ATTR}="1"] button[data-engagement-action="like"][aria-pressed="true"],
        [${CLEAN_TARGET_ATTR}="1"] [data-testid="removeBookmark"],
        [${CLEAN_TARGET_ATTR}="1"] [data-engagement-action="removeBookmark"],
+       [${CLEAN_TARGET_ATTR}="1"] [data-engagement-action="bookmark"] button[aria-pressed="true"],
+       [${CLEAN_TARGET_ATTR}="1"] button[data-engagement-action="bookmark"][aria-pressed="true"],
        [${CLEAN_TARGET_ATTR}="1"] [data-testid="unretweet"],
-       [${CLEAN_TARGET_ATTR}="1"] [data-engagement-action="unretweet"] {
+       [${CLEAN_TARGET_ATTR}="1"] [data-engagement-action="unretweet"],
+       [${CLEAN_TARGET_ATTR}="1"] [data-engagement-action="retweet"] button[aria-pressed="true"],
+       [${CLEAN_TARGET_ATTR}="1"] button[data-engagement-action="retweet"][aria-pressed="true"] {
          filter: grayscale(1) saturate(0) opacity(0.76) !important;
        }`,
     );
@@ -138,21 +157,34 @@ function isInsideAny(node: Element, targets: readonly Element[]): boolean {
   return targets.some((target) => target === node || target.contains(node));
 }
 
-/** 扫描计算样式为 sticky / fixed 的 X 页面悬浮条（不触碰目标推文或其祖先容器）。 */
+/** 扫描计算样式为 sticky / fixed 的 X 页面悬浮条及 2026-12 侧栏壳层（绝不触碰目标推文或其祖先容器）。 */
 function markStickyAndFixedChrome(doc: Document, targets: readonly Element[]): Element[] {
   const marked: Element[] = [];
   const win = doc.defaultView ?? globalThis.window;
+
+  const markNode = (el: Element): void => {
+    if (el.hasAttribute(HIDDEN_CHROME_ATTR) || el.hasAttribute(SHOT_UI_ATTR)) return;
+    if (containsAny(el, targets) || isInsideAny(el, targets)) return;
+    el.setAttribute(HIDDEN_CHROME_ATTR, '1');
+    marked.push(el);
+  };
+
+  // 2026-12 x-web 右侧栏 <aside> 与主栏外左侧导航 <nav>（无 data-testid）
+  for (const el of doc.querySelectorAll('aside, nav')) {
+    if (el.closest('main, [data-testid="primaryColumn"]')) continue;
+    markNode(el);
+  }
+
   if (!win || typeof win.getComputedStyle !== 'function') return marked;
 
   const candidates = new Set<Element>();
-  const primary = doc.querySelector('[data-testid="primaryColumn"]');
-  if (primary) {
+  for (const primary of doc.querySelectorAll(layoutSelectors.primaryColumn)) {
     for (const el of primary.querySelectorAll('div, header, nav, aside')) {
       candidates.add(el);
     }
   }
   for (const el of doc.querySelectorAll(
-    'body > div, #layers > div, [role="banner"], [role="region"]',
+    'body > div, #layers > div, [role="banner"], [role="region"], header',
   )) {
     candidates.add(el);
   }
@@ -162,17 +194,25 @@ function markStickyAndFixedChrome(doc: Document, targets: readonly Element[]): E
     if (containsAny(el, targets) || isInsideAny(el, targets)) continue;
     const style = win.getComputedStyle(el);
     if (style.position === 'sticky' || style.position === 'fixed') {
-      el.setAttribute(HIDDEN_CHROME_ATTR, '1');
-      marked.push(el);
+      markNode(el);
     }
   }
   return marked;
 }
 
-/** 标记纯净去痕需要隐藏的翻译评价行 / 显示原文按钮。 */
+/** 标记纯净去痕需要隐藏的新版右上角 caret 按钮、翻译评价行与显示原文按钮。 */
 function markCleanModeNoise(targets: readonly Element[]): Element[] {
   const marked: Element[] = [];
   for (const article of targets) {
+    const actionGroup = findTweetActionGroup(article);
+
+    // 精准标记本帖右上角 `···` 菜单按钮（零互动推文下不会误伤底部分享按钮）
+    const caret = findTweetMenuButton(article);
+    if (caret && !caret.hasAttribute(CLEAN_HIDDEN_ATTR)) {
+      caret.setAttribute(CLEAN_HIDDEN_ATTR, '1');
+      marked.push(caret);
+    }
+
     for (const el of article.querySelectorAll('button, [role="button"], span, div')) {
       if (el.hasAttribute(CLEAN_HIDDEN_ATTR)) continue;
       if (el.closest(tweetSelectors.text)) continue;
@@ -186,14 +226,18 @@ function markCleanModeNoise(targets: readonly Element[]): Element[] {
       // 优先隐藏外层独立按钮或单行容器（保证不藏掉正文或动作栏）
       const button = el.closest('button, [role="button"]');
       const targetNode =
-        button && article.contains(button) && !button.closest(tweetSelectors.actionGroup)
+        button &&
+        article.contains(button) &&
+        !button.closest(tweetSelectors.actionGroup) &&
+        (!actionGroup || !actionGroup.contains(button))
           ? button
           : el;
       if (
         targetNode === article ||
         targetNode.contains(article) ||
         targetNode.querySelector(tweetSelectors.text) ||
-        targetNode.querySelector(tweetSelectors.actionGroup)
+        targetNode.querySelector(tweetSelectors.actionGroup) ||
+        (actionGroup && (targetNode.contains(actionGroup) || actionGroup.contains(targetNode)))
       ) {
         continue;
       }
@@ -231,17 +275,32 @@ function markExcludedArticles(
   return marked;
 }
 
-/** 点击目标推文内的「显示更多」按钮并短暂等待 DOM 展开。 */
+/** 点击目标推文内的「显示更多」按钮并短暂等待 DOM 展开（兼容旧版 testid 与 2026-12 无 testid 文本按钮）。 */
 async function expandShowMoreLinks(
   targets: readonly Element[],
   waitMs: number,
   doc: Document,
 ): Promise<number> {
   const buttons: HTMLElement[] = [];
+  const seen = new Set<HTMLElement>();
   for (const article of targets) {
-    for (const btn of article.querySelectorAll<HTMLElement>(SHOW_MORE_SELECTOR)) {
-      if (isInsideEmbeddedQuote(btn, article)) continue;
+    const actionGroup = findTweetActionGroup(article);
+    const pushBtn = (btn: HTMLElement): void => {
+      if (seen.has(btn)) return;
+      if (isInsideEmbeddedQuote(btn, article)) return;
+      if (btn.closest(tweetSelectors.actionGroup) || actionGroup?.contains(btn)) return;
+      seen.add(btn);
       buttons.push(btn);
+    };
+
+    for (const btn of article.querySelectorAll<HTMLElement>(SHOW_MORE_SELECTOR)) {
+      pushBtn(btn);
+    }
+    for (const btn of article.querySelectorAll<HTMLElement>('button, a[role="button"]')) {
+      if (seen.has(btn)) continue;
+      const text = (btn.textContent ?? '').trim();
+      if (!SHOW_MORE_TEXT_RE.test(text)) continue;
+      pushBtn(btn);
     }
   }
   if (buttons.length === 0) return 0;
@@ -416,28 +475,11 @@ function snapCssCoord(value: number, dpr: number): number {
 }
 
 function findOwnAvatarElement(article: Element): Element | null {
-  const candidates = article.querySelectorAll(
-    `${tweetSelectors.avatarContainer}, [data-testid^="UserAvatar-Container"], .x-avatar`,
-  );
-  for (const el of candidates) {
-    if (isInsideEmbeddedQuote(el, article)) continue;
-    return el;
-  }
-  return null;
+  return findTweetAvatarContainer(article);
 }
 
 function findOwnIdentityElement(article: Element): Element | null {
-  const legacy = article.querySelectorAll(tweetSelectors.legacyNameArea);
-  for (const el of legacy) {
-    if (isInsideEmbeddedQuote(el, article)) continue;
-    return el;
-  }
-  const redesign = article.querySelectorAll(tweetSelectors.authorNameArea);
-  for (const el of redesign) {
-    if (isInsideEmbeddedQuote(el, article)) continue;
-    return el;
-  }
-  return null;
+  return findTweetIdentityBlock(article);
 }
 
 export interface CollectSingleArticleMetadataInput {

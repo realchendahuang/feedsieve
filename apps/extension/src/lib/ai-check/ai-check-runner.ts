@@ -220,8 +220,14 @@ function displayNameOn(handle: string): string | undefined {
   const lower = handle.toLowerCase();
   const profile = profileFromPath(location.pathname);
   if (profile?.handle === lower) {
-    const name = document.querySelector('[data-testid="UserName"] span')?.textContent?.trim();
-    if (name) return name;
+    const legacyName = document.querySelector('[data-testid="UserName"] span')?.textContent?.trim();
+    if (legacyName) return legacyName;
+    // 2026-12 x-web 个人主页无 [data-testid="UserName"]，博主昵称位于 <main> h1（排除文章与弹窗）
+    for (const h1 of document.querySelectorAll('main h1')) {
+      if (h1.closest('article, nav, aside, [role="tablist"], [role="dialog"]')) continue;
+      const heading = (h1.textContent ?? '').replace(/\s+/g, ' ').trim();
+      if (heading && !heading.startsWith('@')) return heading;
+    }
   }
   for (const article of document.querySelectorAll(tweetSelectors.article)) {
     const item = extractFeedItem(article, 'other');

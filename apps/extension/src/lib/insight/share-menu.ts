@@ -83,7 +83,7 @@ const SHARE_ARIA_LABEL_RE =
   /^(?:share(?:\s+(?:this\s+)?post)?|分享(?:此|该)?(?:帖子)?|共有|partager|compartir)$/i;
 /** 2026-12 X 开启 responsive_web_grok_replaces_view_count_enabled 后，动作栏出现无 data-testid 的 Grok 按钮；同时排除其它明确非分享动作按钮。 */
 const NON_SHARE_ACTION_LABEL_RE =
-  /grok|解释这个帖子|explain this post|\brepost\b|\bretweet\b|转贴|转发|\bbookmark\b|书签|\blike\b|喜欢|\breply\b|回复/i;
+  /grok|解释这个帖子|explain this post|\brepost\b|\bretweet\b|转贴|转发|\bbookmark\b|书签|\blike\b|喜欢|\breply\b|回复|次曝光|查看帖子数据|\bviews?\b|analytics/i;
 const POINTER_DEDUP_MS = 800;
 
 /** 动作栏里没有 data-testid 的按钮就是分享按钮（见 KNOWN_ACTION_TEST_IDS）。 */
@@ -193,21 +193,38 @@ function findShareDropdown(
   }
 
   const allMenus = [...document.querySelectorAll(menuSelectors.dropdown)];
-  // 2. 常规路径：本次触发之后新出现或新变为可见的菜单。
+
+  // 2. @base-ui/react 实测通过菜单上的 aria-labelledby="<trigger.id>" 反向关联触发按钮。
+  const triggerId = triggerButton?.getAttribute('id')?.trim();
+  if (triggerId) {
+    const labelledMenu = allMenus.find(
+      (node) => node.getAttribute('aria-labelledby') === triggerId && isInjectableDropdown(node),
+    );
+    if (labelledMenu) return labelledMenu;
+  }
+
+  // 3. 常规路径：本次触发之后新出现或新变为可见的菜单。
   const candidates = allMenus.filter(
     (node) => !preExistingVisible.has(node) && isInjectableDropdown(node),
   );
   if (candidates.length > 0) {
-    // 优先匹配 X 自己的弹层容器，避免被页面上第三方扩展的 [role="menu"] 截胡。
+    // 优先匹配 X 分享菜单标记与原生弹层容器，避免被页面上第三方扩展的 [role="menu"] 截胡。
     return (
+      candidates.find((node) => node.hasAttribute('data-share-menu')) ??
       candidates.find((node) =>
         node.matches('[data-testid="Dropdown"], [data-slot="xds-menu-content"]'),
-      ) ?? candidates[0]!
+      ) ??
+      candidates[0]!
     );
   }
 
-  // 3. 双保险：若触发按钮已展开（aria-expanded="true"）且存在尚未注入的 X 原生菜单容器，
-  // 说明菜单先于 click 挂载，直接放行 X 原生容器（绝不放行第三方无关 [role="menu"]）。
+  // 4. 双保险：若存在显式 [data-share-menu] 或触发按钮已展开（aria-expanded="true"）且存在尚未注入的
+  // X 原生菜单容器，说明菜单先于 click 挂载，直接放行 X 原生容器（绝不放行第三方无关 [role="menu"]）。
+  const explicitShareMenu = allMenus.find(
+    (node) => node.hasAttribute('data-share-menu') && isInjectableDropdown(node),
+  );
+  if (explicitShareMenu) return explicitShareMenu;
+
   if (triggerButton?.getAttribute('aria-expanded') === 'true') {
     const nativeOpen = allMenus.find(
       (node) =>

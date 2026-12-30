@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { REDESIGN_2026_12_FOCAL_DETAIL_HTML } from '../../../../../fixtures/x/timeline/redesign';
 import { SHOT_UI_ATTR } from './dom-prep';
 import { collectDetailThreadArticles, openTweetRangePicker } from './picker';
 
@@ -140,5 +141,48 @@ describe('screenshot/picker', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(await p3).toBeNull();
     expect(document.querySelector(`[${SHOT_UI_ATTR}="picker"]`)).toBeNull();
+  });
+
+  it('collects 2026-12 XDS reply[role=none], skips nested embedded-tweet-frame article, and resolves clicks inside quoted tweet to parent reply', async () => {
+    vi.stubGlobal('location', new URL('https://x.com/focal_op/status/2137891227626614895'));
+    document.body.innerHTML = REDESIGN_2026_12_FOCAL_DETAIL_HTML;
+
+    const focal = document.getElementById('focal-post')!;
+    const reply = document.getElementById('reply-bob')!;
+    const quotedArticle = document.getElementById('quoted-inside-reply')!;
+    mockRect(focal, 65, 300);
+    mockRect(reply, 380, 180);
+
+    try {
+      const { all, authorThread } = collectDetailThreadArticles(focal);
+      expect(all).toEqual([focal, reply]);
+      expect(authorThread).toEqual([focal]);
+
+      const promise = openTweetRangePicker({
+        focalArticle: focal,
+        lang: 'zh',
+        pageTheme: 'dark',
+      });
+
+      // 在嵌套引用卡内部触发悬停与点击，应穿透回外层回复 reply-bob 而非失配
+      quotedArticle.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+      const host = document.querySelector(`[${SHOT_UI_ATTR}="picker"]`)!;
+      expect(host.shadowRoot!.querySelectorAll('.fs-picker-box')).toHaveLength(2);
+
+      // pointerdown 应被捕获层截停，防止触发底层 XDS 菜单
+      const replyChild = reply.querySelector('button[aria-label="更多"]')!;
+      const childPointerSpy = vi.fn();
+      replyChild.addEventListener('pointerdown', childPointerSpy);
+      replyChild.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }));
+      expect(childPointerSpy).not.toHaveBeenCalled();
+
+      quotedArticle.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      expect(await promise).toEqual({
+        articles: [focal, reply],
+        excluded: [],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

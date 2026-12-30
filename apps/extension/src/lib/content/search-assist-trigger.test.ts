@@ -112,4 +112,31 @@ describe('search-assist-trigger 挂载锚点', () => {
     );
     bare.stop();
   });
+
+  it('无 form 包裹的 XDS combobox 搜索壳也能挂载，并拦截 pointerdown 防止触发原生下拉框', () => {
+    document.body.innerHTML = `
+      <aside>
+        <div role="search">
+          <div data-slot="xds-combobox-input-group" id="xds-no-form">
+            <input role="combobox" data-slot="xds-combobox-input" type="search" />
+          </div>
+        </div>
+      </aside>`;
+    const instance = mountAssist();
+    expect(instance.mounted()).toBe(true);
+
+    const group = document.getElementById('xds-no-form')!;
+    const trigger = document.querySelector<HTMLButtonElement>(`.${SEARCH_ASSIST_TRIGGER_CLASS}`)!;
+    expect(trigger.parentElement).toBe(group);
+
+    let parentSawPointerDown = false;
+    group.addEventListener('pointerdown', () => {
+      parentSawPointerDown = true;
+    });
+    const ev = new Event('pointerdown', { bubbles: true, cancelable: true });
+    trigger.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(parentSawPointerDown).toBe(false);
+    instance.stop();
+  });
 });

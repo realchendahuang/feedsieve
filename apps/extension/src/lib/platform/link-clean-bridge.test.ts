@@ -228,4 +228,47 @@ describe('installLinkCleanBridge', () => {
     expect(originalWriteText).toHaveBeenCalledWith('https://x.com/alice/status/123?s=20');
     expect(bridge.state.cleaned).toBe(0);
   });
+
+  it('兼容 @base-ui/react pointerdown 提前触发复制、portal dialog 按钮与 data-disabled 拦截', () => {
+    bridge = installLinkCleanBridge({ window: fakeWin, document });
+    dispatchConfig({ mode: 'strip', previewHost: 'fixupx.com' });
+
+    // 1. pointerdown 阶段即触发 writeText（早于 pointerup/click）
+    const { item } = renderXdsMenu();
+    item.addEventListener('pointerdown', () => {
+      void clipboardObj.writeText!('https://x.com/alice/status/2130500000000000001?s=20&t=abc');
+    });
+    item.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        pointerType: 'mouse',
+      }),
+    );
+    expect(originalWriteText).toHaveBeenLastCalledWith(
+      'https://x.com/alice/status/2130500000000000001',
+    );
+    expect(bridge.state.cleaned).toBe(1);
+
+    // 2. [data-base-ui-portal] [role="dialog"] 窄屏底栏按钮
+    const portal = document.createElement('div');
+    portal.setAttribute('data-base-ui-portal', '');
+    portal.innerHTML = '<div role="dialog"><button class="portal-copy">复制链接</button></div>';
+    document.body.appendChild(portal);
+    const portalBtn = portal.querySelector<HTMLButtonElement>('.portal-copy')!;
+    portalBtn.addEventListener('click', () => {
+      void clipboardObj.writeText!('https://x.com/bob/status/2130500000000000002?s=46&t=xyz');
+    });
+    portalBtn.click();
+    expect(originalWriteText).toHaveBeenLastCalledWith(
+      'https://x.com/bob/status/2130500000000000002',
+    );
+    expect(bridge.state.cleaned).toBe(2);
+
+    // 3. data-disabled 的 XDS 菜单项不武装
+    item.setAttribute('data-disabled', '');
+    item.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+    expect(Object.prototype.hasOwnProperty.call(clipboardObj, 'writeText')).toBe(false);
+  });
 });

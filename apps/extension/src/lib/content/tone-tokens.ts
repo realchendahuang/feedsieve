@@ -53,6 +53,22 @@ export const BRAND_COBALT = {
 function parseOpaqueRgb(color: string): [number, number, number] | null {
   const trimmed = color.trim().toLowerCase();
   if (!trimmed || trimmed === 'transparent') return null;
+  const srgbMatch =
+    /^color\(\s*srgb\s+(\d+(?:\.\d+)?|\.\d+)\s+(\d+(?:\.\d+)?|\.\d+)\s+(\d+(?:\.\d+)?|\.\d+)(?:\s*\/\s*(\d+(?:\.\d+)?|\.\d+)(%?))?\s*\)$/.exec(
+      trimmed,
+    );
+  if (srgbMatch) {
+    if (srgbMatch[4] !== undefined) {
+      const rawAlpha = Number(srgbMatch[4]);
+      const alpha = srgbMatch[5] === '%' ? rawAlpha / 100 : rawAlpha;
+      if (!Number.isFinite(alpha) || alpha === 0) return null;
+    }
+    const r = Number(srgbMatch[1]) * 255;
+    const g = Number(srgbMatch[2]) * 255;
+    const b = Number(srgbMatch[3]) * 255;
+    if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return null;
+    return [r, g, b];
+  }
   const match =
     /^rgba?\(\s*(\d+(?:\.\d+)?|\.\d+)[,\s]+(\d+(?:\.\d+)?|\.\d+)[,\s]+(\d+(?:\.\d+)?|\.\d+)(?:\s*[,/]\s*(\d+(?:\.\d+)?|\.\d+)(%?))?\s*\)$/.exec(
       trimmed,
@@ -80,22 +96,53 @@ function classifyRgbTheme([r, g, b]: [number, number, number]): ContentPageTheme
   return 'dark';
 }
 
+function parseExplicitThemeToken(raw: string | null | undefined): ContentPageTheme | null {
+  const value = raw?.trim().toLowerCase();
+  if (!value) return null;
+  if (value === 'dim') return 'dim';
+  if (value === 'light') return 'light';
+  if (value === 'dark' || value === 'lights-out' || value === 'lightsout' || value === 'black') {
+    return 'dark';
+  }
+  return null;
+}
+
+function readClassThemeHint(doc: Document): ContentPageTheme | null {
+  for (const node of [doc.documentElement, doc.body]) {
+    if (!node?.classList) continue;
+    if (node.classList.contains('dim')) return 'dim';
+    if (node.classList.contains('dark') || node.classList.contains('lights-out')) return 'dark';
+    if (node.classList.contains('light')) return 'light';
+  }
+  return null;
+}
+
 /**
  * Detect active X.com theme across all 3 modes: `light` (#ffffff), `dim` (#15202b), and `dark` (#000000).
- * Checks explicit `data-theme`, opaque background RGB (to separate Dim from Lights Out), then system preference.
+ * Checks explicit `data-theme`/`data-color-mode`, opaque background RGB (including `color(srgb ...)` and
+ * `#react-root`/`main` containers to separate Dim from Lights Out), `html`/`body` class & `color-scheme`,
+ * then system preference.
  */
 export function detectContentTheme(doc: Document = document): ContentPageTheme {
   let explicitTheme: ContentPageTheme | null = null;
   for (const node of [doc.documentElement, doc.body]) {
-    const raw = node?.getAttribute('data-theme')?.trim().toLowerCase();
-    if (raw === 'dim') return 'dim';
-    if (raw === 'light' || raw === 'dark') {
-      explicitTheme = raw;
+    const parsed =
+      parseExplicitThemeToken(node?.getAttribute('data-theme')) ??
+      parseExplicitThemeToken(node?.getAttribute('data-color-mode'));
+    if (parsed === 'dim') return 'dim';
+    if (parsed) {
+      explicitTheme = parsed;
       break;
     }
   }
 
-  for (const node of [doc.body, doc.documentElement]) {
+  const bgCandidates: Array<Element | null | undefined> = [
+    doc.body,
+    doc.documentElement,
+    doc.getElementById?.('react-root'),
+    doc.querySelector?.('main'),
+  ];
+  for (const node of bgCandidates) {
     if (!node) continue;
     const rgb = parseOpaqueRgb(getComputedStyle(node).backgroundColor);
     if (!rgb) continue;
@@ -106,6 +153,17 @@ export function detectContentTheme(doc: Document = document): ContentPageTheme {
   }
 
   if (explicitTheme) return explicitTheme;
+
+  const classHint = readClassThemeHint(doc);
+  if (classHint) return classHint;
+
+  for (const node of [doc.documentElement, doc.body]) {
+    if (!node) continue;
+    const scheme = getComputedStyle(node).colorScheme?.trim().toLowerCase();
+    if (scheme === 'dark') return 'dark';
+    if (scheme === 'light') return 'light';
+  }
+
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }

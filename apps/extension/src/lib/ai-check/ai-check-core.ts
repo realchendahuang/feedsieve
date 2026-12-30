@@ -220,7 +220,7 @@ function syncInvisiblePlaceholders(tab: Element, expectedText: string): void {
 
 function repliesTab(handle: string): HTMLElement | null {
   const target = `/${handle.toLowerCase()}/with_replies`;
-  const root = document.querySelector('[data-testid="primaryColumn"]') ?? document;
+  const root = document.querySelector('[data-testid="primaryColumn"], main') ?? document;
   for (const a of root.querySelectorAll<HTMLAnchorElement>(
     '[role="tablist"] a[role="tab"], a[role="tab"]',
   )) {
@@ -670,6 +670,9 @@ export function createAiCheckCore(deps: AiCheckCoreDeps) {
         tabList.querySelector(
           'button[role="tab"][aria-selected="false"]:not([aria-haspopup="menu"])',
         ) ??
+        tabList.querySelector(
+          'button[role="tab"]:not([aria-selected="true"]):not([data-active]):not([aria-haspopup="menu"])',
+        ) ??
         (!replies.matches('[aria-haspopup="menu"]') ? replies : null) ??
         tabList.querySelector('a[role="tab"][aria-selected="false"]') ??
         tabList.querySelector('button[role="tab"][aria-selected="false"]') ??
@@ -690,10 +693,22 @@ export function createAiCheckCore(deps: AiCheckCoreDeps) {
         : tab.querySelector<HTMLElement>('[role="tab"]');
       roleTab?.removeAttribute('data-active');
       roleTab?.removeAttribute('data-composite-item-active');
+      roleTab?.removeAttribute('data-selected');
+      roleTab?.removeAttribute('data-open');
+      roleTab?.removeAttribute('data-closed');
+      roleTab?.removeAttribute('data-popup-open');
+      roleTab?.removeAttribute('data-highlighted');
       roleTab?.setAttribute('aria-selected', 'false');
       const anchor = tab.matches('a') ? tab : tab.querySelector('a');
       anchor?.setAttribute('href', `/${handle}/with_replies`);
       anchor?.setAttribute('aria-selected', 'false');
+      tab.addEventListener(
+        'pointerdown',
+        (event) => {
+          event.stopPropagation();
+        },
+        true,
+      );
       tab.addEventListener(
         'click',
         (event) => {

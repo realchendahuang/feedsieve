@@ -1,12 +1,18 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { REDESIGN_TWEET_HTML } from '../../../fixtures/x/timeline/redesign';
+import {
+  REDESIGN_2026_12_FOCAL_DETAIL_HTML,
+  REDESIGN_2026_12_ZERO_ENGAGEMENT_TWEET_HTML,
+  REDESIGN_TWEET_HTML,
+} from '../../../fixtures/x/timeline/redesign';
 import {
   extractFeedItem,
   extractTweetIdentity,
   extractTweetTime,
   findTweetActionGroup,
+  findTweetAvatarContainer,
   findTweetAvatarImg,
+  findTweetIdentityBlock,
   findTweetMenuButton,
 } from './reader';
 import { menuSelectors, tweetSelectors } from './selectors/selectors';
@@ -439,5 +445,44 @@ describe('2026-11 X redesign without data-testid', () => {
     expect(extractTweetTime(outer)).toBe(
       Number((BigInt('2130300000000000001') >> 22n) + 1288834974657n),
     );
+  });
+
+  it('extracts 2026-12 detail focal tweet, reply[role=none], avatar container, identity block, and avoids zero-engagement share button as caret', () => {
+    vi.stubGlobal('location', new URL('https://x.com/focal_op/status/2137891227626614895'));
+    document.body.innerHTML = REDESIGN_2026_12_FOCAL_DETAIL_HTML;
+
+    const matched = [...document.querySelectorAll(tweetSelectors.article)];
+    expect(matched.map((el) => el.id)).toEqual(['focal-post', 'reply-bob']);
+
+    const focal = document.getElementById('focal-post')!;
+    const reply = document.getElementById('reply-bob')!;
+
+    expect(extractFeedItem(focal, 'reply')).toMatchObject({
+      postId: '2137891227626614895',
+      author: { handle: 'focal_op', displayName: 'Focal OP' },
+      text: 'Main focal post body.',
+    });
+    expect(extractFeedItem(reply, 'reply')).toMatchObject({
+      postId: '2137891227626614901',
+      author: { handle: 'reply_bob', displayName: 'Reply Bob' },
+      text: 'Stranger reply with quote.',
+    });
+
+    // 头像容器精确命中 .x-avatar，绝不命中空占位 [data-post-avatar="true"] 或引用卡头像
+    const replyAvatar = findTweetAvatarContainer(reply);
+    expect(replyAvatar?.classList.contains('x-avatar')).toBe(true);
+    expect(replyAvatar?.querySelector('img')?.getAttribute('src')).toContain('bob_normal.jpg');
+
+    // 身份块精确命中昵称+@handle子块，不包含 .x-avatar 也不覆盖回复时间戳
+    const replyIdentity = findTweetIdentityBlock(reply);
+    expect(replyIdentity?.getAttribute('data-test-identity')).toBe('bob');
+    expect(replyIdentity?.querySelector('.x-avatar')).toBeNull();
+
+    // 2026-12 零互动推文无 role="group" 且分享按钮无 data-engagement-action，移除 caret 后不得误认分享按钮为 caret
+    document.body.innerHTML = REDESIGN_2026_12_ZERO_ENGAGEMENT_TWEET_HTML;
+    const zeroArticle = document.querySelector(tweetSelectors.article)!;
+    expect(findTweetMenuButton(zeroArticle)?.getAttribute('aria-label')).toBe('更多');
+    findTweetMenuButton(zeroArticle)?.remove();
+    expect(findTweetMenuButton(zeroArticle)).toBeNull();
   });
 });

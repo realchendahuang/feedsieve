@@ -75,7 +75,7 @@ const PLACE_ATTR = 'data-fs-place';
 export const SIZE_ATTR = 'data-fs-size';
 const REFRESH_DEBOUNCE_MS = 250;
 const STATUS_PATH_RE = /\/status\/(\d+)/;
-const NATIVE_VIEW_LABEL_RE = /(?:view(?:s)?|analytics|查看|观看|觀看|浏览|瀏覽|表示回数)/i;
+const NATIVE_VIEW_LABEL_RE = /(?:view(?:s)?|analytics|曝光|查看|观看|觀看|浏览|瀏覽|表示回数)/i;
 const VIEWS_ICON_SIZE = 18.75;
 /** 底部曝光量体量分档（中文推圈敏锐口径）：10K 沉稳蓝 / 50K 暖琥珀 / 500K 赤陶微胶囊，兼顾小号破圈提档。 */
 const VIEWS_NOTABLE_MIN = 10_000;
@@ -562,9 +562,28 @@ function hasNativeViews(article: Element, actionGroup: Element, postId: string):
     if (!isInsideQuote(link, article)) return true;
   }
   for (const generic of actionGroup.querySelectorAll('[data-engagement-action="generic"]')) {
-    if (generic.querySelector('use[href*="analytics"]')) return true;
-    const btn = generic.querySelector('button[aria-label], a[aria-label]');
-    const label = btn?.getAttribute('aria-label') ?? '';
+    if (generic.querySelector('use[href*="analytics"], use[xlink\\:href*="analytics"]')) {
+      return true;
+    }
+    const btn = generic.matches('button[aria-label], a[aria-label]')
+      ? generic
+      : generic.querySelector('button[aria-label], a[aria-label]');
+    const label = btn?.getAttribute('aria-label') ?? generic.getAttribute('aria-label') ?? '';
+    if (label && NATIVE_VIEW_LABEL_RE.test(label)) return true;
+  }
+  // 2026-12 真机 XDS：首页动作栏原生曝光按钮无 data-engagement-action / href="/analytics"，
+  // 仅靠 aria-label（如「34,696 次曝光，查看帖子数据」/「1.2K views」），需排除自家 .fs-views 按钮。
+  for (const btn of actionGroup.querySelectorAll('button[aria-label], a[aria-label]')) {
+    if (
+      btn.closest(`.${VIEWS_CLASS}, [${VIEWS_ATTR}], [data-fs-action], [data-fs-manual-action]`)
+    ) {
+      continue;
+    }
+    const action = btn
+      .closest(tweetSelectors.engagementAction)
+      ?.getAttribute('data-engagement-action');
+    if (action && action !== 'generic') continue;
+    const label = btn.getAttribute('aria-label') ?? '';
     if (label && NATIVE_VIEW_LABEL_RE.test(label)) return true;
   }
   return false;

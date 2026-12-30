@@ -654,10 +654,13 @@ export function parseDomMetrics(article: Element): RichTweetMetrics {
       /(\d[\d,.]*(?:\s*[kmb万亿億])?)\s*(?:repost(?:s)?|retweet(?:s)?|次?转帖|次?转发|次?轉發)/i,
     ],
     ['likes', /(\d[\d,.]*(?:\s*[kmb万亿億])?)\s*(?:like(?:s)?|次?点赞|次?喜欢|個喜歡|个喜欢)/i],
-    ['bookmarks', /(\d[\d,.]*(?:\s*[kmb万亿億])?)\s*(?:bookmark(?:s)?|次?书签|次?收藏|個書籤)/i],
+    [
+      'bookmarks',
+      /(\d[\d,.]*(?:\s*[kmb万亿億])?)\s*(?:bookmark(?:s)?|次?(?:加入)?[书書][签籤]|次?收藏|個書籤)/i,
+    ],
     [
       'views',
-      /(\d[\d,.]*(?:\s*[kmb万亿億])?)\s*(?:view(?:s)?|次?观看|次?查看|次?浏览|次?觀看|次?瀏覽|件の?表示|表示回数)/i,
+      /(\d[\d,.]*(?:\s*[kmb万亿億])?)\s*(?:view(?:s)?|次?曝光|次?观看|次?查看|次?浏览|次?觀看|次?瀏覽|件の?表示|表示回数)/i,
     ],
   ];
 
@@ -673,11 +676,11 @@ export function parseDomMetrics(article: Element): RichTweetMetrics {
     }
   }
 
-  // 兜底：新版 analytics 链接或 2026-12 x-web data-engagement-action="generic"（View count 按钮）内可见数字
+  // 兜底：新版 analytics 链接、2026-12 x-web data-engagement-action="generic" 或裸露曝光按钮内可见数字
   if (metrics.views === undefined) {
     const analytics = group.querySelector('a[href*="/analytics"]');
     const genericView = group.querySelector(
-      '[data-engagement-action="generic"] button[aria-label*="view" i], [data-engagement-action="generic"] button[aria-label*="查看"], [data-engagement-action="generic"] button[aria-label*="观看"], [data-engagement-action="generic"] button[aria-label*="觀看"], [data-engagement-action="generic"] button[aria-label*="浏览"], [data-engagement-action="generic"] button[aria-label*="瀏覽"], [data-engagement-action="generic"] button[aria-label*="表示回数"]',
+      '[data-engagement-action="generic"] button[aria-label*="view" i], [data-engagement-action="generic"] button[aria-label*="曝光"], [data-engagement-action="generic"] button[aria-label*="查看"], [data-engagement-action="generic"] button[aria-label*="观看"], [data-engagement-action="generic"] button[aria-label*="觀看"], [data-engagement-action="generic"] button[aria-label*="浏览"], [data-engagement-action="generic"] button[aria-label*="瀏覽"], [data-engagement-action="generic"] button[aria-label*="表示回数"], button[aria-label*="曝光"]',
     );
     const numText =
       analytics?.textContent?.trim() ??

@@ -95,8 +95,11 @@ export function findSidebarCardMount(): SidebarCardMountTarget | null {
   const root = findSidebarRoot();
   if (!root) return null;
 
-  // 路径 A：侧栏内含搜索表单（/home、/<profile>、详情页等）
-  const form = root.querySelector<HTMLFormElement>('form[role="search"]');
+  // 路径 A：侧栏内含搜索表单或 XDS combobox 搜索壳（/home、/<profile>、详情页等）
+  const form =
+    root.querySelector<HTMLElement>('form[role="search"]') ??
+    root.querySelector<HTMLElement>('[role="search"]:has(input)') ??
+    root.querySelector<HTMLElement>('[data-slot="xds-combobox-input-group"]:has(input)');
   if (form) {
     let fixedShell: HTMLElement | null = null;
     let cursor: HTMLElement | null = form;

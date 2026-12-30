@@ -71,6 +71,19 @@ function extractPostId(article: Element): string | undefined {
     const id = IN_REPLY_TO_RE.exec(replyLink.getAttribute('href') ?? '')?.[1];
     if (id) return id;
   }
+  // 2026-12 x-web：外层 div[data-navigation-stop] 直接子元素常带 <a aria-hidden="true" href="/u/status/id">
+  const cell = article.parentElement;
+  if (
+    cell?.matches('div[data-navigation-stop]:not([data-slot="embedded-tweet-frame"])') &&
+    [...cell.querySelectorAll('article')].filter((a) => !a.closest(EMBEDDED_TWEET_FRAME_SELECTOR))
+      .length === 1
+  ) {
+    for (const child of cell.children) {
+      if (child.tagName !== 'A') continue;
+      const id = statusId(child);
+      if (id) return id;
+    }
+  }
   return undefined;
 }
 
@@ -268,12 +281,14 @@ export function findTweetActionGroup(article: Element): Element | null {
 }
 
 export function findTweetMenuButton(article: Element): Element | null {
+  const actionGroup = findTweetActionGroup(article);
   return (
     [...article.querySelectorAll(menuSelectors.caretButton)].find(
       (button) =>
         !isQuotedContent(button, article) &&
         (button.matches('[data-testid="caret"]') ||
-          !button.closest('[role="group"], [data-engagement-action]')),
+          (!button.closest('[role="group"], [data-engagement-action]') &&
+            (!actionGroup || !actionGroup.contains(button)))),
     ) ?? null
   );
 }
@@ -281,7 +296,7 @@ export function findTweetMenuButton(article: Element): Element | null {
 /** 本帖作者头像 img（排除引用帖与正文里的表情/配图；兼容 2026-12 x-web 把 .x-avatar 迁入 .x-middot-group 内）。 */
 export function findTweetAvatarImg(article: Element): HTMLImageElement | null {
   const legacy = [
-    ...article.querySelectorAll<HTMLImageElement>(`${tweetSelectors.avatarContainer} img`),
+    ...article.querySelectorAll<HTMLImageElement>(`${tweetSelectors.legacyAvatarContainer} img`),
   ].find((img) => !isQuotedContent(img, article));
   if (legacy) return legacy;
   const anchor = authorAnchor(article);
@@ -314,6 +329,81 @@ export function findTweetAvatarImg(article: Element): HTMLImageElement | null {
     if (img) return img;
   }
   return null;
+}
+
+/**
+ * 定位本帖作者的可见头像容器（兼容旧版 `Tweet-User-Avatar` 与 2026-12 x-web `.x-avatar`），
+ * 自动跳过空占位 `[data-post-avatar="true"]`、引用帖与回复框内的头像。
+ */
+export function findTweetAvatarContainer(article: Element): Element | null {
+  const legacy = [
+    ...article.querySelectorAll(
+      `${tweetSelectors.legacyAvatarContainer}, [data-testid^="UserAvatar-Container"]`,
+    ),
+  ].find((el) => !isQuotedContent(el, article));
+  if (legacy) return legacy;
+
+  const avatarImg = findTweetAvatarImg(article);
+  if (avatarImg) {
+    const container = avatarImg.closest(
+      '.x-avatar, [data-testid="Tweet-User-Avatar"], [data-testid^="UserAvatar-Container"]',
+    );
+    if (container && article.contains(container) && !isQuotedContent(container, article)) {
+      return container;
+    }
+    const linkOrDiv = avatarImg.closest('a, div');
+    if (linkOrDiv && article.contains(linkOrDiv) && !isQuotedContent(linkOrDiv, article)) {
+      return linkOrDiv;
+    }
+  }
+
+  const area = findTweetAuthorArea(article);
+  if (area) {
+    const inArea = area.querySelector('.x-avatar');
+    if (inArea && !isQuotedContent(inArea, article)) return inArea;
+  }
+
+  return (
+    [...article.querySelectorAll('.x-avatar')].find((el) => !isQuotedContent(el, article)) ?? null
+  );
+}
+
+/**
+ * 定位本帖作者的身份文本区域（昵称 + `@handle`），尽量不包含头像与时间戳，
+ * 供截图路人打码精确遮盖身份而不误盖头像或回复时间。
+ */
+export function findTweetIdentityBlock(article: Element): Element | null {
+  const legacy = [...article.querySelectorAll(tweetSelectors.legacyNameArea)].find(
+    (el) => !isQuotedContent(el, article),
+  );
+  if (legacy) return legacy;
+
+  const area = findTweetAuthorArea(article);
+  if (!area) return null;
+
+  // 2026-12 x-web：.x-middot-group 内由 [data-anchor-to-hovered-child] 并排包裹头像与昵称/@handle 块
+  const hoverWrap = area.matches('[data-anchor-to-hovered-child]')
+    ? area
+    : area.querySelector('[data-anchor-to-hovered-child]');
+  if (hoverWrap && !isQuotedContent(hoverWrap, article)) {
+    for (const child of hoverWrap.children) {
+      if (child.matches('.x-avatar') || child.querySelector('.x-avatar')) continue;
+      if (child.querySelector(tweetSelectors.profileLink) || (child.textContent ?? '').trim()) {
+        return child;
+      }
+    }
+  }
+
+  // 2026-11 x-web：.x-middot-group 内第一个不含状态时间戳链接且非头像的子块即昵称/@handle 块
+  if (area.matches('.x-middot-group')) {
+    for (const child of area.children) {
+      if (child.querySelector('.x-avatar')) continue;
+      if (child.querySelector(tweetSelectors.statusLink)) continue;
+      if (child.querySelector(tweetSelectors.profileLink)) return child;
+    }
+  }
+
+  return area;
 }
 
 /**

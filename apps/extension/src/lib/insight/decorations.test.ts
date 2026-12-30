@@ -818,4 +818,46 @@ describe('reply page layout guards', () => {
     expect(article.querySelector('.fs-views')).not.toBeNull();
     decorations.dispose();
   });
+
+  it('2026-12 XDS 扁平 <button data-engagement-action="generic" aria-label="1.2K views"> 识别为原生曝光，不重复注入 .fs-views', () => {
+    const store = createTweetStatsStore();
+    const decorations = createInsightDecorations({
+      store,
+      getLanguage: () => 'zh',
+      now: () => NOW,
+    });
+    store.recordTweet({ postId: '302', handle: 'alice', createdAt: NOW - HOUR, views: 1_200 }, NOW);
+    const article = document.createElement('article');
+    article.innerHTML = `
+      <div class="x-middot-group">
+        <a href="/alice">Alice</a>
+        <a href="/alice/status/302">1h</a>
+      </div>
+      <div role="group">
+        <button data-engagement-action="like" aria-label="Like"></button>
+        <button data-engagement-action="generic" aria-label="1.2K views">1.2K</button>
+        <button data-engagement-action="share" aria-label="Share"></button>
+      </div>`;
+    document.body.appendChild(article);
+
+    decorations.decorate(article, { postId: '302', author: { handle: 'alice' } });
+    expect(article.querySelector('.fs-views')).toBeNull();
+
+    // 2026-12 真机无 data-engagement-action / 无 href="/analytics" 的裸原生曝光按钮也必须识别并跳过
+    const bareArticle = document.createElement('article');
+    bareArticle.innerHTML = `
+      <div class="x-middot-group">
+        <a href="/alice">Alice</a>
+        <a href="/alice/status/302">1h</a>
+      </div>
+      <div role="group">
+        <button data-engagement-action="like" aria-label="喜欢"></button>
+        <button aria-label="34,696 次曝光，查看帖子数据">3.4万</button>
+        <button data-engagement-action="share" aria-label="分享"></button>
+      </div>`;
+    document.body.appendChild(bareArticle);
+    decorations.decorate(bareArticle, { postId: '302', author: { handle: 'alice' } });
+    expect(bareArticle.querySelector('.fs-views')).toBeNull();
+    decorations.dispose();
+  });
 });

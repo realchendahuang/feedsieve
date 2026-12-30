@@ -8,6 +8,7 @@ import {
 import { PROFILE_LINE_CLASS } from '../insight/profile-insight';
 import { createAuthorNotes, NOTE_CHIP_CLASS, noteChipPresentation } from './author-notes';
 import { createNoteEditorPopover, NOTE_POPOVER_CLASS } from './note-editor-popover';
+import { findProfileHeaderAnchor } from './profile-anchor';
 import { createProfileCrm, PROFILE_CRM_CLASS } from './profile-crm';
 
 function makeIndex(store: AccountNotesStore): AccountNoteIndex {
@@ -359,5 +360,28 @@ describe('profile-crm, author-notes, and note-editor-popover DOM behavior', () =
     expect(emptyBar.hidden).toBe(true);
 
     editor.dispose();
+  });
+
+  it('findProfileHeaderAnchor 忽略 data-base-ui-portal 悬停卡并支持 2026-12 x-web /about 兜底', () => {
+    document.body.innerHTML = `
+      <div data-base-ui-portal="">
+        <div id="hover-stats">
+          <a href="/alice/following">10 正在关注</a>
+          <a href="/alice/verified_followers">20 关注者</a>
+        </div>
+      </div>
+      <main>
+        <div id="real-profile-stats">
+          <a href="/alice/following">10 正在关注</a>
+          <a href="/alice/verified_followers">20 关注者</a>
+        </div>
+      </main>`;
+    expect(findProfileHeaderAnchor('alice')?.id).toBe('real-profile-stats');
+
+    document.body.innerHTML = `
+      <main>
+        <div id="about-row"><a href="/alice/about">2024 年加入</a></div>
+      </main>`;
+    expect(findProfileHeaderAnchor('alice')?.id).toBe('about-row');
   });
 });

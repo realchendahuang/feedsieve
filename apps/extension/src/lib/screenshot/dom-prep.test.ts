@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { REDESIGN_2026_12_FOCAL_DETAIL_HTML } from '../../../../../fixtures/x/timeline/redesign';
 import {
   collectCaptureMetadata,
   prepareDomForCapture,
@@ -225,5 +226,79 @@ describe('screenshot/dom-prep', () => {
       { x: 16, y: 312, width: 40, height: 40, kind: 'avatar' },
       { x: 68, y: 312, width: 220, height: 22, kind: 'identity' },
     ]);
+  });
+
+  it('fully supports 2026-12 XDS DOM without data-testid (sticky in <main>, aside/nav/dock, plain Show more, aria-pressed, and precise anonymize zones)', async () => {
+    vi.stubGlobal('location', new URL('https://x.com/focal_op/status/2137891227626614895'));
+    document.body.innerHTML = REDESIGN_2026_12_FOCAL_DETAIL_HTML;
+
+    const focal = document.getElementById('focal-post')!;
+    const reply = document.getElementById('reply-bob')!;
+    const stickyHeader = document.querySelector('main > div.sticky')!;
+    const aside = document.querySelector('aside')!;
+    const nav = document.querySelector('nav')!;
+    const showMoreBtn = [...focal.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === '显示更多',
+    )!;
+    const showMoreSpy = vi.fn(() => {
+      showMoreBtn.remove();
+    });
+    showMoreBtn.addEventListener('click', showMoreSpy);
+
+    const prep = await prepareDomForCapture([focal, reply], {
+      cleanMode: true,
+      autoExpandMore: true,
+      expandWaitMs: 50,
+      imageWaitTimeoutMs: 20,
+    });
+
+    try {
+      // 无 testid 的纯文本「显示更多」按钮已触发自动展开
+      expect(showMoreSpy).toHaveBeenCalledTimes(1);
+      expect(prep.expandedCount).toBe(1);
+
+      // 无 primaryColumn 时，<main> 内吸顶条、右侧 <aside>、左侧 <nav> 均被隐藏
+      expect(stickyHeader.getAttribute('data-fs-shot-hidden-chrome')).toBe('1');
+      expect(aside.getAttribute('data-fs-shot-hidden-chrome')).toBe('1');
+      expect(nav.getAttribute('data-fs-shot-hidden-chrome')).toBe('1');
+
+      // 样式覆盖 XDS dock、portal 及 aria-pressed="true" 点赞/收藏柔化
+      const css = document.getElementById(SHOT_PREP_STYLE_ID)?.textContent ?? '';
+      expect(css).toContain('[data-slot="xds-dock"]');
+      expect(css).toContain('[data-base-ui-portal]');
+      expect(css).toContain('[data-engagement-action="like"] button[aria-pressed="true"]');
+      expect(css).toContain('[data-engagement-action="bookmark"] button[aria-pressed="true"]');
+
+      // 右上角 caret 被隐藏，但底部分享按钮完好
+      const focalCaret = focal.querySelector('button[aria-label="更多"]')!;
+      const focalShare = focal.querySelector('button[aria-label="分享"]')!;
+      expect(focalCaret.getAttribute('data-fs-shot-clean-hidden')).toBe('1');
+      expect(focalShare.hasAttribute('data-fs-shot-clean-hidden')).toBe(false);
+
+      // 路人打码精准定位到回复者的 .x-avatar 与昵称/@handle 块（排除空占位与嵌套引用帖）
+      mockRect(focal, { left: 365, top: 65, width: 566, height: 300 });
+      mockRect(reply, { left: 365, top: 380, width: 566, height: 140 });
+      const replyAvatar = reply.querySelector('.x-middot-group .x-avatar')!;
+      const replyIdentity = reply.querySelector('[data-test-identity="bob"]')!;
+      mockRect(replyAvatar, { left: 365, top: 380, width: 40, height: 40 });
+      mockRect(replyIdentity, { left: 413, top: 380, width: 140, height: 20 });
+
+      const { anonymizeZones } = collectCaptureMetadata([focal, reply], 'focal_op', 65, 2, {
+        baseLeft: 365,
+        focalArticle: focal,
+        focalPostId: '2137891227626614895',
+      });
+      expect(anonymizeZones).toEqual([
+        { x: 0, y: 315, width: 40, height: 40, kind: 'avatar' },
+        { x: 48, y: 315, width: 140, height: 20, kind: 'identity' },
+      ]);
+    } finally {
+      prep.restore();
+      vi.unstubAllGlobals();
+    }
+
+    expect(stickyHeader.hasAttribute('data-fs-shot-hidden-chrome')).toBe(false);
+    expect(aside.hasAttribute('data-fs-shot-hidden-chrome')).toBe(false);
+    expect(nav.hasAttribute('data-fs-shot-hidden-chrome')).toBe(false);
   });
 });

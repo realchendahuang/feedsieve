@@ -43,8 +43,14 @@ const TRENDS_HEADINGS = new Set(TRENDS_PREFIXES);
 const SIDEBAR_NON_CARD_SELECTOR =
   '[data-fs-channels], form, [role="search"], [role="radiogroup"], [data-testid="SearchBox_Search_Input"], input, select, textarea, a[href*="/tos"], a[href*="/privacy"], a[href*="/i/premium_sign_up"], a[href*="/i/verified-choose"]';
 const SIDEBAR_HEADING_SELECTOR = 'h1, h2, h3, [role="heading"]';
-/** 新版无 data-testid 时间线里，帖子右上角 Grok 按钮的无障碍文案（2026-11-16 现场样本确认） */
-const GROK_POST_LABELS = new Set(['解释这个帖子', 'Explain this post']);
+/** 新版无 data-testid 时间线里，帖子右上角及动作栏 Grok 按钮的无障碍文案（2026-11 / 2026-12 真机确认） */
+const GROK_POST_LABELS = new Set([
+  '解释这个帖子',
+  '解釋這個帖子',
+  '解釋這則貼文',
+  'Explain this post',
+  'このポストを説明',
+]);
 /** X 给付费广告/推广帖打的标签（2026-12-20 x-web 中文为「广告」、英文「Ad」，旧版为「推广 / Promoted」） */
 const PROMOTED_LABELS = new Set(['推广', 'Promoted', '广告', 'Ad']);
 /** 帖子右上角「推广」按钮的文案：X 给作者本人看的 Promote 入口（2026-11-09 真机确认） */
@@ -64,9 +70,9 @@ const COMPACT_METRIC_NUMBER_RE = /^[\d,.]+\s*[KMBkmb万亿]?$/;
 /** 个人主页吸顶帖数与趋势帖数文案 */
 const POST_COUNT_TEXT_RE =
   /^[\d,.]+\s*[KMBkmb万亿]?\s*(?:帖子|贴文|推文|posts?|tweets?|件のポスト)$/i;
-/** 详情页无链接时的纯文本浏览量（如「10K 查看」「1.2K Views」「1.2萬 次觀看」「1,234 表示回数」） */
+/** 详情页无链接时的纯文本浏览量（如「10K 查看」「1.2K Views」「34,696 次曝光」「1.2萬 次觀看」「1,234 表示回数」） */
 const VIEW_COUNT_TEXT_RE =
-  /^[\d,.]+\s*[KMBkmb万亿萬億]?\s*(?:次?查看|次?观看|次?觀看|浏览|瀏覽|表示回数|views?)$/i;
+  /^[\d,.]+\s*[KMBkmb万亿萬億]?\s*(?:次?查看|次?观看|次?觀看|次?曝光|浏览|瀏覽|表示回数|views?)$/i;
 /** 投票百分比与纯票数文案 */
 const POLL_PERCENT_RE = /^\d+(?:\.\d+)?%$/;
 const POLL_VOTES_ONLY_RE = /^[\d,.]+\s*[KMBkmb万亿]?\s*(?:票|人投票|votes?)$/i;
@@ -74,12 +80,15 @@ const POLL_VOTES_ONLY_RE = /^[\d,.]+\s*[KMBkmb万亿]?\s*(?:票|人投票|votes?
 const UNREAD_LABEL_RE = /未读|unread/i;
 /** 纯中点分隔符（隐藏紧邻的浏览量/票数后顺手收掉，避免留孤立符号） */
 const MIDDOT_SEPARATORS = new Set(['·', '•', '・']);
-/** 导航与账号切换未读角标宿主选择器（兼容 rweb 与 xweb） */
+/** 导航与账号切换未读角标宿主选择器（兼容 rweb 与 2026-12 x-web） */
 const NAV_BADGE_HOST_SELECTOR = [
   'nav a[href^="/notifications"]',
   'nav a[href="/home"]',
   'nav a[href="/messages"]',
   'nav a[href="/i/chat"]',
+  'header button:has(.x-avatar)',
+  '[data-slot="xds-dock"] button',
+  '[data-slot="xds-dock-launcher"] button',
   '[data-testid="AppTabBar_Notifications_Link"]',
   '[data-testid="AppTabBar_Home_Link"]',
   '[data-testid="AppTabBar_DirectMessage_Link"]',
@@ -159,7 +168,7 @@ const CLEAN_UI_CSS = `
   ) :is(.x-engagement-pill > span:has(.x-animated-count-visual), .x-animated-count-visual) {
     display: none !important;
   }
-  /* 动作栏 / 空互动栏（xweb 省略 role="group"） / 2026-12 x-web 浏览量 generic 槽位 / 图片灯箱内的浏览量格子，及详情页浏览量前孤立中点 */
+  /* 动作栏 / 空互动栏（xweb 省略 role="group"） / 2026-12 x-web 浏览量槽位（generic 或无 data-engagement-action 纯 aria-label 曝光按钮） / 图片灯箱内的浏览量格子，及详情页浏览量前孤立中点 */
   html[data-fs-clean-metrics] :is(article, [aria-modal="true"]) [role="group"] > div:has(> a[href$="/analytics"]),
   html[data-fs-clean-metrics] :is(article, [aria-modal="true"]) div:has(> a.x-engagement-button[href$="/analytics"]),
   html[data-fs-clean-metrics] :is(article, [aria-modal="true"]) [data-engagement-action="generic"]:has(
@@ -167,8 +176,19 @@ const CLEAN_UI_CSS = `
     > button[aria-label*="查看"],
     > button[aria-label*="观看"],
     > button[aria-label*="觀看"],
+    > button[aria-label*="曝光"],
     > button[aria-label*="浏览"],
     > button[aria-label*="表示回数"]
+  ),
+  html[data-fs-clean-metrics] :is(article, [aria-modal="true"]) [role="group"] > :is(div, span):has(
+    > button[aria-label*="曝光"],
+    > button[aria-label*="查看帖子数据"],
+    > button[aria-label*="view post analytics" i]
+  ),
+  html[data-fs-clean-metrics] :is(article, [aria-modal="true"]) [role="group"] > button:is(
+    [aria-label*="曝光"],
+    [aria-label*="查看帖子数据"],
+    [aria-label*="view post analytics" i]
   ),
   html[data-fs-clean-metrics] article [aria-hidden="true"]:not([data-testid="tweetText"] *, .whitespace-pre-wrap *, [data-testid="card.wrapper"] *, blockquote *):has(+ a[href*="/status/"][href$="/analytics"]) {
     display: none !important;
@@ -495,7 +515,9 @@ export function isThinPremiumReply(
  */
 export function isPromotedArticle(article: Element): boolean {
   if (
-    !article.querySelector('[data-testid="User-Name"]') &&
+    !article.querySelector(
+      '[data-testid="User-Name"], .x-middot-group, [data-anchor-to-hovered-child]',
+    ) &&
     !article.matches(tweetSelectors.article)
   ) {
     return false;
@@ -635,7 +657,9 @@ function markMiddotBefore(el: Element, tracker?: Set<Element>): void {
   const directPrev = el.previousElementSibling;
   if (
     directPrev &&
-    !directPrev.closest('[data-testid="User-Name"], .x-middot-group') &&
+    !directPrev.closest(
+      '[data-testid="User-Name"], .x-middot-group, [data-anchor-to-hovered-child]',
+    ) &&
     MIDDOT_SEPARATORS.has(textOf(directPrev))
   ) {
     mark(directPrev, 'metric', tracker);
@@ -647,7 +671,9 @@ function markMiddotBefore(el: Element, tracker?: Set<Element>): void {
     wrapper &&
     wrapper.children.length === 1 &&
     wrapperPrev &&
-    !wrapperPrev.closest('[data-testid="User-Name"], .x-middot-group') &&
+    !wrapperPrev.closest(
+      '[data-testid="User-Name"], .x-middot-group, [data-anchor-to-hovered-child]',
+    ) &&
     MIDDOT_SEPARATORS.has(textOf(wrapperPrev))
   ) {
     mark(wrapperPrev, 'metric', tracker);
@@ -731,7 +757,7 @@ function markFollowerCounts(root: ParentNode, tracker?: Set<Element>): void {
 }
 
 const PROFILE_HEADER_ROOT_SELECTOR =
-  '[data-testid="primaryColumn"] > div > div:first-of-type, main > div > div:first-of-type, main > div.sticky, main > div:nth-of-type(-n+3), header[data-page-header]';
+  '[data-testid="primaryColumn"] > div > div:first-of-type, main > div > div:first-of-type, main > div.sticky, main > div:nth-of-type(-n+3), main > header, header.x-page-header-surface, header[data-page-header]';
 
 /** 个人主页顶部吸顶栏里的发帖总数（如「1,234 帖子」「12.5K posts」），不碰博主名称与返回按钮。 */
 function markProfileHeaderPostCount(root: ParentNode, tracker?: Set<Element>): void {
@@ -809,7 +835,12 @@ function markPollAndTrendMetrics(
     // 新版投票的总票数行可能排在 [role="radiogroup"] 紧邻之后，只看后续兄弟，绝不回扫正文
     if (poll.matches('[role="radiogroup"]')) {
       for (let sib = poll.nextElementSibling; sib; sib = sib.nextElementSibling) {
-        if (sib.matches(`${tweetSelectors.actionGroup}, [data-testid="tweetText"]`)) break;
+        if (
+          sib.matches(`${tweetSelectors.actionGroup}, ${tweetSelectors.text}`) ||
+          sib.querySelector(tweetSelectors.engagementAction)
+        ) {
+          break;
+        }
         for (const el of sib.querySelectorAll('span, div')) {
           if (el.childElementCount > 0) continue;
           if (el.closest(`${tweetSelectors.actionGroup}, a[href*="/status/"]`)) continue;
@@ -839,6 +870,13 @@ function markPollAndTrendMetrics(
       }
     }
   }
+}
+
+function isTabSelected(tab: Element): boolean {
+  return (
+    tab.getAttribute('aria-selected') === 'true' ||
+    (tab.hasAttribute('data-active') && tab.getAttribute('data-active') !== 'false')
+  );
 }
 
 export function createCleanUi() {
@@ -896,11 +934,7 @@ export function createCleanUi() {
     // 当前选中的 Tab 绝不隐藏：藏掉的是自己正在看的那个，标签栏会像 X 坏了。
     // 停在「为你推荐」时先切到「正在关注」，切过去之后下一轮扫描再隐藏。
     // 只有真正找到并点击了「正在关注」才置位，避免首屏异步加载时错过一次锁定机会。
-    if (
-      forYou &&
-      (forYou.getAttribute('aria-selected') === 'true' ||
-        (forYou.hasAttribute('data-active') && forYou.getAttribute('data-active') !== 'false'))
-    ) {
+    if (forYou && isTabSelected(forYou)) {
       if (!switchedToFollowing && following) {
         switchedToFollowing = true;
         (following as HTMLElement).click();
@@ -922,7 +956,7 @@ export function createCleanUi() {
     );
     if (!latest) return;
     lastSearchLatestKey = key;
-    if (latest.getAttribute('aria-selected') !== 'true') {
+    if (!isTabSelected(latest)) {
       (latest as HTMLElement).click();
     }
   }
@@ -938,29 +972,32 @@ export function createCleanUi() {
         if (!link.closest('nav')) continue;
         mark(link, 'grok', tracker);
       }
-      // 2026-12 x-web 个人主页吸顶顶栏右侧的 Grok 按钮（排除推文正文与菜单）
-      for (const button of queryAllIn(root, 'button[aria-label="Grok"]')) {
+      // 2026-12 x-web 个人主页/首页吸顶顶栏右侧的 Grok 按钮（排除推文正文与菜单）
+      for (const button of queryAllIn(root, 'button[aria-label*="Grok" i]')) {
         if (button.closest('article, [role="menu"]')) continue;
         if (
           !button.matches(
-            'main > div.sticky button[aria-label="Grok"], main > div:nth-of-type(-n+3) button[aria-label="Grok"]',
+            'main > div.sticky button[aria-label*="Grok" i], main > div:nth-of-type(-n+3) button[aria-label*="Grok" i], main > header button[aria-label*="Grok" i], header.x-page-header-surface button[aria-label*="Grok" i], header[data-page-header] button[aria-label*="Grok" i]',
           )
         ) {
           continue;
         }
         mark(button, 'grok', tracker);
       }
-      // 右下角独立 Grok 悬浮抽屉入口（旧版 GrokDrawer + 2026-12-20 x-web xds-dock-window；不动聊天/私信窗口）
+      // 右下角独立 Grok 悬浮抽屉入口（旧版 GrokDrawer + 2026-12 x-web xds-dock-window / xds-dock-item；不动聊天/私信窗口）
       for (const drawer of queryAllIn(root, '[data-testid="GrokDrawer"]')) {
         mark(drawer, 'grok', tracker);
       }
-      for (const dockWindow of queryAllIn(root, '[data-slot="xds-dock-window"]')) {
+      for (const dockNode of queryAllIn(
+        root,
+        '[data-slot="xds-dock-window"], [data-slot="xds-dock-item"]',
+      )) {
         if (
-          dockWindow.querySelector(
-            '[data-slot="xds-dock-launcher"] button[aria-label*="Grok" i], button[aria-label="展开 Grok"], button[aria-label="Expand Grok"]',
+          dockNode.querySelector(
+            '[data-slot="xds-dock-launcher"] button[aria-label*="Grok" i], button[aria-label*="Grok" i], a[href="/i/grok"]',
           )
         ) {
-          mark(dockWindow, 'grok', tracker);
+          mark(dockNode, 'grok', tracker);
         }
       }
       // 帖子头部及底部动作栏的 Grok 操作按钮（2026-12 X 将时间线曝光量槽位换成了 Grok 按钮）：
@@ -1013,7 +1050,7 @@ export function createCleanUi() {
           if (
             !heading.closest(SIDEBAR_FALLBACK_SELECTOR) ||
             !isTrendHeading(heading) ||
-            heading.closest('[data-testid="primaryColumn"], article')
+            heading.closest('[data-testid="primaryColumn"], main, article')
           ) {
             continue;
           }
@@ -1031,7 +1068,7 @@ export function createCleanUi() {
         if (
           !inSidebar ||
           !isWhoToFollowHeading(heading) ||
-          heading.closest('[data-testid="primaryColumn"], article')
+          heading.closest('[data-testid="primaryColumn"], main, article')
         ) {
           continue;
         }
@@ -1071,7 +1108,11 @@ export function createCleanUi() {
               const tweetCandidates = statusless.filter(
                 (article) =>
                   article.matches(tweetSelectors.article) ||
-                  Boolean(article.querySelector('[data-testid="User-Name"]')),
+                  Boolean(
+                    article.querySelector(
+                      '[data-testid="User-Name"], .x-middot-group, [data-anchor-to-hovered-child]',
+                    ),
+                  ),
               );
               const pool = tweetCandidates.length > 0 ? tweetCandidates : statusless;
               fallbackFocal =

@@ -24,7 +24,7 @@ export const LINK_CLEAN_BRIDGE_MARKER = '__feedsieveLinkCleanBridge';
 
 const OWN_SHARE_ITEM_ATTR = 'data-fs-share-item';
 const NATIVE_MENU_ITEM_SELECTOR =
-  '[role="menuitem"], [data-slot="xds-menu-item"], [data-testid="sheetDialog"] button, [data-testid="sheetDialog"] [role="button"]';
+  '[role="menuitem"], [data-slot="xds-menu-item"], [data-testid="sheetDialog"] button, [data-testid="sheetDialog"] [role="button"], [data-base-ui-portal] [role="dialog"] button, [data-base-ui-portal] [role="dialog"] [role="button"]';
 const NATIVE_MENU_CONTAINER_SELECTOR =
   '[role="menu"], [data-testid="Dropdown"], [data-slot="xds-menu-content"], [data-testid="sheetDialog"], [data-base-ui-portal] [role="dialog"]';
 /** 命中首次 copy/writeText 即刻撤防；未命中时 300ms 后自动撤防，兼容 React 异步过渡与 pointerup 触发。 */
@@ -96,7 +96,10 @@ export function parseLinkCleanConfig(detail: unknown): LinkCleanBridgeConfig | n
 }
 
 function isNativeMenuActivation(event: Event): boolean {
-  if (event.type === 'click' || event.type === 'pointerup') {
+  if (event.type === 'pointerdown' || event.type === 'pointerup') {
+    const pe = event as PointerEvent;
+    if (pe.button !== 0 && pe.pointerType === 'mouse') return false;
+  } else if (event.type === 'click') {
     if ((event as MouseEvent).button !== 0) return false;
   } else if (event.type === 'keydown' || event.type === 'keyup') {
     const key = (event as KeyboardEvent).key;
@@ -112,7 +115,9 @@ function isNativeMenuActivation(event: Event): boolean {
   if (!target || typeof target.closest !== 'function') return false;
   const item = target.closest(NATIVE_MENU_ITEM_SELECTOR);
   if (!item) return false;
-  if (item.getAttribute('aria-disabled') === 'true') return false;
+  if (item.getAttribute('aria-disabled') === 'true' || item.hasAttribute('data-disabled')) {
+    return false;
+  }
   if (item.hasAttribute(OWN_SHARE_ITEM_ATTR)) return false;
   return Boolean(item.closest(NATIVE_MENU_CONTAINER_SELECTOR));
 }
@@ -255,12 +260,14 @@ export function installLinkCleanBridge(options: LinkCleanBridgeOptions): LinkCle
     if (shouldListen === activeListeners) return;
     activeListeners = shouldListen;
     if (shouldListen) {
+      doc.addEventListener('pointerdown', onMenuEvent, true);
       doc.addEventListener('pointerup', onMenuEvent, true);
       doc.addEventListener('click', onMenuEvent, true);
       doc.addEventListener('keydown', onMenuEvent, true);
       doc.addEventListener('keyup', onMenuEvent, true);
     } else {
       disarmCurrent();
+      doc.removeEventListener('pointerdown', onMenuEvent, true);
       doc.removeEventListener('pointerup', onMenuEvent, true);
       doc.removeEventListener('click', onMenuEvent, true);
       doc.removeEventListener('keydown', onMenuEvent, true);

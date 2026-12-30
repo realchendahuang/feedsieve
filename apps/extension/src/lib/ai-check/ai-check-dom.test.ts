@@ -1061,3 +1061,51 @@ it('瞬时 lookup 网络失败不永久锁死缓存，下一次重查可正常�
   expect(btn.querySelector('svg')?.getAttribute('stroke-width')).toBe('1.5');
   ai.stop();
 });
+
+it('2026-12 x-web 主页无 aria-selected="false" 的 Tab 仍能克隆干净模板并阻止 pointerdown 冒泡', async () => {
+  history.replaceState(null, '', '/alice');
+  document.body.innerHTML = `
+    <main>
+      <h1>Alice Real Name</h1>
+      <div role="tablist" id="xweb-tabs">
+        <button type="button" role="tab" data-active="" aria-haspopup="menu" aria-controls="posts-menu">
+          <span aria-hidden="true" class="invisible">帖子</span>
+          <span>帖子</span>
+          <span data-tab-underline=""></span>
+        </button>
+        <button type="button" role="tab" data-selected="false" data-popup-open="">
+          <span aria-hidden="true" class="invisible">回复</span>
+          <span>回复</span>
+          <span data-tab-underline=""></span>
+        </button>
+      </div>
+    </main>`;
+  const send = vi.fn(async () => ({ remote: null, myVote: null, mine: null }));
+  (globalThis as unknown as { browser: unknown }).browser = {
+    runtime: { onMessage: { addListener: vi.fn(), removeListener: vi.fn() } },
+    storage: {
+      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      local: { get: vi.fn(async () => ({})) },
+    },
+  };
+  const ai = createAiCheck({
+    getLanguage: () => 'zh',
+    getSelfHandle: () => 'me',
+    send,
+  });
+  ai.start();
+
+  const tab = document.querySelector<HTMLElement>('[data-fs-ai-tab="alice"]')!;
+  expect(tab).not.toBeNull();
+  expect(tab.hasAttribute('aria-haspopup')).toBe(false);
+  expect(tab.hasAttribute('data-selected')).toBe(false);
+  expect(tab.hasAttribute('data-popup-open')).toBe(false);
+
+  let tablistSawPointerDown = false;
+  document.getElementById('xweb-tabs')!.addEventListener('pointerdown', () => {
+    tablistSawPointerDown = true;
+  });
+  tab.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }));
+  expect(tablistSawPointerDown).toBe(false);
+  ai.stop();
+});
