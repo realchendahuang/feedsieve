@@ -21,7 +21,7 @@ describe('lazy-chunk 闭集白名单校验', () => {
       'lazy-post-insight.js',
       'lazy-search-assist.js',
       'lazy-thread-reader.js',
-      'lazy-tweet-card.js',
+      'lazy-tweet-shot.js',
     ]);
     for (const file of ALLOWED_LAZY_CHUNKS) {
       expect(isAllowedLazyChunk(file)).toBe(true);
@@ -45,11 +45,11 @@ describe('lazy-chunk 闭集白名单校验', () => {
     const getURL = vi.fn((path: string) => `chrome-extension://ext${path}`);
     vi.stubGlobal('browser', { runtime: { getURL } });
 
-    expect(resolveLazyChunkUrl('lazy-tweet-card.js')).toBe(
-      'chrome-extension://ext/chunks/lazy-tweet-card.js',
+    expect(resolveLazyChunkUrl('lazy-tweet-shot.js')).toBe(
+      'chrome-extension://ext/chunks/lazy-tweet-shot.js',
     );
     expect(getURL).toHaveBeenCalledTimes(1);
-    expect(getURL).toHaveBeenCalledWith('/chunks/lazy-tweet-card.js');
+    expect(getURL).toHaveBeenCalledWith('/chunks/lazy-tweet-shot.js');
 
     expect(() => resolveLazyChunkUrl('../popup.js' as LazyChunkFileName)).toThrow(
       /Disallowed lazy chunk/,

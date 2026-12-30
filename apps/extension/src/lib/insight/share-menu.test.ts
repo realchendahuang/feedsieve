@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REDESIGN_TWEET_HTML } from '../../../../../fixtures/x/timeline/redesign';
-import type { TweetCardController } from '../share/card-toast';
+import type { TweetShotController } from '../screenshot/preview-ui';
 import { scrollToPost } from './locate';
 import { createShareMenu, isShareButton, SHARE_ITEM_ATTRIBUTE, TOAST_CLASS } from './share-menu';
 
@@ -362,45 +362,25 @@ describe('createShareMenu', () => {
     menu.dispose();
   });
 
-  it('配置 loadTweetCard 时在「复制为 Markdown」旁注入「生成推文卡片图」，点击同步帧写剪贴板并按需加载', async () => {
-    const article = renderTweet('alice', '1850000000000000001', '生成推文卡片测试');
+  it('配置 loadTweetShot 时在「复制为 Markdown」旁注入「推文截图」，点击按需加载并透传 altKey 与 isFocal', async () => {
+    history.replaceState(null, '', '/alice/status/1850000000000000001');
+    const article = renderTweet('alice', '1850000000000000001', '原生推文截图测试');
     const dropdown = renderMenu();
 
-    const pngBlob = new Blob(['png'], { type: 'image/png' });
-    const open = vi.fn<TweetCardController['open']>(async () => pngBlob);
-    const setClipboardOutcome = vi.fn();
-    const disposeCard = vi.fn();
-    const loadTweetCard = vi.fn(async () => () => ({
-      open,
-      setClipboardOutcome,
-      close: vi.fn(),
-      dispose: disposeCard,
+    const run = vi.fn<TweetShotController['run']>(async () => undefined);
+    const closeShot = vi.fn();
+    const disposeShot = vi.fn();
+    const loadTweetShot = vi.fn(async () => () => ({
+      run,
+      close: closeShot,
+      dispose: disposeShot,
     }));
-
-    const clipboardWrite = vi.fn(async () => undefined);
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText, write: clipboardWrite },
-    });
-    const createdItems: Array<Record<string, unknown>> = [];
-    vi.stubGlobal(
-      'ClipboardItem',
-      class FakeClipboardItem {
-        readonly items: Record<string, unknown>;
-        constructor(items: Record<string, unknown>) {
-          this.items = items;
-          createdItems.push(items);
-        }
-      },
-    );
 
     try {
       const menu = createShareMenu({
         getLanguage: () => 'zh',
-        getTweetInsight: (id) => ({ postId: id, handle: 'alice', likes: 888 }),
-        isCalmMetrics: () => true,
         getPageTheme: () => 'dark',
-        loadTweetCard,
+        loadTweetShot,
       });
       menu.inject(dropdown, article);
 
@@ -408,37 +388,86 @@ describe('createShareMenu', () => {
       expect(items.map((n) => n.textContent?.trim())).toEqual([
         '复制 fixupx 链接',
         '复制为 Markdown',
-        '生成推文卡片图',
+        '推文截图',
+        '复制帖子与评论',
       ]);
       // 打开菜单时绝不预加载懒加载块
-      expect(loadTweetCard).not.toHaveBeenCalled();
+      expect(loadTweetShot).not.toHaveBeenCalled();
 
-      // 点击卡片项：同步帧发起 ClipboardItem({ 'image/png': Promise<Blob> }) 并按需加载
+      // 普通点击：按需加载并透传 silent: false, isFocal: true
       items[2]!.click();
-      expect(loadTweetCard).toHaveBeenCalledTimes(1);
-      expect(clipboardWrite).toHaveBeenCalledTimes(1);
-      expect(createdItems).toHaveLength(1);
-      expect(createdItems[0]!['image/png']).toBeInstanceOf(Promise);
+      expect(loadTweetShot).toHaveBeenCalledTimes(1);
 
       await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(open).toHaveBeenCalledTimes(1);
-      expect(open.mock.calls[0]![0]).toMatchObject({
-        postId: '1850000000000000001',
-        handle: 'alice',
-      });
-      expect(open.mock.calls[0]![1]).toMatchObject({ likes: 888 });
-      expect(open.mock.calls[0]![2]).toEqual({
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(run.mock.calls[0]![0]).toBe(article);
+      expect(run.mock.calls[0]![1]).toEqual({
         lang: 'zh',
         pageTheme: 'dark',
-        calmMetrics: true,
+        silent: false,
+        isFocal: true,
       });
-      expect(setClipboardOutcome).toHaveBeenCalledWith(true);
+
+      // Alt/Option + 点击：触发极速静默模式 silent: true
+      const dropdown2 = renderMenu();
+      menu.inject(dropdown2, article);
+      const shotItem2 = [
+        ...dropdown2.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`),
+      ][2]!;
+      shotItem2.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, altKey: true }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(loadTweetShot).toHaveBeenCalledTimes(1);
+      expect(run).toHaveBeenCalledTimes(2);
+      expect(run.mock.calls[1]![1]).toEqual({
+        lang: 'zh',
+        pageTheme: 'dark',
+        silent: true,
+        isFocal: true,
+      });
+
+      menu.closeShot();
+      expect(closeShot).toHaveBeenCalledTimes(1);
 
       menu.dispose();
-      expect(disposeCard).toHaveBeenCalledTimes(1);
+      expect(disposeShot).toHaveBeenCalledTimes(1);
     } finally {
-      vi.unstubAllGlobals();
+      history.replaceState(null, '', '/');
     }
+  });
+
+  it('英文界面注入 Screenshot tweet 且非详情页透传 isFocal: false', async () => {
+    history.replaceState(null, '', '/home');
+    const article = renderTweet('alice', '1850000000000000002', 'english shot');
+    const dropdown = renderMenu();
+    const run = vi.fn<TweetShotController['run']>(async () => undefined);
+    const loadTweetShot = vi.fn(async () => () => ({
+      run,
+      close: vi.fn(),
+      dispose: vi.fn(),
+    }));
+    const menu = createShareMenu({
+      getLanguage: () => 'en',
+      loadTweetShot,
+    });
+    menu.inject(dropdown, article);
+    const items = [...dropdown.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)];
+    expect(items.map((n) => n.textContent?.trim())).toEqual([
+      'Copy fixupx link',
+      'Copy as Markdown',
+      'Screenshot tweet',
+    ]);
+    items[2]!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(run).toHaveBeenCalledWith(article, {
+      lang: 'en',
+      pageTheme: 'light',
+      silent: false,
+      isFocal: false,
+    });
+    menu.dispose();
+    history.replaceState(null, '', '/');
   });
 
   it('2026-12 x-web Sprite 菜单 SVG 带 fill="none" 时重置 viewBox/fill 并移除 stroke，4 个注入图标均可见', () => {
@@ -455,13 +484,12 @@ describe('createShareMenu', () => {
         </div>`;
       document.body.appendChild(xdsMenu);
 
-      const loadTweetCard = vi.fn(async () => () => ({
-        open: vi.fn(async () => new Blob()),
-        setClipboardOutcome: vi.fn(),
+      const loadTweetShot = vi.fn(async () => () => ({
+        run: vi.fn(async () => undefined),
         close: vi.fn(),
         dispose: vi.fn(),
       }));
-      const menu = createShareMenu({ getLanguage: () => 'zh', loadTweetCard });
+      const menu = createShareMenu({ getLanguage: () => 'zh', loadTweetShot });
       menu.inject(xdsMenu, article);
 
       const injected = [...xdsMenu.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)];
@@ -494,20 +522,19 @@ describe('createShareMenu', () => {
       </div>`;
     document.body.appendChild(xdsMenu);
 
-    const loadTweetCard = vi.fn(async () => () => ({
-      open: vi.fn(async () => new Blob()),
-      setClipboardOutcome: vi.fn(),
+    const loadTweetShot = vi.fn(async () => () => ({
+      run: vi.fn(async () => undefined),
       close: vi.fn(),
       dispose: vi.fn(),
     }));
-    const menu = createShareMenu({ getLanguage: () => 'zh', loadTweetCard });
+    const menu = createShareMenu({ getLanguage: () => 'zh', loadTweetShot });
     menu.inject(xdsMenu, article);
 
     const injected = [...xdsMenu.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)];
     expect(injected.map((el) => el.textContent?.trim())).toEqual([
       '复制 fixupx 链接',
       '复制为 Markdown',
-      '生成推文卡片图',
+      '推文截图',
     ]);
     for (const item of injected) {
       expect(item.textContent).not.toContain('通过聊天发送');

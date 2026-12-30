@@ -11,7 +11,7 @@ export const ALLOWED_LAZY_CHUNKS = [
   'lazy-post-insight.js',
   'lazy-search-assist.js',
   'lazy-thread-reader.js',
-  'lazy-tweet-card.js',
+  'lazy-tweet-shot.js',
 ] as const;
 
 export type LazyChunkFileName = (typeof ALLOWED_LAZY_CHUNKS)[number];
@@ -24,7 +24,7 @@ const CHUNK_PATHS = new Map<LazyChunkFileName, `/chunks/${LazyChunkFileName}`>([
   ['lazy-post-insight.js', '/chunks/lazy-post-insight.js'],
   ['lazy-search-assist.js', '/chunks/lazy-search-assist.js'],
   ['lazy-thread-reader.js', '/chunks/lazy-thread-reader.js'],
-  ['lazy-tweet-card.js', '/chunks/lazy-tweet-card.js'],
+  ['lazy-tweet-shot.js', '/chunks/lazy-tweet-shot.js'],
 ]);
 
 const pendingModules = new Map<LazyChunkFileName, Promise<unknown>>();

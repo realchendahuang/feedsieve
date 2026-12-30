@@ -6,11 +6,6 @@ import {
   segmentGraphemes,
   wrapRichParagraphs,
 } from './canvas-kit';
-import {
-  DEFAULT_SHARE_CARD_PREFS,
-  normalizeShareCardPrefs,
-  resolveEffectiveCardPrefs,
-} from './tweet-card-prefs';
 
 function createMeasureCtx(): CanvasRenderingContext2D {
   const fontSize = (font: string) => Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 16);
@@ -97,32 +92,5 @@ describe('canvas-kit 扩展工具', () => {
         expect(/^[，。、；：？！]/.test(first.text)).toBe(false);
       }
     }
-  });
-});
-
-describe('tweet-card-prefs', () => {
-  it('非法值安全回退默认值，并根据页面主题与静心模式自动推导未手动改过的偏好', () => {
-    expect(
-      normalizeShareCardPrefs({ backdrop: 'unknown', ratio: '99:1', hideMetrics: 'yes' }),
-    ).toEqual(DEFAULT_SHARE_CARD_PREFS);
-
-    const autoDarkCalm = resolveEffectiveCardPrefs(DEFAULT_SHARE_CARD_PREFS, {
-      pageTheme: 'dark',
-      calmMetrics: true,
-    });
-    expect(autoDarkCalm.backdrop).toBe('grad-dusk');
-    expect(autoDarkCalm.hideMetrics).toBe(true);
-
-    const explicitUser = resolveEffectiveCardPrefs(
-      normalizeShareCardPrefs({
-        backdrop: 'pure-light',
-        backdropTouched: true,
-        hideMetrics: false,
-        hideMetricsTouched: true,
-      }),
-      { pageTheme: 'dark', calmMetrics: true },
-    );
-    expect(explicitUser.backdrop).toBe('pure-light');
-    expect(explicitUser.hideMetrics).toBe(false);
   });
 });

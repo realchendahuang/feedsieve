@@ -60,6 +60,7 @@ import { PANEL_VIEW_REQUEST_KEY } from '../src/lib/platform/panel-route';
 import { openProfilePanel, profileHandleFromUrl } from '../src/lib/platform/profile-panel';
 import { registerRuntimeDataWorker } from '../src/lib/platform/runtime-data';
 import { getChromeSidePanel } from '../src/lib/platform/sidepanel';
+import { createCaptureTabHandler } from '../src/lib/screenshot/bridge';
 import {
   getModuleSettings,
   subscribeModuleSettings,
@@ -87,6 +88,7 @@ function flushContributionsWithUpgrade(): Promise<void> {
 
 export default defineBackground(() => {
   registerRuntimeDataWorker();
+  const handleTweetShotCaptureTab = createCaptureTabHandler();
   const communityWorker = createCommunityWorker();
   communityWorker.register();
   // 本地活体书签与串推库（IndexedDB）：100% 纯本地被动存储，零额外请求、零上传
@@ -271,6 +273,8 @@ export default defineBackground(() => {
       if (bookmarkReply) return bookmarkReply;
       const downloadReply = handleMediaDownloadMessage(message, sender);
       if (downloadReply) return downloadReply;
+      const captureTabReply = handleTweetShotCaptureTab(message, sender);
+      if (captureTabReply) return captureTabReply;
       const msg = message as { type?: string; observations?: unknown; sort?: unknown } | null;
       if (msg?.type === MUTE_RESERVE_MESSAGE) {
         return muteCoordinator.reserve();

@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path';
  * 2. 2026-12 真机推文卡（div[data-navigation-stop]、.x-middot-group 内头像 + data-post-avatar="true" 占位、data-engagement-action="generic" 浏览量、<button> 回复、<use href="#icon-verified-premium-color">、零互动省略 role="group"）+ 嵌套 data-slot="embedded-tweet-frame" > article 引用帖隔离 + 无 <time> Snowflake 时间还原；
  * 3. 首页/主页双 <span> <button role="tab">（首页「隐藏为你推荐」先切后藏；主页「AI 味」Tab 无双份文案、无 chevron SVG / aria-haspopup 残留）；
  * 4. 静心模式（generic 浏览量、span.font-semibold 粉丝数、吸顶帖数、流速/量级/人气行全隐，黄框与拉黑入口不受影响）+ 侧栏「你可能喜欢 / 今日新闻」精准隐藏且不误藏搜索框与常驻频道条；
- * 5. 分享菜单三链路（XDS <svg fill="none"> 图标重置为 fill="currentColor"、无 data-engagement-action="share" 兜底按钮、link-clean-bridge 单次清洗 ?s=&t= 后撤防、chunks/lazy-tweet-card.js 懒加载出浮条）与轻 CRM 自账号兜底 / chunks/lazy-note-editor.js / 首页备注胶囊；
+ * 5. 分享菜单三链路（XDS <svg fill="none"> 图标重置为 fill="currentColor"、无 data-engagement-action="share" 兜底按钮、link-clean-bridge 单次清洗 ?s=&t= 后撤防、chunks/lazy-tweet-shot.js 懒加载出预览弹层）与轻 CRM 自账号兜底 / chunks/lazy-note-editor.js / 首页备注胶囊；
  * 6. 详情页原生 <textarea aria-multiline="true"> 回复框（弹窗态 + 折叠占位展开内联态）与 /compose/articles/edit/* Lexical 长文编辑器基础挂载（chunks/lazy-article-editor.js）；
  * 7. 扩展弹窗（popup.html）全视图切换无报错。
  *
@@ -21,7 +21,7 @@ import { chromium } from 'playwright';
 const source = resolve('apps/extension/.output/chrome-mv3');
 const manifest = JSON.parse(readFileSync(join(source, 'manifest.json'), 'utf8'));
 
-// 1×1 透明 PNG：离线拦截 twimg 头像/配图，保证 lazy-tweet-card Canvas 渲染零网络报错
+// 1×1 透明 PNG：离线拦截 twimg 头像/配图，保证离线测试零网络报错
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64',
@@ -1070,7 +1070,7 @@ try {
   });
   assert.deepEqual(
     shareCheck.map((i) => i.text).toSorted(),
-    ['复制 fixupx 链接', '复制为 Markdown', '生成推文卡片图'].toSorted(),
+    ['复制 fixupx 链接', '复制为 Markdown', '推文截图'].toSorted(),
   );
   for (const item of shareCheck) {
     assert(!item.text.includes('通过聊天发送'), `Leaked native menu label in ${item.text}`);
@@ -1093,21 +1093,18 @@ try {
     `https://x.com/clean_author/status/${CLEAN_POST_ID}?s=20&t=keepme`,
   ]);
 
-  // 点「生成推文卡片图」：按需加载 chunks/lazy-tweet-card.js 并渲染 Shadow DOM 浮条与 PNG 缩略图
+  // 点「推文截图」：按需加载 chunks/lazy-tweet-shot.js 并渲染 Shadow DOM 预览弹层与 PNG
   await page.locator('#card-clean button[aria-label="分享"]').click();
   await page.waitForSelector('[data-slot="xds-menu-content"] [data-fs-share-item]');
   await page
-    .locator('[data-slot="xds-menu-content"] [data-fs-share-item]', { hasText: '生成推文卡片图' })
+    .locator('[data-slot="xds-menu-content"] [data-fs-share-item]', { hasText: '推文截图' })
     .click();
-  await page.waitForSelector('[data-fs-card-toast]', { timeout: 10_000 });
+  await page.waitForSelector('[data-fs-tweet-shot][data-theme="light"]', { timeout: 10_000 });
   await page
-    .locator('[data-fs-card-toast] .panel[data-theme="light"]')
-    .waitFor({ timeout: 10_000 });
-  await page
-    .locator('[data-fs-card-toast] .thumb-img[src^="blob:"]')
+    .locator('[data-fs-tweet-shot] .preview-img[src^="blob:"]')
     .waitFor({ state: 'attached', timeout: 10_000 });
-  await page.locator('[data-fs-card-toast] .close-btn').click();
-  await page.waitForSelector('[data-fs-card-toast]', { state: 'detached' });
+  await page.locator('[data-fs-tweet-shot] [data-action="close"]').click();
+  await page.waitForSelector('[data-fs-tweet-shot]', { state: 'detached' });
 
   // 无 <time> Snowflake 时间还原：对 #card-ssr 点「复制为 Markdown」检查还原后的时间
   await page.locator('#card-ssr [data-engagement-action="share"]').click();
@@ -1521,7 +1518,7 @@ try {
         'double-span-button-tabs-home-and-profile',
         'calm-mode-generic-views-semibold-followers-sticky-count',
         'sidebar-clean-you-might-like-todays-news-and-channels',
-        'share-menu-xds-svg-fill-link-clean-bridge-lazy-tweet-card',
+        'share-menu-xds-svg-fill-link-clean-bridge-lazy-tweet-shot',
         'light-crm-dom-self-fallback-and-lazy-note-editor',
         'following-query-passive-sync-degradation',
         'native-textarea-reply-dialog-and-collapsed-inline',

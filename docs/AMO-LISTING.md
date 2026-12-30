@@ -95,7 +95,7 @@ Build output matches the submitted zip byte-for-byte.
     5. chunks/lazy-post-insight.js
     6. chunks/lazy-search-assist.js
     7. chunks/lazy-thread-reader.js
-    8. chunks/lazy-tweet-card.js
+    8. chunks/lazy-tweet-shot.js
   web_accessible_resources is narrowed strictly to ["chunks/lazy-*.js"] for
   https://x.com/* only; popup and unrelated chunks are not exposed.
 - The `downloads` permission is used solely when the user explicitly clicks the

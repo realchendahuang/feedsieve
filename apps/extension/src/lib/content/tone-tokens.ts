@@ -1,6 +1,6 @@
 /**
  * Single-source Tone UI (Radix Sand + Cobalt `#1856ce`) CSS custom properties
- * for X.com injected Light-DOM overlays and Shadow DOM hosts (`card-toast.ts`).
+ * for X.com injected Light-DOM overlays and Shadow DOM hosts (`screenshot/preview-ui.ts`, `screenshot/picker.ts`).
  *
  * Strictly synced 1:1 with `packages/shared/styles/tone-brand.css`:
  * - 90% Radix Sand ground (`#f7f7f5` Light / `#111110` Dark / `#15202b` X Dim)
@@ -370,5 +370,5 @@ ${DIM_SURFACE_OVERRIDES}
 /** Prebuilt Light-DOM token block for `src/lib/content/styles.ts` and lazy injected overlays. */
 export const CONTENT_TONE_TOKENS_CSS = buildContentToneTokensCss();
 
-/** Prebuilt Shadow DOM `:host` token block for `src/lib/share/card-toast.ts`. */
+/** Prebuilt Shadow DOM `:host` token block for `src/lib/screenshot/preview-ui.ts` and `picker.ts`. */
 export const SHADOW_TONE_TOKENS_CSS = buildShadowToneTokensCss();

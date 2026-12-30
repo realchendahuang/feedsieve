@@ -110,6 +110,6 @@ AMO 上的 <https://addons.mozilla.org/zh-CN/firefox/addon/feedsieve/>（0.8.2�
 尚未验证（需要真实 X 登录态）：
 
 - x.com（含 2026-12 新版 `x-web` 流式 SSR 首屏）上的内容脚本标注、MAIN world 网络桥与 `link-clean-bridge`
-- Firefox 140+ 内容脚本按需动态加载 `chunks/lazy-*.js`（`lazy-ai-check.js` / `lazy-article-editor.js` / `lazy-media-download.js` / `lazy-note-editor.js` / `lazy-post-insight.js` / `lazy-search-assist.js` / `lazy-thread-reader.js` / `lazy-tweet-card.js`）
+- Firefox 140+ 内容脚本按需动态加载 `chunks/lazy-*.js`（`lazy-ai-check.js` / `lazy-article-editor.js` / `lazy-media-download.js` / `lazy-note-editor.js` / `lazy-post-insight.js` / `lazy-search-assist.js` / `lazy-thread-reader.js` / `lazy-tweet-shot.js`）
 - 拉黑 / 撤销、关注保护、名单上传开关
 - Firefox for Android

@@ -26,6 +26,7 @@ import {
   getSafetyBudgetOverride,
   SAFETY_BUDGET_OVERRIDE_KEY,
 } from '../../../../src/lib/queue/block-safety';
+import { getTweetShotPrefs, TWEET_SHOT_PREFS_KEY } from '../../../../src/lib/screenshot/prefs';
 import {
   CUSTOM_FILTER_RULES_KEY,
   getCustomFilterRules,
@@ -61,10 +62,6 @@ import {
   UI_SETTINGS_KEY,
   UI_SETTINGS_VERSION,
 } from '../../../../src/lib/settings/ui-settings';
-import {
-  getShareCardPrefs,
-  SHARE_CARD_PREFS_KEY,
-} from '../../../../src/lib/share/tweet-card-prefs';
 import { getStudioSettings, STUDIO_SETTINGS_KEY } from '../../../../src/lib/studio/studio-store';
 import { STRENGTH_LABELS } from '../shared';
 
@@ -134,7 +131,7 @@ export default function BackupRow({
       | 'crmSettings'
       | 'aiDisplay'
       | 'shareSettings'
-      | 'shareCardPrefs'
+      | 'tweetShotPrefs'
       | 'customFilterRules'
       | 'studioSettings'
       | 'blockSafetyBudget'
@@ -155,7 +152,7 @@ export default function BackupRow({
       crmSettings,
       aiDisplay,
       shareSettings,
-      shareCardPrefs,
+      tweetShotPrefs,
       customFilterRules,
       studioSettings,
       blockSafetyBudget,
@@ -174,7 +171,7 @@ export default function BackupRow({
       getCrmSettings(),
       getAiSettings(),
       getShareSettings(),
-      getShareCardPrefs(),
+      getTweetShotPrefs(),
       getCustomFilterRules(),
       getStudioSettings(),
       getSafetyBudgetOverride(),
@@ -194,7 +191,7 @@ export default function BackupRow({
       crmSettings,
       aiDisplay,
       shareSettings,
-      shareCardPrefs,
+      tweetShotPrefs,
       customFilterRules,
       studioSettings,
       blockSafetyBudget,
@@ -264,7 +261,7 @@ export default function BackupRow({
         doc.crmSettings ||
         doc.aiDisplay ||
         doc.shareSettings ||
-        doc.shareCardPrefs ||
+        doc.tweetShotPrefs ||
         doc.customFilterRules !== undefined ||
         doc.studioSettings ||
         doc.blockSafetyBudget !== undefined ||
@@ -338,8 +335,8 @@ export default function BackupRow({
         if (next.shareSettings) {
           mergedPatch[SHARE_SETTINGS_KEY] = next.shareSettings;
         }
-        if (next.shareCardPrefs) {
-          mergedPatch[SHARE_CARD_PREFS_KEY] = next.shareCardPrefs;
+        if (next.tweetShotPrefs) {
+          mergedPatch[TWEET_SHOT_PREFS_KEY] = next.tweetShotPrefs;
         }
         if (next.customFilterRules !== undefined) {
           mergedPatch[CUSTOM_FILTER_RULES_KEY] = next.customFilterRules;

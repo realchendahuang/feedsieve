@@ -37,18 +37,21 @@ configuration are not included.
 ## Runtime notes for reviewers
 
 - Zero remote code: all JavaScript is built from this source archive and bundled
-  inside the submitted zip. Heavy content-script UI modules are split into 5
+  inside the submitted zip. Heavy content-script UI modules are split into 8
   self-contained local ES module chunks loaded on demand via
   `browser.runtime.getURL('/chunks/<file>')` in
   `apps/extension/src/lib/content/lazy-chunk.ts`, enforced by a strict closed
-  5-file allowlist (unknown filenames are rejected):
+  8-file allowlist (unknown filenames are rejected):
   - `chunks/lazy-ai-check.js`
   - `chunks/lazy-article-editor.js`
+  - `chunks/lazy-media-download.js`
   - `chunks/lazy-note-editor.js`
+  - `chunks/lazy-post-insight.js`
   - `chunks/lazy-search-assist.js`
-  - `chunks/lazy-tweet-card.js`
+  - `chunks/lazy-thread-reader.js`
+  - `chunks/lazy-tweet-shot.js`
 - `web_accessible_resources` is narrowed strictly to `["chunks/lazy-*.js"]` for
-  `https://x.com/*` only, solely to allow those 5 bundled chunks to be
+  `https://x.com/*` only, solely to allow those 8 bundled chunks to be
   dynamically imported by the content script. Popup bundles and unrelated chunks
   are not exposed.
 - The extension only runs on `x.com` (host permission `https://x.com/*`). It

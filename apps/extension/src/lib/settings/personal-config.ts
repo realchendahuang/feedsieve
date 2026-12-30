@@ -34,12 +34,11 @@ import { isNativeLinkCleanMode, isSharePreviewProvider } from '../insight/tweet-
 import type { SubscribedPackRecord } from '../packs/pack-subscriptions';
 import type { UiLanguage } from '../platform/i18n';
 import {
-  DEFAULT_SHARE_CARD_PREFS,
-  isCardAspectRatio,
-  isCardBackdropId,
-  normalizeShareCardPrefs,
-  type ShareCardPrefs,
-} from '../share/tweet-card-prefs';
+  DEFAULT_TWEET_SHOT_PREFS,
+  isShotFrameStyle,
+  normalizeTweetShotPrefs,
+} from '../screenshot/prefs';
+import type { TweetShotPrefs } from '../screenshot/types';
 import {
   DEFAULT_STUDIO_SETTINGS,
   normalizeStudioSettings,
@@ -167,7 +166,7 @@ export type PersonalConfigExtraSection =
   | 'crmSettings'
   | 'aiDisplay'
   | 'shareSettings'
-  | 'shareCardPrefs'
+  | 'tweetShotPrefs'
   | 'customFilterRules'
   | 'studioSettings'
   | 'blockSafetyBudget'
@@ -202,7 +201,7 @@ export interface PersonalConfigDocument {
   crmSettings?: CrmSettings;
   aiDisplay?: AiCheckSettings;
   shareSettings?: ShareSettings;
-  shareCardPrefs?: ShareCardPrefs;
+  tweetShotPrefs?: TweetShotPrefs;
   customFilterRules?: CustomFilterRule[];
   studioSettings?: StudioSettings;
   blockSafetyBudget?: number | null;
@@ -222,7 +221,7 @@ export interface PersonalConfigContext {
   crmSettings?: CrmSettings;
   aiDisplay?: AiCheckSettings;
   shareSettings?: ShareSettings;
-  shareCardPrefs?: ShareCardPrefs;
+  tweetShotPrefs?: TweetShotPrefs;
   customFilterRules?: CustomFilterRule[];
   studioSettings?: StudioSettings;
   blockSafetyBudget?: number | null;
@@ -284,7 +283,7 @@ export interface PersonalConfigImportResult {
     crmSettings?: CrmSettings;
     aiDisplay?: AiCheckSettings;
     shareSettings?: ShareSettings;
-    shareCardPrefs?: ShareCardPrefs;
+    tweetShotPrefs?: TweetShotPrefs;
     customFilterRules?: CustomFilterRule[];
     studioSettings?: StudioSettings;
     blockSafetyBudget?: number | null;
@@ -455,21 +454,9 @@ function parseShareSettings(raw: unknown): ShareSettings | null {
   return normalizeShareSettings(raw);
 }
 
-const SHARE_CARD_BOOL_KEYS: ReadonlyArray<
-  | 'hideMetrics'
-  | 'hideMedia'
-  | 'hideQuote'
-  | 'showWatermark'
-  | 'backdropTouched'
-  | 'hideMetricsTouched'
-> = [
-  'hideMetrics',
-  'hideMedia',
-  'hideQuote',
-  'showWatermark',
-  'backdropTouched',
-  'hideMetricsTouched',
-];
+const TWEET_SHOT_BOOL_KEYS: ReadonlyArray<
+  'cleanMode' | 'anonymizeReplies' | 'showSourceUrl' | 'showQrCode' | 'autoExpandMore'
+> = ['cleanMode', 'anonymizeReplies', 'showSourceUrl', 'showQrCode', 'autoExpandMore'];
 
 function parseCustomFilterRules(raw: unknown): CustomFilterRule[] | null {
   if (!Array.isArray(raw) || raw.length > MAX_CUSTOM_FILTER_RULES) return null;
@@ -535,14 +522,13 @@ function countCustomFilterRuleDiffs(
   return changed;
 }
 
-function parseShareCardPrefs(raw: unknown): ShareCardPrefs | null {
+function parseTweetShotPrefs(raw: unknown): TweetShotPrefs | null {
   if (!isRecord(raw)) return null;
-  if (!isCardBackdropId(raw.backdrop)) return null;
-  if (!isCardAspectRatio(raw.ratio)) return null;
-  for (const key of SHARE_CARD_BOOL_KEYS) {
+  if (!isShotFrameStyle(raw.frame)) return null;
+  for (const key of TWEET_SHOT_BOOL_KEYS) {
     if (raw[key] !== undefined && typeof raw[key] !== 'boolean') return null;
   }
-  return normalizeShareCardPrefs(raw);
+  return normalizeTweetShotPrefs(raw);
 }
 
 function parseStudioSettings(raw: unknown): StudioSettings | null {
@@ -777,8 +763,8 @@ export function createPersonalConfigDocument(
     ...(context.shareSettings
       ? { shareSettings: normalizeShareSettings(context.shareSettings) }
       : {}),
-    ...(context.shareCardPrefs
-      ? { shareCardPrefs: normalizeShareCardPrefs(context.shareCardPrefs) }
+    ...(context.tweetShotPrefs
+      ? { tweetShotPrefs: normalizeTweetShotPrefs(context.tweetShotPrefs) }
       : {}),
     ...(context.customFilterRules !== undefined
       ? { customFilterRules: normalizeCustomFilterRules(context.customFilterRules) }
@@ -873,8 +859,8 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
   const aiDisplay = raw.aiDisplay !== undefined ? parseAiDisplay(raw.aiDisplay) : undefined;
   const shareSettings =
     raw.shareSettings !== undefined ? parseShareSettings(raw.shareSettings) : undefined;
-  const shareCardPrefs =
-    raw.shareCardPrefs !== undefined ? parseShareCardPrefs(raw.shareCardPrefs) : undefined;
+  const tweetShotPrefs =
+    raw.tweetShotPrefs !== undefined ? parseTweetShotPrefs(raw.tweetShotPrefs) : undefined;
   const customFilterRules =
     raw.customFilterRules !== undefined ? parseCustomFilterRules(raw.customFilterRules) : undefined;
   const studioSettings =
@@ -895,7 +881,7 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
     crmSettings === null ||
     aiDisplay === null ||
     shareSettings === null ||
-    shareCardPrefs === null ||
+    tweetShotPrefs === null ||
     customFilterRules === null ||
     studioSettings === null ||
     blockSafetyBudgetParsed === null ||
@@ -929,7 +915,7 @@ export function parsePersonalConfigDocument(text: string): PersonalConfigParseRe
       ...(crmSettings ? { crmSettings } : {}),
       ...(aiDisplay ? { aiDisplay } : {}),
       ...(shareSettings ? { shareSettings } : {}),
-      ...(shareCardPrefs ? { shareCardPrefs } : {}),
+      ...(tweetShotPrefs ? { tweetShotPrefs } : {}),
       ...(customFilterRules !== undefined ? { customFilterRules } : {}),
       ...(studioSettings ? { studioSettings } : {}),
       ...(blockSafetyBudgetParsed !== undefined
@@ -1104,15 +1090,13 @@ export function preparePersonalConfigImport(
       (currentShare.previewProvider !== document.shareSettings.previewProvider ? 1 : 0);
     if (changedCount > 0) sectionChanges.push({ section: 'shareSettings', changedCount });
   }
-  if (document.shareCardPrefs) {
-    const currentCard = normalizeShareCardPrefs(context.shareCardPrefs ?? DEFAULT_SHARE_CARD_PREFS);
-    let changedCount =
-      (currentCard.backdrop !== document.shareCardPrefs.backdrop ? 1 : 0) +
-      (currentCard.ratio !== document.shareCardPrefs.ratio ? 1 : 0);
-    for (const key of SHARE_CARD_BOOL_KEYS) {
-      if (currentCard[key] !== document.shareCardPrefs[key]) changedCount += 1;
+  if (document.tweetShotPrefs) {
+    const currentShot = normalizeTweetShotPrefs(context.tweetShotPrefs ?? DEFAULT_TWEET_SHOT_PREFS);
+    let changedCount = currentShot.frame !== document.tweetShotPrefs.frame ? 1 : 0;
+    for (const key of TWEET_SHOT_BOOL_KEYS) {
+      if (currentShot[key] !== document.tweetShotPrefs[key]) changedCount += 1;
     }
-    if (changedCount > 0) sectionChanges.push({ section: 'shareCardPrefs', changedCount });
+    if (changedCount > 0) sectionChanges.push({ section: 'tweetShotPrefs', changedCount });
   }
   let nextCustomFilterRules: CustomFilterRule[] | undefined;
   if (document.customFilterRules !== undefined) {
@@ -1219,7 +1203,7 @@ export function preparePersonalConfigImport(
       ...(document.crmSettings ? { crmSettings: { ...document.crmSettings } } : {}),
       ...(document.aiDisplay ? { aiDisplay: { ...document.aiDisplay } } : {}),
       ...(document.shareSettings ? { shareSettings: { ...document.shareSettings } } : {}),
-      ...(document.shareCardPrefs ? { shareCardPrefs: { ...document.shareCardPrefs } } : {}),
+      ...(document.tweetShotPrefs ? { tweetShotPrefs: { ...document.tweetShotPrefs } } : {}),
       ...(nextCustomFilterRules !== undefined ? { customFilterRules: nextCustomFilterRules } : {}),
       ...(document.studioSettings ? { studioSettings: { ...document.studioSettings } } : {}),
       ...(document.blockSafetyBudget !== undefined

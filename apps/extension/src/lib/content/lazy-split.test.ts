@@ -204,11 +204,10 @@ describe('content script 按需拆包轻入口', () => {
     core.stop();
   });
 
-  it('share-menu 在仅展开分享菜单时不加载 lazy-tweet-card 块，点击「生成推文卡片图」才按需加载', async () => {
-    const open = vi.fn(async () => new Blob(['png'], { type: 'image/png' }));
-    const loadTweetCard = vi.fn(async () => () => ({
-      open,
-      setClipboardOutcome: vi.fn(),
+  it('share-menu 在仅展开分享菜单时不加载 lazy-tweet-shot 块，点击「推文截图」才按需加载', async () => {
+    const run = vi.fn(async () => undefined);
+    const loadTweetShot = vi.fn(async () => () => ({
+      run,
       close: vi.fn(),
       dispose: vi.fn(),
     }));
@@ -227,23 +226,23 @@ describe('content script 按需拆包轻入口', () => {
 
     const menu = createShareMenu({
       getLanguage: () => 'zh',
-      loadTweetCard,
+      loadTweetShot,
     });
     const dropdown = document.querySelector('[data-testid="Dropdown"]')!;
     const article = document.querySelector('article')!;
     menu.inject(dropdown, article);
 
-    expect(loadTweetCard).not.toHaveBeenCalled();
+    expect(loadTweetShot).not.toHaveBeenCalled();
 
-    const cardItem = [...dropdown.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)].find(
-      (node) => node.textContent?.trim() === '生成推文卡片图',
+    const shotItem = [...dropdown.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)].find(
+      (node) => node.textContent?.trim() === '推文截图',
     );
-    expect(cardItem).toBeDefined();
-    cardItem!.click();
+    expect(shotItem).toBeDefined();
+    shotItem!.click();
     await new Promise((r) => setTimeout(r, 0));
 
-    expect(loadTweetCard).toHaveBeenCalledTimes(1);
-    expect(open).toHaveBeenCalledTimes(1);
+    expect(loadTweetShot).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledTimes(1);
     menu.dispose();
   });
 

@@ -475,7 +475,7 @@ export const UI_COPY = {
         | 'crmSettings'
         | 'aiDisplay'
         | 'shareSettings'
-        | 'shareCardPrefs'
+        | 'tweetShotPrefs'
         | 'customFilterRules'
         | 'studioSettings'
         | 'blockSafetyBudget'
@@ -499,8 +499,8 @@ export const UI_COPY = {
           return `AI 味显示偏好（${count} 项）`;
         case 'shareSettings':
           return `分享链接偏好（${count} 项）`;
-        case 'shareCardPrefs':
-          return `推文卡片偏好（${count} 项）`;
+        case 'tweetShotPrefs':
+          return `推文截图偏好（${count} 项）`;
         case 'customFilterRules':
           return `自定义过滤规则（${count} 条）`;
         case 'studioSettings':
@@ -619,7 +619,7 @@ export const UI_COPY = {
       '在 X 文章编辑器里粘贴 Markdown 自动排版（标题、列表、引用、加粗、链接、代码块），开头的 # 标题自动填进文章标题；右下角显示字数、阅读时长和大纲，可导入 .md 文件。⌘⇧V 粘贴原文。',
     moduleShare: '分享菜单',
     moduleShareHint:
-      '自动净化 X 原生「复制链接」的追踪参数，并在分享菜单加「复制预览链接」「复制为 Markdown」「生成推文卡片图」「复制帖子与评论」。',
+      '自动净化 X 原生「复制链接」的追踪参数，并在分享菜单加「复制预览链接」「复制为 Markdown」「推文截图」「复制帖子与评论」。',
     shareNativeClean: '原生复制链接',
     shareNativeCleanHint:
       '点击 X 原生「复制链接」时自动去掉 ?s=、&t= 等追踪参数，或直接转为下方所选的预览域名；只在点击瞬间处理，不影响页面内其他复制。',
@@ -1160,7 +1160,7 @@ export const UI_COPY = {
         | 'crmSettings'
         | 'aiDisplay'
         | 'shareSettings'
-        | 'shareCardPrefs'
+        | 'tweetShotPrefs'
         | 'customFilterRules'
         | 'studioSettings'
         | 'blockSafetyBudget'
@@ -1184,8 +1184,8 @@ export const UI_COPY = {
           return `AI check display preferences (${count})`;
         case 'shareSettings':
           return `Share link preferences (${count})`;
-        case 'shareCardPrefs':
-          return `Tweet card preferences (${count})`;
+        case 'tweetShotPrefs':
+          return `Tweet screenshot preferences (${count})`;
         case 'customFilterRules':
           return `Custom filter rules (${count})`;
         case 'studioSettings':
@@ -1311,7 +1311,7 @@ export const UI_COPY = {
       'Paste Markdown into the X article editor to format it; a leading # heading becomes the title. A panel shows word count, reading time and outline, and imports .md files. ⌘⇧V pastes plain text.',
     moduleShare: 'Share menu',
     moduleShareHint:
-      'Strips tracking parameters from X’s native Copy link and adds preview link, “Copy as Markdown”, “Copy as image card” and “Copy post and replies” to X’s share menu.',
+      'Strips tracking parameters from X’s native Copy link and adds preview link, “Copy as Markdown”, “Screenshot tweet” and “Copy post and replies” to X’s share menu.',
     shareNativeClean: 'Native Copy link',
     shareNativeCleanHint:
       'Strips tracking params (?s=, &t=) from X’s native Copy link, or rewrites it to your chosen preview domain. Armed only for that click; never alters other copying.',

@@ -429,7 +429,7 @@ export default defineContentScript({
       lazyNoteEditor.close();
       authorNotes.hideHover();
       insight.hideHover();
-      shareMenu.closeCard();
+      shareMenu.closeShot();
       if (state.pageMarked.size === 0) return;
       state.pageMarked.clear();
       state.notifyPageMarkedChanged();
@@ -541,10 +541,8 @@ export default defineContentScript({
       getLanguage: () => state.uiLanguage,
       isEnabled: () => modules.shareMenu,
       getPreviewProvider: () => shareSettings.previewProvider,
-      getTweetInsight: (postId) => insightStore.insight(postId, Date.now()),
-      isCalmMetrics: () => document.documentElement.hasAttribute('data-fs-clean-metrics'),
       getPageTheme: detectContentTheme,
-      loadTweetCard: () => loadLazyModule('lazy-tweet-card.js'),
+      loadTweetShot: () => loadLazyModule('lazy-tweet-shot.js'),
       getExtraItems: (article) => {
         const el = article as HTMLElement;
         const zh = state.uiLanguage === 'zh';
@@ -1070,7 +1068,7 @@ export default defineContentScript({
         aiCheck.tick();
       }
       if (previous.shareMenu !== next.shareMenu && !next.shareMenu) {
-        shareMenu.closeCard();
+        shareMenu.closeShot();
       }
       pushLinkCleanConfig();
     }

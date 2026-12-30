@@ -240,36 +240,36 @@ export async function runContentOverlaysSuite({ screenshotsDir = null } = {}) {
       await page.keyboard.press('Escape');
       await page.waitForSelector('.fs-adv-dialog', { state: 'detached', timeout: 5_000 });
 
-      // 1e. Tweet Share Card Shadow DOM (verify theme sync + PNG blob + Escape dismissal)
+      // 1e. Tweet Shot Preview Shadow DOM (verify theme sync + PNG blob + Escape dismissal)
       await page.locator('#card-clean [data-engagement-action="share"]').click();
       await page.waitForSelector('[data-slot="xds-menu-content"] [data-fs-share-item]', {
         timeout: 10_000,
       });
       await page
         .locator('[data-slot="xds-menu-content"] [data-fs-share-item]', {
-          hasText: '生成推文卡片图',
+          hasText: '推文截图',
         })
         .click();
-      await page.waitForSelector('[data-fs-card-toast]', { timeout: 10_000 });
+      await page.waitForSelector('[data-fs-tweet-shot]', { timeout: 10_000 });
       await page
-        .locator('[data-fs-card-toast] .thumb-img[src^="blob:"]')
+        .locator('[data-fs-tweet-shot] .preview-img[src^="blob:"]')
         .waitFor({ state: 'attached', timeout: 10_000 });
       const shadowInfo = await page.evaluate(() => {
-        const host = globalThis.document.querySelector('[data-fs-card-toast]');
-        const panel = host?.shadowRoot?.querySelector('.panel');
-        if (!panel) return null;
-        const s = globalThis.getComputedStyle(panel);
+        const host = globalThis.document.querySelector('[data-fs-tweet-shot]');
+        const dialog = host?.shadowRoot?.querySelector('.dialog');
+        if (!dialog) return null;
+        const s = globalThis.getComputedStyle(dialog);
         return {
-          panelTheme: panel.getAttribute('data-theme'),
+          hostTheme: host.getAttribute('data-theme'),
           fg: s.color,
           bg: s.backgroundColor,
         };
       });
-      assert(shadowInfo, `[card-toast:${themeKey}] Missing Shadow DOM .panel`);
-      assertReadableContrast(shadowInfo.fg, shadowInfo.bg, 4.5, `card-toast:${themeKey}`, theme.bg);
-      // Verify Escape dismisses card toast cleanly (non-greedy)
+      assert(shadowInfo, `[tweet-shot:${themeKey}] Missing Shadow DOM .dialog`);
+      assertReadableContrast(shadowInfo.fg, shadowInfo.bg, 4.5, `tweet-shot:${themeKey}`, theme.bg);
+      // Verify Escape dismisses tweet shot preview cleanly
       await page.keyboard.press('Escape');
-      await page.waitForSelector('[data-fs-card-toast]', { state: 'detached', timeout: 5_000 });
+      await page.waitForSelector('[data-fs-tweet-shot]', { state: 'detached', timeout: 5_000 });
 
       // === 2. Post Detail: AI foldbar + report panel + fill-reply ===
       await page.goto(`https://x.com/focal_op/status/2130400000000000001?theme=${themeKey}`);
