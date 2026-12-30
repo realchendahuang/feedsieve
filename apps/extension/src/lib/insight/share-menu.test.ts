@@ -778,6 +778,90 @@ describe('createShareMenu', () => {
     ]);
     menu.dispose();
   });
+
+  it('2026-12 真机媒体灯箱（/status/<id>/photo/1）：[role="dialog"] 底部脱离 <article> 的分享按钮仍可匹配主帖并注入', async () => {
+    history.replaceState(null, '', '/Baidaidai_GFWD/status/2138217919926657277/photo/1');
+    try {
+      document.body.innerHTML = `
+        <div role="dialog" aria-label="媒体浏览器">
+          <div class="media-stage">
+            <div role="group">
+              <div data-engagement-action="like"><button type="button" aria-label="喜欢">2</button></div>
+              <div>
+                <button id="lightbox-share-btn" data-engagement-action="share" type="button" aria-haspopup="menu" aria-expanded="false" data-slot="xds-menu-trigger" aria-label="分享">
+                  <span><svg viewBox="0 0 24 24"><use href="#icon-share-ios"></use></svg></span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <aside>
+            <article class="flex flex-col gap-1">
+              <div class="x-middot-group">
+                <a href="/Baidaidai_GFWD"><span>白呆呆</span></a>
+                <a href="/Baidaidai_GFWD"><span>@Baidaidai_GFWD</span></a>
+              </div>
+              <div class="whitespace-pre-wrap wrap-anywhere">这张图片拍摄于一款2020年发布的手机</div>
+              <a href="/Baidaidai_GFWD/status/2138217919926657277"><time datetime="2026-12-30T10:00:00.000Z">18:00</time></a>
+              <div role="group">
+                <div data-engagement-action="like"><button type="button" aria-label="喜欢">2</button></div>
+                <button data-engagement-action="share" type="button" aria-label="分享"></button>
+              </div>
+            </article>
+          </aside>
+        </div>`;
+
+      const shareBtn = document.getElementById('lightbox-share-btn')!;
+      const useTarget = shareBtn.querySelector('use')!;
+      expect(isShareButton(shareBtn)).toBe(true);
+
+      const loadTweetShot = vi.fn(async () => () => ({
+        run: vi.fn(async () => undefined),
+        close: vi.fn(),
+        dispose: vi.fn(),
+      }));
+      const menu = createShareMenu({ getLanguage: () => 'zh', loadTweetShot });
+      menu.listen();
+
+      // 模拟真机慢点击：pointerdown 打在 <use> 上，@base-ui/react 随即在 portal 挂载 5 项原生菜单（含「帖子照片」）
+      useTarget.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }),
+      );
+      shareBtn.setAttribute('aria-expanded', 'true');
+      shareBtn.setAttribute('aria-controls', 'lightbox-share-menu');
+
+      const portal = document.createElement('div');
+      portal.setAttribute('data-base-ui-portal', '');
+      portal.innerHTML = `
+        <div id="lightbox-share-menu" role="menu" aria-labelledby="lightbox-share-btn" data-slot="xds-menu-content" data-share-menu="" data-starting-style="" data-open="">
+          <div class="min-h-0 overflow-y-auto p-1">
+            <div>
+              <div role="menuitem" data-slot="xds-menu-item"><span><svg viewBox="0 0 24 24"><use href="#icon-chat"></use></svg></span><div>通过聊天发送</div></div>
+              <div role="menuitem" data-slot="xds-menu-item"><span><svg viewBox="0 0 24 24"><use href="#icon-link"></use></svg></span><div>复制链接</div></div>
+              <div role="menuitem" data-slot="xds-menu-item"><span><svg viewBox="0 0 24 24"><use href="#icon-share"></use></svg></span><div>帖子分享途径…</div></div>
+              <div role="menuitem" data-slot="xds-menu-item"><span><svg viewBox="0 0 24 24"><use href="#icon-bm"></use></svg></span><div>添加到书签文件夹</div></div>
+              <div role="menuitem" data-slot="xds-menu-item"><span><svg viewBox="0 0 24 24"><use href="#icon-photo"></use></svg></span><div>帖子照片</div></div>
+            </div>
+          </div>
+        </div>`;
+      document.body.appendChild(portal);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      // 150ms 后 click 到达，不重复注入
+      useTarget.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+      const xdsMenu = document.getElementById('lightbox-share-menu')!;
+      const injected = [...xdsMenu.querySelectorAll<HTMLElement>(`[${SHARE_ITEM_ATTRIBUTE}]`)];
+      expect(injected.map((el) => el.textContent?.trim())).toEqual([
+        '复制 fixupx 链接',
+        '复制为 Markdown',
+        '推文截图',
+        '复制帖子与评论',
+      ]);
+      menu.dispose();
+    } finally {
+      history.replaceState(null, '', '/');
+    }
+  });
 });
 
 describe('scrollToPost', () => {

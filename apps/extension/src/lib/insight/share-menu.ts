@@ -74,10 +74,6 @@ const POINTER_DEDUP_MS = 800;
 
 /** 动作栏里没有 data-testid 的按钮就是分享按钮（见 KNOWN_ACTION_TEST_IDS）。 */
 export function isShareButton(button: Element): boolean {
-  const article = button.closest('article');
-  const group =
-    button.closest(tweetSelectors.actionGroup) ?? (article ? findTweetActionGroup(article) : null);
-  if (!group || !group.contains(button)) return false;
   // 我们自己注入的按钮同样没有 X 的 data-testid：不先排除，点「AI 检查」「拉黑」「曝光量」
   // 也会去等分享菜单，把自定义项塞进随后出现的任意 Dropdown。
   if (button.closest(OWN_ACTION_SELECTOR)) return false;
@@ -86,8 +82,17 @@ export function isShareButton(button: Element): boolean {
   }
   const label = button.getAttribute('aria-label')?.trim() ?? '';
   if (label && NON_SHARE_ACTION_LABEL_RE.test(label)) return false;
+  const article = button.closest('article');
+  const group =
+    button.closest(tweetSelectors.actionGroup) ?? (article ? findTweetActionGroup(article) : null);
   const engagement = button.closest(tweetSelectors.engagementAction);
-  if (engagement) return engagement.getAttribute('data-engagement-action') === 'share';
+  if (engagement) {
+    if (engagement.getAttribute('data-engagement-action') !== 'share') return false;
+    return Boolean(
+      (group && group.contains(button)) || article || button.closest('[role="dialog"]'),
+    );
+  }
+  if (!group || !group.contains(button)) return false;
   // 新版 analytics / generic 等没有 share 标记，但若 XDS 去掉了 data-engagement-action="share"，
   // 允许带 xds-menu-trigger 或 aria-haspopup="menu" + 明确分享 aria-label 的按钮作为安全兜底。
   if (group.querySelector(tweetSelectors.engagementAction)) {
@@ -328,14 +333,35 @@ function buildShareItem(
   return item;
 }
 
+function findFocalArticleIn(root: ParentNode, statusId: string | null): Element | null {
+  const articles = [...root.querySelectorAll(tweetSelectors.article)];
+  if (statusId) {
+    const matched = articles.find((node) => extractTweetIdentity(node)?.postId === statusId);
+    if (matched) return matched;
+  }
+  return articles[0] ?? null;
+}
+
 function resolveShareTrigger(target: EventTarget | null): {
   button: Element;
   article: Element;
 } | null {
-  const el = target instanceof Element ? target : null;
+  const el =
+    target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
   const button = el?.closest('button, [role="button"]');
   if (!button || !isShareButton(button)) return null;
-  const article = button.closest(tweetSelectors.article);
+  let article = button.closest(tweetSelectors.article);
+  // 2026-12 x-web 媒体灯箱（/status/<id>/photo/1）：底部互动栏在 [role="dialog"] 内但位于
+  // <article> 外侧，同一灯箱侧栏或页面主帖持有对应的 focal <article>。
+  if (!article) {
+    const dialog = button.closest('[role="dialog"]');
+    if (dialog) {
+      const statusId = location.pathname.match(/\/status\/(\d+)/)?.[1] ?? null;
+      article =
+        findFocalArticleIn(dialog, statusId) ??
+        (statusId ? findFocalArticleIn(document, statusId) : null);
+    }
+  }
   if (!article) return null;
   return { button, article };
 }
