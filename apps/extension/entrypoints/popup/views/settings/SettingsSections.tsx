@@ -332,7 +332,7 @@ export function GeneralDetail({
   );
 }
 
-export function HotDetail({
+export function DiscoverDetail({
   language,
   modules,
   onUpdateModule,
@@ -344,20 +344,23 @@ export function HotDetail({
   const t = UI_COPY[language];
   const [insightBadges, setInsightBadges] = useState<boolean | null>(null);
   const [timelineViews, setTimelineViews] = useState<boolean | null>(null);
+  const [profileLine, setProfileLine] = useState<boolean | null>(null);
 
   useEffect(() => {
     void getInsightBadgesEnabled().then(setInsightBadges);
     void getTimelineViewsEnabled().then(setTimelineViews);
+    void getProfileLineEnabled().then(setProfileLine);
     const unsubs = [
       subscribeInsightBadges(setInsightBadges),
       subscribeTimelineViews(setTimelineViews),
+      subscribeProfileLineEnabled(setProfileLine),
     ];
     return () => unsubs.forEach((unsub) => unsub());
   }, []);
 
   return (
     <div className="settings-ios-stack">
-      <SettingsGroupCard>
+      <SettingsGroupCard title={t.hot}>
         <Row label={t.hot} hint={t.moduleHotHint}>
           <ToneSwitch
             checked={modules?.hot ?? true}
@@ -366,9 +369,6 @@ export function HotDetail({
             onCheckedChange={(enabled) => onUpdateModule({ hot: enabled })}
           />
         </Row>
-      </SettingsGroupCard>
-
-      <SettingsGroupCard title={t.settingsDisplaySection}>
         <Row label={t.insightBadges} hint={t.insightBadgesHint}>
           <ToneSwitch
             checked={insightBadges ?? true}
@@ -392,30 +392,8 @@ export function HotDetail({
           />
         </Row>
       </SettingsGroupCard>
-    </div>
-  );
-}
 
-export function ProfileDetail({
-  language,
-  modules,
-  onUpdateModule,
-}: {
-  language: UiLanguage;
-  modules: ModuleSettings | null;
-  onUpdateModule: (patch: Partial<ModuleSettings>) => void;
-}) {
-  const t = UI_COPY[language];
-  const [profileLine, setProfileLine] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    void getProfileLineEnabled().then(setProfileLine);
-    return subscribeProfileLineEnabled(setProfileLine);
-  }, []);
-
-  return (
-    <div className="settings-ios-stack">
-      <SettingsGroupCard>
+      <SettingsGroupCard title={t.profileNav}>
         <Row label={t.profileNav} hint={t.moduleProfileHint}>
           <ToneSwitch
             checked={modules?.profile ?? true}
@@ -424,9 +402,6 @@ export function ProfileDetail({
             onCheckedChange={(enabled) => onUpdateModule({ profile: enabled })}
           />
         </Row>
-      </SettingsGroupCard>
-
-      <SettingsGroupCard title={t.settingsDisplaySection}>
         <Row label={t.profileLine} hint={t.profileLineHint}>
           <ToneSwitch
             checked={profileLine ?? false}
@@ -725,17 +700,6 @@ export function FilterDetail({
           </>
         ) : null}
       </SettingsGroupCard>
-
-      <SettingsGroupCard title={t.postActionsTitle}>
-        <Row label={t.actionMediaDownload}>
-          <ToneSwitch
-            checked={ui?.actionMediaDownload ?? false}
-            disabled={ui === null}
-            label={t.actionMediaDownload}
-            onCheckedChange={(enabled) => void updateUi('actionMediaDownload', enabled)}
-          />
-        </Row>
-      </SettingsGroupCard>
     </div>
   );
 }
@@ -851,7 +815,6 @@ export function DataDetail({
     enabled?: boolean;
     autoContribute?: boolean;
     hotContribute?: boolean;
-    hitContribute?: boolean;
     strength?: MarkStrength;
   }) => Promise<unknown>;
   onLanguageChange: (next: UiLanguage) => void;
@@ -926,14 +889,6 @@ export function DataDetail({
             disabled={!community.autoContribute}
             label={t.hotContribute}
             onCheckedChange={(hotContribute) => void onUpdateCommunity({ hotContribute })}
-          />
-        </Row>
-        <Row label={t.hitContribute} hint={t.hitContributeHint}>
-          <ToneSwitch
-            checked={community.autoContribute && community.hitContribute}
-            disabled={!community.autoContribute}
-            label={t.hitContribute}
-            onCheckedChange={(hitContribute) => void onUpdateCommunity({ hitContribute })}
           />
         </Row>
         <Row label={t.manualSync} hint={t.manualSyncHint}>

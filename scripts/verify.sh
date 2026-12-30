@@ -28,9 +28,6 @@ echo '==> test community-api (workerd + PostgreSQL)'
 docker compose up -d --wait postgres
 pnpm --filter @feedsieve/community-api test
 
-echo '==> build admin'
-pnpm --filter @feedsieve/admin build
-
 echo '==> build community-api'
 pnpm --filter @feedsieve/community-api build
 

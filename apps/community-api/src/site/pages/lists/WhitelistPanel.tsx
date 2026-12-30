@@ -8,6 +8,7 @@ import { ToneCopyButton } from '../../components/ui/copy-button';
 import { ToneEmptyState } from '../../components/ui/empty-state';
 import { ToneInput } from '../../components/ui/input';
 import { useSearchShortcut } from '../../lib/use-search-shortcut';
+import { WHITELIST_ISSUE_URL } from '../../site';
 import { fmtDate, xProfileUrl } from './lists-common';
 
 /**
@@ -56,9 +57,9 @@ export function WhitelistPanel({
             <ToneButton
               variant="primary"
               size="sm"
-              render={<a href="/lists/apply?kind=whitelist" />}
+              render={<a href={WHITELIST_ISSUE_URL} target="_blank" rel="noopener noreferrer" />}
             >
-              申请入册
+              GitHub 推荐入册
             </ToneButton>
           }
           secondaryAction={
@@ -120,13 +121,9 @@ export function WhitelistPanel({
               <ToneButton
                 variant="ghost"
                 size="sm"
-                render={
-                  <a
-                    href={`/lists/apply?kind=whitelist&handle=${encodeURIComponent(query.trim().replace(/^@+/, ''))}`}
-                  />
-                }
+                render={<a href={WHITELIST_ISSUE_URL} target="_blank" rel="noopener noreferrer" />}
               >
-                推荐入册
+                GitHub 推荐入册
               </ToneButton>
             }
           />

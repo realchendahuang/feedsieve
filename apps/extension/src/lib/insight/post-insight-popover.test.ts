@@ -16,16 +16,11 @@ const NOW = Date.UTC(2026, 11, 14, 12);
 function makeArticle(
   handle: string,
   postId: string,
-  options: { spam?: boolean; aiMark?: boolean; aiFold?: boolean } = {},
+  options: { spam?: boolean } = {},
 ): HTMLElement {
   const cell = document.createElement('div');
   cell.setAttribute('data-testid', 'cellInnerDiv');
   if (options.spam) cell.setAttribute(MARK_ATTRIBUTE, 'community-list|' + postId);
-  if (options.aiFold) {
-    const fold = document.createElement('div');
-    fold.className = 'fs-ai-foldbar';
-    cell.appendChild(fold);
-  }
   const article = document.createElement('article');
   article.setAttribute('data-testid', 'tweet');
   article.innerHTML = `
@@ -34,12 +29,6 @@ function makeArticle(
       <a href="/${handle}/status/${postId}">1h</a>
     </div>
     <div data-testid="tweetText">reply text</div>`;
-  if (options.aiMark) {
-    const mark = document.createElement('button');
-    mark.className = 'fs-ai-mark';
-    mark.textContent = 'AI 味 90%';
-    article.appendChild(mark);
-  }
   cell.appendChild(article);
   document.body.appendChild(cell);
   return article;
@@ -383,15 +372,14 @@ describe('createPostInsightPopover', () => {
     history.replaceState(null, '', '/author/status/1800000000000000303');
     makeArticle('author', '1800000000000000303');
     makeArticle('spam_bot', '1800000000000000304', { spam: true });
-    makeArticle('vip_mid', '1800000000000000305', { aiMark: true });
+    makeArticle('vip_mid', '1800000000000000305');
     makeArticle('vip_big', '1800000000000000306');
-    makeArticle('ai_folded', '1800000000000000307', { aiFold: true });
+    makeArticle('normal_user', '1800000000000000307');
 
     const audit = collectDetailReplyAudit('1800000000000000303', (h) => store.author(h));
     expect(audit).not.toBeNull();
     expect(audit!.loadedReplies).toBe(4);
     expect(audit!.spamCount).toBe(1);
-    expect(audit!.aiCount).toBe(2);
     expect(audit!.topRepliers.map((v) => v.handle)).toEqual(['vip_big', 'vip_mid']);
 
     const locatePost = vi.fn(() => true);
@@ -415,7 +403,7 @@ describe('createPostInsightPopover', () => {
     repliesTab.click();
     expect(panel.querySelector('[data-fs-panel="replies"]')).not.toBeNull();
     expect(panel.querySelector('[data-fs-chart="reply-health"]')).not.toBeNull();
-    expect(panel.textContent).toContain('已看 4 条 · 水军 1 · AI 2');
+    expect(panel.textContent).toContain('已看 4 条 · 水军 1');
 
     const firstVip = panel.querySelector<HTMLButtonElement>('.fs-pi-vip-chip')!;
     expect(firstVip.textContent).toContain('@vip_big');

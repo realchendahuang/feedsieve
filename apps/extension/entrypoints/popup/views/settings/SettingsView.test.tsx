@@ -7,7 +7,6 @@ import { DEFAULT_SCHEDULE_SETTINGS } from '../../../../src/lib/compose/schedule-
 import { resetToastForTest } from '../../../../src/lib/platform/toast';
 import { CUSTOM_FILTER_RULES_KEY } from '../../../../src/lib/settings/custom-filter-rules';
 import { DEFAULT_MODULE_SETTINGS } from '../../../../src/lib/settings/module-settings';
-import { getRolePresetModules } from '../../../../src/lib/settings/role-presets';
 import FilterRulesView from '../FilterRulesView';
 import ToastHost from '../ToastHost';
 import AllowlistPage from './AllowlistPage';
@@ -260,69 +259,35 @@ describe('Settings subpages Tone UI alignment & empty states', () => {
     expect(el.textContent).toContain('社区规则包');
   });
 
-  it('renders 3-tier role presets at top of SettingsView, applies batch module patches, and detects custom state', async () => {
-    const notify = vi.fn();
+  it('合并「热帖与博主」二级页：在一页保留全部 5 项热帖与博主发现榜开关', async () => {
     const onUpdateModule = vi.fn();
-    const baseProps = {
-      language: 'zh' as const,
-      notify,
-      section: null,
-      listTab: 'blocked' as const,
-      onSelectSection: vi.fn(),
-      onSelectListTab: vi.fn(),
-      community: DEFAULT_COMMUNITY_SETTINGS,
-      onUpdateCommunity: vi.fn().mockResolvedValue(undefined),
-      onLanguageChange: vi.fn(),
-      onSyncCommunity: vi.fn().mockResolvedValue(undefined),
-      modules: DEFAULT_MODULE_SETTINGS,
-      onUpdateModule,
-      sendToXPage: vi.fn().mockResolvedValue(null),
-      refreshPageMarked: vi.fn().mockResolvedValue(undefined),
-      pauseDestructive: false,
-      counts: { blocked: 0, allowlist: 0, following: 0 },
-      recommendList: [],
-    };
-
-    const el = await mount(React.createElement(SettingsView, baseProps));
-
-    const readerBtn = el.querySelector<HTMLButtonElement>('[data-testid="role-preset-reader"]');
-    const hunterBtn = el.querySelector<HTMLButtonElement>('[data-testid="role-preset-hunter"]');
-    const creatorBtn = el.querySelector<HTMLButtonElement>('[data-testid="role-preset-creator"]');
-    expect(readerBtn?.textContent).toContain('纯净阅读');
-    expect(hunterBtn?.textContent).toContain('情报猎手');
-    expect(creatorBtn?.textContent).toContain('创作者全能');
-    expect(creatorBtn?.getAttribute('aria-checked')).toBe('true');
-    expect(el.querySelector('[data-testid="preset-custom"]')).toBeNull();
-
-    // 切换到「纯净阅读」：批量套用模块开关并弹出瞬时提示
-    await act(async () => {
-      readerBtn!.click();
-    });
-    expect(onUpdateModule).toHaveBeenCalledWith(getRolePresetModules('reader'));
-    expect(notify).toHaveBeenCalledWith('已切换至「纯净阅读」');
-
-    // 切换到「情报猎手」
-    await act(async () => {
-      hunterBtn!.click();
-    });
-    expect(onUpdateModule).toHaveBeenCalledWith(getRolePresetModules('hunter'));
-    expect(notify).toHaveBeenCalledWith('已切换至「情报猎手」');
-
-    // 自定义组合：展示「自定义」徽章且三档均不高亮
-    const customEl = await mount(
+    const el = await mount(
       React.createElement(SettingsView, {
-        ...baseProps,
-        modules: { ...DEFAULT_MODULE_SETTINGS, hot: false, write: true },
+        language: 'zh',
+        notify: vi.fn(),
+        section: 'discover',
+        listTab: 'blocked',
+        onSelectSection: vi.fn(),
+        onSelectListTab: vi.fn(),
+        community: DEFAULT_COMMUNITY_SETTINGS,
+        onUpdateCommunity: vi.fn().mockResolvedValue(undefined),
+        onLanguageChange: vi.fn(),
+        onSyncCommunity: vi.fn().mockResolvedValue(undefined),
+        modules: DEFAULT_MODULE_SETTINGS,
+        onUpdateModule,
+        sendToXPage: vi.fn().mockResolvedValue(null),
+        refreshPageMarked: vi.fn().mockResolvedValue(undefined),
+        pauseDestructive: false,
+        counts: { blocked: 0, allowlist: 0, following: 0 },
+        recommendList: [],
       }),
     );
-    expect(customEl.querySelector('[data-testid="preset-custom"]')?.textContent).toContain(
-      '自定义',
-    );
-    for (const id of ['reader', 'hunter', 'creator']) {
-      expect(
-        customEl.querySelector(`[data-testid="role-preset-${id}"]`)?.getAttribute('aria-checked'),
-      ).toBe('false');
-    }
+
+    expect(el.querySelector('[role="switch"][aria-label="热帖"]')).not.toBeNull();
+    expect(el.querySelector('[role="switch"][aria-label="流速与量级"]')).not.toBeNull();
+    expect(el.querySelector('[role="switch"][aria-label="时间线曝光量"]')).not.toBeNull();
+    expect(el.querySelector('[role="switch"][aria-label="博主"]')).not.toBeNull();
+    expect(el.querySelector('[role="switch"][aria-label="主页人气行"]')).not.toBeNull();
   });
 
   it('renders CommunityPacksSection and refreshes official pack catalog from feedsieve.win', async () => {

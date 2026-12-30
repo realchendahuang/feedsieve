@@ -25,8 +25,6 @@ import type { ProfilePost, ProfilePostKind, ProfilePostMedia } from '@feedsieve/
 export const PROFILE_INDEX_KEY = 'profileIndexV1';
 /** V2：元数据在 PROFILE_META_PREFIX+handle，帖子分片在 …+'#'+n。 */
 export const PROFILE_META_PREFIX = 'profileV2:';
-/** V1 旧格式（单 blob）：读到就地迁移成 V2 后删掉。 */
-export const PROFILE_KEY_PREFIX = 'profileV1:';
 export const PROFILE_UPDATED_MESSAGE = 'feedsieve:profile-updated';
 /** 一个博主的帖子库可能有几百 KB：攒 5 秒再写，滚动时不频繁整份重写。 */
 const PERSIST_DELAY_MS = 5_000;
@@ -277,8 +275,6 @@ export function createProfileCatalog(deps: {
   let indexLoad: Promise<Map<string, number>> | null = null;
   const profiles = new Map<string, LoadedProfile>();
   const profileLoads = new Map<string, Promise<LoadedProfile | null>>();
-  /** 迁移过的 V1 老 key：下次写盘时删掉。 */
-  const legacyToRemove = new Set<string>();
   const changed = new Set<string>();
   let indexDirty = false;
   let persistTimer: ReturnType<typeof setTimeout> | undefined;
@@ -310,43 +306,6 @@ export function createProfileCatalog(deps: {
     return indexLoad;
   }
 
-  /** 老格式（profileV1:<handle> 单 blob）：拆成 V2 元数据 + 分片，整个 profile 标脏，删老 key。 */
-  function migrateV1(handle: string, raw: unknown): LoadedProfile | null {
-    if (!raw || typeof raw !== 'object') return null;
-    const r = raw as {
-      account?: unknown;
-      posts?: unknown;
-      firstVisitAt?: unknown;
-      lastVisitAt?: unknown;
-      remoteCursor?: unknown;
-      remotePulledAt?: unknown;
-    };
-    if (!r.account || typeof r.account !== 'object' || typeof r.posts !== 'object' || !r.posts) {
-      return null;
-    }
-    const at = now();
-    const meta: CatalogMeta = {
-      account: r.account as CatalogAccount,
-      firstVisitAt: typeof r.firstVisitAt === 'number' ? r.firstVisitAt : at,
-      lastVisitAt: typeof r.lastVisitAt === 'number' ? r.lastVisitAt : at,
-      shards: [],
-    };
-    if (typeof r.remoteCursor === 'string') meta.remoteCursor = r.remoteCursor;
-    if (typeof r.remotePulledAt === 'number') meta.remotePulledAt = r.remotePulledAt;
-    const profile: LoadedProfile = {
-      meta,
-      shards: new Map(),
-      loaded: new Set(),
-      dirtyShards: new Set(),
-      metaDirty: true,
-    };
-    for (const post of Object.values(r.posts as Record<string, CatalogPost>)) {
-      if (!post || typeof post.postId !== 'string' || !POST_ID.test(post.postId)) continue;
-      putPost(profile, post);
-    }
-    return profile;
-  }
-
   let persistInFlight: Promise<void> | null = null;
   let clearGeneration = 0;
 
@@ -358,7 +317,7 @@ export function createProfileCatalog(deps: {
       const gen = clearGeneration;
       // 读失败要抛出去，不能当成「没有帖子库」：visit 会拿一份空库把已有的数据覆盖掉
       pending = deps.storage
-        .get([metaKey(handle), PROFILE_KEY_PREFIX + handle])
+        .get(metaKey(handle))
         .then((stored) => {
           if (gen !== clearGeneration) return null;
           const existing = profiles.get(handle);
@@ -377,15 +336,6 @@ export function createProfileCatalog(deps: {
             };
             profiles.set(handle, profile);
             return profile;
-          }
-          // 没有 V2 元数据：看有没有 V1 老 blob 要迁移
-          const migrated = migrateV1(handle, stored[PROFILE_KEY_PREFIX + handle]);
-          if (migrated) {
-            profiles.set(handle, migrated);
-            schedule();
-            // 迁移写盘后再删老 key（persist 里处理）：这里只标记
-            legacyToRemove.add(handle);
-            return migrated;
           }
           return null;
         })
@@ -449,7 +399,6 @@ export function createProfileCatalog(deps: {
       if (prev) await prev.catch(() => undefined);
       const gen = clearGeneration;
       const items: Record<string, unknown> = {};
-      const removals: string[] = [];
       for (const [handle, profile] of profiles) {
         if (profile.metaDirty) {
           items[metaKey(handle)] = profile.meta;
@@ -461,14 +410,10 @@ export function createProfileCatalog(deps: {
         }
         profile.dirtyShards.clear();
       }
-      for (const handle of legacyToRemove) removals.push(PROFILE_KEY_PREFIX + handle);
-      legacyToRemove.clear();
       if (indexDirty && index) items[PROFILE_INDEX_KEY] = [...index];
       indexDirty = false;
       if (gen !== clearGeneration) return;
       if (Object.keys(items).length > 0) await deps.storage.set(items).catch(() => undefined);
-      if (gen !== clearGeneration) return;
-      if (removals.length > 0) await deps.storage.remove(removals).catch(() => undefined);
     })();
     persistInFlight = run;
     try {
@@ -615,7 +560,7 @@ export function createProfileCatalog(deps: {
         ? await deps.storage.get(metaKeys).catch((): Record<string, unknown> => ({}))
         : {};
     for (const handle of map.keys()) {
-      keys.push(metaKey(handle), PROFILE_KEY_PREFIX + handle);
+      keys.push(metaKey(handle));
       const loaded = profiles.get(handle)?.meta.shards;
       const stored = (metas[metaKey(handle)] as CatalogMeta | undefined)?.shards;
       const shards = new Set<number>([...(loaded ?? []), ...(Array.isArray(stored) ? stored : [])]);
@@ -623,7 +568,6 @@ export function createProfileCatalog(deps: {
     }
     map.clear();
     profiles.clear();
-    legacyToRemove.clear();
     changed.clear();
     indexDirty = false;
     await deps.storage.remove(keys).catch(() => undefined);

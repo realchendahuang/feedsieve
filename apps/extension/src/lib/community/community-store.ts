@@ -4,7 +4,6 @@
  * 这里只在后台 SW / 弹窗统计等需要解析完整快照的入口使用。
  */
 import {
-  buildIndex,
   parseSnapshotBody,
   workerSource,
   type CommunityEntry,
@@ -82,15 +81,6 @@ export async function getBundledSnapshot(): Promise<StoredSnapshot | null> {
   return bundledSnapshotCache;
 }
 
-/** 随包名单的 entries（content script 离线兜底用），与 getBundledSnapshot 共享一次 fetch。 */
-export async function getBundledEntries(): Promise<unknown> {
-  const snap = await getBundledSnapshot();
-  if (!snap) return [];
-  // 与 getStoredCommunitySnapshot 共享解析缓存，不再重复 JSON.parse / 验签
-  const parsed = parseSnapshotCached(snap.body);
-  return parsed.ok ? (parsed.value.entries ?? []) : [];
-}
-
 /**
  * 快照 body 解析结果按 body 字符串缓存：body 几 MB 且内容不可变，
  * 但 SW 构建索引 / popup / pause 门控都会查它。单槽足够——新快照即新 body。
@@ -129,7 +119,7 @@ export async function getCommunitySnapshot(): Promise<StoredSnapshot | null> {
   return getBundledSnapshot();
 }
 
-export async function setCommunitySnapshot(value: StoredSnapshot): Promise<void> {
+async function setCommunitySnapshot(value: StoredSnapshot): Promise<void> {
   await browser.storage.local.set({ [SNAPSHOT_KEY]: value });
 }
 
@@ -188,61 +178,4 @@ export interface RuntimeCommunity {
   killSwitch?: { destructive_actions_disabled: true; reason?: string; disabled_since?: string };
   /** 静音规则（政策 v4，误伤率超线）：检测管线不再用它们标黄框 */
   mutedRules?: ReadonlySet<string>;
-}
-
-/** 内容脚本用：快照 + 设置 -> 可用索引；关闭或无快照返回 null */
-export async function buildRuntimeCommunity(): Promise<RuntimeCommunity | null> {
-  const [snapshot, settings] = await Promise.all([getCommunitySnapshot(), getCommunitySettings()]);
-  if (!settings.enabled || !snapshot) {
-    return null;
-  }
-  const parsed = parseSnapshotCached(snapshot.body);
-  if (!parsed.ok) {
-    return null;
-  }
-  const index = buildIndex(parsed.value);
-  const handleSet = new Set(parsed.value.entries.map((entry) => entry.handle));
-  // 社区白名单：与黑名单条目数学互斥（±3 净票无交集），仍独立成集合
-  // 供检测管线在一切识别之前豁免（防御性先查，防服务端异常双发）。
-  const verifiedSet = new Set((parsed.value.verified ?? []).map((entry) => entry.handle));
-  // 推荐白名单（维护者 GitHub 维护）：优先级最高的一票豁免来源。
-  const whitelistSet = new Set((parsed.value.whitelist ?? []).map((entry) => entry.handle));
-  // 指纹/域名是比名单弱的间接证据（换号复用话术、垃圾域名），
-  // 按用户拍板只在「大扫除」档启用；最终账号名单不受启发式强度筛选。
-  const deepClean = settings.strength === 'deep_clean';
-  const fingerprintSet = new Set<string>();
-  const domainSet = new Set<string>();
-  const campaignById = new Map<string, CommunityEntry>();
-  const campaignByFingerprint = new Map<string, string>();
-  if (deepClean) {
-    for (const entry of parsed.value.entries) {
-      for (const fp of entry.fingerprints ?? []) {
-        fingerprintSet.add(fp);
-        // v0.5：指纹属于谁的 campaign？（entry 自己的 campaign_entry_id 或自己就是代表）
-        const campaignHandle = entry.campaign_entry_id ?? entry.handle;
-        campaignByFingerprint.set(fp, campaignHandle);
-      }
-      for (const domain of entry.domains ?? []) {
-        domainSet.add(domain);
-      }
-      // v0.5 Campaign：指纹命中的簇代表条目；handle 命中名单时
-      // 「同模板 N 个账号」的语义由它的 campaign 元数据提供
-      if (entry.campaign_entry_id && entry.campaign_size) {
-        campaignById.set(entry.campaign_entry_id, entry);
-      }
-    }
-  }
-  return {
-    index,
-    handleSet,
-    verifiedSet,
-    whitelistSet,
-    fingerprintSet,
-    domainSet,
-    campaignById,
-    campaignByFingerprint,
-    version: index.version,
-    ...(parsed.value.kill_switch ? { killSwitch: parsed.value.kill_switch } : {}),
-    mutedRules: new Set(parsed.value.muted_rules ?? []),
-  };
 }

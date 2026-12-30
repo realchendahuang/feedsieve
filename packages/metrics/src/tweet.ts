@@ -882,17 +882,6 @@ export function replyOpportunity(
   };
 }
 
-export type CrmRelationshipTier = 'core_mutual' | 'target_contact' | 'acquaintance' | 'none';
-
-export interface ReplyCrmContext {
-  /** 本地 CRM 关系层级：核心蓝 V 互关好友 / 目标人脉 / 泛熟人 / 普通。 */
-  tier?: CrmRelationshipTier;
-  /** 目标作者是否蓝 V 认证。 */
-  isBlueVerified?: boolean;
-  /** 距上次与该作者互动的天数（用于防刷屏冷却与久未联系召回加权）。 */
-  daysSinceLastInteraction?: number;
-}
-
 export interface ReplyOpportunityV2Input extends ReplyOpportunityInput {
   /** 评论区已有最高赞热评的点赞数（用于计算热评垄断度惩罚）。 */
   topReplyLikes?: number;
@@ -900,44 +889,27 @@ export interface ReplyOpportunityV2Input extends ReplyOpportunityInput {
   postLikes?: number;
   /** 评论区已成气候的高赞热评条数（可选，≥2 条时轻微叠加拥挤惩罚）。 */
   topReplyCount?: number;
-  /** 可选本地 CRM 关系上下文。 */
-  crm?: ReplyCrmContext;
 }
 
 export interface ReplyOpportunityFactor {
-  key: 'base_window' | 'monopoly_penalty' | 'crm_tier' | 'crm_cooldown';
+  key: 'base_window' | 'monopoly_penalty';
   label: string;
   multiplier: number;
 }
 
 export interface ReplyOpportunityV2 extends ReplyOpportunity {
-  /** 未经热评垄断度与 CRM 加权的基础分（同 `replyOpportunity().score`）。 */
+  /** 未经热评垄断度惩罚的基础分（同 `replyOpportunity().score`）。 */
   baseScore: number;
   /** 热评垄断度惩罚系数（0.25–1.0；1.0 表示评论区尚未被垄断）。 */
   monopolyPenalty: number;
-  /** 本地 CRM 综合关系加权系数（= 层级倍率 × 冷却/召回倍率；无 CRM 时为 1.0）。 */
-  crmMultiplier: number;
-  /** 互动冷却/召回系数（刚互动过 <2 天降权防打扰，>7 天未互动适度召回加权）。 */
-  cooldownMultiplier: number;
   /** 可解释因子拆解。 */
   factors: ReplyOpportunityFactor[];
 }
 
-const CRM_TIER_BASE: Record<
-  CrmRelationshipTier,
-  { mult: number; verifiedBonus: number; label: string }
-> = {
-  core_mutual: { mult: 1.6, verifiedBonus: 0.15, label: '核心互关' },
-  target_contact: { mult: 1.35, verifiedBonus: 0.1, label: '目标人脉' },
-  acquaintance: { mult: 1.15, verifiedBonus: 0.05, label: '熟人互动' },
-  none: { mult: 1, verifiedBonus: 0.05, label: '普通作者' },
-};
-
 /**
- * 回复机会 2.0（CRM 加权回复狙击）：
- * 在原有 `remainingViews / (replies + 20)` 基础上，叠加：
- * 1. 热评垄断度惩罚（已有高赞热评抢占前排时按 0.25–1.0 平滑降权）；
- * 2. 可选本地 CRM 关系加权（核心蓝 V 好友 / 目标人脉 + 互动冷却/召回天数加权）。
+ * 回复机会 2.0：
+ * 在原有 `remainingViews / (replies + 20)` 基础上叠加
+ * 热评垄断度惩罚（已有高赞热评抢占前排时按 0.25–1.0 平滑降权）。
  * 不传新增可选字段时与 `replyOpportunity` 数值 100% 一致。
  */
 export function replyOpportunityV2(
@@ -951,7 +923,7 @@ export function replyOpportunityV2(
     { key: 'base_window', label: '剩余流量窗口', multiplier: 1 },
   ];
 
-  // 1. 热评垄断度惩罚（0.25–1.0）
+  // 热评垄断度惩罚（0.25–1.0）
   let monopolyPenalty = 1;
   if (isCount(input.topReplyLikes) && input.topReplyLikes >= 10) {
     const absDom = clamp01(Math.log10(1 + input.topReplyLikes / 25) / Math.log10(21));
@@ -974,56 +946,11 @@ export function replyOpportunityV2(
     }
   }
 
-  // 2. 本地 CRM 关系层级加权 + 蓝 V 加成
-  let tierMultiplier = 1;
-  let cooldownMultiplier = 1;
-  if (input.crm) {
-    const tier: CrmRelationshipTier = input.crm.tier ?? 'none';
-    const meta = CRM_TIER_BASE[tier];
-    tierMultiplier = meta.mult + (input.crm.isBlueVerified ? meta.verifiedBonus : 0);
-    tierMultiplier = Math.round(tierMultiplier * 1000) / 1000;
-    if (tierMultiplier !== 1) {
-      factors.push({
-        key: 'crm_tier',
-        label:
-          input.crm.isBlueVerified && tier !== 'none'
-            ? `${meta.label} · 蓝V`
-            : input.crm.isBlueVerified
-              ? '蓝V认证'
-              : meta.label,
-        multiplier: tierMultiplier,
-      });
-    }
-
-    // 3. 互动冷却 / 久未联系召回加权
-    if (isCount(input.crm.daysSinceLastInteraction)) {
-      const days = input.crm.daysSinceLastInteraction;
-      if (days < 2) {
-        // 刚互动过（0–2 天）：0.75 -> 1.0 线性恢复，避免高频刷屏打扰同一人
-        cooldownMultiplier = 0.75 + 0.25 * (days / 2);
-      } else if (days > 7 && tier !== 'none') {
-        // 超过 7 天未互动的 CRM 联系人：平滑提升至 1.25（21 天达峰），提示维系关系
-        cooldownMultiplier = 1 + 0.25 * clamp01((days - 7) / 14);
-      }
-      cooldownMultiplier = Math.round(cooldownMultiplier * 1000) / 1000;
-      if (cooldownMultiplier !== 1) {
-        factors.push({
-          key: 'crm_cooldown',
-          label: cooldownMultiplier < 1 ? '近期互动冷却' : '久未联系加权',
-          multiplier: cooldownMultiplier,
-        });
-      }
-    }
-  }
-
-  const crmMultiplier = Math.round(tierMultiplier * cooldownMultiplier * 1000) / 1000;
   return {
     ...base,
     baseScore: base.score,
-    score: base.score * monopolyPenalty * crmMultiplier,
+    score: base.score * monopolyPenalty,
     monopolyPenalty,
-    crmMultiplier,
-    cooldownMultiplier,
     factors,
   };
 }

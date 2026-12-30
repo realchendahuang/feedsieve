@@ -34,11 +34,6 @@ export interface CommunitySettings {
    * 不带安装 ID 和自己的 X 账号，见 src/lib/insight/hot-uplink.ts。
    */
   hotContribute: boolean;
-  /**
-   * 上报规则命中（默认开；「仅本地运行」打开时一并停止）：本地规则打了黄框的账号和规则 ID，
-   * 匿名报给服务器做误伤统计与佐证，不是票，见 src/lib/community/rule-hit-uplink.ts。
-   */
-  hitContribute: boolean;
 }
 
 export const DEFAULT_COMMUNITY_SETTINGS: CommunitySettings = {
@@ -46,7 +41,6 @@ export const DEFAULT_COMMUNITY_SETTINGS: CommunitySettings = {
   strength: DEFAULT_MARK_STRENGTH,
   autoContribute: true,
   hotContribute: true,
-  hitContribute: true,
 };
 
 export async function getCommunitySettings(): Promise<CommunitySettings> {
@@ -57,7 +51,6 @@ export async function getCommunitySettings(): Promise<CommunitySettings> {
     strength: isMarkStrength(value['strength']) ? value['strength'] : DEFAULT_MARK_STRENGTH,
     autoContribute: value['autoContribute'] !== false,
     hotContribute: value['hotContribute'] !== false,
-    hitContribute: value['hitContribute'] !== false,
   };
 }
 

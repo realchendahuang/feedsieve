@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getUserIds, saveUserIds } from './user-ids';
+import { getUserId, saveUserIds } from './user-ids';
 
 let storage: Record<string, unknown>;
 let setSpy: ReturnType<typeof vi.fn>;
@@ -21,7 +21,7 @@ beforeEach(() => {
 describe('userIds 存储', () => {
   it('新账号写入并持久化', async () => {
     await saveUserIds([{ handle: '@Alice', xUserId: '101' }]);
-    expect((await getUserIds())['alice']).toBe('101');
+    expect(await getUserId('alice')).toBe('101');
     expect(setSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -34,13 +34,13 @@ describe('userIds 存储', () => {
       { handle: 'bob', xUserId: '102' },
     ]);
     expect(setSpy).toHaveBeenCalledTimes(2);
-    expect((await getUserIds())['bob']).toBe('102');
+    expect(await getUserId('bob')).toBe('102');
   });
 
   it('id 变化时仍然写入', async () => {
     await saveUserIds([{ handle: 'alice', xUserId: '101' }]);
     await saveUserIds([{ handle: 'alice', xUserId: '999' }]);
     expect(setSpy).toHaveBeenCalledTimes(2);
-    expect((await getUserIds())['alice']).toBe('999');
+    expect(await getUserId('alice')).toBe('999');
   });
 });

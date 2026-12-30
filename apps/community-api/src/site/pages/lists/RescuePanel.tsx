@@ -15,6 +15,7 @@ import {
   ToneTableRow,
 } from '../../components/ui/table';
 import { useSearchShortcut } from '../../lib/use-search-shortcut';
+import { GITHUB_URL } from '../../site';
 import { HandleLink, fmtDate } from './lists-common';
 
 export type RescueSortKey = 'net_votes' | 'rescue_count' | 'report_count' | 'updated_at';
@@ -228,8 +229,8 @@ export function RescuePanel({
                   title={hasQuery ? `没有匹配「${query.trim()}」的账号` : '暂无社区抢救记录'}
                   description={
                     hasQuery
-                      ? '可清空搜索重新浏览，或直接为误标账号提交人工复核申诉。'
-                      : '误标账号经社区抢救达标后将归档于此，也可直接提交申诉复核。'
+                      ? '可清空搜索重新浏览，或在 GitHub 提交误标反馈。'
+                      : '误标账号经社区抢救达标后将归档于此，也可在 GitHub 提交反馈。'
                   }
                   action={
                     hasQuery ? (
@@ -244,9 +245,15 @@ export function RescuePanel({
                       <ToneButton
                         variant="secondary"
                         size="sm"
-                        render={<a href="/lists/apply?kind=appeal" />}
+                        render={
+                          <a
+                            href={`${GITHUB_URL}/issues`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          />
+                        }
                       >
-                        提交误标申诉
+                        在 GitHub 反馈误标
                       </ToneButton>
                     )
                   }
@@ -257,11 +264,13 @@ export function RescuePanel({
                         size="sm"
                         render={
                           <a
-                            href={`/lists/apply?kind=appeal&handle=${encodeURIComponent(query.trim().replace(/^@+/, ''))}`}
+                            href={`${GITHUB_URL}/issues`}
+                            target="_blank"
+                            rel="noopener noreferrer"
                           />
                         }
                       >
-                        提交误标申诉
+                        在 GitHub 反馈误标
                       </ToneButton>
                     ) : (
                       <ToneButton variant="ghost" size="sm" render={<a href="/lists/blacklist" />}>

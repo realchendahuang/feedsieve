@@ -1,11 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  createProfileCatalog,
-  PROFILE_INDEX_KEY,
-  PROFILE_KEY_PREFIX,
-  PROFILE_META_PREFIX,
-  type CatalogStorage,
-} from './profile-catalog';
+import { createProfileCatalog, PROFILE_META_PREFIX, type CatalogStorage } from './profile-catalog';
 import { summarizeCreatorListItem } from './profile-summary';
 
 const NOW = Date.UTC(2026, 9, 30, 12);
@@ -195,35 +189,6 @@ describe('createProfileCatalog', () => {
     expect(written).toContain(recentShard);
     expect(written).not.toContain(oldShard);
     expect((await catalog.get('alice'))!.posts[recent]!.views).toBe(9_999);
-  });
-
-  it('migrates a legacy v1 single-blob profile into v2 shards and removes the old key', async () => {
-    const legacyKey = `${PROFILE_KEY_PREFIX}alice`;
-    const post = {
-      ...tweet(idAt(NOW - DAY), 'alice'),
-      firstSeenAt: NOW - DAY,
-      updatedAt: NOW - DAY,
-    };
-    const { storage, data } = memoryStorage({
-      [PROFILE_INDEX_KEY]: [['alice', NOW - DAY]],
-      [legacyKey]: {
-        account: { handle: 'alice', followers: 8_000 },
-        posts: { [post.postId]: post },
-        firstVisitAt: NOW - 10 * DAY,
-        lastVisitAt: NOW - DAY,
-        remoteCursor: '5_7',
-      },
-    });
-    const catalog = createProfileCatalog({ storage, now: () => NOW, persistDelayMs: 1 });
-    const entry = (await catalog.get('alice'))!;
-    expect(entry.account.followers).toBe(8_000);
-    expect(entry.posts[post.postId]).toBeDefined();
-    expect(entry.remoteCursor).toBe('5_7');
-    await catalog.flush();
-    // 老 key 删掉，新的元数据 + 分片写好
-    expect(data[legacyKey]).toBeUndefined();
-    expect(data[`${PROFILE_META_PREFIX}alice`]).toBeDefined();
-    expect(Object.keys(data).some((k) => k.startsWith(`${PROFILE_META_PREFIX}alice#`))).toBe(true);
   });
 
   it('persists, survives a restart and clears everything including shards', async () => {

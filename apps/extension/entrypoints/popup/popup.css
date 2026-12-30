@@ -396,21 +396,6 @@
     color: var(--ink);
   }
 
-  .theme-mode-icon {
-    animation: theme-icon-in var(--fs-dur-enter) var(--fs-ease-snappy);
-  }
-
-  @keyframes theme-icon-in {
-    from {
-      opacity: 0;
-      transform: scale(0.84) rotate(-18deg);
-    }
-    to {
-      opacity: 1;
-      transform: scale(1) rotate(0deg);
-    }
-  }
-
   /* 顶部单层二级导航：Tone UI v1.3 零轨空气液滴玻璃胶囊（250Hz WAAPI 双弹簧驱动） */
   .section-subnav-wrap {
     display: inline-flex;
@@ -881,8 +866,7 @@
     height: auto;
   }
 
-  .tone-input,
-  .tone-textarea {
+  .tone-input {
     min-height: 0;
   }
 
@@ -904,8 +888,7 @@
   }
 
   input[type='text']:not([data-slot='input']),
-  input:not([type]):not([data-slot='input']),
-  .number-input:not([data-slot='input']) {
+  input:not([type]):not([data-slot='input']) {
     height: var(--control-input);
     padding: 0 10px;
     border: 1px solid var(--tone-border);
@@ -921,8 +904,7 @@
   }
 
   input[type='text']:not([data-slot='input']):hover:not(:disabled),
-  input:not([type]):not([data-slot='input']):hover:not(:disabled),
-  .number-input:not([data-slot='input']):hover:not(:disabled) {
+  input:not([type]):not([data-slot='input']):hover:not(:disabled) {
     border-color: var(--tone-border-strong);
   }
 
@@ -931,18 +913,10 @@
   }
 
   input[type='text']:not([data-slot='input']):focus-visible,
-  input:not([type]):not([data-slot='input']):focus-visible,
-  .number-input:not([data-slot='input']):focus-visible {
+  input:not([type]):not([data-slot='input']):focus-visible {
     border-color: var(--tone-accent);
     outline: none;
     box-shadow: var(--tone-shadow-input-focus);
-  }
-
-  .number-input {
-    width: 76px;
-    height: 28px;
-    text-align: right;
-    font-variant-numeric: tabular-nums;
   }
 
   .visually-hidden-input {
@@ -1352,22 +1326,6 @@
       gap: 4px;
       padding: 0 9px;
     }
-  }
-
-  /* 筛选行：保留通用样式 */
-  .filter-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    margin: -2px 0 8px;
-  }
-
-  .filter-row .list-meta {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    margin-left: auto;
   }
 
   .list-meta.is-stale {
@@ -2160,20 +2118,6 @@
     margin-bottom: 0;
   }
 
-  /* 上下文直达卡片：唯一设置页顶部置顶当前页面专属设置 */
-  .settings-context-group {
-    padding: 10px 12px 2px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--tone-radius-lg);
-    background: var(--surface-card);
-    box-shadow: var(--shadow-rise);
-  }
-
-  .settings-context-group > .group-title {
-    margin-bottom: 4px;
-    color: var(--ink);
-  }
-
   .group-title {
     margin-bottom: 2px;
     color: var(--tone-ink-muted);
@@ -2939,43 +2883,6 @@
     display: inline-flex;
   }
 
-  .profile-export-popover {
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
-    z-index: var(--tone-z-popover);
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 142px;
-    padding: 5px;
-    border: 1px solid var(--tone-glass-floating-border);
-    border-radius: var(--tone-radius-md);
-    corner-shape: var(--tone-corner-shape);
-  }
-
-  .profile-export-option {
-    display: flex;
-    align-items: center;
-    width: 100%;
-    height: 30px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: var(--tone-radius-sm);
-    background: transparent;
-    color: var(--ink);
-    font-size: var(--fs-sm);
-    font-weight: 500;
-    text-align: left;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background-color var(--tone-dur-micro) var(--tone-ease-out);
-  }
-
-  .profile-export-option:hover {
-    background: var(--hover);
-  }
-
   /* 博主排行榜（全站 / 我看过的） */
   .creator-board {
     display: flex;
@@ -3465,19 +3372,6 @@
     overflow-wrap: anywhere;
   }
 
-  .setup-note {
-    color: var(--tone-ink-muted);
-    font-size: var(--fs-sm);
-    line-height: 1.5;
-  }
-
-  .setup-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-4);
-  }
-
   .write-detail {
     margin: 4px 0 8px;
     padding: 8px 10px;
@@ -3625,18 +3519,6 @@
     margin-top: 8px;
   }
 
-  /* 侧边栏最窄 300px：栏目 + 设置齿轮放不下，收紧内边距、藏掉角标 */
-  @media (min-width: 401px) {
-    html[lang='en'] .section-nav {
-      gap: 2px;
-    }
-
-    html[lang='en'] .section-nav button {
-      padding: 0 6px;
-      font-size: var(--fs-base);
-    }
-  }
-
   @media (max-width: 400px) {
     /* 300px 侧栏：作者行第一行只放身份，流速挪到第二行右端——
      否则流速吃掉 76px，handle 还是会被截成「@demo_c」。 */
@@ -3658,25 +3540,6 @@
 
     .post-head .velocity-tag {
       order: 3;
-    }
-
-    .section-nav {
-      gap: 2px;
-      padding: 0 4px;
-    }
-
-    .section-nav button {
-      padding: 0 4px;
-      font-size: var(--fs-base);
-    }
-
-    .section-nav .nav-badge {
-      display: none;
-    }
-
-    html[lang='en'] .section-nav button {
-      padding: 0 3px;
-      font-size: var(--fs-sm);
     }
 
     /* 300px 侧栏：五个动作放不下一行 13px，收小图标和字号，别让「18.2万」竖着折行。 */
@@ -3707,63 +3570,8 @@
     }
   }
 
-  /* 「我测过的」区块标题可点折叠：按钮外观与 .block-head 一致，chevron 展开时朝下 */
-  .block-head-toggle {
-    width: calc(100% + 12px);
-    margin: 0 -6px 2px;
-    padding: 4px 6px;
-    border: 0;
-    border-radius: var(--tone-radius-sm);
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .block-head-toggle:hover {
-    background: var(--hover);
-  }
-
-  .block-head-toggle:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
-  }
-
-  .block-head-toggle .chevron-toggle {
-    margin-left: auto;
-    color: var(--tone-ink-muted);
-    transition:
-      transform var(--fs-dur-enter) var(--fs-ease-snappy),
-      color var(--fs-dur-micro) var(--tone-ease-out);
-  }
-
-  .block-head-toggle[aria-expanded='true'] .chevron-toggle {
-    transform: rotate(90deg);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .block-head-toggle .chevron-toggle {
-      transition: none;
-    }
-  }
-
   .profile-compact-head {
     margin-bottom: var(--space-4);
-  }
-
-  .link-button {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--blue);
-    font-size: var(--fs-xs);
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .link-button:hover {
-    text-decoration: underline;
   }
 
   /* ---------- 设置：iOS Inset Grouped 两层分组列表（对标 ToneListGroup / ToneListCell） ---------- */
@@ -3959,12 +3767,6 @@
     justify-content: flex-start;
   }
 
-  .settings-ios-card input.number-input {
-    width: 76px;
-    height: 28px;
-    text-align: right;
-  }
-
   .settings-ios-card .cadence-window {
     padding: 10px;
     border-bottom: 0;
@@ -3975,12 +3777,6 @@
 
   .settings-ios-card .cadence-window + .cadence-window {
     margin-top: 8px;
-  }
-
-  .settings-ios-card .backup-preview,
-  .settings-ios-card .kw-pack {
-    background: var(--tone-bg-subtle);
-    border-color: transparent;
   }
 
   .settings-lists-tabs {
@@ -4006,21 +3802,9 @@
     justify-content: center;
   }
 
-  .settings-tab-count {
-    margin-left: 2px;
-    color: var(--tone-ink-muted);
-    font-size: var(--fs-xs);
-    font-weight: 500;
-  }
-
-  .subnav-pill.is-active .settings-tab-count {
-    color: var(--tone-ink);
-  }
-
   /* ---------- Tone UI 无障碍与物理降级守卫 ---------- */
   @media (prefers-reduced-motion: reduce) {
     .view,
-    .theme-mode-icon,
     .is-spinning svg,
     .google-search,
     .tone-empty-state,
@@ -4047,8 +3831,7 @@
     .back-button,
     .masthead-back,
     .chevron,
-    .settings-ios-cell-chevron,
-    .block-head-toggle .chevron-toggle {
+    .settings-ios-cell-chevron {
       transition: none;
     }
 
@@ -4064,7 +3847,6 @@
   }
 
   :root[data-tone-motion='instant'] .view,
-  :root[data-tone-motion='instant'] .theme-mode-icon,
   :root[data-tone-motion='instant'] .is-spinning svg,
   :root[data-tone-motion='instant'] .google-search,
   :root[data-tone-motion='instant'] .tone-empty-state,
@@ -4091,8 +3873,7 @@
   :root[data-tone-motion='instant'] .back-button,
   :root[data-tone-motion='instant'] .masthead-back,
   :root[data-tone-motion='instant'] .chevron,
-  :root[data-tone-motion='instant'] .settings-ios-cell-chevron,
-  :root[data-tone-motion='instant'] .block-head-toggle .chevron-toggle {
+  :root[data-tone-motion='instant'] .settings-ios-cell-chevron {
     transition: none;
   }
 

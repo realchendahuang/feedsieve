@@ -16,7 +16,6 @@ import { Route as ShellGuideRouteImport } from './routes/_shell/guide'
 import { Route as ShellHotRouteImport } from './routes/_shell/hot'
 import { Route as ShellPacksRouteImport } from './routes/_shell/packs'
 import { Route as ShellListsIndexRouteImport } from './routes/_shell/lists.index'
-import { Route as ShellListsApplyRouteImport } from './routes/_shell/lists/apply'
 import { Route as ShellListsBlacklistRouteImport } from './routes/_shell/lists/blacklist'
 import { Route as ShellListsKeywordsRouteImport } from './routes/_shell/lists/keywords'
 import { Route as ShellListsRescueRouteImport } from './routes/_shell/lists/rescue'
@@ -56,11 +55,6 @@ const ShellListsIndexRoute = ShellListsIndexRouteImport.update({
   path: '/lists/',
   getParentRoute: () => ShellRoute,
 } as any)
-const ShellListsApplyRoute = ShellListsApplyRouteImport.update({
-  id: '/lists/apply',
-  path: '/lists/apply',
-  getParentRoute: () => ShellRoute,
-} as any)
 const ShellListsBlacklistRoute = ShellListsBlacklistRouteImport.update({
   id: '/lists/blacklist',
   path: '/lists/blacklist',
@@ -88,7 +82,6 @@ export interface FileRoutesByFullPath {
   '/guide': typeof ShellGuideRoute
   '/hot': typeof ShellHotRoute
   '/packs': typeof ShellPacksRoute
-  '/lists/apply': typeof ShellListsApplyRoute
   '/lists/blacklist': typeof ShellListsBlacklistRoute
   '/lists/keywords': typeof ShellListsKeywordsRoute
   '/lists/rescue': typeof ShellListsRescueRoute
@@ -101,7 +94,6 @@ export interface FileRoutesByTo {
   '/hot': typeof ShellHotRoute
   '/packs': typeof ShellPacksRoute
   '/': typeof ShellIndexRoute
-  '/lists/apply': typeof ShellListsApplyRoute
   '/lists/blacklist': typeof ShellListsBlacklistRoute
   '/lists/keywords': typeof ShellListsKeywordsRoute
   '/lists/rescue': typeof ShellListsRescueRoute
@@ -116,7 +108,6 @@ export interface FileRoutesById {
   '/_shell/hot': typeof ShellHotRoute
   '/_shell/packs': typeof ShellPacksRoute
   '/_shell/': typeof ShellIndexRoute
-  '/_shell/lists/apply': typeof ShellListsApplyRoute
   '/_shell/lists/blacklist': typeof ShellListsBlacklistRoute
   '/_shell/lists/keywords': typeof ShellListsKeywordsRoute
   '/_shell/lists/rescue': typeof ShellListsRescueRoute
@@ -131,7 +122,6 @@ export interface FileRouteTypes {
     | '/guide'
     | '/hot'
     | '/packs'
-    | '/lists/apply'
     | '/lists/blacklist'
     | '/lists/keywords'
     | '/lists/rescue'
@@ -144,7 +134,6 @@ export interface FileRouteTypes {
     | '/hot'
     | '/packs'
     | '/'
-    | '/lists/apply'
     | '/lists/blacklist'
     | '/lists/keywords'
     | '/lists/rescue'
@@ -158,7 +147,6 @@ export interface FileRouteTypes {
     | '/_shell/hot'
     | '/_shell/packs'
     | '/_shell/'
-    | '/_shell/lists/apply'
     | '/_shell/lists/blacklist'
     | '/_shell/lists/keywords'
     | '/_shell/lists/rescue'
@@ -221,13 +209,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellListsIndexRouteImport
       parentRoute: typeof ShellRoute
     }
-    '/_shell/lists/apply': {
-      id: '/_shell/lists/apply'
-      path: '/lists/apply'
-      fullPath: '/lists/apply'
-      preLoaderRoute: typeof ShellListsApplyRouteImport
-      parentRoute: typeof ShellRoute
-    }
     '/_shell/lists/blacklist': {
       id: '/_shell/lists/blacklist'
       path: '/lists/blacklist'
@@ -265,7 +246,6 @@ interface ShellRouteChildren {
   ShellHotRoute: typeof ShellHotRoute
   ShellPacksRoute: typeof ShellPacksRoute
   ShellIndexRoute: typeof ShellIndexRoute
-  ShellListsApplyRoute: typeof ShellListsApplyRoute
   ShellListsBlacklistRoute: typeof ShellListsBlacklistRoute
   ShellListsKeywordsRoute: typeof ShellListsKeywordsRoute
   ShellListsRescueRoute: typeof ShellListsRescueRoute
@@ -279,7 +259,6 @@ const ShellRouteChildren: ShellRouteChildren = {
   ShellHotRoute: ShellHotRoute,
   ShellPacksRoute: ShellPacksRoute,
   ShellIndexRoute: ShellIndexRoute,
-  ShellListsApplyRoute: ShellListsApplyRoute,
   ShellListsBlacklistRoute: ShellListsBlacklistRoute,
   ShellListsKeywordsRoute: ShellListsKeywordsRoute,
   ShellListsRescueRoute: ShellListsRescueRoute,

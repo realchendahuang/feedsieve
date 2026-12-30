@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { ArrowRight } from 'lucide-react';
 import { useCallback } from 'react';
 import { ToneButton } from '@/site/components/ui/button';
@@ -6,6 +6,7 @@ import { getWhitelistData } from '@/site/data.functions';
 import { HelpIcon, ListPageShell } from '@/site/pages/lists/lists-common';
 import { WhitelistPanel } from '@/site/pages/lists/WhitelistPanel';
 import { pageHead } from '@/site/seo';
+import { WHITELIST_ISSUE_URL } from '@/site/site';
 
 interface WhitelistSearch {
   q?: string;
@@ -51,7 +52,8 @@ function WhitelistRoute() {
       title="推荐白名单"
       help={
         <HelpIcon ariaLabel="白名单说明">
-          推荐白名单为维护者入册账号：扩展在任何识别强度下都不会把该账号标出或拉黑。如需申请，点「申请入册」在线提交并验证邮箱。
+          推荐白名单为维护者入册账号：扩展在任何识别强度下都不会把该账号标出或拉黑。如需推荐入册，可在
+          GitHub 提交白名单申请 Issue。
         </HelpIcon>
       }
       meta={
@@ -62,8 +64,12 @@ function WhitelistRoute() {
         ) : undefined
       }
       aside={
-        <ToneButton variant="secondary" size="sm" render={<Link to="/lists/apply" />}>
-          申请入册
+        <ToneButton
+          variant="secondary"
+          size="sm"
+          render={<a href={WHITELIST_ISSUE_URL} target="_blank" rel="noopener noreferrer" />}
+        >
+          GitHub 推荐入册
           <ArrowRight
             className="size-3.5"
             strokeWidth={1.5}

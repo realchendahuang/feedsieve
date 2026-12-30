@@ -88,7 +88,6 @@ const UI_SETTING_BOOL_KEYS: ReadonlyArray<UiBooleanKey> = [
   'hideMetrics',
   'searchDefaultLatest',
   'wideTimeline',
-  'actionMediaDownload',
 ];
 
 const MODULE_SETTING_KEYS: ReadonlyArray<keyof ModuleSettings> = [

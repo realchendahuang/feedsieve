@@ -14,7 +14,7 @@ export interface StoredUserIds {
 const STORAGE_KEY = 'userIds';
 const MAX_ENTRIES = 5000;
 
-export async function getUserIds(): Promise<Record<string, string>> {
+async function getUserIds(): Promise<Record<string, string>> {
   const result = await browser.storage.local.get(STORAGE_KEY);
   return (result[STORAGE_KEY] as StoredUserIds | undefined)?.ids ?? {};
 }

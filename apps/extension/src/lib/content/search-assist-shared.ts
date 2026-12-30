@@ -1,5 +1,6 @@
 import type { UiLanguage } from '../platform/i18n';
 import type { ChannelTimeRange, SearchSort } from '../search/advanced';
+import { showPageToast } from './page-toast';
 
 export const SEARCH_ASSIST_TRIGGER_CLASS = 'fs-search-trigger';
 export const SEARCH_ASSIST_BACKDROP_CLASS = 'fs-adv-backdrop';
@@ -36,25 +37,10 @@ export function navigateXUrl(url: string, openFallback?: (url: string) => void):
 }
 
 const SEARCH_TOAST_ATTR = 'data-fs-search-toast';
-let toastTimer: number | undefined;
 
-/** 复用 .fs-toast 的 2 秒瞬时反馈，不堆叠、不遮挡界面。 */
+/** 复用共享页面 DOM Toast 的 2 秒瞬时反馈，不堆叠、不遮挡界面。 */
 export function showSearchToast(message: string): void {
-  window.clearTimeout(toastTimer);
-  document
-    .querySelectorAll(`.fs-toast, [${SEARCH_TOAST_ATTR}], #feedsieve-article-toast`)
-    .forEach((node) => node.remove());
-  const toast = document.createElement('div');
-  toast.className = 'fs-toast';
-  toast.setAttribute(SEARCH_TOAST_ATTR, '1');
-  toast.setAttribute('role', 'status');
-  toast.setAttribute('aria-live', 'polite');
-  toast.setAttribute('aria-atomic', 'true');
-  toast.textContent = message;
-  document.body.appendChild(toast);
-  toastTimer = window.setTimeout(() => {
-    toast.remove();
-  }, 2_000);
+  showPageToast(message, { attr: SEARCH_TOAST_ATTR });
 }
 
 export const SEARCH_ASSIST_SHARED_COPY = {

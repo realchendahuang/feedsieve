@@ -1,14 +1,7 @@
 import * as React from 'react';
 import { cn } from './../../lib/utils';
 
-export type ToneEmptyVariant =
-  | 'inbox'
-  | 'search'
-  | 'list'
-  | 'shield'
-  | 'ai'
-  | 'error'
-  | 'not-found';
+export type ToneEmptyVariant = 'inbox' | 'search' | 'list' | 'shield' | 'error' | 'not-found';
 
 export interface ToneEmptyGlyphProps {
   variant?: ToneEmptyVariant;
@@ -69,17 +62,6 @@ export function ToneEmptyGlyph({ variant = 'inbox', className }: ToneEmptyGlyphP
           />
           <path d="m18.5 22.25 2.3 2.3 4.7-4.8" stroke="var(--tone-ink-muted)" strokeWidth="1.5" />
           <circle cx="22" cy="15.4" r="1.4" fill="var(--tone-accent)" />
-        </g>
-      )}
-      {variant === 'ai' && (
-        <g strokeLinecap="round" strokeLinejoin="round">
-          <path
-            d="M22 12.5 25.1 18.9 31.5 22 25.1 25.1 22 31.5 18.9 25.1 12.5 22 18.9 18.9 22 12.5Z"
-            stroke="var(--tone-ink-muted)"
-            strokeWidth="1.5"
-          />
-          <circle cx="22" cy="22" r="1.9" fill="var(--tone-accent)" />
-          <path d="M29.25 14.75h2.5M30.5 13.5v2.5" stroke="var(--tone-ink-faint)" strokeWidth="1.25" />
         </g>
       )}
       {variant === 'inbox' && (

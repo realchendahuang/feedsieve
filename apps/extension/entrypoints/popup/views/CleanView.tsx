@@ -24,7 +24,6 @@ import {
   syncLocalLabels,
   type ContributionStats,
 } from '../../../src/lib/community/contribute';
-import { createTrainingSample } from '../../../src/lib/community/training-samples';
 import { categoryLabel, UI_COPY, type UiLanguage } from '../../../src/lib/platform/i18n';
 import {
   blockQueueProgress,
@@ -433,11 +432,6 @@ export default function CleanView({
     setOperatingHandles((prev) => new Set(prev).add(item.handle));
     notify(null);
     try {
-      const sample = createTrainingSample(
-        item.handle,
-        'false-positive',
-        item.evidence ?? { tweetText: item.snippet, displayName: item.displayName },
-      );
       await addAllowlist(
         item.handle,
         undefined,
@@ -447,7 +441,6 @@ export default function CleanView({
           detectionReason: item.reason,
         },
         item.displayName,
-        sample,
       );
       void syncLocalLabels();
       notify(t.allowlistAdded(item.handle));

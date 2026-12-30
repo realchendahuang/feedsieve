@@ -30,8 +30,7 @@ const NAV_ITEMS = [
   {
     label: '名单公示',
     to: '/lists/blacklist',
-    match: (p: string) =>
-      (p === '/lists' || p.startsWith('/lists/')) && !p.startsWith('/lists/apply'),
+    match: (p: string) => p === '/lists' || p.startsWith('/lists/'),
   },
   { label: '指南', to: '/guide', match: (p: string) => p.startsWith('/guide') },
 ] as const;
@@ -142,7 +141,7 @@ export function HelpIcon({
 const NAV_LINK_BASE =
   'tone-focus relative inline-flex h-[var(--tone-control-h-sm)] shrink-0 items-center justify-center rounded-full [corner-shape:round] px-3.5 text-[length:var(--tone-text-sm)] whitespace-nowrap no-underline select-none transition-[color,background-color] duration-[var(--tone-dur-micro)] ease-[var(--tone-ease-out)]';
 
-export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
+export function SiteHeader() {
   const { mode, setMode } = useTheme();
   const pathname = useLocation().pathname;
   const navigate = useNavigate();
@@ -150,7 +149,6 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
   const headerRef = useRef<HTMLElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const mobileOpen = openPath === pathname;
-  const isApplyActive = pathname === '/lists/apply' || pathname.startsWith('/lists/apply/');
   const navValues = useMemo(() => NAV_ITEMS.map((item) => item.to), []);
   const activeNav = NAV_ITEMS.find((item) => item.match(pathname))?.to ?? null;
   const navPill = useToneGlassPill({
@@ -271,18 +269,6 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
 
         {/* 右侧：克制动作区 */}
         <div className="flex shrink-0 items-center gap-1.5">
-          {withApply && (
-            <ToneButton
-              variant={isApplyActive ? 'primary' : 'secondary'}
-              size="sm"
-              aria-current={isApplyActive ? 'page' : undefined}
-              render={<Link to="/lists/apply" />}
-              className="hidden sm:inline-flex"
-            >
-              申请入册
-            </ToneButton>
-          )}
-
           <ToneButton
             variant="ghost"
             size="icon-sm"
@@ -376,19 +362,6 @@ export function SiteHeader({ withApply = false }: { withApply?: boolean }) {
                 </Link>
               );
             })}
-            {withApply && (
-              <div className="mt-1 border-t border-[var(--tone-border-subtle)] pt-2">
-                <ToneButton
-                  variant={isApplyActive ? 'primary' : 'secondary'}
-                  size="sm"
-                  aria-current={isApplyActive ? 'page' : undefined}
-                  render={<Link to="/lists/apply" onClick={() => setOpenPath(null)} />}
-                  className="w-full"
-                >
-                  申请入册
-                </ToneButton>
-              </div>
-            )}
           </div>
         </nav>
       )}

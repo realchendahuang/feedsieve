@@ -1,6 +1,6 @@
 # FeedSieve 隐私政策 / Privacy Policy
 
-生效日期：2026-09-01（2026-09-13 增补独立用户反馈样本；2026-10-30 增补本地热帖、全站热榜与本机保存的博主主页帖子；2026-10-31 增补博主主页帖子库众包、调整全站热榜上报节奏与防刷、增补 AI 味检测与规则命中上报，随 0.11.0 发布生效；2026-11-01 增补发帖排期与文章编辑（仅本机），随 0.12.0 发布生效；2026-11-01 调整 AI 味公开裁决为社区投票 + 模型判定，不再由维护者复核；2026-11-01 增补：你自己的主页公开帖子数字也参与主页帖子库众包，使用独立的每日会话编号；2026-11-02 取消主页帖子库的粉丝数门槛；2026-11-04 增补 X 原生静音词管理，首次写入前确认；2026-11-07 增补 AI 号广场：公开 AI / 疑似 AI 账号的回复摘要、节奏指标与主页公开数据，AI 味检测的回复正文保存口径相应调整；AI 味检测的判定模型换成维护者自营 goupiti 中转的 DeepSeek V4.1 Flash（非零留存），Cloudflare Clef 保留为回落；增补模型锐评（判定模型根据公开回复生成的一句话评语，公开展示）；2026-11-09 增补 AI 号广场「维护者审计收录」：公开审计理由（≤240 字）、审计分类与证据帖链接，该类条目不含模型分数与回复样本（维护者审计收录与社区/模型已公开认定为真人的账号互斥）；2026-11-11 增补：AI 味报告卡可「填入回复框」，只把本机生成的报告图放进 X 回复框，是否发送仍由用户决定；2026-11-23 增补：分享链接本地去追踪参数与预览代理域（fixupx / fxtwitter / vxtwitter）偏好，只在本机处理与写入剪贴板，不向代理域名发起任何网络请求；2026-11-24 增补本地私密账号备注（`accountNotesV1` / `accountNoteTagsV1` / `crmSettingsV1`）与被动互动记忆（`interactionMemoryV1`，按登录账号分桶），100% 仅存本机绝不上传，「历史对话」仅跳转 X 原生搜索页；2026-12-30 更新：分享菜单「推文截图」采用浏览器本机可视区无损截取与离线装裱/切片，偏好（`tweetShotPrefsV1`）仅存本机且不上传任何截图内容；2026-12-09 增补说明：2026-12 新版 x-web 首屏经流式 SSR 内联 `<script>` 载入，只读网络桥仅通过只读 DOM 观察与文本解析提取页面已加载公开指标与作者基础信息，不执行脚本、不修改页面运行时、不发额外请求；同步对齐中英文版本口径；2026-12-14 增补创作者工作室本地分析（`creatorStudioV1:<handle>` / `creatorStudioIndexV1` / `studioSettingsV1` / `studioGuideStateV1`）、365 天创作足迹热力图与离线战报卡，100% 仅存本机绝不上传，不进入全站热榜与主页众包，零后台轮询，战报卡默认隐藏收益金额；2026-12-18 增补纯 CPU 端侧被动 AI 雷达初筛（`local_only` 零联网本地初筛、在线高置信真人本地快速放行，绝不额外上传 `passiveSamples`）、本地发帖前 `Pre-Flight` 算法自检、本地活体书签与串推库（IndexedDB `feedsieve-local-v1`）与 Obsidian 单向导出、社区规则包与 Starter Pack（`/v1/packs/*` 只读静态拉取，零新增权限、仅本地标黄/折叠、绝不自动拉黑、绝不计票）、默认关闭且严格分权的本机 Local Bridge（`127.0.0.1:41973` 回环，6 位配对码 + Bearer Token，永不读传 `ct0`/Cookie、永不代发或自动互动），以及官网公共页（`/hot`、`/creators`、`/packs`）数据与索引边界说明；2026-12-20 增补一键媒体下载（`downloads` 权限，直拉 `pbs.twimg.com` / `video.twimg.com` 保存至 `FeedSieve/`，无额外主机权限）、账号属地与透明度本地缓存（`accountOriginCacheV1`，14 天 LRU 纯本机零上传，仅点击徽章且未命中时单发 1 次请求，429 熔断）、本地自定义过滤规则（`customFilterRulesV1`，仅 `mark`/`fold` 绝不自动拉黑），以及串推纯净阅读导出与浏览器端侧 `Translator` API 内联翻译（不支持时仅提示点击打开 `fixupx.com/.../zh` 或 `/en` 预览链接）；2026-12-30 精简下线：移除 X 原生静音词、创作者工作室本地分析与离线战报卡、本地活体书签（IndexedDB）与本机 Local Bridge、发帖前 `Pre-Flight` 自检、串推阅读器、端侧内联翻译、账号属地徽章缓存、本地私密账号备注/互动记忆与 AI 味检测/AI 号广场，将关键词、自定义过滤规则与社区规则包统一收口为一套本地过滤引擎，保留无损推文长截图、一键媒体下载与社区规则包） · Contact: [GitHub Issues](https://github.com/realchendahuang/feedsieve/issues)
+生效日期：2026-09-01（2026-09-13 增补独立用户反馈样本；2026-10-30 增补本地热帖、全站热榜与本机保存的博主主页帖子；2026-10-31 增补博主主页帖子库众包、调整全站热榜上报节奏与防刷、增补 AI 味检测与规则命中上报，随 0.11.0 发布生效；2026-11-01 增补发帖排期与文章编辑（仅本机），随 0.12.0 发布生效；2026-11-01 调整 AI 味公开裁决为社区投票 + 模型判定，不再由维护者复核；2026-11-01 增补：你自己的主页公开帖子数字也参与主页帖子库众包，使用独立的每日会话编号；2026-11-02 取消主页帖子库的粉丝数门槛；2026-11-04 增补 X 原生静音词管理，首次写入前确认；2026-11-07 增补 AI 号广场：公开 AI / 疑似 AI 账号的回复摘要、节奏指标与主页公开数据，AI 味检测的回复正文保存口径相应调整；AI 味检测的判定模型换成维护者自营 goupiti 中转的 DeepSeek V4.1 Flash（非零留存），Cloudflare Clef 保留为回落；增补模型锐评（判定模型根据公开回复生成的一句话评语，公开展示）；2026-11-09 增补 AI 号广场「维护者审计收录」：公开审计理由（≤240 字）、审计分类与证据帖链接，该类条目不含模型分数与回复样本（维护者审计收录与社区/模型已公开认定为真人的账号互斥）；2026-11-11 增补：AI 味报告卡可「填入回复框」，只把本机生成的报告图放进 X 回复框，是否发送仍由用户决定；2026-11-23 增补：分享链接本地去追踪参数与预览代理域（fixupx / fxtwitter / vxtwitter）偏好，只在本机处理与写入剪贴板，不向代理域名发起任何网络请求；2026-11-24 增补本地私密账号备注（`accountNotesV1` / `accountNoteTagsV1` / `crmSettingsV1`）与被动互动记忆（`interactionMemoryV1`，按登录账号分桶），100% 仅存本机绝不上传，「历史对话」仅跳转 X 原生搜索页；2026-12-30 更新：分享菜单「推文截图」采用浏览器本机可视区无损截取与离线装裱/切片，偏好（`tweetShotPrefsV1`）仅存本机且不上传任何截图内容；2026-12-09 增补说明：2026-12 新版 x-web 首屏经流式 SSR 内联 `<script>` 载入，只读网络桥仅通过只读 DOM 观察与文本解析提取页面已加载公开指标与作者基础信息，不执行脚本、不修改页面运行时、不发额外请求；同步对齐中英文版本口径；2026-12-14 增补创作者工作室本地分析（`creatorStudioV1:<handle>` / `creatorStudioIndexV1` / `studioSettingsV1` / `studioGuideStateV1`）、365 天创作足迹热力图与离线战报卡，100% 仅存本机绝不上传，不进入全站热榜与主页众包，零后台轮询，战报卡默认隐藏收益金额；2026-12-18 增补纯 CPU 端侧被动 AI 雷达初筛（`local_only` 零联网本地初筛、在线高置信真人本地快速放行，绝不额外上传 `passiveSamples`）、本地发帖前 `Pre-Flight` 算法自检、本地活体书签与串推库（IndexedDB `feedsieve-local-v1`）与 Obsidian 单向导出、社区规则包与 Starter Pack（`/v1/packs/*` 只读静态拉取，零新增权限、仅本地标黄/折叠、绝不自动拉黑、绝不计票）、默认关闭且严格分权的本机 Local Bridge（`127.0.0.1:41973` 回环，6 位配对码 + Bearer Token，永不读传 `ct0`/Cookie、永不代发或自动互动），以及官网公共页（`/hot`、`/creators`、`/packs`）数据与索引边界说明；2026-12-20 增补一键媒体下载（`downloads` 权限，直拉 `pbs.twimg.com` / `video.twimg.com` 保存至 `FeedSieve/`，无额外主机权限）、账号属地与透明度本地缓存（`accountOriginCacheV1`，14 天 LRU 纯本机零上传，仅点击徽章且未命中时单发 1 次请求，429 熔断）、本地自定义过滤规则（`customFilterRulesV1`，仅 `mark`/`fold` 绝不自动拉黑），以及串推纯净阅读导出与浏览器端侧 `Translator` API 内联翻译（不支持时仅提示点击打开 `fixupx.com/.../zh` 或 `/en` 预览链接）；2026-12-30 精简下线：移除 X 原生静音词、创作者工作室本地分析与离线战报卡、本地活体书签（IndexedDB）与本机 Local Bridge、发帖前 `Pre-Flight` 自检、串推阅读器、端侧内联翻译、账号属地徽章缓存、本地私密账号备注/互动记忆、AI 味检测/AI 号广场、一键媒体下载（同步摘除 `downloads` 权限）、官方规则匿名命中上报与训练样本闭环，将关键词、自定义过滤规则与社区规则包统一收口为一套本地过滤引擎，完整保留全站热榜、博主发现榜、无损推文长截图与社区规则包） · Contact: [GitHub Issues](https://github.com/realchendahuang/feedsieve/issues)
 
 FeedSieve（福滤娃）是 X（Twitter）扩展：黄框标注垃圾账号、用户点击后执行拉黑；并基于页面已经加载的公开数据，显示帖子热度、热帖列表和博主主页分析。
 本政策说明它处理什么数据、什么数据出设备、什么数据绝不出设备。
@@ -14,7 +14,7 @@ Firefox 版通过 `browser_specific_settings.gecko.data_collection_permissions` 
 ### 只在本地处理（绝不出设备）
 
 - X 页面内容：推文文本、昵称、简介、链接 —— 在本地用于识别垃圾账号；用户处理后的有限证据按下述授权上传。
-- 识别结果与动作记录：标注、拉黑、撤销、白名单、本地统计，以及你自定义的关键词规则、对官方预置词包的订阅/启停状态和最近一次校验通过的公开词库版本缓存。例外：官方规则打黄框的账号会按下文第 10 条匿名上报（可单独关闭）。
+- 识别结果与动作记录：标注、拉黑、撤销、白名单、本地统计，以及你自定义的关键词规则、对官方预置词包的订阅/启停状态和最近一次校验通过的公开词库版本缓存。
 - 你的 X 关注列表：用于形成每个用户自己的「关注保护」名单，只保存在浏览器本地，绝不作为白名单或抢救票上传。
 - X 登录凭证（ct0 / bearer）：仅在你点击拉黑/撤销时从页面 Cookie 读取 `ct0`，随该次请求发给 x.com 本身；不存储、不写日志、不发送给 FeedSieve 或任何第三方。
 - 浏览历史（访问过哪些网址）、私信、密码：不收集。开启「参与全站热榜」时会上传你刷到的公开帖子指标，见下文第 7 条；你打开过的博主主页的公开帖子数字按第 8 条共享。
@@ -28,7 +28,6 @@ Firefox 版通过 `browser_specific_settings.gecko.data_collection_permissions` 
 
 ### 仅存本机的新增能力（2026-12-20）
 
-- **一键媒体下载（`downloads` 权限）**：仅在你主动点击推文底部下载图标时，由后台调用浏览器原生 `browser.downloads.download` 直拉 `pbs.twimg.com` / `video.twimg.com` 保存至本机 `FeedSieve/` 子目录，不经 FeedSieve 服务器，不后台自动下载，不申请额外主机权限；后台严格校验扩展来源、域名白名单与文件名（防路径穿越）。
 - **自定义过滤规则（`customFilterRulesV1`）**：仅在本机保存并执行，动作严格限定标黄（`mark`）或温和折叠（`fold`），豁免自己/已关注/白名单，绝不自动拉黑、绝不计票。
 
 ### 离开设备的数据
@@ -40,7 +39,7 @@ Firefox 版通过 `browser_specific_settings.gecko.data_collection_permissions` 
 扩展通过既有官方域名 `feedsieve.win` 的只读静态接口（`/v1/packs/index.json`、`/v1/packs/:id`，带 ETag 304 缓存）按需拉取经开源 PR 审阅、封闭被动 Schema、ReDoS 静态守卫与 SHA-256 门禁校验的公开规则包与关注清单（Starter Pack）。该过程**零新增扩展权限**，请求不携带你的安装 ID、订阅偏好或任何个人数据。你订阅的过滤规则包仅在本机生效且严格限定为标黄（`mark`）或温和折叠（`fold`），自动豁免已关注与白名单账号，**绝不自动拉黑、绝不计入社区举报票数或反馈样本**；Starter Pack 仅作公开策展参考，绝不自动关注。
 
 **2. 黑白名单上传（默认开启，可一键关闭）**
-开启「名单上传」时，扩展同步你明确维护的本地黑名单和白名单，包括升级前已保存在本机的历史记录。它不上传仅仅浏览过、仅仅被标注但未处理的账号（被官方规则标注的账号另按第 10 条匿名上报，不是票）；也不上传关注保护名单、你的自定义关键词或官方词库的订阅/启停状态。公开词库下载不携带安装 ID、X 账号、浏览历史或自定义词；由关键词触发的拉黑不会回灌成社区举报票，但其显式操作证据可进入下述独立待审样本池；直接执行「社区清理」产生的批量拉黑同样只记录在本机。
+开启「名单上传」时，扩展同步你明确维护的本地黑名单和白名单，包括升级前已保存在本机的历史记录。它不上传仅仅浏览过、仅仅被标注但未处理的账号；也不上传关注保护名单、你的自定义关键词或官方词库的订阅/启停状态。公开词库下载不携带安装 ID、X 账号、浏览历史或自定义词；由关键词触发的拉黑不会回灌成社区举报票；直接执行「社区清理」产生的批量拉黑同样只记录在本机。
 
 - 黑名单：`handle`（对方账号名）、可选 `x_user_id`、分类、话术指纹单向哈希、外链 hostname（最多 5 个），以及拉黑时刻的判定材料——命中那条推文的原文（截 500 字）、作者昵称与简介原文。这些内容本来就是你拉黑动作发生时公开发布的 X 内容，随票上传用于官方反滥用分析与误报治理，只在「名单上传」开启时发送，且不含你尚未处理的浏览内容。
 - 白名单：`handle`、可选 `x_user_id`、当时的检测来源、规则 ID 与检测理由（旧记录可能只有 handle）
@@ -57,24 +56,14 @@ Firefox 版通过 `browser_specific_settings.gecko.data_collection_permissions` 
 **5. 关键词贡献（显式动作）**
 你在关键词页点击「贡献给官方词库」（或在官网词库页提交）时，上传你主动挑选的短语与安装 ID（网页通道为加盐哈希后的 IP）。短语进入维护者人工审阅队列，审阅通过后才纳入官方词库；不参与黑名单计票。受每日额度限制。
 
-**6. 独立用户反馈样本（v0.9.4）**
-开启「名单上传」时，用户明确标记垃圾、采纳检测后拉黑（包括页面批量操作）、点击误标加入白名单，会保存独立事件。事件包含对方账号和可用的帖子 ID、正文（最多 4000 字符）、昵称（160 字符）、简介（1000 字符）、截断标记、证据采集与操作时间、扩展及词库版本、检测来源/规则/信号。个人用途拉黑、社区名单批量清理、普通添加白名单和仅浏览/仅检测不创建这些样本。自定义关键词正文不上传，规则 ID 脱敏。
-
-样本由用户反馈产生，不自动当作真实内容标签，不影响社区票数。维护者经受保护的后台复核，另存结论、模板家族、招揽/导流/引用/否定等标注及审计历史；复核后的证据用于反滥用评测及未来模型研究，不公开到名单、GitHub 或模型供应商；这些样本不交给任何外部模型。网络失败保留本地独立事件，下次同步补交；关闭「名单上传」暂停采集和补交，重新开启可补交此前积压。服务器删除请求覆盖这些样本及其复核记录；关闭上传本身不删除已提交记录。
-
-**7. 全站热榜（默认开启，可单独关闭；「仅本地运行」打开时一并停止）**
+**6. 全站热榜（默认开启，可单独关闭；「仅本地运行」打开时一并停止）**
 扩展默认每 15 分钟最多一次（服务器可以把间隔调长，最长 1 小时），把你正常浏览 X 时页面已经加载的、**正在火的**公开帖子（流速达到每小时 1000 次浏览）的指标发给官方 API，用来汇总「全站热帖」；其余帖子、X 标记为可能敏感的帖子不上传，上次发过且数字没怎么变的也不重发。上传字段：帖子 ID、作者 handle、昵称、头像地址、是否蓝标、粉丝数、发帖时间、正文前 280 字、第一张图片地址、浏览/点赞/转发/回复/引用/收藏数，以及观测时刻（取整到分钟）。不上传：你自己的 X 账号与帖子、受保护账号的帖子、在私信/通知/书签/列表/社群/设置页面上看到的帖子、安装 ID、Cookie 或任何 X 凭证。请求只带一个每天更换的随机会话编号（服务器加盐哈希后保存，只用于限速和「足够多人看到才上榜」的门槛），跨天无法关联。为了防止一台机器换编号刷榜，服务器把请求 IP 所在网段（IPv4 前 3 段、IPv6 前 3 组）连同当天日期加盐哈希后取前 16 位（每天换，跨天同样无法关联），和观测存在一起，用来要求上榜帖子来自不同网段；不保存完整 IP。扩展不会为此额外请求 X；上传直接从扩展后台发往官方 API，不经过 x.com 页面。服务器保存观测（含网段哈希）26 小时、帖子 48 小时后删除。
 
-**8. 博主主页帖子库众包（默认开启；「仅本地运行」打开时一并停止）**
+**7. 博主主页帖子库众包（默认开启；「仅本地运行」打开时一并停止）**
 你打开过某个博主的主页后，扩展会从官方 API 取回其他用户已经收集到的这个博主的公开帖子数字，合并进本机；同时把你浏览时页面已经加载、服务器还没有或已经明显更新的这个博主的公开帖子数字发给官方 API（最多 15 分钟一次），让下一个打开这个主页的人直接看到。只报服务器还不知道的部分，已知的不重复上传。上传字段：帖子 ID、博主 handle、发帖时间、帖子类型（原创/回复/引用）、媒体类型、是否置顶、正文前 280 字、第一张图片地址、语言、浏览/点赞/转发/回复/引用/收藏数；博主的昵称、头像地址、是否蓝标、粉丝数、关注数、发帖数、注册时间。不上传：你自己的 X 账号信息、受保护账号的帖子、只在私信/通知/书签/列表/社群/设置页面上看到的帖子、你打开过哪些主页的记录、安装 ID、Cookie 或任何 X 凭证。上报只带一个每天更换的随机会话编号（与全站热榜的不是同一个，服务器加盐哈希后只用于每日限额，不和帖子存在一起）。你自己的主页和别人的主页一样参与：这些公开帖子数字会以上述方式上报（本人提供的数据最完整），但用另一个单独的每日会话编号，和你看其他主页的记录不在同一个会话里。取回某个博主的数据时，服务器和 Cloudflare 会和访问任何网站一样看到请求的 IP 和博主 handle，服务器不保存二者的对应关系（限额只记 IP 的加盐哈希和当天次数）；受保护账号不会去取。粉丝数不设门槛：小博主的公开帖子同样可能对以后有用。服务器按帖子去重，一条帖子只存一份。基于这份公开帖子库，服务器每 2 小时预计算一次「全站博主排行榜」（`GET /v1/profile-leaderboard`，只包含近 30 天成熟原帖达标的公开聚合指标，自动剔除社区黑名单、举报嫌疑、规则命中、异常互关及低互动/擦边账号，不含帖子正文），供扩展在「发现 › 博主」非主页状态下展示；打开「仅本地运行」时不拉取全站榜，也不发起远程博主预览请求，只展示你在这台设备上打开过的博主。
 
-**9. 规则命中上报（默认开启，可单独关闭；「仅本地运行」打开时一并停止）**
-扩展的官方规则（官方关键词词库、昵称/提及招揽、内置组合规则、社区指纹/域名）给某个账号打了黄框时，会匿名记一条，默认每 15 分钟最多上报一次：对方 handle、规则 ID、检测来源、分类、正文指纹的单向哈希、触发的帖子 ID。同一账号同一规则每天只报一次。不上传：你的自定义关键词及其命中、名单命中、正文原文、昵称和简介、你自己的 X 账号、安装 ID、Cookie 或任何 X 凭证；扩展不会为此额外请求 X。请求只带一个每天更换的随机会话编号（与全站热榜、主页帖子库的都不是同一个），服务器另存「IP 网段 + 当天日期」加盐哈希的前 16 位，用来判断命中来自不同网络；不保存完整 IP。
-
-命中**不是投票**，永远不会单独让一个账号进入黑名单。服务器只用它：统计每条规则 14 天内的误伤率（被点「误标？」的账号 ÷ 被它标注的账号），误伤率超线的规则自动停用并随签名名单下发；给已有至少 2 张人工净票、没有误标票的账号作独立佐证（最近 7 天里某一天来自至少 3 个不同网段；网段哈希每天换，所以按天统计）；推断名单条目的分类；给维护者复核排序。服务器保存 21 天后删除。
-
-**10. 官网公共页（`/hot`、`/creators`、`/packs`）**
-官网的[实时热榜](https://feedsieve.win/hot)（`/hot`）、[创作者发现榜](https://feedsieve.win/creators)（`/creators`）与[社区规则包与关注清单](https://feedsieve.win/packs)（`/packs`），仅展示第 7 条既有匿名聚合的全站热帖、第 8 条既有公开预计算的创作者聚合指标（页面提供 `/lists/apply` 申请退出入口）以及开源仓库静态策展的规则包与 Starter Pack，**无任何新增客户端上报字段**。搜索引擎索引仅面向上述正向聚合与公开策展页面（空数据时自动回退 `noindex`）；黑名单个案继续维持 `noindex`。
+**8. 官网公共页（`/hot`、`/creators`、`/packs`）**
+官网的[实时热榜](https://feedsieve.win/hot)（`/hot`）、[创作者发现榜](https://feedsieve.win/creators)（`/creators`）与[社区规则包与关注清单](https://feedsieve.win/packs)（`/packs`），仅展示既有匿名聚合的全站热帖、公开预计算的创作者聚合指标以及开源仓库静态策展的规则包与 Starter Pack，**无任何新增客户端上报字段**。搜索引擎索引仅面向上述正向聚合与公开策展页面（空数据时自动回退 `noindex`）；黑名单个案继续维持 `noindex`。
 
 ### 服务器保存什么
 
@@ -82,7 +71,7 @@ Firefox 版通过 `browser_specific_settings.gecko.data_collection_permissions` 
 
 ### 删除与退出
 
-- 关闭上报：扩展面板 → 设置 → 关闭「名单上传」；或分别关闭「参与全站热榜」「上报规则命中」；打开「仅本地运行」停止全部上报。
+- 关闭上报：扩展面板 → 设置 → 关闭「名单上传」或「参与全站热榜」；打开「仅本地运行」停止全部上报。
 - 删除服务器数据：在 [GitHub Issues](https://github.com/realchendahuang/feedsieve/issues) 提出请求，按安装 ID 哈希删除相关记录。
 - 卸载扩展即删除浏览器内的全部本地数据（`storage.local`）。
 
@@ -97,7 +86,7 @@ Firefox 版通过 `browser_specific_settings.gecko.data_collection_permissions` 
 ### Processed locally only (never leaves the device)
 
 - X page content: tweet text, display names, bios, links — detection runs locally; bounded evidence from explicit actions may be uploaded as described below.
-- Detection results and actions: marks, blocks, unblocks, allowlist, local stats, plus your custom keyword rules, official wordpack subscriptions/toggles, and the last verified public wordpack cache. Exception: accounts marked by official rules are reported anonymously under item 10 below (can be turned off separately).
+- Detection results and actions: marks, blocks, unblocks, allowlist, local stats, plus your custom keyword rules, official wordpack subscriptions/toggles, and the last verified public wordpack cache.
 - Your X following list: used as a per-user protection list and stored locally only. It is never uploaded as an allow or rescue vote.
 - Your X session credentials (ct0 / bearer): read from the page cookie only at the moment you click block/unblock, and sent only to x.com itself. Never stored, logged, or sent to FeedSieve or any third party.
 - Browsing history (which URLs you visit), direct messages, passwords: not collected. With "Join the global hot list" on, metrics of public posts you scroll past are uploaded as described in item 7 below; public post numbers of creator profiles you open are shared as described in item 8.
@@ -111,7 +100,6 @@ Firefox 版通过 `browser_specific_settings.gecko.data_collection_permissions` 
 
 ### Local-only additions (2026-12-20)
 
-- **One-click media downloads (`downloads` permission)**: only when you explicitly click the download icon on a post does the extension background call native `browser.downloads.download` to fetch directly from `pbs.twimg.com` / `video.twimg.com` into your local `FeedSieve/` subfolder — no FeedSieve servers involved, no background downloads, and zero extra `host_permissions`. The background strictly validates the extension sender, domain allowlist, and filename (path-traversal protection).
 - **Custom local filter rules (`customFilterRulesV1`)**: stored and evaluated locally only; actions are strictly limited to `mark` or soft `fold`, automatically exempting yourself, accounts you follow, and your allowlist — never auto-blocking and never counting toward community votes.
 
 ### Data that leaves the device
@@ -123,7 +111,7 @@ The extension downloads the community snapshot (JSON, SHA-256 and publisher-sign
 When you browse or subscribe to community rule packs and Starter Packs, the extension performs read-only fetches against static endpoints on the existing official host `feedsieve.win` (`/v1/packs/index.json`, `/v1/packs/:id`, with ETag 304 caching) for publicly reviewed JSON validated by closed passive schemas, static ReDoS guards, and SHA-256 checks. This requires **zero new extension permissions** and sends no installation ID, subscription preferences, or personal data. Subscribed filter packs only mark (`mark`) or softly fold (`fold`) locally while exempting followed and allowlisted accounts — they **never auto-block and never count toward community report votes or feedback samples**. Starter Packs are public curated lists only and never auto-follow accounts.
 
 **2. Blocklist and allowlist uploads (default on, one toggle to disable)**
-When “List uploads” is enabled, the extension syncs the local blocklist and allowlist entries you explicitly maintain, including records already stored locally before an upgrade. Merely viewed or merely marked accounts are never uploaded as votes (accounts marked by official rules are reported anonymously under item 10, which are not votes). Neither is the following-protection list. Blocks performed by Community Clean are kept as local action records and do not create new community report votes.
+When “List uploads” is enabled, the extension syncs the local blocklist and allowlist entries you explicitly maintain, including records already stored locally before an upgrade. Merely viewed or merely marked accounts are never uploaded as votes. Neither is the following-protection list. Blocks performed by Community Clean are kept as local action records and do not create new community report votes.
 
 - Blocklist: `handle`, optional `x_user_id`, category, one-way content fingerprint, and up to five external link hostnames — plus the evidence behind the decision at block time: the text of the tweet that triggered the block (truncated to 500 characters), the account's display name, and its bio. Those are contents the account had published publicly on X when you blocked it; they are uploaded with the vote for spam analysis and false-positive review, only while “List uploads” is enabled, and never include content you merely viewed without acting on.
 - Allowlist: `handle`, optional `x_user_id`, detection source, rule ID, and the detector's reason when available; legacy records may contain only the handle
@@ -140,24 +128,14 @@ Clicking rescue on a wrongly marked account reports its `handle`, optional `x_us
 **5. Keyword contributions (explicit action)**
 When you click “Contribute to official wordpacks” in the keywords page (or submit from the website wordpack tab), the phrases you actively selected are uploaded together with the installation ID (the web channel sends a salted, hashed IP instead). Phrases enter a maintainer review queue and are added to official wordpacks only after review; they never affect blocklist votes. Daily quotas apply.
 
-**6. Independent user feedback samples (v0.9.4)**
-While List uploads is enabled, explicit spam marking, accepting a detection by blocking (including page batches), and correcting a false positive create independent evidence events. Events include the target handle, available post ID, text (4000 characters), display name (160), bio (1000), truncation flags, observation/action times, extension/catalog versions, and detector source/rule/signals. Personal blocks, community batch cleanup, ordinary allowlist additions, passive browsing and engine judgments alone do not create samples. Custom keyword text is excluded and custom rule IDs are redacted.
-
-Feedback is an unverified claim, independent of community votes. Maintainers review evidence behind authenticated admin access and record separate labels, template families, semantic tags and review history. Reviewed evidence supports anti-abuse evaluation and future model research; it is not published in lists or GitHub or sent to model vendors. These samples are never passed to any external model. Failed uploads remain in a local outbox; disabling List uploads pauses collection and retries, and re-enabling can send the backlog. Server deletion requests cover samples and review history. Disabling uploads alone does not delete submitted data.
-
-**7. Global hot list (on by default, can be turned off on its own; local-only mode stops it too)**
+**6. Global hot list (on by default, can be turned off on its own; local-only mode stops it too)**
 By default at most once every 15 minutes (the server can stretch this to up to 1 hour), the extension sends the official API metrics of public posts that X already loaded while you browsed and that are **heating up** (at least 1,000 views per hour), to build the global hot list; other posts and posts X marks as possibly sensitive are not sent, and posts already sent whose numbers barely moved are not sent again. Fields sent: post ID, author handle, display name, avatar URL, verified flag, follower count, post time, the first 280 characters, the first image URL, view/like/repost/reply/quote/bookmark counts, and the observation time (rounded to the minute). Not sent: your own X account or posts, posts from protected accounts, posts seen on DM, notification, bookmark, list, community or settings pages, the install ID, cookies or any X credentials. Requests carry only a random session ID that changes every day (stored as a salted hash, used only for rate limits and the "seen by enough people" threshold), so days cannot be linked. To stop one machine from rotating IDs to game the list, the server stores with each observation the first 16 characters of a salted hash of the request's network (first 3 parts of an IPv4 address, first 3 groups of IPv6) plus the date, and requires listed posts to come from different networks. The hash changes every day, so days still cannot be linked; the full IP is not stored. The extension makes no extra requests to X for this; uploads go from the extension background straight to the official API, not through the x.com page. The server deletes observations (including the network hash) after 26 hours and posts after 48 hours.
 
-**8. Shared creator profile library (on by default; local-only mode stops it)**
+**7. Shared creator profile library (on by default; local-only mode stops it)**
 After you open a creator's profile, the extension fetches the public post numbers other users already collected for that creator from the official API and merges them locally. It also sends the official API that creator's public post numbers that X already loaded while you browsed and that the server does not have yet or has an outdated copy of (at most once every 15 minutes), so the next person opening the profile sees them right away. Only what the server does not know yet is sent. Fields sent: post ID, creator handle, post time, post type (original/reply/quote), media type, pinned flag, the first 280 characters, the first image URL, language, view/like/repost/reply/quote/bookmark counts; the creator's display name, avatar URL, verified flag, follower, following and post counts, and join date. Not sent: your own X account identity, posts from protected accounts, posts seen only on DM, notification, bookmark, list, community or settings pages, which profiles you opened, the install ID, cookies or any X credentials. Uploads carry only a random session ID that changes every day (separate from the hot list one, stored as a salted hash only for daily rate limits and never stored with posts). Your own profile participates just like other profiles: its public post numbers are uploaded in the same way (your own view is the most complete), using a separate daily session ID that is never in the same session as the other profiles you view. When fetching a creator's data, the server and Cloudflare see the request IP and the creator handle, as with any website; the server does not store the link between them (rate limits keep only a salted IP hash and a daily count); protected accounts are never fetched. There is no follower-count threshold: public posts from smaller creators can also be useful later. The server de-duplicates by post and keeps one copy of each post. From this public library, the server precomputes a "Global creator rankings" snapshot every 2 hours (`GET /v1/profile-leaderboard`, containing only public aggregate metrics from mature original posts over the past 30 days while excluding blocklisted, reported, rule-hit, follow-farm, and NSFW/low-engagement accounts, with no post text) to show in "Discover › Creators" when you are not on a profile page. When local-only mode is on, neither the global rankings nor remote creator previews are fetched, and only creators you have opened on this device are shown.
 
-**9. Rule hit reports (on by default, can be turned off on its own; local-only mode stops it too)**
-When an official rule (the official keyword packs, profile/mention invitation rules, built-in combination rules, community fingerprints or domains) marks an account, the extension records it anonymously and reports at most every 15 minutes by default: the account handle, rule ID, detection source, category, a one-way hash of the text fingerprint, and the post ID. Each account and rule is reported at most once a day. Not sent: your custom keywords or their hits, list hits, tweet text, display names or bios, your own X account, the install ID, cookies or any X credentials; the extension makes no extra requests to X for this. Requests carry only a random session ID that changes every day (separate from the hot list and profile library ones); the server also stores the first 16 characters of a salted hash of the request's network plus the date to tell hits from different networks apart; the full IP is not stored.
-
-Rule hits are **not votes** and can never put an account on the blocklist by themselves. The server uses them only to measure each rule's false-positive rate over 14 days (accounts marked "Misflagged?" ÷ accounts the rule marked) and turn off rules above the limit through the signed list; to back up accounts that already have at least 2 net human votes and no false-positive votes (hits from at least 3 networks on one day in the last 7 days; the network hash changes daily, so networks are counted per day); to infer list categories; and to sort the maintainers' review queue. The server deletes them after 21 days.
-
-**10. Public website pages (`/hot`, `/creators`, `/packs`)**
-The public website pages for [Hot posts](https://feedsieve.win/hot) (`/hot`), [Creators](https://feedsieve.win/creators) (`/creators`), and [Community packs & Starter Packs](https://feedsieve.win/packs) (`/packs`) display only the existing anonymous hot-list aggregates from item 7, existing precomputed public creator aggregates from item 8 (with an opt-out request entry at `/lists/apply`), and statically curated open-source packs, with **no new client upload fields**. Search indexing covers only these positive aggregate and curated pages (falling back to `noindex` when empty); individual blacklist entries continue to remain `noindex`.
+**8. Public website pages (`/hot`, `/creators`, `/packs`)**
+The public website pages for [Hot posts](https://feedsieve.win/hot) (`/hot`), [Creators](https://feedsieve.win/creators) (`/creators`), and [Community packs & Starter Packs](https://feedsieve.win/packs) (`/packs`) display only the existing anonymous hot-list aggregates, existing precomputed public creator aggregates, and statically curated open-source packs, with **no new client upload fields**. Search indexing covers only these positive aggregate and curated pages (falling back to `noindex` when empty); individual blacklist entries continue to remain `noindex`.
 
 ### What the server stores
 
@@ -165,7 +143,7 @@ The official API (running on Cloudflare Workers, with data in a PostgreSQL datab
 
 ### Deletion and opt-out
 
-- Stop reporting: popup → Settings → disable List uploads; or turn off "Join the global hot list" and "Report rule hits" separately; local-only mode stops all uploads.
+- Stop reporting: popup → Settings → disable List uploads or "Join the global hot list"; local-only mode stops all uploads.
 - Delete server data: open a request in [GitHub Issues](https://github.com/realchendahuang/feedsieve/issues); records are deleted by hashed installation ID.
 - Uninstalling the extension removes all browser-local data (`storage.local`).
 

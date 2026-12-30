@@ -8,10 +8,8 @@ import { accounts, activeLabels, meta } from './db/schema';
 import { getHotBoards, ingestObservations } from './hot';
 import { buildKillSwitch } from './kill-switch';
 import { hashInstallationId } from './lib/hash';
-import { isAdminHost } from './lib/hosts';
 import { msUntilUtcMidnight } from './lib/time';
 import { chargeProfileRead, getProfile, ingestProfileObservations } from './profiles';
-import { ingestRuleHits } from './rule-hits';
 import {
   PUBLIC_BLOCKLIST_PACK,
   SNAPSHOT_DIRTY_KEY,
@@ -43,18 +41,10 @@ const loadRescues = lazy(() => import('./rescues'));
 const loadSnapshot = lazy(() => import('./snapshot'));
 const loadRoster = lazy(() => import('./roster'));
 const loadLabels = lazy(() => import('./labels'));
-const loadApplications = lazy(() => import('./applications'));
-const loadTrainingSamples = lazy(() => import('./training-samples'));
 const loadProfileLeaderboard = lazy(() => import('./profile-leaderboard'));
 const loadPacksCatalog = lazy(() => import('./packs-catalog'));
 
-function staticAssetRequest(request: Request): Request {
-  // assets.not_found_handling = single-page-application resolves TanStack routes
-  // to the shell while keeping the incoming URL intact.
-  return request;
-}
-
-/** 管理台 / Agent 子应用；路由实体在 admin-routes.ts，按需加载。 */
+/** Agent 维护通道子应用；路由实体在 admin-routes.ts，按需加载。 */
 type AdminApp = Awaited<ReturnType<typeof import('./admin-routes').createAdminApp>>;
 
 /** Hono 的 executionCtx getter 在没有执行上下文时（单测里直接调 app.fetch）会抛错。 */
@@ -86,7 +76,7 @@ async function markDirtyAndReadSnapshotVersion(env: Cloudflare.Env): Promise<str
 export function createApp() {
   const app = new Hono<{
     Bindings: Cloudflare.Env;
-    Variables: { maintainerEmail: string; agentIdentity: string };
+    Variables: { agentIdentity: string };
   }>();
 
   // 扩展 content script 会跨域 POST /v1/*，必须放行预检；管理（/api/admin，
@@ -112,22 +102,6 @@ export function createApp() {
     });
   });
 
-  app.post(
-    '/v1/training-samples',
-    bodyLimit({ maxSize: 450_000, onError: (c) => c.json({ error: 'samples_too_large' }, 413) }),
-    async (c) => {
-      c.header('Cache-Control', 'no-store');
-      const result = await (
-        await loadTrainingSamples()
-      ).ingestTrainingSamples(
-        c.env,
-        await c.req.json().catch(() => null),
-        c.req.header('cf-connecting-ip'),
-      );
-      return c.json(result.body, result.status);
-    },
-  );
-
   // 众包全站热榜：扩展后台上报用户正常浏览时 X 已经加载的公开帖子指标（见 hot.ts）
   app.post(
     '/v1/observations',
@@ -138,24 +112,6 @@ export function createApp() {
     async (c) => {
       c.header('Cache-Control', 'no-store');
       const result = await ingestObservations(
-        c.env,
-        await c.req.json().catch(() => null),
-        c.req.header('cf-connecting-ip'),
-      );
-      return c.json(result.body, result.status);
-    },
-  );
-
-  // 规则命中众包：本地规则打了黄框就匿名报一条（不是票，只作佐证与误伤统计，见 rule-hits.ts）
-  app.post(
-    '/v1/rule-hits',
-    bodyLimit({
-      maxSize: 60_000,
-      onError: (c) => c.json({ error: 'rule_hits_too_large' }, 413),
-    }),
-    async (c) => {
-      c.header('Cache-Control', 'no-store');
-      const result = await ingestRuleHits(
         c.env,
         await c.req.json().catch(() => null),
         c.req.header('cf-connecting-ip'),
@@ -305,15 +261,10 @@ export function createApp() {
     },
   );
 
-  // 管理台（Cloudflare Access 身份）与 Agent 通道（X-Agent-Key）只有内部使用，
-  // 路由表与中间件都在 admin-routes.ts。这里按需加载：扩展上报的冷启动不必求值
-  // jose、后台业务模块与 dashboard——那是启动路径上最不值当的一部分。
+  // Agent 维护通道（X-Agent-Key）只有内部运维脚本使用，路由表在 admin-routes.ts 按需加载。
   let adminApp: Promise<AdminApp> | null = null;
   const loadAdminApp = () =>
     (adminApp ??= import('./admin-routes').then((mod) => mod.createAdminApp()));
-  app.all('/api/admin/*', async (c) =>
-    (await loadAdminApp()).fetch(c.req.raw, c.env, executionCtxOf(c)),
-  );
   app.all('/api/agent/*', async (c) =>
     (await loadAdminApp()).fetch(c.req.raw, c.env, executionCtxOf(c)),
   );
@@ -571,48 +522,6 @@ export function createApp() {
     return c.json(publicPolicy());
   });
 
-  // 名单公示申请：提交（发邮箱验证码）→ 验证 → 进维护者队列。无安装语义。
-  app.post(
-    '/v1/applications',
-    bodyLimit({
-      maxSize: 16_000,
-      onError: (c) => {
-        c.header('Cache-Control', 'no-store');
-        return c.json({ error: 'request_too_large' }, 413);
-      },
-    }),
-    async (c) => {
-      c.header('Cache-Control', 'no-store');
-      const result = await (
-        await loadApplications()
-      ).submitApplication(
-        c.env,
-        await c.req.json().catch(() => undefined),
-        c.req.header('cf-connecting-ip'),
-      );
-      if (!result.ok) return c.json({ error: result.error }, result.httpStatus);
-      return c.json(result.value);
-    },
-  );
-  app.post(
-    '/v1/applications/verify',
-    bodyLimit({
-      maxSize: 4_000,
-      onError: (c) => {
-        c.header('Cache-Control', 'no-store');
-        return c.json({ error: 'request_too_large' }, 413);
-      },
-    }),
-    async (c) => {
-      c.header('Cache-Control', 'no-store');
-      const result = await (
-        await loadApplications()
-      ).verifyApplication(c.env, await c.req.json().catch(() => undefined));
-      if (!result.ok) return c.json({ error: result.error }, result.httpStatus);
-      return c.json(result.value);
-    },
-  );
-
   // 我的贡献统计（v0.6）：按安装哈希查累计上报 / 被采纳 / 抢救数。
   // 隐私：POST body 接收安装 ID（不进 URL，不落边缘访问日志），服务端只存
   // 加盐哈希；返回纯数字，无账号信息。
@@ -674,24 +583,13 @@ export function createApp() {
     },
   );
 
-  // 官网公开页已迁到 TanStack Start SSR（src/server.ts），这里只保留：
-  // 管理 host 的 ASSETS SPA 兜底；其余（含官网 host 未知路径）404。
-  app.get('*', async (c) => {
-    // 只有独立后台域名会落到前端资产；公开 API 域名不再暴露管理界面。
-    if (!isAdminHost(c.req.raw, c.env) || !c.env.ASSETS) {
-      c.header('Cache-Control', 'no-store');
-      return c.json({ error: 'not_found' }, 404);
-    }
-    return c.env.ASSETS.fetch(staticAssetRequest(c.req.raw));
-  });
-
   app.notFound((c) => {
     c.header('Cache-Control', 'no-store');
     return c.json({ error: 'not_found' }, 404);
   });
 
   app.onError((error, c) => {
-    // 不打整个 error 对象：Drizzle/nodemailer 错误消息可能嵌入绑定值（邮箱等敏感数据）
+    // 不打整个 error 对象：Drizzle 错误消息可能嵌入绑定值
     const name = error instanceof Error ? error.name : 'Error';
     const message = describeDbError(error);
     console.error(`[community-api] ${c.req.method} ${c.req.path} -> 500 ${name}: ${message}`);

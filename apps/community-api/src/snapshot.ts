@@ -21,7 +21,6 @@ import { listMaintainerWhitelist } from './maintainer-whitelist';
 import { autoRateAccounts } from './rating';
 import { publicPolicy } from './reports';
 import { POLICY } from './reports';
-import { loadHitSignals, mutedRuleIds, readRuleMutes, topHitCategory } from './rule-hits';
 
 export const SNAPSHOT_SCHEMA_VERSION = 2;
 /** 入榜政策版本（community/policy/v4.yaml），写进快照 body 与 manifest。 */
@@ -495,23 +494,15 @@ export async function generateSnapshot(
     })
     .from(accounts)
     .orderBy(sql`${accounts.handle} collate "C" asc`);
-  // 规则命中佐证 + 误伤静音（rule-hits.ts）；已静音规则的命中不算佐证
-  const ruleMutes = await readRuleMutes(env);
-  const mutedRules = mutedRuleIds(ruleMutes);
   const activeCutoff = Math.floor(now.getTime() / 1000) - LISTING_POLICY.activeWindowSeconds;
-  const [hitSignals, healthRows] = await Promise.all([
-    loadHitSignals(env, now.getTime(), new Set(mutedRules)),
-    db
-      .select({
-        handle: accountHealth.handle,
-        state: accountHealth.state,
-        confirmedAliveAt: accountHealth.confirmedAliveAt,
-      })
-      .from(accountHealth)
-      .where(
-        or(eq(accountHealth.state, 'dead'), gte(accountHealth.confirmedAliveAt, activeCutoff)),
-      ),
-  ]);
+  const healthRows = await db
+    .select({
+      handle: accountHealth.handle,
+      state: accountHealth.state,
+      confirmedAliveAt: accountHealth.confirmedAliveAt,
+    })
+    .from(accountHealth)
+    .where(or(eq(accountHealth.state, 'dead'), gte(accountHealth.confirmedAliveAt, activeCutoff)));
   const deadHandles = new Set<string>();
   const recentlyAliveHandles = new Set<string>();
   for (const row of healthRows) {
@@ -520,31 +511,23 @@ export async function generateSnapshot(
       recentlyAliveHandles.add(row.handle);
     }
   }
-  const listedBy = new Map<string, 'consensus' | 'corroborated'>();
   const accountRows = allAccountRows.filter((row) => {
     const reportNet = aggregates.reportNetsByHandle.get(row.handle);
     const lastReportAt = aggregates.lastReportAtByHandle.get(row.handle);
     const lastActivityAt = lastReportAt && lastReportAt > 0 ? lastReportAt : row.updated_at;
-    const stale =
-      lastActivityAt < activeCutoff &&
-      !hitSignals.has(row.handle) &&
-      !recentlyAliveHandles.has(row.handle);
-    const reason = listingReason(
-      {
-        report_count: row.report_count,
-        rescue_count: row.rescue_count,
-        status_v2: row.status_v2,
-        distinct_days: aggregates.daysByHandle.get(row.handle) ?? 0,
-        span_seconds: aggregates.spanByHandle.get(row.handle) ?? 0,
-        distinct_nets: reportNet?.distinctNets ?? 0,
-        tagged_reports: reportNet?.tagged ?? 0,
-        mature_reports: aggregates.matureBlockedByHandle.get(row.handle) ?? 0,
-        dead: deadHandles.has(row.handle),
-        stale,
-      },
-      hitSignals.get(row.handle),
-    );
-    if (reason) listedBy.set(row.handle, reason);
+    const stale = lastActivityAt < activeCutoff && !recentlyAliveHandles.has(row.handle);
+    const reason = listingReason({
+      report_count: row.report_count,
+      rescue_count: row.rescue_count,
+      status_v2: row.status_v2,
+      distinct_days: aggregates.daysByHandle.get(row.handle) ?? 0,
+      span_seconds: aggregates.spanByHandle.get(row.handle) ?? 0,
+      distinct_nets: reportNet?.distinctNets ?? 0,
+      tagged_reports: reportNet?.tagged ?? 0,
+      mature_reports: aggregates.matureBlockedByHandle.get(row.handle) ?? 0,
+      dead: deadHandles.has(row.handle),
+      stale,
+    });
     return reason !== null;
   });
 
@@ -634,7 +617,6 @@ export async function generateSnapshot(
       votes: votesByHandle.get(handle) ?? [],
       hasDomainEvidence: (domainsByHandle.get(handle)?.length ?? 0) > 0,
       hasFingerprintEvidence: (fingerprintsByHandle.get(handle)?.length ?? 0) > 0,
-      hitCategory: topHitCategory(hitSignals.get(handle)),
     });
   for (const row of accountRows) {
     const evidence = evidenceByHandle.get(row.handle) ?? [];
@@ -648,7 +630,6 @@ export async function generateSnapshot(
         fingerprintsByHandle.get(row.handle) ?? [],
         domainsByHandle.get(row.handle) ?? [],
         campaign,
-        listedBy.get(row.handle) === 'corroborated',
       ),
     );
   }
@@ -759,8 +740,6 @@ export async function generateSnapshot(
       ...(verified.length > 0 ? { verified } : {}),
       ...(whitelist.length > 0 ? { whitelist } : {}),
       ...(killSwitch ? { kill_switch: killSwitch } : {}),
-      // 误伤率高、已静音的规则：扩展不再用它们标黄框（旧版扩展忽略这个字段）
-      ...(mutedRules.length > 0 ? { muted_rules: mutedRules } : {}),
     },
     null,
     2,
@@ -826,10 +805,7 @@ export async function generateSnapshot(
     return row ?? null;
   };
   const lastBody = lastVersion ? await getSnapshotFile(env, lastVersion, SNAPSHOT_PACK) : null;
-  if (
-    lastBody &&
-    entriesContentEqual(lastBody, entries, verified, whitelist, killSwitch, mutedRules)
-  ) {
+  if (lastBody && entriesContentEqual(lastBody, entries, verified, whitelist, killSwitch)) {
     const lastRow = await loadLatestRow();
     if (lastRow) {
       await syncListedFlags(
@@ -951,7 +927,7 @@ export async function publishedWithin(env: Cloudflare.Env, seconds: number): Pro
   return row !== undefined && Math.floor(Date.now() / 1000) - row.created_at < seconds;
 }
 
-/** 两次快照的 entries、verified、whitelist、kill_switch 与 muted_rules 是否相同（忽略 generated_at / 版本号等元信息）。 */
+/** 两次快照的 entries、verified、whitelist 与 kill_switch 是否相同（忽略 generated_at / 版本号等元信息）。 */
 function entriesContentEqual(
   lastBody: string,
   currentEntries: unknown[],
@@ -964,7 +940,6 @@ function entriesContentEqual(
         disabled_since?: string;
       }
     | undefined,
-  currentMutedRules: string[],
 ): boolean {
   type LastBody = {
     schema_version?: number;
@@ -973,7 +948,6 @@ function entriesContentEqual(
     verified?: unknown[];
     whitelist?: unknown[];
     kill_switch?: unknown;
-    muted_rules?: unknown[];
   };
   let last: LastBody;
   try {
@@ -993,7 +967,6 @@ function entriesContentEqual(
   if (JSON.stringify(last.entries) !== JSON.stringify(currentEntries)) return false;
   // 白名单也参与内容复用判断：verified / whitelist 变化必须产生新版本，不能复用旧 body
   if (JSON.stringify(last.verified ?? []) !== JSON.stringify(currentVerified)) return false;
-  if (JSON.stringify(last.muted_rules ?? []) !== JSON.stringify(currentMutedRules)) return false;
   return JSON.stringify(last.whitelist ?? []) === JSON.stringify(currentWhitelist);
 }
 

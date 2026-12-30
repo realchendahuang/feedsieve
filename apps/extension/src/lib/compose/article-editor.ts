@@ -12,6 +12,7 @@
  *
  * 不替你点「发布」，内容不离开本机。
  */
+import { clearPageToast, showPageToast } from '../content/page-toast';
 import {
   CONTENT_THEME_ATTRIBUTE,
   CONTENT_TONE_TOKENS_CSS,
@@ -329,6 +330,10 @@ function syncArticleTheme(): void {
   }
 }
 
+function toast(text: string): void {
+  showPageToast(text, { id: TOAST_ID, durationMs: 2_500 });
+}
+
 export function createArticleHelper(deps: ArticleHelperDeps) {
   let enabled = true;
   let plainUntil = 0;
@@ -336,7 +341,6 @@ export function createArticleHelper(deps: ArticleHelperDeps) {
   let observer: MutationObserver | null = null;
   let observed: Element | null = null;
   let renderTimer: ReturnType<typeof setTimeout> | null = null;
-  let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let backupTimer: ReturnType<typeof setTimeout> | null = null;
   let started = false;
   const copy = () => COPY[deps.getLanguage()];
@@ -363,20 +367,6 @@ export function createArticleHelper(deps: ArticleHelperDeps) {
       .writeText(currentMarkdown(editorEl))
       .then(() => toast(copy().copied))
       .catch(() => toast(copy().copyFailed));
-  }
-  function toast(text: string): void {
-    // 统一清掉其他 .fs-toast 与旧文章提示，避免底部居中叠字碰撞
-    document.querySelectorAll(`.fs-toast, #${TOAST_ID}`).forEach((node) => node.remove());
-    const el = document.createElement('div');
-    el.id = TOAST_ID;
-    el.className = 'fs-toast';
-    el.setAttribute('role', 'status');
-    el.setAttribute('aria-live', 'polite');
-    el.setAttribute('aria-atomic', 'true');
-    el.textContent = text;
-    document.body.append(el);
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.remove(), 2_500);
   }
 
   function onPaste(event: ClipboardEvent): void {
@@ -637,7 +627,7 @@ export function createArticleHelper(deps: ArticleHelperDeps) {
     observer = null;
     observed = null;
     if (renderTimer) clearTimeout(renderTimer);
-    if (toastTimer) clearTimeout(toastTimer);
+    clearPageToast();
     for (const id of [PANEL_ID, STYLE_ID, TOAST_ID]) document.getElementById(id)?.remove();
   }
 

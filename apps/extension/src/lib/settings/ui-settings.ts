@@ -44,8 +44,6 @@ export interface UiSettings {
   searchDefaultLatest: boolean;
   /** 宽屏专注模式：收起右侧栏并放宽主时间线 */
   wideTimeline: boolean;
-  /** 推文分享菜单附加：一键下载媒体（默认关闭隐藏） */
-  actionMediaDownload: boolean;
   /** 弹窗 / 侧边栏外观主题：跟随系统、浅色或深色 */
   themeMode: UiThemeMode;
 }
@@ -63,7 +61,6 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   hideMetrics: false,
   searchDefaultLatest: false,
   wideTimeline: false,
-  actionMediaDownload: false,
   themeMode: 'system',
 };
 
@@ -138,7 +135,6 @@ export function normalizeUiSettings(raw: unknown): UiSettings {
     hideMetrics: value.hideMetrics === true,
     searchDefaultLatest: value.searchDefaultLatest === true,
     wideTimeline: value.wideTimeline === true,
-    actionMediaDownload: value.actionMediaDownload === true,
     themeMode: normalizeUiThemeMode(value.themeMode),
   };
 }

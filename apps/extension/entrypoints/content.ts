@@ -2,7 +2,6 @@ import { outlierMultiple } from '@feedsieve/metrics';
 import { noteTimelineHealth, tweetSelectors } from '@feedsieve/x-adapter';
 import { subscribeCommunity } from '../src/lib/community/community-settings';
 import { createFollowingSync } from '../src/lib/community/following-sync';
-import { createRuleHitQueue, RULE_HIT_MESSAGE } from '../src/lib/community/rule-hit-uplink';
 import type { createArticleHelper } from '../src/lib/compose/article-editor';
 import { createComposeSchedule } from '../src/lib/compose/compose-schedule';
 import { getScheduleSettings, subscribeScheduleSettings } from '../src/lib/compose/schedule-store';
@@ -14,7 +13,6 @@ import { createCleanUi } from '../src/lib/content/clean-ui';
 import { createGraphqlQueryBridge } from '../src/lib/content/graphql-query-store';
 import { loadLazyModule } from '../src/lib/content/lazy-chunk';
 import { createManualActions } from '../src/lib/content/manual-actions';
-import { createMediaDownloadController } from '../src/lib/content/media-download';
 import { registerContentMessageHandlers } from '../src/lib/content/messages';
 import { createContentState, MARK_ATTRIBUTE } from '../src/lib/content/page-state';
 import { createPageTicker } from '../src/lib/content/page-ticker';
@@ -54,11 +52,7 @@ import {
   INSIGHT_READ_MESSAGE,
   INSIGHT_SEEN_MESSAGE,
 } from '../src/lib/insight/read-tracker';
-import {
-  createShareMenu,
-  SHARE_MENU_ICONS,
-  type ShareMenuExtraItem,
-} from '../src/lib/insight/share-menu';
+import { createShareMenu } from '../src/lib/insight/share-menu';
 import {
   DEFAULT_SHARE_SETTINGS,
   getShareSettings,
@@ -95,12 +89,6 @@ import {
   subscribeSearchAssistEnabled,
   subscribeSearchSidebarChannelsEnabled,
 } from '../src/lib/settings/search-assist';
-import {
-  DEFAULT_UI_SETTINGS,
-  getUiSettings,
-  subscribeUiSettings,
-  type UiSettings,
-} from '../src/lib/settings/ui-settings';
 
 /**
  * Phase 1 content script：黄框标注（带理由）。一键拉黑 = 当前页面全部黄框账号。
@@ -368,10 +356,6 @@ export default defineContentScript({
       if (modulesReady && modules.write) syncArticleHelper();
     });
     ticker.start();
-    // 规则命中：本页去重、攒 5 秒交给后台，后台按节奏匿名上报（见 rule-hit-uplink.ts）
-    const ruleHits = createRuleHitQueue({
-      send: (hits) => send({ type: RULE_HIT_MESSAGE, hits }),
-    });
     const scan = createScan({
       state,
       controller,
@@ -389,7 +373,6 @@ export default defineContentScript({
           ...(facts.createdAt !== undefined ? { createdAt: facts.createdAt } : {}),
         };
       },
-      onRuleHit: (hit) => ruleHits.push(hit),
       isFilterEnabled: () => modules.filter,
     });
     let shareSettings: ShareSettings = DEFAULT_SHARE_SETTINGS;
@@ -402,49 +385,12 @@ export default defineContentScript({
         }),
       );
     };
-    let uiSettings: UiSettings = DEFAULT_UI_SETTINGS;
-    // 媒体下载：默认关闭隐藏；开启后统一收进分享菜单，绝不往推文底部操作栏塞按钮
-    const mediaDownload = createMediaDownloadController({
-      isEnabled: () => uiSettings.actionMediaDownload,
-      getLanguage: () => state.uiLanguage,
-    });
-    const applyPostActionSettings = (next: UiSettings): void => {
-      uiSettings = next;
-      mediaDownload.setEnabled(next.actionMediaDownload);
-    };
-    void getUiSettings()
-      .then((next) => {
-        if (!contentInvalidated) applyPostActionSettings(next);
-      })
-      .catch(() => {
-        if (!contentInvalidated) applyPostActionSettings(DEFAULT_UI_SETTINGS);
-      });
-    track(
-      subscribeUiSettings((next) => {
-        if (!contentInvalidated) applyPostActionSettings(next);
-      }),
-    );
     const shareMenu = createShareMenu({
       getLanguage: () => state.uiLanguage,
       isEnabled: () => modules.shareMenu,
       getPreviewProvider: () => shareSettings.previewProvider,
       getPageTheme: detectContentTheme,
       loadTweetShot: () => loadLazyModule('lazy-tweet-shot.js'),
-      getExtraItems: (article) => {
-        const el = article as HTMLElement;
-        const zh = state.uiLanguage === 'zh';
-        const extras: ShareMenuExtraItem[] = [];
-        if (uiSettings.actionMediaDownload && mediaDownload.canDownload(el)) {
-          extras.push({
-            label: zh ? '下载媒体' : 'Download media',
-            icon: SHARE_MENU_ICONS.download,
-            onSelect: (target, anchor) => {
-              void mediaDownload.downloadForArticle(target as HTMLElement, anchor);
-            },
-          });
-        }
-        return extras;
-      },
     });
     shareMenu.listen();
     ctx.addEventListener(document, LINK_CLEAN_READY_EVENT, () => {
@@ -534,7 +480,6 @@ export default defineContentScript({
         }
       },
       onTweets: (tweets) => {
-        mediaDownload.recordTweets(tweets);
         unifiedFilter.recordTweets(tweets);
       },
     });
@@ -624,7 +569,6 @@ export default defineContentScript({
       composeSchedule.stop();
       articleHelper?.stop();
       cleanUi.stop();
-      mediaDownload.dispose();
       unifiedFilter.dispose();
       // 扩展被重载/停用后别再继续滚页面
       profileFill.stop();

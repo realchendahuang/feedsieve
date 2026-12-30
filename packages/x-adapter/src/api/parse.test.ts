@@ -1276,9 +1276,5 @@ describe('parseXApiResponse', () => {
     expect(parsed.tweets).toHaveLength(1);
     expect(parsed.tweets[0]?.postId).toBe('2134840785338302554');
     expect(parsed.tweets[0]?.metrics.views).toBe(569);
-    expect(parsed.aboutProfiles?.[0]).toMatchObject({
-      handle: 'edison_aware',
-      accountBasedIn: 'Japan',
-    });
   });
 });

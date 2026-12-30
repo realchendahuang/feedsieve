@@ -464,13 +464,18 @@ export default function GuidePage() {
                 扩展弹窗「已拉黑」列表记录全部经扩展执行的拉黑操作，支持按 handle
                 搜索并随时解除拉黑。
               </EditorialRow>
-              <EditorialRow title="社区抢救与申诉">
+              <EditorialRow title="社区抢救与反馈">
                 误报账号可由社区用户在扩展内发起抢救，满足净票阈值（拉黑票 − 抢救票 &lt;{' '}
-                <span className="tone-tabular">3</span>）后自动移出黑名单；本人也可在{' '}
-                <Link to="/lists/apply" className={INLINE_LINK_CLS}>
-                  官网申诉页
-                </Link>{' '}
-                验证邮箱后进入人工复核。
+                <span className="tone-tabular">3</span>）后自动移出黑名单；也可在{' '}
+                <a
+                  href={`${GITHUB_URL}/issues`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={INLINE_LINK_CLS}
+                >
+                  GitHub Issues
+                </a>{' '}
+                提交误标反馈。
               </EditorialRow>
             </ToneHairlineList>
           </section>
@@ -738,14 +743,6 @@ export default function GuidePage() {
                     className="tone-focus inline-flex items-center gap-1 rounded-[var(--tone-radius-sm)] text-[var(--tone-ink-secondary)] no-underline transition-colors duration-[var(--tone-dur-micro)] hover:text-[var(--tone-ink)]"
                   >
                     <span>社区黑名单</span>
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    to="/lists/apply"
-                    className="tone-focus inline-flex items-center gap-1 rounded-[var(--tone-radius-sm)] text-[var(--tone-ink-secondary)] no-underline transition-colors duration-[var(--tone-dur-micro)] hover:text-[var(--tone-ink)]"
-                  >
-                    <span>申请与申诉</span>
                   </Link>
                 </li>
                 <li>

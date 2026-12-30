@@ -14,7 +14,6 @@
  * 另外，探活确认已注销 / 冻结的账号不再下发（拉不黑，也不会再发帖），名单因此不会只增不减。
  */
 import { POLICY } from '../reports';
-import { isCorroborated, type HitSignal } from '../rule-hits';
 
 export const LISTING_POLICY = {
   version: 4,
@@ -75,12 +74,9 @@ export interface ListingInput {
   stale?: boolean;
 }
 
-export type ListingReason = 'consensus' | 'corroborated';
+export type ListingReason = 'consensus';
 
-export function listingReason(
-  account: ListingInput,
-  signal: HitSignal | undefined,
-): ListingReason | null {
+export function listingReason(account: ListingInput): ListingReason | null {
   if (account.dead || account.stale) return null;
   const net = account.report_count - account.rescue_count;
   const netOk = hasNetworkIndependence({
@@ -102,5 +98,5 @@ export function listingReason(
       return 'consensus';
     }
   }
-  return isCorroborated(account, signal) ? 'corroborated' : null;
+  return null;
 }

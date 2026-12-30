@@ -1,17 +1,16 @@
 /**
- * Unified Playwright E2E orchestrator for FeedSieve (extension + community site + admin app).
+ * Unified Playwright E2E orchestrator for FeedSieve (extension + community site).
  *
  * Usage:
  *   pnpm e2e:extension
  *   node scripts/e2e/run-all.mjs --only popup,content --screenshots-dir /tmp/shots
- *   node scripts/e2e/run-all.mjs --only admin,site --screenshots-dir /tmp/shots
- *   node scripts/e2e/run-all.mjs --only popup,content,smoke,admin,site --screenshots-dir /tmp/shots
+ *   node scripts/e2e/run-all.mjs --only site --screenshots-dir /tmp/shots
+ *   node scripts/e2e/run-all.mjs --only popup,content,smoke,site --screenshots-dir /tmp/shots
  *   node scripts/e2e/run-all.mjs --no-smoke --skip-brand-check
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { runAdminAppSuite } from './admin-app-e2e.mjs';
 import { runCommunitySiteSuite } from './community-site-e2e.mjs';
 import { runContentOverlaysSuite } from './content-overlays-themes.mjs';
 import { EXTENSION_OUTPUT_DIR, parseCliArgs } from './helpers/mv3-harness.mjs';
@@ -69,14 +68,6 @@ async function main() {
     for (const script of LEGACY_SMOKES) {
       results.push(runNodeScript(script));
     }
-  }
-
-  if (selected.has('admin')) {
-    const t0 = Date.now();
-    const res = await runAdminAppSuite({
-      screenshotsDir: args.screenshotsDir,
-    });
-    results.push({ ...res, durationMs: Date.now() - t0 });
   }
 
   if (selected.has('site')) {

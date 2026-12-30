@@ -7,7 +7,6 @@ import type { Detection } from '@feedsieve/detector';
  */
 import { addAllowlist } from '../community/allowlist';
 import { rescueHandle, syncLocalLabels } from '../community/contribute';
-import { createTrainingSample } from '../community/training-samples';
 import { getUserId } from '../community/user-ids';
 import type { BlockEvidence } from '../detection/detection-pipeline';
 import type { PendingBadge } from '../detection/page-scan-controller';
@@ -213,21 +212,13 @@ export function createBadges(deps: {
       const idleAllowLabel = allowBtn.textContent;
       allowBtn.disabled = true;
       void (async () => {
-        const sample = createTrainingSample(detection.handle, 'false-positive', {
-          ...evidence,
-          detectionSource: detection.source,
-          ruleId: detection.ruleId,
-        });
         const feedback = {
           detectionSource: detection.source,
           ...(detection.ruleId ? { ruleId: detection.ruleId } : {}),
           detectionReason: detection.reason,
         };
         const xUserId = (await getUserId(detection.handle)) ?? undefined;
-        await addAllowlist(detection.handle, xUserId, feedback, evidence.displayName, {
-          ...sample,
-          ...(xUserId ? { xUserId } : {}),
-        });
+        await addAllowlist(detection.handle, xUserId, feedback, evidence.displayName);
         cell.removeAttribute(MARK_ATTRIBUTE);
         badge.remove();
         // 本地白名单立即生效；同步器会补传失败记录和历史名单。

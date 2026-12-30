@@ -5,7 +5,7 @@
  * - Full public SSR routes in Light & Dark modes:
  *   /, /guide, /lists (redirect -> /lists/blacklist),
  *   /lists/blacklist, /lists/whitelist, /lists/keywords, /lists/rescue,
- *   /lists/apply (+ ?kind=appeal&handle=... prefill), 404 NotFound
+ *   /lists/blacklist, /lists/whitelist, /lists/keywords, /lists/rescue, 404 NotFound
  * - ApplyPage interactive 2-step form validation, 429 error state, dev_code verify & success state
  * - SiteHeader theme toggle + reload persistence + mobile drawer open & Escape close
  * - Strict zero SSR hydration mismatch, zero console.error, zero pageerror
@@ -60,32 +60,13 @@ export async function runCommunitySiteSuite({ screenshotsDir = null, baseUrl = n
   try {
     let url = baseUrl;
     if (!url) {
-      if (!existsSync(resolve('apps/admin/dist/assets/avatar.png'))) {
-        const adminBuild = spawnSync('pnpm', ['--filter', '@feedsieve/admin', 'build'], {
-          cwd: resolve('.'),
-          stdio: 'inherit',
-        });
-        if (adminBuild.status !== 0) {
-          throw new Error(`Failed building @feedsieve/admin (exit ${adminBuild.status})`);
-        }
-      }
-      if (!existsSync(resolve('apps/community-api/dist/client/assets'))) {
+      if (!existsSync(resolve('apps/community-api/dist/client/assets/avatar.png'))) {
         const buildRes = spawnSync('pnpm', ['--filter', '@feedsieve/community-api', 'build'], {
           cwd: resolve('.'),
           stdio: 'inherit',
         });
         if (buildRes.status !== 0) {
           throw new Error(`Failed building @feedsieve/community-api (exit ${buildRes.status})`);
-        }
-      }
-      if (!existsSync(resolve('apps/community-api/dist/client/assets/avatar.png'))) {
-        const mergeRes = spawnSync(
-          process.execPath,
-          [resolve('apps/community-api/scripts/merge-client-assets.mjs')],
-          { cwd: resolve('.'), stdio: 'inherit' },
-        );
-        if (mergeRes.status !== 0) {
-          throw new Error(`Failed merging client assets (exit ${mergeRes.status})`);
         }
       }
       const port = await findFreePort();
@@ -120,12 +101,14 @@ export async function runCommunitySiteSuite({ screenshotsDir = null, baseUrl = n
 
     const PUBLIC_ROUTES = [
       '/',
+      '/hot',
+      '/creators',
+      '/packs',
       '/guide',
       '/lists/blacklist',
       '/lists/whitelist',
       '/lists/keywords',
       '/lists/rescue',
-      '/lists/apply',
     ];
 
     // === 1. Full routes across Light & Dark @ 1280×800 ===
@@ -166,8 +149,7 @@ export async function runCommunitySiteSuite({ screenshotsDir = null, baseUrl = n
 
         if (
           (routePath === '/' && (theme === 'light' || theme === 'dark')) ||
-          (routePath === '/lists/blacklist' && theme === 'light') ||
-          (routePath === '/lists/apply' && theme === 'light')
+          (routePath === '/lists/blacklist' && theme === 'light')
         ) {
           const slug =
             routePath === '/' ? 'home' : routePath.replace(/^\//, '').replaceAll('/', '-');
@@ -251,66 +233,10 @@ export async function runCommunitySiteSuite({ screenshotsDir = null, baseUrl = n
       if (siteEmptyShot) screenshots.push(siteEmptyShot);
     }
 
-    // === 4. ApplyPage prefill + validation + error state + 2-step submission ===
-    await page.goto(`${url}/lists/apply?kind=appeal&handle=demo_bot_99`, {
-      waitUntil: 'networkidle',
-    });
-    const handleInput = page.locator('#apply-handle');
-    await handleInput.waitFor({ state: 'visible', timeout: 10_000 });
-    assert.equal(
-      await handleInput.inputValue(),
-      'demo_bot_99',
-      'Expected ?handle= query param to prefill #apply-handle',
-    );
-    const appealChecked = await page
-      .locator('#apply-form input[type="radio"][name="kind"][value="appeal"]')
-      .isChecked();
-    assert.equal(appealChecked, true, 'Expected ?kind=appeal to preselect appeal radio');
-
-    // Fill fields
-    await page.locator('#apply-email').fill('e2e@example.com');
-    const stmtBox = page.locator('#apply-form textarea').first();
-    await stmtBox.fill('这是端到端自动化测试提交的完整误标申诉说明文字。');
-
-    // Mock 429 rate-limit error first
-    let applyAttempt = 0;
-    await page.route('**/v1/applications', async (route) => {
-      applyAttempt += 1;
-      if (applyAttempt === 1) {
-        return route.fulfill({
-          status: 429,
-          contentType: 'application/json',
-          body: JSON.stringify({ error: 'rate_limited' }),
-        });
-      }
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: true, dev_code: '654321' }),
-      });
-    });
-
-    let verifyAttempt = 0;
-    await page.route('**/v1/applications/verify', async (route) => {
-      verifyAttempt += 1;
-      if (verifyAttempt === 1) {
-        return route.fulfill({
-          status: 400,
-          contentType: 'application/json',
-          body: JSON.stringify({ error: 'invalid_code' }),
-        });
-      }
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: true }),
-      });
-    });
-
-    // Assert zero errors before intentionally triggering 404/429/400 error states
+    // Assert zero errors before intentionally triggering 404 NotFound
     assertZeroWebErrors(collector, 'site-before-error-tests');
 
-    // Verify 404 NotFound page renders cleanly
+    // === 4. Verify 404 NotFound page renders cleanly ===
     await page.goto(`${url}/this-route-does-not-exist-e2e`, { waitUntil: 'networkidle' });
     await page.waitForSelector('h1', { timeout: 10_000 });
     const notFoundText = await page.locator('body').innerText();
@@ -318,49 +244,10 @@ export async function runCommunitySiteSuite({ screenshotsDir = null, baseUrl = n
       /404|不存在|找不到/.test(notFoundText),
       `Expected 404 NotFound copy, got "${notFoundText.slice(0, 120)}"`,
     );
-    await page.goto(`${url}/lists/apply?kind=appeal&handle=demo_bot_99`, {
-      waitUntil: 'networkidle',
-    });
-    await page.locator('#apply-email').fill('e2e@example.com');
-    await page
-      .locator('#apply-form textarea')
-      .first()
-      .fill('这是端到端自动化测试提交的完整误标申诉说明文字。');
-
-    await page.locator('#apply-form button[type="submit"]').click();
-    await page.waitForTimeout(300);
-    // Retry -> succeeds into verify phase with dev_code
-    await page.locator('#apply-form button[type="submit"]').click();
-    const codeInput = page.locator('input[inputmode="numeric"], input[maxlength="6"]').first();
-    await codeInput.waitFor({ state: 'visible', timeout: 8_000 });
-    assert.equal(
-      await codeInput.inputValue(),
-      '654321',
-      'Expected dev_code to autofill code input',
-    );
-
-    // Trigger invalid code error, then valid verify
-    const verifySubmit = page.locator('form button[type="submit"]').first();
-    await verifySubmit.click();
-    await page.waitForTimeout(250);
-    await verifySubmit.click();
-    await page.waitForFunction(
-      () => {
-        const body = globalThis.document.body.innerText || '';
-        return (
-          Boolean(globalThis.document.querySelector('#apply-form')) ||
-          /已进入|已提交|核验|完成|继续提交/.test(body)
-        );
-      },
-      null,
-      { timeout: 8_000 },
-    );
-    assert.equal(applyAttempt, 2, 'Expected 2 POST /v1/applications calls');
-    assert.equal(verifyAttempt, 2, 'Expected 2 POST /v1/applications/verify calls');
 
     // === 5. Mobile 390×844 layout & navigation drawer Escape ===
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const mPath of ['/', '/guide', '/ai', '/lists/blacklist', '/lists/apply']) {
+    for (const mPath of ['/', '/hot', '/creators', '/guide', '/lists/blacklist']) {
       await page.goto(`${url}${mPath}`, { waitUntil: 'networkidle' });
       await page.waitForTimeout(200);
       await assertWebNoHorizontalOverflow(page, `site-mobile:${mPath}`);

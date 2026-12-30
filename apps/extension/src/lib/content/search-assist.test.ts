@@ -6,15 +6,25 @@ import {
   type SavedSearchQuery,
 } from '../settings/saved-searches';
 import { DEFAULT_SEARCH_ASSIST_PREFS } from '../settings/search-assist';
+import { createSearchAssistDialog } from './search-assist-dialog';
 import {
-  createSearchAssist,
   SEARCH_ASSIST_BACKDROP_CLASS,
   SEARCH_ASSIST_TRIGGER_CLASS,
   SEARCH_CHANNELS_CARD_CLASS,
+} from './search-assist-shared';
+import {
+  createSearchAssistTrigger,
   type SearchAssist,
-} from './search-assist';
-import { createSearchAssistDialog } from './search-assist-dialog';
-import type { SearchChannelsStoreAdapter } from './search-assist-trigger';
+  type SearchAssistTriggerDeps,
+  type SearchChannelsStoreAdapter,
+} from './search-assist-trigger';
+
+function createSearchAssist(deps: Omit<SearchAssistTriggerDeps, 'loadDialog'>): SearchAssist {
+  return createSearchAssistTrigger({
+    ...deps,
+    loadDialog: () => createSearchAssistDialog,
+  });
+}
 
 let assist: SearchAssist | null = null;
 

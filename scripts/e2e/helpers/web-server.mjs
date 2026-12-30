@@ -1,5 +1,5 @@
 /**
- * Shared local dev-server spawner & web-page assertions for community-api and admin E2E suites.
+ * Shared local dev-server spawner & web-page assertions for community-api E2E suite.
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';

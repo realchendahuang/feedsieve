@@ -8,7 +8,7 @@
  */
 import { handleWorkerRoutes } from './api';
 import { withDb } from './db/client';
-import { isAdminHost, isSiteHost } from './lib/hosts';
+import { isSiteHost } from './lib/hosts';
 
 // Nitro 入口的 fetch 在 Cloudflare 上接收 (request, env, ctx)，
 // 其自带类型按通用平台声明为 (request, opts)，这里做一次桥接
@@ -140,12 +140,11 @@ async function handleFetch(
   const workerRes = await handleWorkerRoutes(request, env, ctx);
   if (workerRes) return withSecurityHeaders(workerRes);
 
-  // host 门控与原来 index.ts catch-all 完全一致：
+  // host 门控：
   // - 官网 host：先接住静态资产（assets run_worker_first 会把 /assets /fonts 也送进
   //   Worker，直接转 ASSETS；漏了这一步 SSR 会把 CSS/字体吞成 404），再 SSR 其余路径
   //   （TanStack SSR 路由树）
-  // - 管理 host：ASSETS 绑定（admin SPA 单页兜底）
-  // - 未配置 host / API host：JSON 404，不暴露管理 SPA
+  // - 未配置 host / API host：JSON 404
   if (isSiteHost(request, env)) {
     const { pathname } = new URL(request.url);
     if ((pathname.startsWith('/assets/') || pathname.startsWith('/fonts/')) && env.ASSETS) {
@@ -154,9 +153,6 @@ async function handleFetch(
     return cachedHtml(request, ctx, async () =>
       withSecurityHeaders(await (await loadSsrFetch())(request, env, ctx)),
     );
-  }
-  if (isAdminHost(request, env) && env.ASSETS) {
-    return withSecurityHeaders(await env.ASSETS.fetch(request));
   }
   return withSecurityHeaders(jsonNotFound());
 }

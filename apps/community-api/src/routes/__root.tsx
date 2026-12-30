@@ -66,7 +66,7 @@ function RootComponent() {
 function GlobalNotFound() {
   return (
     <>
-      <SiteHeader withApply />
+      <SiteHeader />
       <NotFound title="页面不存在" description="该页面不存在或已移动。" />
     </>
   );

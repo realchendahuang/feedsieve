@@ -328,10 +328,12 @@ export function PacksPage({
                 提交 PR 维护垂直包 →
               </a>
               <a
-                href="/lists/apply"
+                href={`${GITHUB_URL}/issues`}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="tone-focus rounded-[var(--tone-radius-sm)] text-[var(--tone-ink-secondary)] no-underline underline-offset-4 hover:text-[var(--tone-ink)] hover:underline"
               >
-                申诉 / 退出收录
+                GitHub 反馈 / 退出收录
               </a>
               <StoreLinks label="安装扩展订阅" />
             </div>

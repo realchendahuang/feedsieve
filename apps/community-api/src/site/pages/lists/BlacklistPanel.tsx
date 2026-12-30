@@ -28,6 +28,7 @@ import {
   ToneTableRow,
 } from '../../components/ui/table';
 import { useSearchShortcut } from '../../lib/use-search-shortcut';
+import { GITHUB_URL } from '../../site';
 import { cn } from './../../lib/utils';
 import { HandleLink, fmtDate } from './lists-common';
 
@@ -456,10 +457,12 @@ export function BlacklistPanel({
                         ) : null}
                         <div className="flex flex-wrap items-center gap-3 pt-1 text-[length:var(--tone-text-xs)]">
                           <a
-                            href={`/lists/apply?kind=appeal&handle=${encodeURIComponent(entry.handle)}`}
+                            href={`${GITHUB_URL}/issues`}
+                            target="_blank"
+                            rel="noopener noreferrer"
                             className="tone-focus rounded-[var(--tone-radius-sm)] font-medium text-[var(--tone-ink-secondary)] no-underline underline-offset-4 transition-colors duration-[var(--tone-dur-micro)] hover:text-[var(--tone-ink)] hover:underline"
                           >
-                            认为误标？提交申诉 →
+                            认为误标？在 GitHub 反馈 →
                           </a>
                         </div>
                       </div>
@@ -516,11 +519,13 @@ export function BlacklistPanel({
                         size="sm"
                         render={
                           <a
-                            href={`/lists/apply?kind=appeal&handle=${encodeURIComponent(query.trim().replace(/^@+/, ''))}`}
+                            href={`${GITHUB_URL}/issues`}
+                            target="_blank"
+                            rel="noopener noreferrer"
                           />
                         }
                       >
-                        前往申请 / 申诉
+                        在 GitHub 反馈误标
                       </ToneButton>
                     ) : (
                       <ToneButton variant="ghost" size="sm" render={<a href="/lists/keywords" />}>

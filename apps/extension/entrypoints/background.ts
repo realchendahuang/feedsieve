@@ -1,7 +1,6 @@
 import { syncCommunitySnapshot } from '@feedsieve/community-lists';
 import { profileBaseline, type ProfileBaseline } from '@feedsieve/metrics';
 import { createBaselineCache, createModuleGate } from '../src/lib/background/sw-helpers';
-import { upgradeBlockedCategories } from '../src/lib/community/category-upgrade';
 import {
   COMMUNITY_API_BASE,
   COMMUNITY_SYNC_SOURCES,
@@ -13,8 +12,6 @@ import { getCommunitySettings } from '../src/lib/community/community-store';
 import { createCommunityWorker } from '../src/lib/community/community-worker';
 import { flushContributions } from '../src/lib/community/contribute';
 import { getSelfHandle } from '../src/lib/community/following-allowlist';
-import { createRuleHitUplink, RULE_HIT_MESSAGE } from '../src/lib/community/rule-hit-uplink';
-import { flushTrainingSamples } from '../src/lib/community/training-samples';
 import { syncKeywordPackCatalog } from '../src/lib/detection/keyword-packs';
 import { createHotUplink } from '../src/lib/insight/hot-uplink';
 import { PROFILE_BASELINES_MESSAGE } from '../src/lib/insight/insight-sync';
@@ -35,7 +32,6 @@ import {
 import { isHotSort } from '../src/lib/insight/tweet-stats';
 import { refreshSubscribedPacks } from '../src/lib/packs/pack-subscriptions';
 import { wrapMessageListener } from '../src/lib/platform/extension-browser';
-import { handleMediaDownloadMessage } from '../src/lib/platform/media-download-bridge';
 import { PANEL_VIEW_REQUEST_KEY } from '../src/lib/platform/panel-route';
 import { openProfilePanel, profileHandleFromUrl } from '../src/lib/platform/profile-panel';
 import { registerRuntimeDataWorker } from '../src/lib/platform/runtime-data';
@@ -58,12 +54,6 @@ function sync(force: boolean) {
 
 function syncKeywordPacks(force: boolean) {
   return syncKeywordPackCatalog({ force });
-}
-
-function flushContributionsWithUpgrade(): Promise<void> {
-  return upgradeBlockedCategories()
-    .catch(() => 0)
-    .then(() => flushContributions());
 }
 
 export default defineBackground(() => {
@@ -159,29 +149,6 @@ export default defineBackground(() => {
       set: (items) => browser.storage.session.set(items),
     },
   });
-  // 规则命中：所有标签页的黄框命中在这里合并，按节奏匿名上报（不是票，见 rule-hit-uplink.ts）
-  const ruleHitUplink = createRuleHitUplink({
-    isAllowed: async () => {
-      const settings = await getCommunitySettings();
-      return settings.autoContribute && settings.hitContribute;
-    },
-    post: (body) =>
-      fetch(`${COMMUNITY_API_BASE}/v1/rule-hits`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-        credentials: 'omit',
-        signal: AbortSignal.timeout(15_000),
-      }),
-    storage: {
-      get: (key) => browser.storage.local.get(key),
-      set: (items) => browser.storage.local.set(items),
-    },
-    stateStorage: {
-      get: (key) => browser.storage.session.get(key),
-      set: (items) => browser.storage.session.set(items),
-    },
-  });
   // 主页洞察众包：一个人看过的博主帖子，其他人打开同一个主页直接拿到（见 profile-sync.ts）。
   // 「仅本地运行」时不拉也不报
   const profileSync = createProfileSync({
@@ -218,17 +185,9 @@ export default defineBackground(() => {
       if (sender.id !== browser.runtime.id) return undefined;
       const communityReply = communityWorker.handleMessage(message);
       if (communityReply) return communityReply;
-      const downloadReply = handleMediaDownloadMessage(message, sender);
-      if (downloadReply) return downloadReply;
       const captureTabReply = handleTweetShotCaptureTab(message, sender);
       if (captureTabReply) return captureTabReply;
       const msg = message as { type?: string; observations?: unknown; sort?: unknown } | null;
-      if (msg?.type === RULE_HIT_MESSAGE) {
-        return withModules((modules) => {
-          if (!modules.filter) return { ok: true };
-          return ruleHitUplink.observe((msg as { hits?: unknown }).hits).then(() => ({ ok: true }));
-        });
-      }
       if (msg?.type === INSIGHT_OBSERVE_MESSAGE) {
         return withModules((modules) => {
           // 热帖 / 主页都关掉时不再收观测；只剩其中一个时只跑对应的链路
@@ -239,8 +198,6 @@ export default defineBackground(() => {
           return recorded.then((count) => {
             if (modules.hot) {
               void hotUplink.observe(msg.observations).catch(() => undefined);
-              // 用户在刷 X：顺手看看规则命中是不是到了该上报的时候
-              if (modules.filter) void ruleHitUplink.observe([]).catch(() => undefined);
             }
             if (modules.profile) {
               // 先进本机帖子库（打开主页时在这里建档），再拉服务端的、报新的
@@ -468,8 +425,7 @@ export default defineBackground(() => {
     void syncKeywordPacks(true);
     void refreshSubscribedPacks().catch(() => undefined);
     // 升级后补传历史黑名单/白名单；同步状态会防止重复上传。
-    void flushContributionsWithUpgrade();
-    void flushTrainingSamples();
+    void flushContributions();
     // 默认点击图标打开浮层（popup），支持用户在浮层内一键切换为侧边栏
     const sidePanel = getChromeSidePanel();
     if (sidePanel?.setPanelBehavior) {
@@ -483,8 +439,7 @@ export default defineBackground(() => {
     void syncKeywordPacks(false);
     void refreshSubscribedPacks().catch(() => undefined);
     // 补交上次网络失败时积压的社区贡献
-    void flushContributionsWithUpgrade();
-    void flushTrainingSamples();
+    void flushContributions();
   });
 
   // 内容脚本启动/每 15 分钟/重新回到前台时请求关键词同步；popup 手动同步带 force。
@@ -492,10 +447,7 @@ export default defineBackground(() => {
     wrapMessageListener((message: unknown, sender) => {
       if (sender.id !== browser.runtime.id) return undefined;
       const msg = message as { type?: string; force?: boolean } | null;
-      if (msg?.type === 'feedsieve:samples-flush')
-        return flushTrainingSamples().then(() => ({ ok: true }));
       if (msg?.type === 'feedsieve:community-sync') {
-        void flushTrainingSamples();
         void refreshSubscribedPacks().catch(() => undefined);
         return sync(msg.force === true).then((outcome) => ({
           type: 'feedsieve:community-sync',
@@ -518,7 +470,7 @@ export default defineBackground(() => {
         }));
       }
       if (msg?.type === 'feedsieve:labels-sync') {
-        return flushContributionsWithUpgrade().then(() => ({
+        return flushContributions().then(() => ({
           type: 'feedsieve:labels-sync',
           ok: true,
         }));

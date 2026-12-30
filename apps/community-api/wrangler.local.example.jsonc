@@ -7,11 +7,8 @@
   "compatibility_date": "2026-08-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
-  // Workers AI / AI Gateway：AI 号判定走 typesafe/jev-1.14.0（第三方模型，需要 AI Gateway credits）。
-  // 本地 dev 直接调 AI 需要给这个 binding 加 "remote": true。
-  "ai": { "binding": "AI" },
   "assets": {
-    // 官网 TanStack SSR + admin SPA 同一个绑定（部署前 merge-client-assets 合并）
+    // 官网 TanStack SSR 客户端静态资产（vite 构建产物在 dist/client）
     "directory": "./dist/client",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
@@ -20,19 +17,11 @@
   "account_id": "YOUR_CLOUDFLARE_ACCOUNT_ID",
   "routes": [
     { "pattern": "your-api.example.com", "custom_domain": true },
-    { "pattern": "admin.your-api.example.com", "custom_domain": true },
     { "pattern": "www.example.com", "custom_domain": true },
   ],
   "vars": {
-    // 多域名逗号分隔（SITE_HOST 同理）：域名迁移期把旧域与新域并列，旧客户端不断链
-    "ADMIN_HOST": "admin.your-api.example.com,admin.your-old-domain.example.com",
-    // 官网 SSR 公开页仅服务这个 hostname
+    // 官网 SSR 公开页仅服务这个 hostname（支持逗号分隔多域名）
     "SITE_HOST": "www.example.com",
-    // AI 号判定：可选的 OpenAI 兼容 HTTP 判定服务（DeepSeek / 中转）；不配时用 Workers AI 的 Clef。
-    // key 用 wrangler secret put AI_JUDGE_HTTP_API_KEY 设置。
-    // "AI_JUDGE_PROVIDERS": "openai-compatible,workers-ai",
-    // "AI_JUDGE_HTTP_BASE_URL": "https://你的中转/v1",
-    // "AI_JUDGE_HTTP_MODEL": "deepseek-v4.1-flash"
   },
   // PostgreSQL 经 Hyperdrive 接入；关闭缓存，读写都要实时。
   // 本地开发与测试连 docker-compose.yml 的库（localConnectionString）。

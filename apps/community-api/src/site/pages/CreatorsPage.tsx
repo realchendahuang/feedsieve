@@ -20,7 +20,7 @@ import { ToneSegmentedControl, type ToneSegmentedOption } from '@/site/component
 import { useSearchShortcut } from '@/site/lib/use-search-shortcut';
 import { cn } from '@/site/lib/utils';
 import { ListPageHeader } from '@/site/pages/lists/lists-common';
-import { xProfileUrl } from '@/site/site';
+import { GITHUB_URL, xProfileUrl } from '@/site/site';
 
 const PAGE_SIZE = 24;
 
@@ -376,10 +376,12 @@ export function CreatorsPage({
             <div>纯公开数据算法自动汇总，不卖推荐、不做担保。</div>
             <div className="flex shrink-0 flex-wrap items-center gap-4">
               <a
-                href="/lists/apply"
+                href={`${GITHUB_URL}/issues`}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="tone-focus rounded-[var(--tone-radius-sm)] font-medium text-[var(--tone-ink)] no-underline underline-offset-4 hover:underline"
               >
-                申请 / 退出收录 →
+                GitHub 反馈 / 退出收录 →
               </a>
               <StoreLinks label="安装扩展看完整主页洞察" />
             </div>

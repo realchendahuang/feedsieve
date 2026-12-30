@@ -18,7 +18,6 @@ export interface DetailReplyVip {
 export interface DetailReplyAudit {
   loadedReplies: number;
   spamCount: number;
-  aiCount: number;
   topRepliers: DetailReplyVip[];
 }
 

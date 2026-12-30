@@ -80,12 +80,6 @@ async function listOgStat(
     base.bigLabel = '公开规则公示';
     base.line = '与扩展执行的规则同源同版本';
     base.sub = roster ? '官方词库包 · 审阅后入库' : '';
-  } else if (page === 'apply') {
-    base.title = '申请与申诉';
-    base.big = '邮箱';
-    base.bigLabel = '验证后复核';
-    base.line = '邮箱验证后进维护者复核队列';
-    base.sub = '推荐白名单入册说明或误标申诉';
   } else if (page !== 'blacklist') {
     return null;
   }

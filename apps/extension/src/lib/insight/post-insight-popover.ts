@@ -1604,11 +1604,9 @@ const COPY = {
     backToOverview: '返回概览',
     retryLoad: '重新获取',
     repliesTitle: '评论区',
-    repliesSummary: (loaded: number, spam: number, ai: number) =>
-      `已看 ${loaded} 条 · 水军 ${spam} · AI ${ai}`,
+    repliesSummary: (loaded: number, spam: number) => `已看 ${loaded} 条 · 水军 ${spam}`,
     repliesNormal: '正常',
     repliesSpam: '水军',
-    repliesAi: 'AI',
     vipTitle: '高粉回复',
     vipHint: '点一下直达',
     copyData: '复制长图',
@@ -1721,11 +1719,9 @@ const COPY = {
     backToOverview: 'Overview',
     retryLoad: 'Retry',
     repliesTitle: 'Replies',
-    repliesSummary: (loaded: number, spam: number, ai: number) =>
-      `${loaded} seen · ${spam} spam · ${ai} AI`,
+    repliesSummary: (loaded: number, spam: number) => `${loaded} seen · ${spam} spam`,
     repliesNormal: 'Clean',
     repliesSpam: 'Spam',
-    repliesAi: 'AI',
     vipTitle: 'Big accounts',
     vipHint: 'Click to jump',
     copyData: 'Copy image',
@@ -1771,7 +1767,6 @@ export function collectDetailReplyAudit(
 
   let loadedReplies = 0;
   let spamCount = 0;
-  let aiCount = 0;
   const bestByHandle = new Map<string, DetailReplyVip>();
 
   for (let i = focalIndex + 1; i < articles.length; i++) {
@@ -1782,12 +1777,6 @@ export function collectDetailReplyAudit(
     const cell = article.closest(tweetSelectors.timelineCell) ?? article;
     if (cell.hasAttribute(MARK_ATTRIBUTE) || article.hasAttribute(MARK_ATTRIBUTE)) {
       spamCount += 1;
-    }
-    if (
-      article.querySelector('.fs-ai-mark') !== null ||
-      cell.querySelector('.fs-ai-foldbar') !== null
-    ) {
-      aiCount += 1;
     }
     const handle = identity.author.handle.toLowerCase();
     const followers = getAuthor(handle)?.followers;
@@ -1811,7 +1800,7 @@ export function collectDetailReplyAudit(
   const topRepliers = [...bestByHandle.values()]
     .toSorted((a, b) => b.followers - a.followers)
     .slice(0, TOP_REPLIERS_LIMIT);
-  return { loadedReplies, spamCount, aiCount, topRepliers };
+  return { loadedReplies, spamCount, topRepliers };
 }
 
 /** 生成可粘贴给 AI 或笔记工具的单帖洞察 Markdown 摘要。 */
@@ -1901,9 +1890,7 @@ export function formatPostInsightMarkdown(
   }
   if (perfParts.length > 0) lines.push(`- ${perfParts.join(' · ')}`);
   if (audit) {
-    lines.push(
-      `- ${c.repliesTitle}: ${c.repliesSummary(audit.loadedReplies, audit.spamCount, audit.aiCount)}`,
-    );
+    lines.push(`- ${c.repliesTitle}: ${c.repliesSummary(audit.loadedReplies, audit.spamCount)}`);
   }
   return lines.join('\n');
 }
@@ -2967,15 +2954,14 @@ function buildRepliesTab(ctx: TabRenderContext): HTMLElement[] {
   title.textContent = c.repliesTitle;
   const summary = document.createElement('span');
   summary.className = 'fs-pi-audit-summary';
-  summary.textContent = c.repliesSummary(audit.loadedReplies, audit.spamCount, audit.aiCount);
+  summary.textContent = c.repliesSummary(audit.loadedReplies, audit.spamCount);
   head.append(title, summary);
 
-  const normalCount = Math.max(0, audit.loadedReplies - audit.spamCount - audit.aiCount);
-  const segSum = Math.max(1, normalCount + audit.spamCount + audit.aiCount);
-  const healthSegs: Array<{ key: 'normal' | 'spam' | 'ai'; label: string; count: number }> = [
+  const normalCount = Math.max(0, audit.loadedReplies - audit.spamCount);
+  const segSum = Math.max(1, normalCount + audit.spamCount);
+  const healthSegs: Array<{ key: 'normal' | 'spam'; label: string; count: number }> = [
     { key: 'normal', label: c.repliesNormal, count: normalCount },
     { key: 'spam', label: c.repliesSpam, count: audit.spamCount },
-    { key: 'ai', label: c.repliesAi, count: audit.aiCount },
   ];
 
   const bar = document.createElement('div');
@@ -3835,7 +3821,7 @@ export function createPostInsightPopover(deps: PostInsightDeps): PostInsightCont
         id: 'replies',
         label: c.tabReplies,
         badge: audit.loadedReplies,
-        badgeWarn: audit.spamCount + audit.aiCount > 0,
+        badgeWarn: audit.spamCount > 0,
       });
     }
 

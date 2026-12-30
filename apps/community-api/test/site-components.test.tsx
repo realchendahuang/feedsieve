@@ -25,14 +25,12 @@ import {
   matchesCreatorLang,
 } from '../src/site/pages/CreatorsPage';
 import { HotPage, filterHotPosts, matchesHotLang } from '../src/site/pages/HotPage';
+import { BlacklistPanel } from '../src/site/pages/lists/BlacklistPanel';
 import {
   ERROR_TEXT,
-  extractHandleInput,
-  sanitizeOtpCode,
-  validateApplyForm,
-} from '../src/site/pages/lists/ApplyPage';
-import { BlacklistPanel } from '../src/site/pages/lists/BlacklistPanel';
-import { KeywordsPanel, parseContributePhrases } from '../src/site/pages/lists/KeywordsPanel';
+  KeywordsPanel,
+  parseContributePhrases,
+} from '../src/site/pages/lists/KeywordsPanel';
 import { RescuePanel } from '../src/site/pages/lists/RescuePanel';
 import { WhitelistPanel } from '../src/site/pages/lists/WhitelistPanel';
 import { PacksPage, filterCatalogPacks } from '../src/site/pages/PacksPage';
@@ -238,43 +236,9 @@ describe('词库面板', () => {
 });
 
 describe('文案与错误码', () => {
-  it('错误码表覆盖前后端全部申请与词库错误码', () => {
+  it('错误码表覆盖前后端全部词库贡献错误码', () => {
     expect(ERROR_TEXT.batch_too_large).toBe('一次最多提交 10 条');
-    expect(ERROR_TEXT.application_pending).toBe('该账号已有申请在处理中');
-    expect(ERROR_TEXT.invalid_code).toBe('请输入 6 位数字验证码');
-    expect(ERROR_TEXT.invalid_kind).toBe('申请类型不合法');
-  });
-});
-
-describe('申请与申诉表单校验工具', () => {
-  it('extractHandleInput 支持 @handle 与 x.com/twitter.com 链接自动提取', () => {
-    expect(extractHandleInput(' @Alice_01 ')).toBe('Alice_01');
-    expect(extractHandleInput('https://x.com/Bob_Dev?s=20')).toBe('Bob_Dev');
-    expect(extractHandleInput('https://twitter.com/carol_x/status/123456')).toBe('carol_x');
-    expect(extractHandleInput('x.com/dave99/')).toBe('dave99');
-  });
-
-  it('sanitizeOtpCode 清理空白与非数字并保留 6 位', () => {
-    expect(sanitizeOtpCode(' 123 456 ')).toBe('123456');
-    expect(sanitizeOtpCode('验证码：987654321')).toBe('987654');
-  });
-
-  it('validateApplyForm 拦截非法 handle、邮箱与纯空白陈述', () => {
-    const bad = validateApplyForm({
-      handle: 'bad-handle!',
-      email: 'not-an-email',
-      statement: '        ',
-    });
-    expect(bad.handle).toBe(ERROR_TEXT.invalid_handle);
-    expect(bad.email).toBe(ERROR_TEXT.invalid_email);
-    expect(bad.statement).toBe(ERROR_TEXT.invalid_statement);
-
-    const ok = validateApplyForm({
-      handle: 'https://x.com/real_user',
-      email: 'user@example.com',
-      statement: '长期分享开源工具与技术教程，申请进入推荐白名单。',
-    });
-    expect(ok).toEqual({});
+    expect(ERROR_TEXT.invalid_phrase_length).toBe('单条词条长度需在 1–80 字之间');
   });
 });
 
@@ -340,13 +304,12 @@ describe('安装入口 · Chrome 与 Firefox 并列', () => {
 });
 
 describe('1.5px 光学线稿 SVG 空态体系与下一步衔接', () => {
-  it('ToneEmptyGlyph 覆盖 7 种场景且保持 44px 1.5px 几何线宽', () => {
+  it('ToneEmptyGlyph 覆盖 6 种场景且保持 44px 1.5px 几何线宽', () => {
     const variants: ToneEmptyVariant[] = [
       'inbox',
       'search',
       'list',
       'shield',
-      'ai',
       'error',
       'not-found',
     ];
@@ -364,13 +327,13 @@ describe('1.5px 光学线稿 SVG 空态体系与下一步衔接', () => {
         variant="shield"
         title="暂无记录"
         description="可先查看其他名单"
-        action={<a href="/lists/apply">前往申请</a>}
+        action={<a href="/lists/keywords">浏览词库</a>}
         secondaryAction={<a href="/lists/whitelist">查看白名单</a>}
       />,
     );
     expect(html).toContain('data-empty-variant="shield"');
     expect(html).toContain('data-empty-glyph="shield"');
-    expect(html).toContain('前往申请');
+    expect(html).toContain('浏览词库');
     expect(html).toContain('查看白名单');
   });
 
@@ -385,15 +348,15 @@ describe('1.5px 光学线稿 SVG 空态体系与下一步衔接', () => {
     );
     expect(blSearchEmpty).toContain('data-empty-glyph="search"');
     expect(blSearchEmpty).toContain('清空搜索');
-    expect(blSearchEmpty).toContain('/lists/apply?kind=appeal&amp;handle=ghost_user');
+    expect(blSearchEmpty).toContain('github.com/realchendahuang/feedsieve/issues');
 
     const wlEmpty = renderToString(<WhitelistPanel maintained={[]} />);
     expect(wlEmpty).toContain('data-empty-glyph="shield"');
-    expect(wlEmpty).toContain('/lists/apply?kind=whitelist');
+    expect(wlEmpty).toContain('whitelist-request.yml');
 
     const rescueEmpty = renderToString(<RescuePanel verified={[]} />);
     expect(rescueEmpty).toContain('data-empty-glyph="shield"');
-    expect(rescueEmpty).toContain('/lists/apply?kind=appeal');
+    expect(rescueEmpty).toContain('github.com/realchendahuang/feedsieve/issues');
 
     const kwSearchEmpty = renderToString(
       <KeywordsPanel
@@ -653,7 +616,7 @@ describe('创作者发现页（/creators）', () => {
     expect(html).toContain('18.0%');
     expect(html).toContain('3.20%');
     expect(html).toContain('纯公开数据算法自动汇总，不卖推荐、不做担保。');
-    expect(html).toContain('href="/lists/apply"');
+    expect(html).toContain('https://github.com/realchendahuang/feedsieve/issues');
   });
 
   it('加载失败、空榜单与搜索无结果均展示对应空态', () => {
@@ -719,7 +682,7 @@ describe('社区规则包与关注清单页（/packs）', () => {
     expect(html).toContain(
       'https://github.com/realchendahuang/feedsieve/tree/main/community/packs',
     );
-    expect(html).toContain('href="/lists/apply"');
+    expect(html).toContain('https://github.com/realchendahuang/feedsieve/issues');
   });
 
   it('支持初始分类过滤、加载失败空态与搜索无结果空态', () => {

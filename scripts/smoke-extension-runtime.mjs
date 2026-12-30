@@ -135,24 +135,15 @@ async function run(degraded, remoteCached = false) {
     await page.waitForSelector('#minnesotacase .fs-badge');
     assert.equal(await page.locator('#vpnnormalcase .fs-badge').count(), 0);
     assert.equal(await page.locator('#sarahnocase .fs-badge').count(), 0);
-    // A real explicit correction must preserve the marked article in the offline outbox.
+    // A real explicit correction must persist the handle to the allowlist and detach the badge.
     await page.locator('#aldocase .fs-allow').click();
     await page.waitForSelector('#aldocase .fs-badge', { state: 'detached' });
-    const samples = await worker.evaluate(async () => {
+    const allowlistHandles = await worker.evaluate(async () => {
       // eslint-disable-next-line no-undef
-      const data = await chrome.storage.local.get(null);
-      return Object.entries(data)
-        .filter(([k]) => k.startsWith('trainingSamplePending:'))
-        .map(([, v]) => v);
+      const { allowlist = [] } = await chrome.storage.local.get('allowlist');
+      return allowlist.map((entry) => entry.handle);
     });
-    assert.equal(samples.length, 1);
-    assert.equal(samples[0].action, 'false-positive');
-    assert.equal(samples[0].handle, 'aldocase');
-    assert.equal(samples[0].displayName, '线下🈷️舞蹈学院球球想🈷️看简介🍑');
-    assert.equal(samples[0].text, 't我果👆然太涩了💞😎 有人想锐评一下我的福嘛 - 3');
-    assert.equal(samples[0].detection.ruleId, 'keyword:profile:adult-invitation');
-    assert.equal(samples[0].clientVersion, manifest.version);
-    assert(samples[0].catalogVersion);
+    assert(allowlistHandles.includes('aldocase'), 'aldocase must be added to allowlist');
 
     const stored = await worker.evaluate(async () => {
       // eslint-disable-next-line no-undef

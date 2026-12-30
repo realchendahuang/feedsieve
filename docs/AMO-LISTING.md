@@ -34,7 +34,7 @@ FeedSieve（福滤娃）是一款开源的 X（Twitter）信息流净化与创�
 
 【屏蔽：垃圾账号与界面净化】
 · 垃圾账号识别与原生拉黑：对疑似垃圾及引流账号标注醒目提示与判定理由，正文原样保留；支持一键或批量调用 X 原生拉黑，跨设备同步生效，自动保护已关注账号，误标可随时撤销。社区黑名单、官方词库与白名单均公开公示并带数字签名。
-· 统一过滤规则与界面净化：在一处管理个人关键词、自定义条件过滤规则、官方词库包与社区订阅包；提供高级搜索常驻频道、分享链接去追踪、无损推文长截图、一键原图/最高码率 MP4/GIF 下载及「静心模式（隐藏全站计数）」等工具。
+· 统一过滤规则与界面净化：在一处管理个人关键词、自定义条件过滤规则、官方词库包与社区订阅包；提供高级搜索常驻频道、分享链接去追踪、无损推文长截图及「静心模式（隐藏全站计数）」等工具。
 
 【隐私与开源】
 · 仅处理浏览器页面已加载的公开数据，本地偏好与规则严格保存在本机，绝不上传。
@@ -86,17 +86,11 @@ Build output matches the submitted zip byte-for-byte.
   apps/extension/src/lib/content/lazy-chunk.ts, enforced by a strict closed
   allowlist:
     1. chunks/lazy-article-editor.js
-    2. chunks/lazy-media-download.js
-    3. chunks/lazy-post-insight.js
-    4. chunks/lazy-search-assist.js
-    5. chunks/lazy-tweet-shot.js
+    2. chunks/lazy-post-insight.js
+    3. chunks/lazy-search-assist.js
+    4. chunks/lazy-tweet-shot.js
   web_accessible_resources is narrowed strictly to ["chunks/lazy-*.js"] for
   https://x.com/* only; popup and unrelated chunks are not exposed.
-- The `downloads` permission is used solely when the user explicitly clicks the
-  download icon on a post, calling browser.downloads.download directly against
-  pbs.twimg.com / video.twimg.com into a local `FeedSieve/` subfolder. No extra
-  host_permissions are requested; the background enforces sender verification,
-  a strict domain allowlist, and filename sanitization (path-traversal guard).
 - Custom local filter rules (`customFilterRulesV1`, `mark`/`fold` only, never
   auto-block) remain strictly local with zero uploads.
 - On 2026-12 x-web (including the 2026-12-20 build using `kind:0,value`

@@ -6,8 +6,7 @@ import type { UI_COPY, UiLanguage } from '../../../../src/lib/platform/i18n';
 
 export type SettingsSection =
   | 'general'
-  | 'hot'
-  | 'profile'
+  | 'discover'
   | 'write'
   | 'filter'
   | 'rules'
@@ -30,10 +29,8 @@ export function settingsSectionTitle(
   switch (section) {
     case 'general':
       return t.general;
-    case 'hot':
-      return t.hot;
-    case 'profile':
-      return t.settingsNavProfile;
+    case 'discover':
+      return t.settingsNavDiscover;
     case 'write':
       return t.settingsNavWrite;
     case 'filter':

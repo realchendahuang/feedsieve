@@ -6,7 +6,6 @@ import { resolveUserIdByHandle, runNativeAction } from '@feedsieve/x-adapter';
 import { markBlocked } from '../community/blocked-accounts';
 import { requestOfficialPauseCheck } from '../community/community-settings';
 import { contributeBlocks } from '../community/contribute';
-import { createTrainingSample } from '../community/training-samples';
 import { getUserId, saveUserIds } from '../community/user-ids';
 import { STRICT_HANDLE_RE } from '../platform/xhr-bridge-guard';
 import { currentAccountKey, recordSafetyEvent } from '../queue/block-safety';
@@ -104,25 +103,6 @@ export function createBlockOne(state: ContentState) {
       }
     }
 
-    // Freeze before the network action; the page may change while X responds.
-    const sample =
-      options.origin === 'manual-personal' || options.origin === 'community-batch'
-        ? null
-        : createTrainingSample(
-            handle,
-            options.origin === 'manual-spam'
-              ? 'manual-spam'
-              : options.origin === 'page-batch'
-                ? 'batch-block'
-                : 'accepted-detection',
-            {
-              ...item.evidence,
-              tweetText: options.tweetSnippet ?? item.evidence.tweetText ?? item.snippet,
-              displayName: options.displayName ?? item.evidence.displayName ?? item.displayName,
-              bio: options.bio ?? item.evidence.bio,
-            },
-            xUserId,
-          );
     const result = await runNativeAction('block', xUserId);
     if (!result.ok) {
       return {
@@ -166,7 +146,6 @@ export function createBlockOne(state: ContentState) {
             ? { bio: options.bio ?? item.evidence.bio ?? state.bioCache.get(handle)! }
             : {}),
         },
-        sample ?? undefined,
       );
       // 安全账本：只记确认成功的写操作；顺手拉黑与队列拉黑共用同一本账
       await recordSafetyEvent(currentAccountKey());

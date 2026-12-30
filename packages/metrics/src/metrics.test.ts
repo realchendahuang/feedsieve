@@ -881,7 +881,7 @@ describe('preViralScoreDetail: 事前爆款预测', () => {
   });
 });
 
-describe('replyOpportunityV2: 热评垄断度惩罚 + CRM 关系加权', () => {
+describe('replyOpportunityV2: 热评垄断度惩罚', () => {
   const BASE_INPUT = {
     velocityPerHour: 2_000,
     ageHours: 2,
@@ -894,8 +894,6 @@ describe('replyOpportunityV2: 热评垄断度惩罚 + CRM 关系加权', () => {
     expect(v2.baseScore).toBeCloseTo(v1.score);
     expect(v2.score).toBeCloseTo(v1.score);
     expect(v2.monopolyPenalty).toBe(1);
-    expect(v2.crmMultiplier).toBe(1);
-    expect(v2.cooldownMultiplier).toBe(1);
     expect(v2.factors).toHaveLength(1);
   });
 
@@ -920,41 +918,6 @@ describe('replyOpportunityV2: 热评垄断度惩罚 + CRM 关系加权', () => {
     expect(monopolized.monopolyPenalty).toBeGreaterThanOrEqual(0.25);
     expect(monopolized.score).toBeLessThan(moderate.score);
     expect(monopolized.factors.some((f) => f.key === 'monopoly_penalty')).toBe(true);
-  });
-
-  it('boosts core mutual / target contacts and applies interaction cooldown vs reconnect boost', () => {
-    const base = replyOpportunityV2(BASE_INPUT)!;
-    const coreFresh = replyOpportunityV2({
-      ...BASE_INPUT,
-      crm: { tier: 'core_mutual', isBlueVerified: true, daysSinceLastInteraction: 0 },
-    })!;
-    const coreNormal = replyOpportunityV2({
-      ...BASE_INPUT,
-      crm: { tier: 'core_mutual', isBlueVerified: true, daysSinceLastInteraction: 4 },
-    })!;
-    const coreReconnect = replyOpportunityV2({
-      ...BASE_INPUT,
-      crm: { tier: 'core_mutual', isBlueVerified: true, daysSinceLastInteraction: 21 },
-    })!;
-    const targetContact = replyOpportunityV2({
-      ...BASE_INPUT,
-      crm: { tier: 'target_contact', isBlueVerified: false, daysSinceLastInteraction: 5 },
-    })!;
-
-    expect(coreFresh.cooldownMultiplier).toBe(0.75);
-    expect(coreNormal.cooldownMultiplier).toBe(1);
-    expect(coreReconnect.cooldownMultiplier).toBe(1.25);
-
-    expect(coreReconnect.score).toBeGreaterThan(coreNormal.score);
-    expect(coreNormal.score).toBeGreaterThan(coreFresh.score);
-    expect(coreNormal.score).toBeGreaterThan(targetContact.score);
-    expect(targetContact.score).toBeGreaterThan(base.score);
-
-    expect(coreReconnect.factors.map((f) => f.key)).toEqual([
-      'base_window',
-      'crm_tier',
-      'crm_cooldown',
-    ]);
   });
 
   it('followRatio 对 NaN 与 Infinity 返回 null', () => {

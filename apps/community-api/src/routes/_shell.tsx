@@ -12,7 +12,7 @@ export const Route = createFileRoute('/_shell')({
 function ShellLayout() {
   return (
     <>
-      <SiteHeader withApply />
+      <SiteHeader />
       <main id="main-content" className="tone-vt-main flex-1">
         <Outlet />
       </main>

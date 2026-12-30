@@ -2,7 +2,6 @@ export * from './types';
 export * from './handle';
 export * from './selectors/selectors';
 export * from './reader';
-export * from './rich-reader';
 export * from './api/parse';
 export * from './api/graphql-registry';
 export * from './actions/block';

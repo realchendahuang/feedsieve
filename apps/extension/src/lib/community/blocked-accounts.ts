@@ -1,4 +1,3 @@
-import type { TrainingSample } from '@feedsieve/shared';
 import { enqueueStorageWrite } from '../platform/storage-mutex';
 /**
  * 已拉黑账号记录（一键撤销 Unblock 的数据源）。
@@ -6,7 +5,6 @@ import { enqueueStorageWrite } from '../platform/storage-mutex';
  * 拉黑成功即记账（顺手拉黑 / 一键拉黑共用同一入口），popup 据此提供撤销入口。
  * chrome.storage.local 持久化。
  */
-import { enqueueTrainingSample } from './training-samples';
 
 export interface BlockedAccount {
   handle: string;
@@ -88,7 +86,6 @@ export async function markBlocked(
   evidence?: BlockedAccountEvidence,
   /** 判定材料快照；独立传参避免混进 evidence 展开链。 */
   facts?: BlockedAccountFacts,
-  sample?: TrainingSample,
 ): Promise<void> {
   return enqueueStorageWrite(async () => {
     const normalized = normalize(handle);
@@ -130,8 +127,8 @@ export async function markBlocked(
         existing.bio = truncateText(facts.bio.trim(), BIO_TEXT_MAX);
         changed = true;
       }
-      if (changed || sample) {
-        await enqueueTrainingSample(sample, { [STORAGE_KEY]: accounts });
+      if (changed) {
+        await browser.storage.local.set({ [STORAGE_KEY]: accounts });
       }
       return;
     }
@@ -154,7 +151,7 @@ export async function markBlocked(
       ...normalizeFacts(facts),
       blockedAt: Date.now(),
     });
-    await enqueueTrainingSample(sample, { [STORAGE_KEY]: accounts });
+    await browser.storage.local.set({ [STORAGE_KEY]: accounts });
   });
 }
 

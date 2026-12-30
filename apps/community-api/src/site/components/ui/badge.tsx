@@ -1,15 +1,8 @@
-import { AlertCircle, AlertTriangle, CheckCircle2, Cpu, Info } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 import * as React from 'react';
 import { cn } from './../../lib/utils';
 
-export type ToneSemanticTone =
-  | 'neutral'
-  | 'accent'
-  | 'info'
-  | 'success'
-  | 'warning'
-  | 'error'
-  | 'ai';
+export type ToneSemanticTone = 'neutral' | 'accent' | 'info' | 'success' | 'warning' | 'error';
 
 const SPINNER_SIZE = {
   xs: 'size-3',
@@ -76,7 +69,6 @@ const STATUS_INK: Record<ToneSemanticTone, string> = {
   success: 'text-[var(--tone-success-ink)]',
   warning: 'text-[var(--tone-warning-ink)]',
   error: 'text-[var(--tone-danger-ink)]',
-  ai: 'text-[var(--tone-ai-ink)]',
 };
 
 export interface ToneStatusIconProps {
@@ -99,8 +91,6 @@ export function ToneStatusIcon({
       return <AlertTriangle className={cls} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />;
     case 'error':
       return <AlertCircle className={cls} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />;
-    case 'ai':
-      return <Cpu className={cls} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />;
     case 'info':
     case 'accent':
     case 'neutral':
@@ -129,7 +119,7 @@ const BADGE_CHROMELESS_SIZE = {
 /**
  * Tone UI v1.3 Badge：
  * - `neutral` / `accent`：暖沙中性胶囊（`--tone-bg-subtle` + `--tone-border`），零彩色底块。
- * - `success` / `warning` / `error` / `info` / `ai`：无底色 1.5px 线性图标 + 语义墨色。
+ * - `success` / `warning` / `error` / `info`：无底色 1.5px 线性图标 + 语义墨色。
  */
 export function ToneBadge({
   tone = 'neutral',

@@ -20,6 +20,7 @@ import {
   tweetSelectors,
 } from '@feedsieve/x-adapter';
 import { ACTION_SLOT_ATTR } from '../content/action-slot';
+import { clearPageToast, PAGE_TOAST_CLASS, showPageToast } from '../content/page-toast';
 import type { ContentPageTheme } from '../content/tone-tokens';
 import type { UiLanguage } from '../platform/i18n';
 import type { TweetShotController, TweetShotControllerFactory } from '../screenshot/preview-ui';
@@ -29,7 +30,7 @@ import { DEFAULT_SHARE_SETTINGS } from './share-settings';
 import { buildTweetUrl, supportsFxEmbedExtras, type SharePreviewProvider } from './tweet-link';
 
 export const SHARE_ITEM_ATTRIBUTE = 'data-fs-share-item';
-export const TOAST_CLASS = 'fs-toast';
+export const TOAST_CLASS = PAGE_TOAST_CLASS;
 const MENU_WAIT_MS = 1_500;
 const MAX_REPLIES = 100;
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -57,13 +58,6 @@ const SCREENSHOT_ICON =
 /** 对话气泡。 */
 const THREAD_ICON =
   'M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v9h1.5v2l2.5-2h10V6H5zm2 2h10v1.5H7V8zm0 3h7v1.5H7V11z';
-
-/** 下载图标（24×24 填充矢量）。 */
-const DOWNLOAD_ICON = 'M11 3h2v9.17l3.59-3.58L18 10l-6 6-6-6 1.41-1.41L11 12.17V3zM5 18h14v2H5v-2z';
-
-export const SHARE_MENU_ICONS = {
-  download: DOWNLOAD_ICON,
-} as const;
 
 export interface ShareMenuExtraItem {
   label: string;
@@ -346,6 +340,10 @@ function resolveShareTrigger(target: EventTarget | null): {
   return { button, article };
 }
 
+function toast(text: string): void {
+  showPageToast(text);
+}
+
 export function createShareMenu(deps: {
   getLanguage: () => UiLanguage;
   /** 模块总开关：关掉后不再接管分享按钮 */
@@ -370,7 +368,6 @@ export function createShareMenu(deps: {
   } | null = null;
   let observer: MutationObserver | null = null;
   let waitTimer: number | undefined;
-  let toastTimer: number | undefined;
   let disposed = false;
   let shotController: TweetShotController | null = null;
   let shotControllerPromise: Promise<TweetShotController> | null = null;
@@ -417,21 +414,6 @@ export function createShareMenu(deps: {
           toast(zh ? '截图模块加载失败' : 'Failed to load screenshot module');
         }
       });
-  }
-
-  function toast(text: string): void {
-    let element = document.querySelector<HTMLElement>(`.${TOAST_CLASS}`);
-    if (!element) {
-      element = document.createElement('div');
-      element.className = TOAST_CLASS;
-      element.setAttribute('role', 'status');
-      element.setAttribute('aria-live', 'polite');
-      element.setAttribute('aria-atomic', 'true');
-      document.body.appendChild(element);
-    }
-    element.textContent = text;
-    window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => element?.remove(), 2_000);
   }
 
   async function copy(text: string, successMessage?: string): Promise<void> {
@@ -658,9 +640,7 @@ export function createShareMenu(deps: {
     shotControllerPromise = null;
     recentTrigger = null;
     stopWaiting();
-    window.clearTimeout(toastTimer);
-    toastTimer = undefined;
-    document.querySelector(`.${TOAST_CLASS}`)?.remove();
+    clearPageToast();
     closeShareMenu();
     if (!listening) return;
     listening = false;

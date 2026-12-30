@@ -1,11 +1,9 @@
 import { lt, sql } from 'drizzle-orm';
 import { describeDbError, getDb } from './db/client';
-import { applicationIpUsage, trainingSampleUsage } from './db/schema';
+import { trainingSampleUsage } from './db/schema';
 import { cleanupHotData } from './hot';
-import { utcToday } from './lib/time';
 import { refreshProfileLeaderboard } from './profile-leaderboard';
 import { cleanupOldProfilePosts, cleanupProfileCounters } from './profiles';
-import { autoMuteNoisyRules, cleanupRuleHits } from './rule-hits';
 /**
  * 定时任务编排（自 index.ts 抽出）：快照日更 + 热榜清理 + 死账号探活。
  * 供 server.ts（生产入口）调用；测试走 api-entry（cloudflare vitest 无法加载
@@ -67,7 +65,7 @@ export async function runScheduledCron(env: Cloudflare.Env, cron = FULL_CRON): P
     await scheduledAutoPublish(env);
     return;
   }
-  // Retain evidence and review history; only expire obsolete request quota counters.
+  // Expire obsolete hot-board / request quota counters (hot.ts reuses training_sample_usage).
   await getDb(env)
     .delete(trainingSampleUsage)
     .where(
@@ -78,14 +76,6 @@ export async function runScheduledCron(env: Cloudflare.Env, cron = FULL_CRON): P
     )
     .catch((error) =>
       console.error(`[community-api] cron usage cleanup failed: ${describeDbError(error)}`),
-    );
-  await getDb(env)
-    .delete(applicationIpUsage)
-    .where(lt(applicationIpUsage.day, utcToday()))
-    .catch((error) =>
-      console.error(
-        `[community-api] cron application ip usage cleanup failed: ${describeDbError(error)}`,
-      ),
     );
   // 全站热榜只需要最近 48 小时的观测；失败只记日志，下轮重试
   await cleanupHotData(env).catch((error) =>
@@ -119,19 +109,8 @@ export async function runScheduledCron(env: Cloudflare.Env, cron = FULL_CRON): P
   await cleanupOldSnapshots(env).catch((error) =>
     console.error(`[community-api] cron snapshot cleanup failed: ${describeDbError(error)}`),
   );
-  await cleanupRuleHits(env).catch((error) =>
-    console.error(`[community-api] cron rule hit cleanup failed: ${describeDbError(error)}`),
-  );
-  // 规则误伤闭环：误伤率超线的规则静音，有新静音时触发快照刷新
-  const muted = await autoMuteNoisyRules(env).catch((error) => {
-    console.error(`[community-api] cron rule auto-mute failed: ${describeDbError(error)}`);
-    return [] as string[];
-  });
-  if (muted.length > 0) {
-    console.info(`[community-api] auto-muted rules: ${muted.join(', ')}`);
-    await markSnapshotDirty(env).catch(() => undefined);
-  } else if (!(await publishedWithin(env, DAILY_REFRESH_INTERVAL_S))) {
-    // 无举报/静音变更时每天兜底置脏一次，让满 30 天无活跃信号的账号按时休眠出榜
+  if (!(await publishedWithin(env, DAILY_REFRESH_INTERVAL_S))) {
+    // 无举报变更时每天兜底置脏一次，让满 30 天无活跃信号的账号按时休眠出榜
     await markSnapshotDirty(env).catch(() => undefined);
   }
   await scheduledAutoPublish(env);

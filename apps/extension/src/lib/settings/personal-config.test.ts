@@ -271,7 +271,6 @@ describe('个人配置备份与迁移', () => {
         hideMetrics: true,
         searchDefaultLatest: false,
         wideTimeline: false,
-        actionMediaDownload: false,
         themeMode: 'system',
       },
       composeSchedule: {
@@ -661,7 +660,6 @@ describe('个人配置备份与迁移', () => {
           hideMetrics: false,
           searchDefaultLatest: false,
           wideTimeline: false,
-          actionMediaDownload: false,
           themeMode: 'dark',
         },
       }),

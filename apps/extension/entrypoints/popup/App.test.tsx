@@ -326,8 +326,7 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
       [...rootEl.querySelectorAll('.settings-ios-cell-label')].map((el) => el.textContent?.trim()),
     ).toEqual([
       '通用',
-      '热帖',
-      '博主洞察',
+      '热帖与博主',
       '发帖与排期',
       '过滤与净化',
       '过滤规则',
@@ -450,7 +449,7 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     });
     const rootEl = renderApp();
 
-    await openSettingsSection(rootEl, '热帖');
+    await openSettingsSection(rootEl, '热帖与博主');
     const hotSwitch = findSwitch(rootEl, '热帖')!;
     await act(async () => {
       hotSwitch.click();
@@ -458,7 +457,6 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     });
     expect(rootEl.querySelector('.masthead .nav-settings')).toBeNull();
 
-    await openSettingsSection(rootEl, '博主洞察');
     const profileSwitch = findSwitch(rootEl, '博主')!;
     await act(async () => {
       profileSwitch.click();

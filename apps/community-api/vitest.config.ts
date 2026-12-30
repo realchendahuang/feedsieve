@@ -15,19 +15,11 @@ export default defineConfig(() => {
         miniflare: {
           // 本地 PostgreSQL（docker-compose.yml）的测试库；global-setup 负责建库和跑迁移
           hyperdrives: { HYPERDRIVE: testDatabaseUrl() },
-          // Access 中间件用占位配置驱动（JWKS 由测试的 fetchMock 拦截提供假密钥）。
           bindings: {
             FEEDSIEVE_TEST: '1',
             WORKER_ENV: 'test',
-            ADMIN_HOST: 'admin.feedsieve-api.chendahuang.com',
             SITE_HOST: 'feedsieve.test',
-            ACCESS_AUD: 'feedsieve-test-aud',
-            ACCESS_JWKS_URL: 'https://jwks.test/.well-known/jwks.json',
-            ACCESS_ALLOWED_EMAILS: 'maintainer@example.com',
             INSTALLATION_SALT: 'override-salt-0123456789',
-            // 覆盖 .dev.vars 里的真实密钥：测试绝不能打到付费的第三方（用例里按需注入假 key + stub fetch）
-            TIKHUB_API_KEY: '',
-            TYPESAFE_API_KEY: '',
           },
         },
       }),

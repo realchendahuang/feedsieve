@@ -110,10 +110,6 @@ describe('CleanView 误标', () => {
         allowlist: expect.arrayContaining([expect.objectContaining({ handle: 'misfavored' })]),
       }),
     );
-    const patch = storageSet.mock.calls.find(([value]) => value.allowlist)?.[0];
-    expect(
-      Object.entries(patch).find(([key]) => key.startsWith('trainingSamplePending:'))?.[1],
-    ).toMatchObject({ action: 'false-positive', handle: 'misfavored', text: '推文正文' });
     expect(refreshPageMarked).toHaveBeenCalled();
   });
 

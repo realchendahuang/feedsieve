@@ -5,7 +5,6 @@ import {
   findTweetAvatarImg,
   tweetSelectors,
 } from '@feedsieve/x-adapter';
-import { toReportableHit, type RuleHitItem } from '../community/rule-hit-uplink';
 /**
  * 单 article 的扫描管线：提取 → 检测 → 标注/折叠/豁免。
  * 只处理传入的这一个节点；调度（脏集合、分片、防重入）由 PageScanController 负责。
@@ -45,8 +44,6 @@ export function createScan(deps: {
   insight?: InsightDecorations;
   /** 作者的公开账号数据（X 接口已返回的：粉丝、关注、注册时间），给新注册小号规则用。 */
   authorFacts?: (handle: string) => DetectAuthor | undefined;
-  /** 本地规则打了黄框：匿名上报给服务器做误伤统计与佐证（rule-hit-uplink.ts）。 */
-  onRuleHit?: (hit: RuleHitItem) => void;
   /** 过滤模块总开关：关掉后不检测、不挂手动拉黑入口；流速装饰仍由 hot 模块控制。 */
   isFilterEnabled?: () => boolean;
 }) {
@@ -309,7 +306,7 @@ export function createScan(deps: {
     const countAsNew = changed && !enriching;
 
     // 本地规则质量观测：只有真正到达页面的命中才计数（见 detection-log.ts）；
-    // 装饰被 X 冲掉或 SW 补全详情后的重建（countAsNew=false）不是新命中，不重复计数/上报。
+    // 装饰被 X 冲掉或 SW 补全详情后的重建（countAsNew=false）不是新命中，不重复计数。
     if (countAsNew) {
       void recordDetection({
         handle,
@@ -319,18 +316,6 @@ export function createScan(deps: {
         reason: result.detection!.reason,
         fingerprint: result.evidence.contentFingerprint,
       });
-    }
-    // 官方规则 / 内置启发式的命中匿名上报（名单命中、个人自定义词不报，见 rule-hit-uplink.ts）
-    if (countAsNew) {
-      const ruleHit = toReportableHit({
-        handle,
-        ruleId: result.detection!.ruleId,
-        source: result.detection!.source,
-        category: result.category,
-        fingerprint: result.evidence.contentFingerprint,
-        postId: item.postId,
-      });
-      if (ruleHit) deps.onRuleHit?.(ruleHit);
     }
 
     // 标注打在外层时间线格子上（PureTwitter 同款目标层）；找不到才退回 article

@@ -47,7 +47,6 @@ const SITE_PAGES = [
   { path: '/lists/whitelist', title: '推荐白名单' },
   { path: '/lists/rescue', title: '社区抢救名单' },
   { path: '/lists/keywords', title: '开源词库' },
-  { path: '/lists/apply', title: '申请与申诉' },
 ] as const;
 
 function robotsTxt(): Response {

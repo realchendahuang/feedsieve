@@ -1263,7 +1263,7 @@ export function createComposeSchedule(deps: ComposeScheduleDeps) {
 }
 
 /** 让 X 打开它自己的「草稿 › 预排期」：X 是单页应用，改地址后补一个 popstate 让它的路由接手。 */
-export function openScheduledList(): void {
+function openScheduledList(): void {
   if (location.pathname === SCHEDULED_LIST_PATH) {
     history.replaceState(history.state, '', '/home');
     window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));

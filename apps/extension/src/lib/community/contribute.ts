@@ -99,7 +99,7 @@ export async function getInstallationId(): Promise<string> {
 }
 
 /** 只读安装 ID：存在则返回，绝不生成、绝不发请求。 */
-export async function peekInstallationId(): Promise<string | null> {
+async function peekInstallationId(): Promise<string | null> {
   const result = await browser.storage.local.get(INSTALLATION_KEY);
   const existing = result[INSTALLATION_KEY];
   return typeof existing === 'string' && existing.length >= 8 ? existing : null;
@@ -158,7 +158,7 @@ async function readContributionStatsCache(now: number): Promise<ContributionStat
   }
 }
 
-export async function invalidateContributionStatsCache(): Promise<void> {
+async function invalidateContributionStatsCache(): Promise<void> {
   try {
     if (typeof browser.storage.local.remove === 'function') {
       await browser.storage.local.remove(CONTRIBUTION_STATS_CACHE_KEY);

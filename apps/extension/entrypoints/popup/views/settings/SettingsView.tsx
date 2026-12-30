@@ -1,6 +1,5 @@
 import type { MarkStrength, WhitelistEntry } from '@feedsieve/community-lists';
 import { useEffect, useState } from 'react';
-import { ToneBadge, ToneHelpIcon, ToneSegmentedControl } from '../../../../src/components/ui';
 import type { CommunitySettings } from '../../../../src/lib/community/community-store';
 import {
   getScheduleSettings,
@@ -14,12 +13,6 @@ import {
 import { UI_COPY, type UiLanguage } from '../../../../src/lib/platform/i18n';
 import type { ModuleSettings } from '../../../../src/lib/settings/module-settings';
 import {
-  detectRolePreset,
-  getRolePresetModules,
-  ROLE_PRESET_IDS,
-  type RolePresetId,
-} from '../../../../src/lib/settings/role-presets';
-import {
   getUiSettings,
   subscribeUiSettings,
   type UiThemeMode,
@@ -29,12 +22,11 @@ import type { SettingsListTab, SettingsSection } from './pages';
 import {
   AboutDetail,
   DataDetail,
+  DiscoverDetail,
   FilterDetail,
   FilterRulesDetail,
   GeneralDetail,
-  HotDetail,
   ListsDetail,
-  ProfileDetail,
   SettingsGroupCard,
   WriteDetail,
 } from './SettingsSections';
@@ -53,7 +45,6 @@ interface SettingsViewProps {
     enabled?: boolean;
     autoContribute?: boolean;
     hotContribute?: boolean;
-    hitContribute?: boolean;
     strength?: MarkStrength;
   }) => Promise<unknown>;
   onLanguageChange: (next: UiLanguage) => void;
@@ -84,31 +75,6 @@ interface MenuGroupDef {
 const THEME_MODE_LABELS = {
   zh: { system: '跟随系统', light: '浅色', dark: '深色' },
   en: { system: 'System', light: 'Light', dark: 'Dark' },
-} as const;
-
-const ROLE_PRESET_COPY = {
-  zh: {
-    title: '角色预设',
-    hint: '纯净阅读：仅屏蔽与分享净化\n情报猎手：叠加发现（热帖与博主）\n创作者全能：开启全部模块',
-    custom: '自定义',
-    labels: {
-      reader: '纯净阅读',
-      hunter: '情报猎手',
-      creator: '创作者全能',
-    },
-    applied: (label: string) => `已切换至「${label}」`,
-  },
-  en: {
-    title: 'Role preset',
-    hint: 'Reader: shield & clean share\nHunter: adds Hot & Profile insights\nCreator: all modules enabled',
-    custom: 'Custom',
-    labels: {
-      reader: 'Reader',
-      hunter: 'Hunter',
-      creator: 'Creator',
-    },
-    applied: (label: string) => `Switched to ${label}`,
-  },
 } as const;
 
 /** 对标 Tone UI ToneListCell（iOS Inset Grouped 单行目录项）。 */
@@ -250,18 +216,18 @@ export default function SettingsView({
         title: t.settingsGroupDiscover,
         items: [
           {
-            id: 'hot',
-            label: t.hot,
-            icon: 'flame',
-            value: isOn('hot') ? onLabel : offLabel,
-            dimmed: !isOn('hot'),
-          },
-          {
-            id: 'profile',
-            label: t.settingsNavProfile,
-            icon: 'user',
-            value: isOn('profile') ? onLabel : offLabel,
-            dimmed: !isOn('profile'),
+            id: 'discover',
+            label: t.settingsNavDiscover,
+            icon: 'compass',
+            value:
+              isOn('hot') && isOn('profile')
+                ? onLabel
+                : isOn('hot')
+                  ? t.hot
+                  : isOn('profile')
+                    ? t.profileNav
+                    : offLabel,
+            dimmed: !isOn('hot') && !isOn('profile'),
           },
           {
             id: 'write',
@@ -321,45 +287,9 @@ export default function SettingsView({
       },
     ];
 
-    const presetCopy = ROLE_PRESET_COPY[language];
-    const activePreset = modules ? detectRolePreset(modules) : null;
-
-    function applyRolePreset(next: RolePresetId): void {
-      if (!modules || next === activePreset) return;
-      onUpdateModule(getRolePresetModules(next));
-      notify(presetCopy.applied(presetCopy.labels[next]));
-    }
-
     return (
       <div className="view settings-view settings-ios-root">
         <div className="settings-ios-stack">
-          <section className="settings-ios-group" aria-label={presetCopy.title}>
-            <div className="settings-ios-group-head">
-              <h3 className="settings-ios-group-title">{presetCopy.title}</h3>
-              <ToneHelpIcon text={presetCopy.hint} />
-              {activePreset === 'custom' ? (
-                <ToneBadge tone="neutral" size="sm" className="ml-auto" data-testid="preset-custom">
-                  {presetCopy.custom}
-                </ToneBadge>
-              ) : null}
-            </div>
-            <ToneSegmentedControl
-              ariaLabel={presetCopy.title}
-              size="sm"
-              fullWidth
-              value={
-                activePreset && activePreset !== 'custom' ? activePreset : ('' as RolePresetId)
-              }
-              onChange={(next: RolePresetId) => applyRolePreset(next)}
-              items={ROLE_PRESET_IDS.map((id) => ({
-                value: id,
-                label: presetCopy.labels[id],
-                disabled: modules === null,
-                testId: `role-preset-${id}`,
-              }))}
-            />
-          </section>
-
           {groups.map((group) => (
             <SettingsGroupCard key={group.id} title={group.title}>
               <ul className="settings-ios-list">
@@ -394,11 +324,8 @@ export default function SettingsView({
           onLanguageChange={onLanguageChange}
         />
       ) : null}
-      {section === 'hot' ? (
-        <HotDetail language={language} modules={modules} onUpdateModule={onUpdateModule} />
-      ) : null}
-      {section === 'profile' ? (
-        <ProfileDetail language={language} modules={modules} onUpdateModule={onUpdateModule} />
+      {section === 'discover' ? (
+        <DiscoverDetail language={language} modules={modules} onUpdateModule={onUpdateModule} />
       ) : null}
       {section === 'write' ? (
         <WriteDetail
