@@ -1091,18 +1091,54 @@ try {
     `https://x.com/clean_author/status/${CLEAN_POST_ID}?s=20&t=keepme`,
   ]);
 
-  // 点「推文截图」：按需加载 chunks/lazy-tweet-shot.js 并渲染 Shadow DOM 预览弹层与 PNG
+  // 点「推文截图」：未点击扩展工具栏图标授权 activeTab 时应明确弹出引导提示
   await page.locator('#card-clean button[aria-label="分享"]').click();
   await page.waitForSelector('[data-slot="xds-menu-content"] [data-fs-share-item]');
   await page
     .locator('[data-slot="xds-menu-content"] [data-fs-share-item]', { hasText: '推文截图' })
     .click();
   await page.waitForSelector('[data-fs-tweet-shot][data-theme="light"]', { timeout: 10_000 });
-  await page
-    .locator('[data-fs-tweet-shot] .preview-img[src^="blob:"]')
-    .waitFor({ state: 'attached', timeout: 10_000 });
-  await page.locator('[data-fs-tweet-shot] [data-action="close"]').click();
-  await page.waitForSelector('[data-fs-tweet-shot]', { state: 'detached' });
+  await page.waitForFunction(
+    () =>
+      // eslint-disable-next-line no-undef
+      document
+        .querySelector('[data-fs-tweet-shot]')
+        ?.shadowRoot?.querySelector('.toast-pill.is-error')
+        ?.textContent?.includes('福滤娃图标') ?? false,
+    undefined,
+    { timeout: 10_000 },
+  );
+  await page.waitForSelector('[data-fs-tweet-shot]', { state: 'detached', timeout: 10_000 });
+
+  // 模拟点击工具栏图标授予 activeTab 后，再点「推文截图」验证无损裁切、装裱与 Shadow DOM PNG 预览全链路
+  const viewportPngDataUrl = `data:image/png;base64,${(await page.screenshot({ type: 'png' })).toString('base64')}`;
+  await worker.evaluate((dataUrl) => {
+    // eslint-disable-next-line no-undef
+    globalThis.__origCaptureVisibleTab = chrome.tabs.captureVisibleTab;
+    // eslint-disable-next-line no-undef
+    chrome.tabs.captureVisibleTab = async () => dataUrl;
+  }, viewportPngDataUrl);
+  try {
+    await page.locator('#card-clean button[aria-label="分享"]').click();
+    await page.waitForSelector('[data-slot="xds-menu-content"] [data-fs-share-item]');
+    await page
+      .locator('[data-slot="xds-menu-content"] [data-fs-share-item]', { hasText: '推文截图' })
+      .click();
+    await page.waitForSelector('[data-fs-tweet-shot][data-theme="light"]', { timeout: 10_000 });
+    await page
+      .locator('[data-fs-tweet-shot] .preview-img[src^="blob:"]')
+      .waitFor({ state: 'attached', timeout: 10_000 });
+    await page.locator('[data-fs-tweet-shot] [data-action="close"]').click();
+    await page.waitForSelector('[data-fs-tweet-shot]', { state: 'detached' });
+  } finally {
+    await worker.evaluate(() => {
+      if (globalThis.__origCaptureVisibleTab) {
+        // eslint-disable-next-line no-undef
+        chrome.tabs.captureVisibleTab = globalThis.__origCaptureVisibleTab;
+        delete globalThis.__origCaptureVisibleTab;
+      }
+    });
+  }
 
   // 无 <time> Snowflake 时间还原：对 #card-ssr 点「复制为 Markdown」检查还原后的时间
   await page.locator('#card-ssr [data-engagement-action="share"]').click();
