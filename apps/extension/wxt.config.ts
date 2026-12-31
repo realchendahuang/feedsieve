@@ -223,8 +223,9 @@ export default defineConfig({
       // 官方主页；AMO 审核与用户识别官方发布时使用
       homepage_url: 'https://feedsieve.win/',
       // unlimitedStorage：主页洞察的本地帖子库（profile-catalog.ts）会超过 storage.local 默认的 10 MB。
+      // activeTab：原生无损推文长截图调用 browser.tabs.captureVisibleTab 必需（与 host_permissions x.com 组合，零升级权限弹窗）。
       // Firefox 没有 sidePanel，用 sidebar_action 承载同一个 popup.html。
-      permissions: ['storage', 'unlimitedStorage', ...(firefox ? [] : ['sidePanel'])],
+      permissions: ['activeTab', 'storage', 'unlimitedStorage', ...(firefox ? [] : ['sidePanel'])],
       ...(firefox
         ? {
             sidebar_action: {

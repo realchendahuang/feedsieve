@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TweetShotCaptureError } from './bridge';
 import { DEFAULT_TWEET_SHOT_PREFS, TWEET_SHOT_PREFS_KEY } from './prefs';
 import {
   createTweetShotController,
@@ -440,5 +441,24 @@ describe('createTweetShotController (preview-ui)', () => {
     vi.advanceTimersByTime(200);
     expect(document.querySelector(`[${TWEET_SHOT_HOST_ATTR}]`)).toBeNull();
     expect(document.activeElement).toBe(triggerBtn);
+  });
+
+  it('遇 Chrome MV3 activeTab 未授权（permission-denied）时给出明确操作引导提示', async () => {
+    const article = makeArticle();
+    const deps = createDeps({
+      captureShot: vi.fn(async () => {
+        throw new TweetShotCaptureError(
+          'permission-denied',
+          "Either the '<all_urls>' or 'activeTab' permission is required.",
+        );
+      }),
+    });
+    const ctrl = createTweetShotController(deps);
+    await ctrl.run(article, { lang: 'zh', pageTheme: 'dark' });
+
+    const shadow = document.querySelector(`[${TWEET_SHOT_HOST_ATTR}]`)!.shadowRoot!;
+    const toast = shadow.querySelector('.toast-pill.is-error');
+    expect(toast?.textContent).toContain('福滤娃图标');
+    ctrl.dispose();
   });
 });

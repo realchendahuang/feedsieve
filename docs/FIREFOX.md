@@ -46,7 +46,7 @@ npx web-ext run --source-dir apps/extension/.output/firefox-mv3
 | ------------ | -------------------------------------- | ------------------------------------------------------------------------------- |
 | 侧边栏       | `side_panel` + `sidePanel` 权限        | `sidebar_action` + 同一个 `popup.html`                                          |
 | 后台         | service worker                         | `background.scripts`（事件页，空闲会停）                                        |
-| 权限         | storage / unlimitedStorage / sidePanel | storage / unlimitedStorage                                                      |
+| 权限         | activeTab / storage / unlimitedStorage / sidePanel | activeTab / storage / unlimitedStorage                                          |
 | Gecko ID     | —                                      | `feedsieve-official@feedsieve.win`（官方 ID；`.local` / `.win` 都被第三方占用） |
 | 最低版本     | —                                      | Firefox 140；暂不声明 Android（侧边栏 / 弹窗未验收）                            |
 | 数据传输声明 | 商店隐私权表单                         | `browser_specific_settings.gecko.data_collection_permissions`                   |

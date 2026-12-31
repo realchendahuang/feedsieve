@@ -15,6 +15,7 @@ import {
   type ContentPageTheme,
 } from '../content/tone-tokens';
 import type { UiLanguage } from '../platform/i18n';
+import { TweetShotCaptureError } from './bridge';
 import { captureTweetShot } from './capture';
 
 function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
@@ -73,6 +74,7 @@ export const TWEET_SHOT_HOST_ATTR = 'data-fs-tweet-shot';
 
 const SILENT_TOAST_DISMISS_MS = 2_600;
 const ERROR_TOAST_DISMISS_MS = 3_600;
+const PERMISSION_TOAST_DISMISS_MS = 5_500;
 const COPY_ICON_RESET_MS = 1_600;
 const EXIT_ANIM_MS = 135;
 const MULTI_DOWNLOAD_GAP_MS = 60;
@@ -121,6 +123,7 @@ const COPY = {
     ready: '已就绪',
     copyFailed: '复制失败，请点下载 PNG',
     captureFailed: '截图失败，请重试',
+    permissionRequired: '请先点击浏览器右上角福滤娃图标，再点「推文截图」',
     leftViewport: '原推文已离开视图',
     copy: '复制',
     copyPage: '复制当前页',
@@ -160,6 +163,7 @@ const COPY = {
     ready: 'Ready',
     copyFailed: 'Copy failed · Save PNG instead',
     captureFailed: 'Capture failed · Try again',
+    permissionRequired: 'Click the FeedSieve toolbar icon once on this tab, then retry',
     leftViewport: 'Tweet left viewport',
     copy: 'Copy',
     copyPage: 'Copy page',
@@ -1794,9 +1798,13 @@ export function createTweetShotController(
           }
         },
       });
-    } catch {
+    } catch (error) {
       if (sessionId !== activeSessionId) return;
-      showToast(t.captureFailed, 'error', ERROR_TOAST_DISMISS_MS);
+      if (error instanceof TweetShotCaptureError && error.code === 'permission-denied') {
+        showToast(t.permissionRequired, 'error', PERMISSION_TOAST_DISMISS_MS);
+      } else {
+        showToast(t.captureFailed, 'error', ERROR_TOAST_DISMISS_MS);
+      }
       return;
     }
     if (sessionId !== activeSessionId) return;
