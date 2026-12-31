@@ -638,4 +638,123 @@ describe('文章编辑器', () => {
       window.matchMedia = origMatchMedia;
     }
   });
+
+  it('2026-12-31 Base UI 日历：纯 <button> 月份标题、仅响应 pointerdown 的跨年翻月选日、以及失败提示不被 checkConflict 抹掉', async () => {
+    const portal = document.createElement('div');
+    portal.setAttribute('data-base-ui-portal', '');
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+
+    let displayedYear = 2026;
+    let displayedMonth = 12;
+    let selectedIso = '2026-12-31';
+
+    const monthBtn = document.createElement('button');
+    monthBtn.type = 'button';
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.setAttribute('aria-label', '下个月');
+    const grid = document.createElement('div');
+    grid.setAttribute('role', 'grid');
+    const timeInput = document.createElement('input');
+    timeInput.type = 'time';
+    timeInput.setAttribute('aria-label', '输入时间');
+    timeInput.value = '18:00';
+
+    const renderCalendar = (): void => {
+      const label = `${displayedYear}年${displayedMonth}月`;
+      monthBtn.textContent = label;
+      monthBtn.setAttribute('aria-label', label);
+      const entries =
+        displayedYear === 2026 && displayedMonth === 12
+          ? [{ iso: '2026-12-31', day: '31', label: '2026年12月31日星期四', disabled: false }]
+          : [
+              { iso: '2026-12-31', day: '31', label: '2026年12月31日星期四', disabled: true },
+              { iso: '2027-01-01', day: '1', label: '2027年1月1日星期五', disabled: false },
+            ];
+      grid.replaceChildren(
+        ...entries.map((entry) => {
+          const cell = document.createElement('div');
+          cell.setAttribute('role', 'gridcell');
+          cell.setAttribute('aria-selected', selectedIso === entry.iso ? 'true' : 'false');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = entry.day;
+          btn.setAttribute('aria-label', entry.label);
+          if (entry.disabled) btn.disabled = true;
+          // 模拟 2026-12-31 X Base UI 日历：孤立 click 不切换，必须收到 pointerdown/mousedown
+          let pointerArmed = false;
+          btn.addEventListener('pointerdown', () => {
+            pointerArmed = true;
+          });
+          btn.addEventListener('mousedown', () => {
+            pointerArmed = true;
+          });
+          btn.addEventListener('click', () => {
+            if (!pointerArmed || btn.disabled) return;
+            pointerArmed = false;
+            selectedIso = entry.iso;
+            renderCalendar();
+          });
+          cell.appendChild(btn);
+          return cell;
+        }),
+      );
+    };
+
+    nextBtn.addEventListener('click', () => {
+      displayedYear = 2027;
+      displayedMonth = 1;
+      // 模拟 2026-12-31 x-web 翻月过渡动画：短暂并存旧月网格与新月网格，60ms 后旧网格卸载
+      const staleGrid = grid.cloneNode(true) as HTMLDivElement;
+      dialog.insertBefore(staleGrid, grid);
+      renderCalendar();
+      setTimeout(() => staleGrid.remove(), 60);
+    });
+    renderCalendar();
+    dialog.append(monthBtn, nextBtn, grid, timeInput);
+    portal.appendChild(dialog);
+    document.body.replaceChildren(portal);
+
+    const targetAt = new Date(2027, 0, 1, 18, 25).getTime();
+    const ok = await fillScheduleFields(dialog, targetAt);
+    expect(ok).toBe(true);
+    expect(selectedIso).toBe('2027-01-01');
+    expect(timeInput.value).toBe('18:25');
+
+    // 验证 fill() 失败时提示不会被 60ms 后的 checkConflict 清空
+    vi.stubGlobal('browser', {
+      storage: {
+        local: {
+          get: vi.fn(async () => ({})),
+          set: vi.fn(async () => undefined),
+        },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+      runtime: { onMessage: { addListener: vi.fn(), removeListener: vi.fn() } },
+    });
+    const fixedNow = new Date(2026, 11, 31, 18, 0).getTime();
+    const schedule = createComposeSchedule({
+      getLanguage: () => 'zh',
+      getAccount: () => 'alice',
+      now: () => fixedNow,
+    });
+    schedule.start();
+    try {
+      await new Promise((r) => setTimeout(r, 50));
+      timeInput.readOnly = true;
+      const bar = dialog.querySelector<HTMLElement>('[data-fs-sched-bar]');
+      expect(bar).not.toBeNull();
+      const plus1 = [...bar!.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('+1 小时'),
+      );
+      expect(plus1).toBeDefined();
+      plus1!.click();
+      await new Promise((r) => setTimeout(r, 150));
+      expect(bar!.querySelector('.fs-sched-warn')?.textContent).toBe('没填上，请手动选择');
+    } finally {
+      schedule.stop();
+      vi.unstubAllGlobals();
+    }
+  });
 });

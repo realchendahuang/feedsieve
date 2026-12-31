@@ -465,11 +465,16 @@ function readCalendarMonth(root: Element): { year: number; month: number } | nul
   const fromGrid = parseMonthYearText(gridLabel);
   if (fromGrid) return fromGrid;
   for (const el of root.querySelectorAll(
-    '[role="heading"], [aria-live], caption, h1, h2, h3, h4, span, div, p',
+    '[role="heading"], [aria-live], caption, h1, h2, h3, h4, button, span, div, p',
   )) {
     if (el.closest(`[${BAR_ATTR}]`) || el.closest('[role="gridcell"]')) continue;
     // 只读叶子或浅层标题，避免把整块日期网格拼在一起误匹配
     if (el.querySelector('[role="gridcell"]')) continue;
+    const aria = (el.getAttribute('aria-label') ?? '').trim();
+    if (aria && aria.length <= 40) {
+      const parsedAria = parseMonthYearText(aria);
+      if (parsedAria) return parsedAria;
+    }
     const text = (el.textContent ?? '').trim();
     if (!text || text.length > 40) continue;
     const parsed = parseMonthYearText(text);
@@ -566,13 +571,25 @@ function formatTimeCandidates(input: HTMLInputElement, hour: number, minute: num
   return [fmt24, fmt12En];
 }
 
+function popoverGridCells(popover: SchedulePopover): Element[] {
+  const grids = [...popover.root.querySelectorAll('[role="grid"]')];
+  if (grids.length > 1) {
+    // 2026-12-31 x-web 翻月过渡动画期间会同时存在旧月与新月两个 [role="grid"]，
+    // 优先扫描最后挂载的新网格，避免被即将退场的旧月 disabled 跨月格截胡。
+    return grids.toReversed().flatMap((g) => [...g.querySelectorAll('[role="gridcell"]')]);
+  }
+  return [...popover.grid.querySelectorAll('[role="gridcell"]')];
+}
+
 /** 读出新版 Popover 当前选中的日期与时间（本地时区），读不全返回 null。 */
 export function readSchedulePopover(popover: SchedulePopover): number | null {
   const time = parseTimeString(popover.timeInput.value);
   if (!time) return null;
   const displayedMonth = readCalendarMonth(popover.root);
-  const cells = [...popover.grid.querySelectorAll('[role="gridcell"]')];
-  const selected = cells.find(isCellSelected);
+  const cells = popoverGridCells(popover);
+  const selected =
+    cells.find((c) => isCellSelected(c) && !isCellDisabledOrOutside(c)) ??
+    cells.find(isCellSelected);
   if (!selected) return null;
   const date = parseCellDate(selected, displayedMonth);
   if (!date) return null;
@@ -581,8 +598,8 @@ export function readSchedulePopover(popover: SchedulePopover): number | null {
 
 function findTargetDayCell(popover: SchedulePopover, target: CalendarDate): Element | null {
   const displayedMonth = readCalendarMonth(popover.root);
-  const cells = [...popover.grid.querySelectorAll('[role="gridcell"]')];
-  // 先精确匹配自带完整日期属性 / aria-label 的单元格
+  const cells = popoverGridCells(popover);
+  // 先精确匹配自带完整日期属性 / aria-label 的单元格（跳过 disabled/跨月格）
   for (const cell of cells) {
     if (isCellDisabledOrOutside(cell)) continue;
     const btn = cell.querySelector('button');
@@ -613,7 +630,10 @@ function findTargetDayCell(popover: SchedulePopover, target: CalendarDate): Elem
   ) {
     return null;
   }
-  const dayNumbers = cells.map((cell) => {
+  const grids = [...popover.root.querySelectorAll('[role="grid"]')];
+  const activeGrid = grids.length > 1 ? grids[grids.length - 1]! : popover.grid;
+  const activeCells = [...activeGrid.querySelectorAll('[role="gridcell"]')];
+  const dayNumbers = activeCells.map((cell) => {
     const text = (cell.querySelector('button')?.textContent ?? cell.textContent ?? '').trim();
     return /^\d{1,2}$/.test(text) ? Number(text) : null;
   });
@@ -622,11 +642,11 @@ function findTargetDayCell(popover: SchedulePopover, target: CalendarDate): Elem
     monthStart >= 0
       ? (() => {
           const nextOne = dayNumbers.indexOf(1, monthStart + 20);
-          return nextOne >= 0 ? nextOne : cells.length;
+          return nextOne >= 0 ? nextOne : activeCells.length;
         })()
-      : cells.length;
+      : activeCells.length;
   for (let i = Math.max(0, monthStart); i < monthEnd; i += 1) {
-    const cell = cells[i]!;
+    const cell = activeCells[i]!;
     if (isCellDisabledOrOutside(cell)) continue;
     if (dayNumbers[i] === target.day) return cell;
   }
@@ -659,6 +679,38 @@ function findMonthNavButton(root: Element, direction: 'prev' | 'next'): HTMLButt
 }
 
 /**
+ * 2026-12 x-web 的 Base UI / React Aria 日历格对孤立 `.click()` 无响应，需完整派发
+ * pointerdown → mousedown → pointerup → mouseup → click 才会真正切换选中日期。
+ */
+function triggerCalendarCellSelect(target: HTMLElement): void {
+  const pointerInit: MouseEventInit = { bubbles: true, cancelable: true, button: 0 };
+  if (typeof PointerEvent === 'function') {
+    target.dispatchEvent(new PointerEvent('pointerdown', pointerInit));
+  }
+  target.dispatchEvent(new MouseEvent('mousedown', pointerInit));
+  if (typeof PointerEvent === 'function') {
+    target.dispatchEvent(new PointerEvent('pointerup', pointerInit));
+  }
+  target.dispatchEvent(new MouseEvent('mouseup', pointerInit));
+  target.click();
+}
+
+async function waitForCalendarTransition(
+  root: Element,
+  predicate: (popover: SchedulePopover) => boolean,
+  maxWaitMs = 420,
+): Promise<SchedulePopover | null> {
+  const deadline = Date.now() + maxWaitMs;
+  for (;;) {
+    await tick();
+    const current = findSchedulePopover(root);
+    if (!current) return null;
+    if (predicate(current)) return current;
+    if (Date.now() >= deadline) return current;
+  }
+}
+
+/**
  * 适配 2026-12 x-web Base UI Popover：选日历日期 + 填时间输入框，绝不点击 Schedule / Update / 发帖按钮；
  * 任何一步无法稳定完成则立即返回 false 交由用户手动选择（不死等）。
  */
@@ -684,8 +736,18 @@ async function fillSchedulePopover(root: Element, at: number): Promise<boolean> 
       if (!nav || nav.disabled || nav.getAttribute('aria-disabled') === 'true') break;
       nav.click();
       steps += 1;
-      await tick();
-      popover = findSchedulePopover(root);
+      const prevYear = displayed.year;
+      const prevMonth = displayed.month;
+      // 2026-12-31 x-web 翻月带 ~150ms 滑动动画，等待目标月或新网格完成切换且无双网格残留
+      popover = await waitForCalendarTransition(root, (cur) => {
+        const nextM = readCalendarMonth(cur.root);
+        const monthMoved = nextM !== null && (nextM.year !== prevYear || nextM.month !== prevMonth);
+        if (!monthMoved) return false;
+        if (nextM.year === target.year && nextM.month === target.month) {
+          return findTargetDayCell(cur, target) !== null;
+        }
+        return cur.root.querySelectorAll('[role="grid"]').length === 1;
+      });
       if (!popover) return false;
       const nextDisplayed = readCalendarMonth(popover.root);
       if (
@@ -702,8 +764,16 @@ async function fillSchedulePopover(root: Element, at: number): Promise<boolean> 
 
   if (!isCellSelected(dayCell)) {
     const clickable = dayCell.querySelector<HTMLElement>('button') ?? (dayCell as HTMLElement);
-    clickable.click();
-    await tick();
+    triggerCalendarCellSelect(clickable);
+    popover = await waitForCalendarTransition(
+      root,
+      (cur) => {
+        const refreshed = findTargetDayCell(cur, target);
+        return refreshed !== null && isCellSelected(refreshed);
+      },
+      240,
+    );
+    if (!popover) return false;
   }
 
   // 2. 填时间输入框
@@ -883,6 +953,7 @@ export function createComposeSchedule(deps: ComposeScheduleDeps) {
   let pendingComposerAssignment: number | null = null;
   let observer: MutationObserver | null = null;
   let frame = 0;
+  let conflictTimer: ReturnType<typeof setTimeout> | undefined;
   const watchedDialogs = new WeakSet<Element>();
   const cleanups: Array<() => void> = [];
 
@@ -972,8 +1043,12 @@ export function createComposeSchedule(deps: ComposeScheduleDeps) {
     const ok = await fillScheduleFields(dialog, at);
     const bar = dialog.querySelector<HTMLElement>(`[${BAR_ATTR}]`);
     if (bar) {
-      renderBar(bar);
-      if (!ok) setWarn(bar, copy().fillFailed);
+      renderBar(bar, { skipConflictCheck: !ok });
+      if (!ok) {
+        clearTimeout(conflictTimer);
+        conflictTimer = undefined;
+        setWarn(bar, copy().fillFailed);
+      }
     }
     if (ok) {
       // 发帖页传来的时间也先记在这里：用户关掉安排表没确认时一起释放
@@ -1025,7 +1100,7 @@ export function createComposeSchedule(deps: ComposeScheduleDeps) {
     }
   }
 
-  function renderBar(bar: HTMLElement): void {
+  function renderBar(bar: HTMLElement, options?: { skipConflictCheck?: boolean }): void {
     const dialog = findScheduleContainerFor(bar);
     if (!dialog) return;
     const c = copy();
@@ -1067,7 +1142,7 @@ export function createComposeSchedule(deps: ComposeScheduleDeps) {
       .join('|');
     const existingWarn = bar.querySelector<HTMLElement>('.fs-sched-warn');
     if (bar.dataset.fsSchedSig === signature && existingWarn) {
-      checkConflict(dialog, bar);
+      if (!options?.skipConflictCheck) checkConflict(dialog, bar);
       return;
     }
 
@@ -1112,12 +1187,14 @@ export function createComposeSchedule(deps: ComposeScheduleDeps) {
       const fallbackBtn = sameBtn ?? bar.querySelector<HTMLButtonElement>('button:not([disabled])');
       fallbackBtn?.focus({ preventScroll: true });
     }
-    checkConflict(dialog, bar);
+    if (!options?.skipConflictCheck) checkConflict(dialog, bar);
   }
 
   function checkConflict(dialog: Element, bar: HTMLElement): void {
-    // X 重新渲染完再读
-    setTimeout(() => {
+    // X 重新渲染完再读；清掉旧 timer 避免覆盖更新的失败/冲突状态
+    clearTimeout(conflictTimer);
+    conflictTimer = setTimeout(() => {
+      conflictTimer = undefined;
       const at = dialogTime(dialog);
       if (at === null) return setWarn(bar, '');
       if (at < now()) return setWarn(bar, copy().past);
@@ -1252,6 +1329,8 @@ export function createComposeSchedule(deps: ComposeScheduleDeps) {
     observer = null;
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
+    clearTimeout(conflictTimer);
+    conflictTimer = undefined;
     cleanups.splice(0).forEach((fn) => {
       try {
         fn();
