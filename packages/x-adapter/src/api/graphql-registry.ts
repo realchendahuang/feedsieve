@@ -164,6 +164,17 @@ export function extractGraphqlQueryMeta(
 
   if (!queryId || !operationName) return null;
 
+  // 2026-12 x-web 的 api.x.com/graphql/<id>/UserByScreenName 使用 Relay 驼峰变量 `screenName`
+  // 且不带 `features`，与 resolve-user-id.ts 所用的旧版 `screen_name` + `features` 契约不兼容；
+  // 跳过此类观测，防止污染 UserByScreenName 缓存槽导致首跳 400。
+  if (operationName === 'UserByScreenName') {
+    const rawVars = parsedUrl.searchParams.get('variables');
+    const varsObj = (rawVars ? parseRequestBody(rawVars) : null) ?? asPlainObject(body?.variables);
+    if (varsObj && 'screenName' in varsObj && !('screen_name' in varsObj)) {
+      return null;
+    }
+  }
+
   const features =
     normalizeJsonObjectParam(parsedUrl.searchParams.get('features')) ??
     normalizeJsonObjectParam(body?.features);

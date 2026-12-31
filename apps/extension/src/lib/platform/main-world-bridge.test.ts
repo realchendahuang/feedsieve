@@ -1181,4 +1181,204 @@ describe('installMainWorldBridge', () => {
       bridge.detach();
     }
   });
+
+  it('2026-12-31 x-web 纯 JSON 流式 SSR (<script type="application/json" data-graphql-request-stream>) 跨脚本关联 requestId 并支持分片续扫', () => {
+    const target = new EventTarget();
+    const chunk1Json = JSON.stringify([
+      { kind: 0, requestId: 0, key: 'k0', name: 'viewerQuery' },
+      { kind: 0, requestId: 2, key: 'k2', name: 'UserByScreenName' },
+      { kind: 0, requestId: 3, key: 'k3', name: 'UserOriginalsTimeline' },
+      {
+        kind: 1,
+        requestId: 0,
+        key: 'k0',
+        result: {
+          kind: 0,
+          value: {
+            data: {
+              viewer: {
+                user_results: {
+                  result: {
+                    __typename: 'User',
+                    rest_id: '1779691567546269696',
+                    core: { screen_name: 'realchendahuang', name: '陈大黄' },
+                    relationship_counts: { followers: 23666, following: 3445 },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      {
+        kind: 1,
+        requestId: 2,
+        key: 'k2',
+        result: {
+          kind: 0,
+          value: {
+            data: {
+              user_result_by_screen_name: {
+                result: {
+                  __typename: 'User',
+                  rest_id: '90001',
+                  core: { screen_name: 'profile_owner', name: 'Owner' },
+                  relationship_counts: { followers: 8800, following: 120 },
+                },
+              },
+            },
+          },
+        },
+      },
+    ]);
+    const chunk2Json = JSON.stringify([
+      {
+        kind: 1,
+        requestId: 3,
+        key: 'k3',
+        result: {
+          kind: 0,
+          value: {
+            data: {
+              user_result_by_screen_name: {
+                result: {
+                  __typename: 'User',
+                  rest_id: '90001',
+                  profile_user_originals_timeline: {
+                    timeline: {
+                      instructions: [
+                        {
+                          __typename: 'TimelineAddEntries',
+                          entries: [
+                            {
+                              entry_id: 'tweet-2138502672244502868',
+                              content: {
+                                __typename: 'TimelineTimelineItem',
+                                itemContent: {
+                                  tweet_results: {
+                                    result: {
+                                      __typename: 'Tweet',
+                                      rest_id: '2138502672244502868',
+                                      core: {
+                                        user_results: {
+                                          result: {
+                                            rest_id: '90001',
+                                            core: { screen_name: 'profile_owner', name: 'Owner' },
+                                          },
+                                        },
+                                      },
+                                      details: {
+                                        full_text: 'json stream profile post',
+                                        created_at_ms: 1798700000000,
+                                      },
+                                      counts: { favorite_count: 17 },
+                                      views: { count: '18038' },
+                                    },
+                                  },
+                                },
+                              },
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    ]);
+
+    const observerCallbacks: Array<
+      (
+        records: ReadonlyArray<{
+          type?: string;
+          addedNodes?: ArrayLike<unknown>;
+          removedNodes?: ArrayLike<unknown>;
+          target?: unknown;
+        }>,
+      ) => void
+    > = [];
+    class FakeMutationObserver {
+      constructor(
+        cb: (
+          records: ReadonlyArray<{
+            type?: string;
+            addedNodes?: ArrayLike<unknown>;
+            removedNodes?: ArrayLike<unknown>;
+            target?: unknown;
+          }>,
+        ) => void,
+      ) {
+        observerCallbacks.push(cb);
+      }
+      observe(): void {}
+      disconnect(): void {}
+    }
+
+    const script1 = {
+      nodeName: 'SCRIPT',
+      textContent: chunk1Json,
+      hasAttribute: (name: string) => name === 'data-graphql-request-stream',
+      getAttribute: (name: string) => (name === 'type' ? 'application/json' : null),
+    };
+    const script2 = {
+      nodeName: 'SCRIPT',
+      textContent: chunk2Json.slice(0, 120),
+      hasAttribute: (name: string) => name === 'data-graphql-request-stream',
+      getAttribute: (name: string) => (name === 'type' ? 'application/json' : null),
+    };
+
+    const doc: MainWorldBridgeDocument = {
+      readyState: 'loading',
+      nodeType: 9,
+      addEventListener: target.addEventListener.bind(target),
+      removeEventListener: target.removeEventListener.bind(target),
+      dispatchEvent: target.dispatchEvent.bind(target),
+      querySelectorAll: () => [script1, script2],
+    };
+    const win: MainWorldBridgeWindow = {
+      fetch: async () => jsonResponse({}),
+      XMLHttpRequest: createXhrClass(),
+      MutationObserver: FakeMutationObserver,
+    };
+
+    const bridge = installMainWorldBridge({ window: win, document: doc });
+    try {
+      const items = collect(target, XHR_ITEMS_EVENT);
+      target.dispatchEvent(new CustomEvent(XHR_REPLAY_EVENT));
+
+      // 第一个 JSON 流脚本完整到达：解析 viewerQuery + UserByScreenName，并记录 requestId 3 -> UserOriginalsTimeline
+      observerCallbacks[0]!([{ type: 'childList', addedNodes: [script1] }]);
+      // 第二个 JSON 流脚本尚未闭合，暂不派发
+      observerCallbacks[0]!([{ type: 'childList', addedNodes: [script2] }]);
+      expect(items).toHaveLength(2);
+      expect(JSON.parse(items[0]!)).toMatchObject({
+        matchedEndpoints: ['Viewer'],
+        selfHandle: 'realchendahuang',
+      });
+      expect(JSON.parse(items[1]!)).toMatchObject({
+        matchedEndpoints: ['UserByScreenName'],
+        users: [{ handle: 'profile_owner', xUserId: '90001' }],
+      });
+
+      // 第二个 JSON 流脚本闭合：成功跨脚本关联 requestId=3 并解析个人主页推文
+      script2.textContent = chunk2Json;
+      observerCallbacks[0]!([{ type: 'childList', target: script2 }]);
+      expect(items).toHaveLength(3);
+      expect(JSON.parse(items[2]!)).toMatchObject({
+        matchedEndpoints: ['UserTimeline'],
+        tweets: [{ postId: '2138502672244502868', metrics: { views: 18038 } }],
+      });
+
+      // DOMContentLoaded 兜底扫描绝不重复派发已解析完成的 JSON 流脚本
+      target.dispatchEvent(new Event('DOMContentLoaded'));
+      expect(items).toHaveLength(3);
+      expect(bridge.state.errors).toBe(0);
+    } finally {
+      bridge.detach();
+    }
+  });
 });

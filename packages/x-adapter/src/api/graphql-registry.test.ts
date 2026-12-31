@@ -77,6 +77,12 @@ describe('extractGraphqlQueryMeta', () => {
       capturedAt: 3000,
       source: 'captured',
     });
+
+    // 2026-12 x-web api.x.com Relay 驼峰 screenName 查询与旧版 screen_name 契约不兼容，不污染缓存槽
+    const relayUrl =
+      'https://api.x.com/graphql/gFItwaarqCVk6mXBeVywRA/UserByScreenName' +
+      `?variables=${encodeURIComponent('{"screenName":"realchendahuang","withIdentity":true}')}`;
+    expect(extractGraphqlQueryMeta(relayUrl, undefined, 4000)).toBeNull();
   });
 });
 

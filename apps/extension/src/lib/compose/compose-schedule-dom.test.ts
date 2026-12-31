@@ -117,6 +117,43 @@ describe('X 安排表下拉框', () => {
     helper.stop();
     vi.unstubAllGlobals();
   });
+
+  it('2026-12 x-web 发帖框「定时发布帖子」按钮（无 data-testid）响应 Alt+N 快捷键触发', async () => {
+    vi.stubGlobal('browser', {
+      storage: {
+        local: {
+          get: vi.fn(async () => ({})),
+          set: vi.fn(async () => undefined),
+        },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+      runtime: { onMessage: { addListener: vi.fn(), removeListener: vi.fn() } },
+    });
+    document.body.innerHTML =
+      '<div class="toolbar"><button type="button" aria-label="定时发布帖子" data-slot="xds-button"></button></div>';
+    const button = document.querySelector<HTMLButtonElement>('button[aria-label="定时发布帖子"]')!;
+    const clicked = vi.fn();
+    button.addEventListener('click', clicked);
+    const helper = createComposeSchedule({
+      getLanguage: () => 'zh',
+      getAccount: () => 'me',
+      now: () => new Date(2026, 11, 31, 10, 0).getTime(),
+    });
+    helper.start();
+    await new Promise((r) => setTimeout(r, 20));
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        code: 'KeyN',
+        key: 'n',
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(clicked).toHaveBeenCalledTimes(1);
+    helper.stop();
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('2026-12 x-web Base UI Popover 排期选择器', () => {

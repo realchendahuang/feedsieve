@@ -933,6 +933,16 @@ function parseAccountSettings(body: Json): ParsedApiData {
   return { ...emptyWith(['AccountSettings']), selfHandle: handle };
 }
 
+/** 2026-12 x-web 首屏 SSR / Relay viewerQuery（替代已 404 的 /i/api/1.1/account/settings.json）。 */
+function parseViewerQuery(body: Json): ParsedApiData {
+  const viewerUser = parseProfileUser(body?.data?.viewer?.user_results?.result);
+  if (!viewerUser) return emptyData();
+  const data = emptyWith(['Viewer']);
+  data.selfHandle = viewerUser.handle;
+  data.users.push(viewerUser);
+  return data;
+}
+
 /**
  * 新版 x-web Relay 可能直接请求无操作名后缀的 `/graphql` 或 `/i/api/graphql`（如 POST 持久化查询）；
  * 必须限定 X 官方域名并排除 `/1.1/graphql/*.json` 遥测上报，避免把非 X 或日志请求当业务响应克隆。
@@ -981,6 +991,9 @@ function dispatchByOperation(operation: string, body: Json): ParsedApiData | nul
   }
   if ((BOOKMARK_TIMELINE_OPERATIONS as readonly string[]).includes(operation)) {
     return parseBookmarkTimeline(body);
+  }
+  if (operation === 'viewerQuery') {
+    return parseViewerQuery(body);
   }
   return null;
 }
@@ -1031,6 +1044,9 @@ function parseGraphqlByShape(body: Json, operationName?: string | null): ParsedA
   if (list?.members_timeline?.timeline?.instructions) {
     return attachScreenNameUser(body, parseListMembers(body));
   }
+  if (data.viewer?.user_results?.result) {
+    return parseViewerQuery(body);
+  }
   const userResult = userResultFromBody(body);
   if (userResult) {
     const canBeFollowing = allowsFollowingByShape(operationName);
@@ -1076,6 +1092,7 @@ const ENDPOINT_URL_KEYS = [
   '/BookmarkTimeline',
   '/BookmarkSearchTimeline',
   '/BookmarkFolderTimeline',
+  '/viewerQuery',
   '/account/settings.json',
 ] as const;
 
@@ -1132,6 +1149,9 @@ export function parseXApiResponse(
     }
     if (BOOKMARK_URL_RE.test(url)) {
       return parseBookmarkTimeline(body);
+    }
+    if (url.includes('/viewerQuery')) {
+      return parseViewerQuery(body);
     }
     if (url.includes('/account/settings.json')) {
       return parseAccountSettings(body);

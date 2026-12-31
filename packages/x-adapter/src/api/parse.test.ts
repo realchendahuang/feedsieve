@@ -1277,4 +1277,38 @@ describe('parseXApiResponse', () => {
     expect(parsed.tweets[0]?.postId).toBe('2134840785338302554');
     expect(parsed.tweets[0]?.metrics.views).toBe(569);
   });
+
+  it('2026-12 x-web viewerQuery（直链、裸 /graphql 操作名与 shape 分发）提取当前登录 selfHandle', () => {
+    const viewerBody = {
+      data: {
+        viewer: {
+          user_results: {
+            result: {
+              __typename: 'User',
+              rest_id: '1779691567546269696',
+              core: { screen_name: 'realchendahuang', name: '陈大黄' },
+              relationship_counts: { followers: 23666, following: 3445 },
+            },
+          },
+        },
+      },
+    };
+
+    expect(
+      mayMatchEndpoint('https://api.x.com/graphql/sUuqkmiut/viewerQuery?variables=%7B%7D'),
+    ).toBe(true);
+    for (const parsed of [
+      parseXApiResponse('https://api.x.com/graphql/sUuqkmiut/viewerQuery', viewerBody),
+      parseXApiResponse('https://x.com/graphql', viewerBody, 'viewerQuery'),
+      parseXApiResponse('https://x.com/graphql', viewerBody),
+    ]) {
+      expect(parsed.matchedEndpoints).toEqual(['Viewer']);
+      expect(parsed.selfHandle).toBe('realchendahuang');
+      expect(parsed.users[0]).toMatchObject({
+        handle: 'realchendahuang',
+        xUserId: '1779691567546269696',
+        stats: { followers: 23666, followingCount: 3445 },
+      });
+    }
+  });
 });

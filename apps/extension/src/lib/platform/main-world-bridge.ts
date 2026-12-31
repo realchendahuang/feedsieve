@@ -66,6 +66,7 @@ export interface SsrScriptLike {
   tagName?: string;
   textContent?: string | null;
   hasAttribute?(name: string): boolean;
+  getAttribute?(name: string): string | null;
   querySelectorAll?(selector: string): ArrayLike<SsrScriptLike>;
 }
 
@@ -136,6 +137,7 @@ const SSR_RESULT_OK_RE = /kind:(?:"Result\.Ok"|0),value:"((?:\\.|[^"\\])*)"/g;
 const SSR_MAX_SCRIPTS = 40;
 const SSR_MAX_OBSERVER_SCRIPTS = 120;
 const SSR_MAX_PAYLOADS_PER_SCRIPT = 20;
+const SSR_MAX_REQUEST_NAMES = 256;
 const SSR_FOLLOWUP_DELAY_MS = 800;
 const SSR_SYNTHETIC_URL = 'https://x.com/graphql';
 const X_GRAPHQL_HOSTS = new Set(['x.com', 'api.x.com', 'twitter.com', 'api.twitter.com']);
@@ -163,6 +165,12 @@ function isScriptNode(node: unknown): node is SsrScriptLike {
   const candidate = node as SsrScriptLike;
   const name = (candidate.nodeName ?? candidate.tagName ?? '').toUpperCase();
   return name === 'SCRIPT';
+}
+
+function isJsonStreamScript(script: SsrScriptLike): boolean {
+  if (script.hasAttribute?.('data-graphql-request-stream') === true) return true;
+  const type = script.getAttribute?.('type')?.trim().toLowerCase();
+  return type === 'application/json';
 }
 
 function operationNameFromRequestBody(requestBody: unknown): string | null {
@@ -623,20 +631,24 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
   }
 
   // ---------- 2026-12 x-web 流式 SSR 首屏数据只读提取 ----------
-  // 新版 x-web 首屏由 TanStack Router + Relay 经内联 <script> 流式送入
-  // `kind:"Result.Ok",value:"{\"data\":...}"`（2026-12 初）或
-  // `result:$R[...]={kind:0,value:"{\"data\":...}"}`（2026-12-20），
-  // 并在脚本末尾同步执行 document.currentScript.remove()；
-  // 必须从 document_start 挂载只读 MutationObserver 即时读取 addedNodes 中的无 src <script> 文本，
+  // 新版 x-web 首屏由 TanStack Router + Relay 经内联 <script> 流式送入：
+  // 1) 2026-12-31 起：纯 JSON 数组 `<script type="application/json" data-graphql-request-stream>`，
+  //    跨脚本按 requestId 关联 `kind:0`（操作名）与 `kind:1`（`result:{kind:0,value:{data:...}}`）；
+  // 2) 2026-12 初/中期：JS 内联脚本 `kind:"Result.Ok",value:"{\"data\":...}"` 或
+  //    `result:$R[...]={kind:0,value:"{\"data\":...}"}`；
+  // 后续脚本末尾会同步移除流式节点（document.currentScript.remove() / 移除 [data-tsr-stream-part]）；
+  // 必须从 document_start 挂载只读 MutationObserver 即时读取无 src <script> 文本，
   // 严禁触碰 window.$_TSR / $R 运行时或修改 DOM，同时保留 DOMContentLoaded 兜底扫描并在延迟窗口后断开观察器。
 
   interface SsrScriptCursor {
     length: number;
     lastMatchEnd: number;
     payloads: number;
+    jsonDone: boolean;
   }
 
   const seenSsrScripts = new WeakMap<object, SsrScriptCursor>();
+  const ssrRequestNames = new Map<number, string>();
   let ssrObserver: SsrMutationObserver | null = null;
   let ssrObserverScriptsScanned = 0;
   let ssrFollowupTimer: number | undefined;
@@ -652,6 +664,73 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     ssrObserver = null;
   };
 
+  const scanJsonStreamArray = (text: string, cursor: SsrScriptCursor): void => {
+    if (cursor.jsonDone) return;
+    const trimmed = text.trim();
+    if (!trimmed.startsWith('[') || !trimmed.endsWith(']')) return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      // HTML 流式解析分片尚未闭合，保留未完成状态待后续文本续扫
+      return;
+    }
+    cursor.jsonDone = true;
+    if (!Array.isArray(parsed)) return;
+
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const entry = item as { kind?: unknown; requestId?: unknown; name?: unknown };
+      if (
+        entry.kind === 0 &&
+        typeof entry.requestId === 'number' &&
+        typeof entry.name === 'string' &&
+        entry.name &&
+        ssrRequestNames.size < SSR_MAX_REQUEST_NAMES
+      ) {
+        ssrRequestNames.set(entry.requestId, entry.name);
+      }
+    }
+
+    for (const item of parsed) {
+      if (cursor.payloads >= SSR_MAX_PAYLOADS_PER_SCRIPT) break;
+      if (!item || typeof item !== 'object') continue;
+      const entry = item as {
+        kind?: unknown;
+        requestId?: unknown;
+        name?: unknown;
+        result?: { kind?: unknown; value?: unknown };
+      };
+      if (entry.kind !== 1 || !entry.result || typeof entry.result !== 'object') continue;
+      if (entry.result.kind !== 0 && entry.result.kind !== 'Result.Ok') continue;
+
+      const rawValue = entry.result.value;
+      let body: unknown = null;
+      if (typeof rawValue === 'string') {
+        const valTrimmed = rawValue.trimStart();
+        if (!valTrimmed.startsWith('{')) continue;
+        try {
+          body = JSON.parse(rawValue) as unknown;
+        } catch {
+          state.skipped += 1;
+          continue;
+        }
+      } else if (rawValue && typeof rawValue === 'object' && !Array.isArray(rawValue)) {
+        body = rawValue;
+      } else {
+        continue;
+      }
+
+      const opName =
+        (typeof entry.name === 'string' && entry.name) ||
+        (typeof entry.requestId === 'number' ? ssrRequestNames.get(entry.requestId) : undefined) ||
+        null;
+      cursor.payloads += 1;
+      state.parsed += 1;
+      inspectTimeline(SSR_SYNTHETIC_URL, body, true, opName);
+    }
+  };
+
   /**
    * 增量扫描内联 <script>：大脚本在 HTML 流式解析期会分片追加多个 Text 节点，
    * 按脚本维度记录已扫描长度与正则偏移，文本增长时续扫未闭合的后续分片，
@@ -665,12 +744,16 @@ export function installMainWorldBridge(options: MainWorldBridgeOptions): MainWor
     let cursor = seenSsrScripts.get(script);
     const isNew = cursor === undefined;
     if (!cursor) {
-      cursor = { length: 0, lastMatchEnd: 0, payloads: 0 };
+      cursor = { length: 0, lastMatchEnd: 0, payloads: 0, jsonDone: false };
       seenSsrScripts.set(script, cursor);
     }
     if (text.length <= cursor.length) return 'skip';
     cursor.length = text.length;
     if (cursor.payloads >= SSR_MAX_PAYLOADS_PER_SCRIPT || text.length > maxBodyBytes) {
+      return isNew ? 'new' : 'updated';
+    }
+    if (isJsonStreamScript(script)) {
+      scanJsonStreamArray(text, cursor);
       return isNew ? 'new' : 'updated';
     }
     if (
