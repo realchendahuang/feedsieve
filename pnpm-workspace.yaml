@@ -53,4 +53,5 @@ overrides:
   cross-spawn: 7.1.1
   css-what: 8.1.0
   ws: 8.23.0
+  'js-yaml@^4': 4.3.3
   '@esbuild-kit/core-utils>esbuild': 0.25.12
