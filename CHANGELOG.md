@@ -7,6 +7,40 @@
 
 ## [Unreleased]
 
+## [0.25.0] — 2026-12-31
+
+### 新增
+
+- **原生无损推文长截图引擎（`activeTab` 最小权限）**：
+  - 分享菜单升级为原生无损「推文截图」（按需懒加载 `chunks/lazy-tweet-shot.js`，移除旧 Canvas 重绘卡片）：调用浏览器原生可视区截屏（`tabs.captureVisibleTab`）在本地完成无损长图重叠带对齐拼接、详情页所见即所选范围选择（支持单点剔除无关楼层）与零重截预览微调弹层。
+  - 支持外框主题切换（跟随主题 / 浅灰 / 纯白 / 暗夜 / 无外框）、原帖链接、矢量二维码、路人打码、纯净去痕、长图智能切片分页导出、1:1 放大及 `Option/Alt` 极速静默复制；未授权时明确引导先点击工具栏图标激活当前标签页。
+- **弹窗与页内单帖洞察浮层全面升级 Tone UI 极简纸面与 250Hz 液态玻璃**：
+  - 抽离零 React 依赖的 250Hz 双弹簧 WAAPI 液态玻璃物理内核供弹窗与页内浮层复用，底部 Dock 升级为真悬浮透明折射层并补齐 WAI-ARIA 键盘导航；高频过滤开关与灵敏度前置首屏，危险操作补齐二次确认与撤销提示。
+  - 重构页内单帖洞察浮层，消除外层灰雾与内部套娃子卡，改用极简纸面与 `1px` 分割线，优化 4 Tab 信息密度与排版清晰度。
+
+### 适配与修复
+
+- **2026-12-31 新版 X 网页版（`x-web` / XDS）全量适配**：
+  - **网络桥与流式 SSR 全面修复**：新增对 `<script type="application/json" data-graphql-request-stream>` 纯 JSON 流式数组增量分片、Text `characterData` 写入与跨脚本 `requestId` 关联的支持，补齐首屏 `pendingBeforeReplay` 缓冲、转推载荷路径与 `NotificationsTimeline` 解析；切换为 `viewerQuery` 提取当前登录账号 `selfHandle`（替代已 404 的 `account/settings.json`），并隔离 Relay 驼峰版 `UserByScreenName` 防止污染缓存槽。全面恢复首页、个人主页、搜索页、详情页与通知页的流速、曝光量与量级胶囊。
+  - **分享菜单与媒体灯箱适配**：修复新版 XDS 分享菜单 `pointerdown` 抢跑导致的漏注入，支持 `/photo/1` 媒体灯箱脱离 `<article>` 的分享按钮与多语标签识别。
+  - **发帖定时排期与跨月日历修复**：补齐新版中文定时按钮（「定时发布帖子」）匹配，适配新版 Base UI 日历格指针点击序列（`pointerdown → mousedown → pointerup → mouseup → click`）、`<button aria-label>` 月份标题与翻月动画双 `[role="grid"]` 等待，并保护填充失败提示不被定时器误清，恢复 `Alt+N` 与草稿自动排期。
+  - **界面净化与隐私隔离补齐**：`hideTrends` 兼容新版嵌套子 `<section>` 的「有什么新鲜事」整卡（严防误伤搜索/直播/推荐关注/常驻频道），`hidePromoteButton` 兼容 `<a href=".../quick_promote_web/targeting">` 推广入口，作者头部广告保护补齐「广告 / Ad」；全站热榜隐私路径隔离同步排除 `/i/history` 与 `/i/calls`。
+- **修复 Chrome 工具栏弹窗坍缩成极窄竖条**：
+  - 恢复非侧边栏模式下 `popup.css` 根节点固定像素宽度（移除导致 Chrome action popup 首帧测宽自引用坍缩的 `100vw`，侧边栏模式保持 `100%` 自适应），修正扩展协议下 `fitPopupToScreen()` 的屏幕宽计算并补充回归单测。
+- **运行时稳定性修复**：
+  - 接入社区过滤包内容脚本匹配与后台周期同步；修复拉黑队列跳过白名单/已关注/本人账号时误隐藏推文、自定义规则详情页主帖误判、官方词库同步节流与多处存储并发写竞态。
+
+### 精简与架构收口
+
+- **聚焦核心能力，大幅瘦身扩展与后端链路**：
+  - 将关键词、自定义过滤规则与社区规则包统一收口为单一本地过滤引擎（`unified-filter-engine.ts`）与单一「过滤规则」页，100% 向后兼容既有存储与个人配置备份。
+  - 移除低频与重型模块（X 原生静音词、创作者工作室、活体书签、Local Bridge、发帖前 Pre-Flight、串推阅读器、端侧翻译、账号属地徽章、本地私密备注/互动记忆、AI 味检测/AI 号广场与一键媒体下载，同步摘除 `downloads` 权限与独立管理后台），完整保留并强化全站热榜、博主发现榜、无损推文长截图、单帖洞察、高级搜索、发帖排期与长文编辑。
+
+### 安全与文档
+
+- 钉选 `js-yaml` `4.3.3` 修复 `GHSA-2xrw-5p2q-h55j` 高危依赖漏洞。
+- 同步更新 `PRIVACY.md`、`README.md` 与 `docs/FIREFOX.md`，明确新增 `activeTab` 最小权限用途及摘除 `downloads` 权限后的隐私边界。
+
 ## [0.24.1] — 2026-12-21
 
 ### 修复与调整
@@ -989,7 +1023,8 @@
 - 首个可用版本：黄框标注（内置名单 + 启发式，带理由）、顺手拉黑、待拉黑列表、一键批量拉黑（持久队列）、一键撤销、本地统计。
 - WXT + React 19 + MV3 最小权限架构；X DOM fixtures 锁定 reader→detector 契约；95 个单元测试；pre-push 本地质量门禁。
 
-[Unreleased]: https://github.com/realchendahuang/feedsieve/compare/v0.24.1...HEAD
+[Unreleased]: https://github.com/realchendahuang/feedsieve/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/realchendahuang/feedsieve/compare/v0.24.1...v0.25.0
 [0.24.1]: https://github.com/realchendahuang/feedsieve/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/realchendahuang/feedsieve/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/realchendahuang/feedsieve/compare/v0.22.1...v0.23.0
