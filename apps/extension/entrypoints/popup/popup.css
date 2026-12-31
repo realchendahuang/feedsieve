@@ -177,11 +177,14 @@
     box-sizing: border-box;
   }
 
-  /* 弹窗尺寸默认 420px，同时用 min(..., 100vw) 兜底窄视口/移动端预览零横向溢出。 */
+  /* 弹窗尺寸必须固定像素：action popup 按首帧文档内容测算窗口宽度，
+     使用 vw/100vw 在测量期会自引用初始最小宽度，把弹窗坍缩成极窄竖条。
+     手机/窄屏宽度由 App.tsx 的 fitPopupToScreen 按屏幕可用宽度写入 --popup-width。 */
   html,
   body,
   #root {
-    width: min(var(--popup-width, 420px), 100vw);
+    width: var(--popup-width, 420px);
+    min-width: var(--popup-width, 420px);
     height: var(--popup-height, 600px);
     margin: 0;
     overflow: hidden;
@@ -192,6 +195,7 @@
   body.mode-sidepanel,
   body.mode-sidepanel #root {
     width: 100% !important;
+    min-width: 0 !important;
     height: 100% !important;
   }
 

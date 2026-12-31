@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
 // popup 渲染冒烟测试：防止「渲染期崩溃 → 白屏」再犯（曾因三态分支写错崩在 null.map）
+import { readFileSync } from 'node:fs';
+import { dirname, resolve as resolvePath } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import React, { act } from 'react';
 import ReactDOM from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { showToast } from '../../src/lib/platform/toast';
 import type { PersistentBlockQueueState } from '../../src/lib/queue/block-queue-store';
 import { UI_THEME_CACHE_KEY } from '../../src/lib/settings/ui-settings';
-import App from './App';
+import App, { fitPopupToScreen } from './App';
 
 let storageSet: ReturnType<typeof vi.fn>;
 let runtimeSendMessage: ReturnType<typeof vi.fn>;
@@ -1417,5 +1420,38 @@ describe('popup App 渲染冒烟', { timeout: 15_000 }, () => {
     await waitForLazy(() => rootEl.querySelector('.masthead-settings-title') !== null);
     expect(rootEl.querySelector('.masthead-settings-title')?.textContent).toBe('过滤规则');
     expect(rootEl.querySelector('.floating-dock')).toBeNull();
+  });
+
+  it('popup 根节点宽度不使用 vw 防止 Chrome action popup 首帧坍缩，fitPopupToScreen 仅按屏幕宽收窄', () => {
+    const cssPath = resolvePath(dirname(fileURLToPath(import.meta.url)), 'popup.css');
+    const css = readFileSync(cssPath, 'utf8');
+    const rootRule = /html,\s*body,\s*#root\s*\{([^}]*)\}/.exec(css);
+    expect(rootRule).not.toBeNull();
+    expect(rootRule?.[1]).not.toMatch(/\bvw\b/);
+    expect(rootRule?.[1]).toContain('width: var(--popup-width, 420px)');
+
+    const origScreen = window.screen;
+    const origInnerWidth = window.innerWidth;
+    try {
+      Object.defineProperty(window, 'screen', {
+        value: { availWidth: 1440, width: 1440, availHeight: 900, height: 900 },
+        configurable: true,
+      });
+      Object.defineProperty(window, 'innerWidth', { value: 50, configurable: true });
+      fitPopupToScreen();
+      expect(document.documentElement.style.getPropertyValue('--popup-width')).toBe('420px');
+
+      // 窄屏手机（screen.availWidth = 375）自动收窄到 375px
+      Object.defineProperty(window, 'screen', {
+        value: { availWidth: 375, width: 375, availHeight: 812, height: 812 },
+        configurable: true,
+      });
+      fitPopupToScreen();
+      expect(document.documentElement.style.getPropertyValue('--popup-width')).toBe('375px');
+    } finally {
+      Object.defineProperty(window, 'screen', { value: origScreen, configurable: true });
+      Object.defineProperty(window, 'innerWidth', { value: origInnerWidth, configurable: true });
+      fitPopupToScreen();
+    }
   });
 });

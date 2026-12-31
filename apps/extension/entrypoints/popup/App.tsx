@@ -235,12 +235,26 @@ function detectSidePanel(): boolean {
   return window.innerHeight > 650;
 }
 
-/** 手机或窄视口下的工具栏弹窗：按视口与屏幕宽度收窄，别让固定 420px 触发横向溢出。 */
-function fitPopupToScreen(): void {
+/**
+ * 手机或窄屏下的工具栏弹窗：按屏幕可用宽度收窄，绝不信任扩展 action popup 首帧
+ * 可能偏小的 window.innerWidth（否则弹窗会被锁死成窄条）。
+ * 非扩展环境（如 vite.preview 移动端预览）才结合 window.innerWidth 防横向溢出。
+ */
+export function fitPopupToScreen(): void {
   if (typeof window === 'undefined') return;
-  const viewportWidth = window.innerWidth >= 200 ? window.innerWidth : window.screen.width || 420;
-  const width = Math.min(420, Math.round(viewportWidth));
-  const height = Math.min(600, Math.round(window.screen.height || 600));
+  const isExtensionOrigin =
+    window.location?.protocol === 'chrome-extension:' ||
+    window.location?.protocol === 'moz-extension:';
+  const screenWidth = window.screen?.availWidth || window.screen?.width || 420;
+  const baseWidth =
+    !isExtensionOrigin && window.innerWidth >= 200
+      ? Math.min(screenWidth, window.innerWidth)
+      : screenWidth;
+  const width = Math.min(420, Math.round(baseWidth));
+  const height = Math.min(
+    600,
+    Math.round(window.screen?.availHeight || window.screen?.height || 600),
+  );
   document.documentElement.style.setProperty('--popup-width', `${width}px`);
   document.documentElement.style.setProperty('--popup-height', `${height}px`);
 }
