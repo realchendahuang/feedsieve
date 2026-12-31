@@ -666,7 +666,7 @@ describe('parseXApiResponse', () => {
     expect(mayMatchEndpoint('https://sub.x.com/graphql')).toBe(false);
     expect(mayMatchEndpoint('http://x.com/graphql')).toBe(false);
     expect(mayMatchEndpoint('https://x.com/i/api/1.1/graphql/viewer_context.json')).toBe(false);
-    expect(mayMatchEndpoint('https://api.x.com/graphql/abc/NotificationsTimeline')).toBe(false);
+    expect(mayMatchEndpoint('https://api.x.com/graphql/abc/DirectMessageInboxQuery')).toBe(false);
   });
 
   it('supports all 2026-12 x-web GraphQL operation names and response paths', () => {
@@ -1308,6 +1308,94 @@ describe('parseXApiResponse', () => {
         handle: 'realchendahuang',
         xUserId: '1779691567546269696',
         stats: { followers: 23666, followingCount: 3445 },
+      });
+    }
+  });
+
+  it('2026-12 x-web NotificationsTimeline（直链、裸 /graphql 操作名与 shape 分发）提取通知页内嵌推文', () => {
+    const notifBody = {
+      data: {
+        viewer_v2: {
+          user_results: {
+            result: {
+              __typename: 'User',
+              notification_timeline: {
+                timeline: {
+                  instructions: [
+                    { __typename: 'TimelineClearCache' },
+                    {
+                      __typename: 'TimelineAddEntries',
+                      entries: [
+                        {
+                          entryId: 'cursor-top-1',
+                          content: { __typename: 'TimelineTimelineCursor', value: 'top' },
+                        },
+                        {
+                          entryId: 'notification-1',
+                          content: {
+                            __typename: 'TimelineTimelineItem',
+                            itemContent: {
+                              __typename: 'TimelineNotification',
+                              rich_message: { text: 'Alice 点赞了你的帖子' },
+                            },
+                          },
+                        },
+                        {
+                          entryId: 'tweet-2138560789065937068',
+                          content: {
+                            __typename: 'TimelineTimelineItem',
+                            itemContent: {
+                              __typename: 'TimelineTweet',
+                              tweet_results: {
+                                result: {
+                                  __typename: 'Tweet',
+                                  rest_id: '2138560789065937068',
+                                  core: {
+                                    user_results: {
+                                      result: {
+                                        __typename: 'User',
+                                        rest_id: '10086',
+                                        core: { screen_name: 'yinervc', name: 'Yiner' },
+                                        relationship_counts: { followers: 4200, following: 300 },
+                                      },
+                                    },
+                                  },
+                                  details: {
+                                    full_text: '@realchendahuang 回复测试',
+                                    created_at_ms: 1798707000000,
+                                  },
+                                  counts: { favorite_count: 12, reply_count: 2 },
+                                  views: { count: '980' },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+
+    expect(
+      mayMatchEndpoint('https://api.x.com/graphql/abc123/NotificationsTimeline?variables=%7B%7D'),
+    ).toBe(true);
+    for (const parsed of [
+      parseXApiResponse('https://api.x.com/graphql/abc123/NotificationsTimeline', notifBody),
+      parseXApiResponse('https://x.com/graphql', notifBody, 'NotificationsTimeline'),
+      parseXApiResponse('https://x.com/graphql', notifBody),
+    ]) {
+      expect(parsed.matchedEndpoints).toEqual(['NotificationsTimeline']);
+      expect(parsed.tweets).toHaveLength(1);
+      expect(parsed.tweets[0]).toMatchObject({
+        postId: '2138560789065937068',
+        author: { handle: 'yinervc', xUserId: '10086' },
+        metrics: { views: 980, likes: 12, replies: 2 },
       });
     }
   });

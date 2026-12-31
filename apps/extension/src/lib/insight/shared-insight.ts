@@ -48,7 +48,7 @@ export interface InsightObservation {
  * 私信、通知、书签、列表、社群、设置与创作者工作室/分析后台页面带着个人上下文或私有指标，不上报。
  */
 export function isShareablePath(pathname: string): boolean {
-  return !/^\/(messages|notifications|settings|i\/(bookmarks|lists|communities|chat|grok|account_analytics|jf))(\/|$)/.test(
+  return !/^\/(messages|notifications|settings|i\/(bookmarks|history|calls|lists|communities|chat|grok|account_analytics|jf))(\/|$)/.test(
     pathname,
   );
 }

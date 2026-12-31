@@ -2,7 +2,7 @@
  * 推文作者头部区域的公共定位辅助，供量级胶囊使用。
  */
 
-const PROMOTED_LABEL_RE = /^(?:推广|Promoted)$/i;
+const PROMOTED_LABEL_RE = /^(?:推广|Promoted|广告|Ad)$/i;
 
 /** FeedSieve 注入到作者信息区里的节点，找 X 原生行容器时必须跳过。 */
 export function isOwnHeaderDecoration(node: Element): boolean {

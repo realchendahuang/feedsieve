@@ -208,6 +208,8 @@ describe('isShareablePath', () => {
     expect(isShareablePath('/i/account_analytics/content')).toBe(false);
     expect(isShareablePath('/i/jf/creators/studio')).toBe(false);
     expect(isShareablePath('/i/jf/creators/original_content_rewards')).toBe(false);
+    expect(isShareablePath('/i/history')).toBe(false);
+    expect(isShareablePath('/i/calls')).toBe(false);
     expect(isShareablePath('/messages')).toBe(false);
   });
 });

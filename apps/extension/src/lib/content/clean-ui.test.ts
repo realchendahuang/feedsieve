@@ -1635,4 +1635,74 @@ describe('clean-ui 选择器', () => {
       history.replaceState(null, '', '/');
     }
   });
+
+  it('2026-12-31 x-web：隐藏嵌套子 <section> 的「有什么新鲜事」整卡且不误伤直播/推荐关注/频道条，同时隐藏 <a> 形态的 quick_promote_web 推广入口', async () => {
+    vi.useFakeTimers();
+    stubBrowser({
+      cleanUi: true,
+      hideTrends: true,
+      hideWhoToFollow: false,
+      hidePromoteButton: true,
+    });
+    document.body.innerHTML = `
+      <main>
+        <article data-testid="tweet">
+          <div data-testid="User-Name"><a href="/alice">Alice</a></div>
+          <a id="own-promote-link" href="/alice/status/123/quick_promote_web/targeting">推广</a>
+          <div data-testid="tweetText">
+            聊聊 <a id="body-promote-link" href="/alice/status/123/quick_promote_web/targeting">推广</a> 机制
+          </div>
+          <div data-slot="embedded-tweet-frame">
+            <a href="/bob/status/456">quoted</a>
+            <a id="quoted-promote-link" href="/bob/status/456/quick_promote_web/targeting">推广</a>
+          </div>
+          <div role="group"><div data-engagement-action="like"></div></div>
+        </article>
+      </main>
+      <aside>
+        <div>
+          <form role="search"><input /></form>
+          <section id="fs-channels" data-fs-channels="1"><span>常驻频道</span></section>
+          <section id="live-card">
+            <div><h2>X 上的直播</h2></div>
+          </section>
+          <section id="whats-happening">
+            <div><h2>有什么新鲜事</h2></div>
+            <div>
+              <section id="inner-trends">
+                <div><h2>当前趋势</h2></div>
+                <div>热点内容</div>
+              </section>
+            </div>
+          </section>
+          <section id="wtf-card">
+            <div><h2>推荐关注</h2></div>
+          </section>
+        </div>
+      </aside>`;
+
+    const clean = createCleanUi();
+    clean.start();
+    try {
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(document.getElementById('whats-happening')!.getAttribute('data-fs-clean')).toBe(
+        'trends',
+      );
+      expect(document.getElementById('live-card')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('wtf-card')!.hasAttribute('data-fs-clean')).toBe(false);
+      expect(document.getElementById('fs-channels')!.hasAttribute('data-fs-clean')).toBe(false);
+
+      expect(document.getElementById('own-promote-link')!.getAttribute('data-fs-clean')).toBe(
+        'promote-btn',
+      );
+      expect(document.getElementById('body-promote-link')!.hasAttribute('data-fs-clean')).toBe(
+        false,
+      );
+      expect(document.getElementById('quoted-promote-link')!.hasAttribute('data-fs-clean')).toBe(
+        false,
+      );
+    } finally {
+      clean.stop();
+    }
+  });
 });

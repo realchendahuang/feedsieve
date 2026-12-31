@@ -314,7 +314,25 @@ function isSingleSidebarCard(
     return false;
   }
   for (const landmark of node.querySelectorAll('section, aside')) {
-    if (!landmark.contains(heading)) return false;
+    if (landmark.tagName === 'ASIDE') {
+      if (!landmark.contains(heading)) return false;
+      continue;
+    }
+    if (!landmark.contains(heading)) {
+      // 2026-12-31 x-web：「有什么新鲜事」外层 <section> 内嵌套子 <section>（如「当前趋势」），
+      // 仅当外层本身是独立趋势 <section> 且内部子 <section> 不含其他模块标题时允许整块归为单张趋势卡。
+      if (
+        !(
+          node.matches('section') &&
+          isOwnHeading === isTrendHeading &&
+          ![...landmark.querySelectorAll(SIDEBAR_HEADING_SELECTOR)].some(
+            (h) => isWhoToFollowHeading(h) || (!isTrendHeading(h) && headingLevel(h) <= 2),
+          )
+        )
+      ) {
+        return false;
+      }
+    }
   }
   const headings = [
     ...(node.matches(SIDEBAR_HEADING_SELECTOR) ? [node] : []),
@@ -545,12 +563,12 @@ export function isPromotedArticle(article: Element): boolean {
 /**
  * 帖子右上角的「推广」按钮（X 给作者本人看的 Promote 入口，点了进广告投放）。
  *
- * 这个按钮没有 data-testid / aria-label，只能认文案：中文「推广」、英文「Promote」。
- * 只认按钮本身；正文、引用卡片、下拉菜单里出现同样的字样不算——那要么是用户
- * 写的内容，要么是 X 的菜单项。
+ * 兼容旧版纯文案 button/[role="button"] 与 2026-12-31 x-web 的 `<a href=".../quick_promote_web/...">推广</a>`。
+ * 正文、引用卡片、下拉菜单里出现同样的字样不算——那要么是用户写的内容，要么是 X 的菜单项。
  */
 export function isPromoteButton(el: Element): boolean {
-  if (!el.matches('button, [role="button"]')) return false;
+  const isPromoteLink = el.matches('a[href*="/quick_promote_web"]');
+  if (!isPromoteLink && !el.matches('button, [role="button"]')) return false;
   if (!PROMOTE_BUTTON_LABELS.has(textOf(el))) return false;
   const article = el.closest('article');
   if (article && isQuoted(el, article)) return false;
@@ -1133,9 +1151,11 @@ export function createCleanUi() {
 
     if (current.hidePromoteButton) {
       // 按钮挂在帖子头部右侧，和 Grok、浏览速度同一行；只藏按钮本身。
-      // 不限定详情页：X 以后在时间线里给作者显示时也一起处理。
+      // 兼容旧版 button/[role="button"] 与 2026-12-31 x-web `<a href=".../quick_promote_web/...">推广</a>`。
       for (const article of queryAllIn(root, tweetSelectors.article)) {
-        for (const el of article.querySelectorAll('button, [role="button"]')) {
+        for (const el of article.querySelectorAll(
+          'button, [role="button"], a[href*="/quick_promote_web"]',
+        )) {
           if (isPromoteButton(el)) mark(el, 'promote-btn', tracker);
         }
       }

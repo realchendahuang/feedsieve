@@ -693,6 +693,18 @@ function parseBookmarkTimeline(body: Json): ParsedApiData {
   return data;
 }
 
+/** 2026-12 x-web 通知页（NotificationsTimeline）：提取回复/提及等内嵌推文用于流速/量级/rest_id 缓存。 */
+function parseNotificationsTimeline(body: Json): ParsedApiData {
+  const instructions =
+    body?.data?.viewer_v2?.user_results?.result?.notification_timeline?.timeline?.instructions ??
+    body?.data?.viewer?.user_results?.result?.notification_timeline?.timeline?.instructions;
+  const all = collectTimelineTweets(instructions);
+  const data = emptyWith(['NotificationsTimeline']);
+  data.tweets = all.filter((t) => !t.isPromoted);
+  data.promoted = all.filter((t) => t.isPromoted);
+  return data;
+}
+
 /**
  * 个人主页时间线，各 Tab 的响应形状相同（data.user.result.timeline.timeline 或 2026-12 x-web 的
  * user_result_by_screen_name / user_result_by_rest_id 下各 *_timeline / favorites_by_time_timeline_v2）。
@@ -746,6 +758,8 @@ const BOOKMARK_TIMELINE_OPERATIONS = [
   'BookmarkSearchTimeline',
   'BookmarkFolderTimeline',
 ] as const;
+
+const NOTIFICATIONS_TIMELINE_OPERATIONS = ['NotificationsTimeline'] as const;
 
 const BOOKMARK_URL_RE =
   /\/(?:BookmarkTimeline|Bookmarks|BookmarkSearchTimeline|BookmarkFolderTimeline)(?:[/?#]|$)/;
@@ -992,6 +1006,9 @@ function dispatchByOperation(operation: string, body: Json): ParsedApiData | nul
   if ((BOOKMARK_TIMELINE_OPERATIONS as readonly string[]).includes(operation)) {
     return parseBookmarkTimeline(body);
   }
+  if ((NOTIFICATIONS_TIMELINE_OPERATIONS as readonly string[]).includes(operation)) {
+    return parseNotificationsTimeline(body);
+  }
   if (operation === 'viewerQuery') {
     return parseViewerQuery(body);
   }
@@ -1044,6 +1061,12 @@ function parseGraphqlByShape(body: Json, operationName?: string | null): ParsedA
   if (list?.members_timeline?.timeline?.instructions) {
     return attachScreenNameUser(body, parseListMembers(body));
   }
+  if (
+    data.viewer_v2?.user_results?.result?.notification_timeline?.timeline?.instructions ||
+    data.viewer?.user_results?.result?.notification_timeline?.timeline?.instructions
+  ) {
+    return parseNotificationsTimeline(body);
+  }
   if (data.viewer?.user_results?.result) {
     return parseViewerQuery(body);
   }
@@ -1092,6 +1115,7 @@ const ENDPOINT_URL_KEYS = [
   '/BookmarkTimeline',
   '/BookmarkSearchTimeline',
   '/BookmarkFolderTimeline',
+  '/NotificationsTimeline',
   '/viewerQuery',
   '/account/settings.json',
 ] as const;
@@ -1149,6 +1173,9 @@ export function parseXApiResponse(
     }
     if (BOOKMARK_URL_RE.test(url)) {
       return parseBookmarkTimeline(body);
+    }
+    if (NOTIFICATIONS_TIMELINE_OPERATIONS.some((op) => url.includes(`/${op}`))) {
+      return parseNotificationsTimeline(body);
     }
     if (url.includes('/viewerQuery')) {
       return parseViewerQuery(body);
